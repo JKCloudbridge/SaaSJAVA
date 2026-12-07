@@ -37,15 +37,59 @@ class PublicContractContentTest {
     }
 
     @Test
-    void noInternalPathAppearsExceptTheOneTokenAddressOfTheClientCredentialsFlow() throws IOException {
-        // Sprint 31 (ADR-0270): software must be told where to ask for a token. It is the only internal address a
-        // customer needs, it is written relative to the host the document is served from, and it appears once.
+    void noInternalPathAppearsExceptTheTwoAddressesOfTheAuthorizationServer() throws IOException {
+        // Sprint 31 (ADR-0270) and Sprint 31A (ADR-0298): software must be told where to ask for a token, and software
+        // that acts for a person where to send the person. They are the only internal addresses a customer needs, they
+        // are written relative to the host the document is served from, and nothing else of the interface appears.
         String document = Files.readString(PUBLIC);
 
-        assertThat(document.split("/api/v1/", -1).length - 1).as("occurrences of an internal prefix").isEqualTo(1);
+        java.util.regex.Matcher internal = java.util.regex.Pattern.compile("/api/v1/[^\"]*").matcher(document);
+        Set<String> named = new HashSet<>();
+        while (internal.find()) {
+            named.add(internal.group());
+        }
+        assertThat(named).as("the internal addresses the contract names")
+                .containsExactlyInAnyOrder("/api/v1/oauth2/token", "/api/v1/oauth2/authorize");
         assertThat(document).contains("\"tokenUrl\" : \"/api/v1/oauth2/token\"");
-        assertThat(JSON.readTree(document).path("components").path("securitySchemes").path("clientCredentials")
-                .path("flows").path("clientCredentials").path("tokenUrl").asString()).isEqualTo("/api/v1/oauth2/token");
+        JsonNode schemes = JSON.readTree(document).path("components").path("securitySchemes");
+        assertThat(schemes.path("clientCredentials").path("flows").path("clientCredentials").path("tokenUrl")
+                .asString()).isEqualTo("/api/v1/oauth2/token");
+        JsonNode code = schemes.path("authorizationCode").path("flows").path("authorizationCode");
+        assertThat(code.path("authorizationUrl").asString()).isEqualTo("/api/v1/oauth2/authorize");
+        assertThat(code.path("tokenUrl").asString()).isEqualTo("/api/v1/oauth2/token");
+        assertThat(code.path("refreshUrl").asString()).isEqualTo("/api/v1/oauth2/token");
+    }
+
+    @Test
+    void theAuthorizationCodeFlowIsDocumentedForPeopleWithItsRulesScopesAndNoHost() throws IOException {
+        JsonNode scheme = JSON.readTree(Files.readString(PUBLIC)).path("components").path("securitySchemes")
+                .path("authorizationCode");
+
+        assertThat(scheme.path("type").asString()).isEqualTo("oauth2");
+        assertThat(scheme.path("description").asString()).contains("PKCE").contains("S256")
+                .contains("registered exactly").contains("one-time code").contains("access_denied")
+                .contains("refresh token that is replaced on every use").contains("8 hours unused")
+                .doesNotContainPattern("https?://");
+        Set<String> scopes = new HashSet<>();
+        scheme.path("flows").path("authorizationCode").path("scopes").properties()
+                .forEach(scope -> scopes.add(scope.getKey()));
+        assertThat(scopes).containsExactlyInAnyOrder("objects.read", "records.read", "records.write");
+        assertThat(scheme.path("flows").size()).as("no other flow: no implicit, no password").isEqualTo(1);
+    }
+
+    @Test
+    void everyOperationOfTheContractAsksTheSameScopeOfPeopleAsOfSoftware() throws IOException {
+        JsonNode paths = JSON.readTree(Files.readString(PUBLIC)).path("paths");
+
+        paths.properties().forEach(path -> path.getValue().properties().forEach(method -> {
+            Set<String> software = new HashSet<>();
+            Set<String> people = new HashSet<>();
+            method.getValue().path("security").forEach(requirement -> {
+                requirement.path("clientCredentials").forEach(scope -> software.add(scope.asString()));
+                requirement.path("authorizationCode").forEach(scope -> people.add(scope.asString()));
+            });
+            assertThat(people).as(method.getKey() + " " + path.getKey()).isEqualTo(software);
+        }));
     }
 
     @Test

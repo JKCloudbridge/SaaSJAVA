@@ -76,12 +76,32 @@ final class LoginSessionSecurityContextRepository implements SecurityContextRepo
 
     private SecurityContext resolve(HttpServletRequest request) {
         SecurityContext context = SecurityContextHolder.createEmptyContext();
+        if (namesAUserApplication(request)) {
+            // A request of a user application never learns who is signed in (Sprint 31A, ADR-0300): its navigation
+            // starts on another site, so the cookie would not arrive anyway, and a request that did carry one must not
+            // let the library make a one-time code before the person has answered the consent question.
+            return context;
+        }
         Optional<LoginSessions.Alive> alive = AuthCookies.read(request, AuthCookies.LOGIN)
                 .flatMap(sessions::findAlive)
                 .filter(session -> sameHost(session.boundTenantId()));
         alive.ifPresent(session -> context.setAuthentication(UsernamePasswordAuthenticationToken.authenticated(
                 session.userId().toString(), null, List.of())));
         return context;
+    }
+
+    /** Whether the request names the identifier of a user application; no other parameter is looked at. */
+    static boolean namesAUserApplication(HttpServletRequest request) {
+        String[] ids = request.getParameterValues("client_id");
+        if (ids == null) {
+            return false;
+        }
+        for (String id : ids) {
+            if (ClientKind.ofClientId(id).orElse(null) == ClientKind.USER_APP) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private boolean sameHost(UUID boundTenantId) {

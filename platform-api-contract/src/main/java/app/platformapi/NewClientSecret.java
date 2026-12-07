@@ -8,9 +8,10 @@ import jakarta.validation.constraints.NotNull;
  * secret. The value prints as redacted and is never logged or audited.
  *
  * @param detail the application after the change
- * @param clientSecret the secret, to be sent with the client identifier when asking for a token
+ * @param clientSecret the secret, to be sent with the client identifier when asking for a token; absent for a public
+ *        user application, which holds no secret
  */
-public record NewClientSecret(@NotNull ConnectedAppDetail detail, @NotNull String clientSecret) {
+public record NewClientSecret(@NotNull ConnectedAppDetail detail, String clientSecret) {
 
     @Override
     public String toString() {

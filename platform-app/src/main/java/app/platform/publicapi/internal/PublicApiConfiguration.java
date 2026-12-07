@@ -37,6 +37,7 @@ class PublicApiConfiguration {
 
     static final String BEARER = "bearerAuth";
     static final String CLIENT_CREDENTIALS = "clientCredentials";
+    static final String AUTHORIZATION_CODE = "authorizationCode";
     private static final String PUBLIC_MODULE = "app.platform.publicapi.";
     private static final String ERROR_SCHEMA = "ApiErrorResponse";
 
@@ -110,8 +111,10 @@ class PublicApiConfiguration {
                             + "the permissions of the member the token stands for, exactly as in the application: a "
                             + "scope only lets a request reach an operation, and never gives a right the member "
                             + "does not have. Software gets its tokens with a client identifier and a client secret "
-                            + "(OAuth client credentials, see the security scheme clientCredentials); a person's own "
-                            + "token works too. Every request is counted against a rate a minute and a quota a day, "
+                            + "(OAuth client credentials, see the security scheme clientCredentials); software that "
+                            + "acts for a person who agrees to it uses the authorization code flow (see "
+                            + "authorizationCode); a person's own token works too. Every request is counted against a "
+                            + "rate a minute and a quota a day, "
                             + "stated in the RateLimit-Policy and RateLimit headers of every answer; when one is "
                             + "reached the answer is 429 with Retry-After."));
             Components components = openApi.getComponents() == null ? new Components() : openApi.getComponents();
@@ -139,10 +142,37 @@ class PublicApiConfiguration {
                             + "The application acts as one member and can only narrow what that member may do.")
                     .flows(new OAuthFlows().clientCredentials(
                             new OAuthFlow().tokenUrl(ApiPaths.OAUTH2_TOKEN).scopes(scopes))));
+            components.addSecuritySchemes(AUTHORIZATION_CODE, new SecurityScheme()
+                    .type(SecurityScheme.Type.OAUTH2)
+                    .description("Software made by someone else that a person lets act for them uses the "
+                            + "authorization code flow with PKCE (S256 only, required of every application). It sends "
+                            + "the person's browser to the authorization address of the organization's own host with "
+                            + "response_type=code, its client_id, one of the redirect addresses its administrator "
+                            + "registered (sent exactly as registered; a loopback address may carry any port), scope, "
+                            + "state, code_challenge and code_challenge_method=S256. The person signs in if they must "
+                            + "and is asked once whether to allow it (asked again only when the application asks for "
+                            + "more); the application is then sent back to that address with a one-time code, or with "
+                            + "error=access_denied, and its own state. It exchanges the code at the token address "
+                            + "with the code_verifier (and its client secret, when it is a confidential application) "
+                            + "and gets an opaque access token (5 to 60 minutes; 15 by default) and, when the "
+                            + "application was allowed one, a refresh token that is replaced on every use: using a "
+                            + "replaced one again ends them all, and one ends after 8 hours unused or 30 days in all. "
+                            + "The application acts as the person who agreed and can do only what that person may "
+                            + "do, and only the scopes they agreed to; the person can take it back at any time and "
+                            + "every token of it ends at once, as it does when the person changes their password or "
+                            + "signs out everywhere. A request that cannot be used gets one answer that does not "
+                            + "say which part was wrong, and nothing is ever sent to an address that was not "
+                            + "registered exactly.")
+                    .flows(new OAuthFlows().authorizationCode(new OAuthFlow()
+                            .authorizationUrl(ApiPaths.OAUTH2_AUTHORIZE).tokenUrl(ApiPaths.OAUTH2_TOKEN)
+                            .refreshUrl(ApiPaths.OAUTH2_TOKEN).scopes(scopes))));
             openApi.addSecurityItem(new SecurityRequirement().addList(BEARER));
             SecurityRequirement software = new SecurityRequirement();
             software.addList(CLIENT_CREDENTIALS, ApiScopes.ALL.stream().map(ApiScopes.Scope::key).toList());
             openApi.addSecurityItem(software);
+            SecurityRequirement people = new SecurityRequirement();
+            people.addList(AUTHORIZATION_CODE, ApiScopes.ALL.stream().map(ApiScopes.Scope::key).toList());
+            openApi.addSecurityItem(people);
             openApi.setTags(List.of(
                     new Tag().name("Objects").description("Which objects exist for the caller, and their fields."),
                     new Tag().name("Records").description("Create, read, change, delete, restore, query and bulk."),
@@ -150,6 +180,20 @@ class PublicApiConfiguration {
             openApi.getPaths().forEach((path, item) -> item.readOperationsMap().forEach((method, operation) -> {
                 if (ApiPaths.PUBLIC_OPENAPI.equals(path)) {
                     operation.setSecurity(List.of());
+                }
+                // The scope an operation needs is the same whichever flow made the token (Sprint 31A, ADR-0301):
+                // software and a person's application are held to it alike.
+                if (operation.getSecurity() != null) {
+                    List<SecurityRequirement> forPeople = new java.util.ArrayList<>();
+                    for (SecurityRequirement requirement : operation.getSecurity()) {
+                        List<String> needed = requirement.get(CLIENT_CREDENTIALS);
+                        if (needed != null) {
+                            SecurityRequirement code = new SecurityRequirement();
+                            code.addList(AUTHORIZATION_CODE, needed);
+                            forPeople.add(code);
+                        }
+                    }
+                    forPeople.forEach(operation::addSecurityItem);
                 }
                 versioning.deprecations().stream()
                         .filter(deprecation -> deprecation.method().equals(method.name())

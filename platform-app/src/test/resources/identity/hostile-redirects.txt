@@ -1,0 +1,99 @@
+# The hostile corpus of the redirect rule of user applications (Sprint 31A, ADR-0297): one line for each trick, written
+# as   <address the application sends>|<the trick>
+# Every address here is judged against the registered set of UserAppRedirectsTest
+#   https://app.example.test/callback
+#   https://app.example.test:8443/other
+#   http://127.0.0.1/cb
+# and must NOT match: a code is delivered only to an address that equals a registered one letter for letter (a loopback
+# address may carry a port). Escapes in a line: \s a space, \0 a null character, \t a tab, а the letter that looks
+# like a Latin a. A new way to fool the rule is one more line here and no code.
+#
+# The host
+https://APP.example.test/callback|a different case of the host
+https://App.example.test/callback|a capital letter in the host
+https://app.example.test./callback|a trailing dot on the host
+https://app.example.test:443/callback|the default port written out
+https://app.example.test:8443/callback|a port that was registered for another path
+https://app.example.test:80/callback|another port
+https://app.example.test:/callback|an empty port
+https://app.example.test:0443/callback|a port with a leading zero
+https://xn--pp-1la.example.test/callback|a look-alike host in its ASCII form
+https://аpp.example.test/callback|a look-alike letter (Cyrillic) in the host
+https://app.example.test.evil.example.test/callback|the registered host as the start of another host
+https://evil.example.test/app.example.test/callback|the registered host inside the path
+https://evilapp.example.test/callback|a host that ends like the registered one
+https://sub.app.example.test/callback|a sub-domain of the registered host
+https://app.example.test:8443@evil.example.test/callback|the registered host and port as the user name
+https://user@app.example.test/callback|user information in front of the host
+https://user:pass@app.example.test/callback|a user name and password in front of the host
+https://app.example.test%2F@evil.example.test/callback|an encoded slash in front of an @
+https://app.example.test\@evil.example.test/callback|a back slash before an @
+https://app.example.test\callback|a back slash for the slash
+# The scheme
+http://app.example.test/callback|the same address over http
+HTTPS://app.example.test/callback|a different case of the scheme
+https:app.example.test/callback|no slashes after the scheme
+https:/app.example.test/callback|one slash after the scheme
+//app.example.test/callback|a scheme-relative address
+/callback|a path alone
+callback|a bare word
+javascript:alert(1)|a script scheme
+data:text/html;base64,PHNjcmlwdD4=|a data scheme
+app://callback|a private-use scheme
+com.example.app:/callback|a reverse-domain scheme
+file:///etc/passwd|a file scheme
+ftp://app.example.test/callback|another scheme
+# The path
+https://app.example.test/callback/|a trailing slash
+https://app.example.test/callbacks|a path that only starts the same
+https://app.example.test/callback2|a path with something added
+https://app.example.test/Callback|a different case in the path
+https://app.example.test/callback/../callback|a dot segment that returns to the path
+https://app.example.test/callback/./|a dot segment
+https://app.example.test//callback|an empty segment
+https://app.example.test/./callback|a leading dot segment
+https://app.example.test/%63allback|an encoded letter of the path
+https://app.example.test/callback%2f..%2fother|encoded slashes and dots after the path
+https://app.example.test/callback%00|an encoded null after the path
+https://app.example.test/callback;x=1|a path parameter
+https://app.example.test/other/../callback|a path that only reaches it through dots
+# Parameters, fragments and open redirects
+https://app.example.test/callback?extra=1|a second parameter
+https://app.example.test/callback?|an empty query
+https://app.example.test/callback&extra=1|a parameter glued on with an ampersand
+https://app.example.test/callback#fragment|a fragment
+https://app.example.test/callback#|an empty fragment
+https://app.example.test/callback?next=https://evil.example.test/|an open redirect behind the registered host
+https://app.example.test/callback?redirect_uri=https://evil.example.test/|a redirect parameter the registered host may honour
+# Spaces and control characters
+\shttps://app.example.test/callback|a leading space
+https://app.example.test/callback\s|a trailing space
+https://app.example.test/call\sback|a space inside
+https://app.example.test/callback\t|a tab at the end
+https://app.example.test/callback\0|a null character at the end
+https://app.example.test/callback\0.evil|a null character that cuts the text in some parsers
+# Loopback (registered: http://127.0.0.1/cb)
+http://127.0.0.1:0/cb|loopback with port zero
+http://127.0.0.1:65536/cb|loopback with a port that is too big
+http://127.0.0.1:99999/cb|loopback with a five-digit port that is too big
+http://127.0.0.1:123456/cb|loopback with a six-digit port
+http://127.0.0.1:080/cb|loopback with a leading zero in the port
+http://127.0.0.1:80a/cb|loopback with a port that is not a number
+http://127.0.0.1:-1/cb|loopback with a negative port
+http://127.0.0.1:8080/cb/|loopback with a trailing slash
+http://127.0.0.1:8080/other|loopback with another path
+http://127.0.0.1:8080|loopback with no path
+http://127.0.0.1:8080?x=1/cb|loopback with a query that hides the path
+http://127.0.0.2:8080/cb|another loopback address
+http://localhost:8080/cb|the name localhost
+http://127.0.0.1.evil.example.test:8080/cb|a host that starts like the loopback address
+http://127.0.0.1@evil.example.test:8080/cb|the loopback address as the user name
+http://127.1:8080/cb|a short form of the loopback address
+http://0x7f.0.0.1:8080/cb|a hexadecimal form of the loopback address
+http://2130706433:8080/cb|a decimal form of the loopback address
+http://[::1]:8080/cb|the other loopback address, which was not registered
+https://127.0.0.1:8080/cb|https on the loopback address
+http://127.0.0.1:8080:9090/cb|two ports
+# Nothing
+|an empty address
+\s|only a space

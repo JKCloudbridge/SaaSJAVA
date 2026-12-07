@@ -23,6 +23,7 @@ import org.springframework.security.config.annotation.web.configuration.EnableWe
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.oauth2.server.authorization.OAuth2AuthorizationService;
 import org.springframework.security.oauth2.server.authorization.authentication.ClientSecretAuthenticationProvider;
+import org.springframework.security.oauth2.server.authorization.authentication.OAuth2AuthorizationCodeAuthenticationProvider;
 import org.springframework.security.oauth2.server.authorization.authentication.OAuth2AuthorizationCodeRequestAuthenticationProvider;
 import org.springframework.security.oauth2.server.authorization.authentication.OAuth2ClientCredentialsAuthenticationProvider;
 import org.springframework.security.oauth2.server.authorization.client.RegisteredClientRepository;
@@ -146,23 +147,31 @@ class SecurityConfiguration {
             @Value("${platform.tenancy.trust-forwarded-host:false}") boolean trustForwardedHost,
             ClientStore clientStore, TransactionTemplate transaction, Counters counters,
             ClientProperties clientProperties, Entitlements entitlements, MembershipGate gate, AuthAudit audit,
-            MeterRegistry meters, Clock clock) throws Exception {
+            MeterRegistry meters, Clock clock, UserAppAuthorization userApps,
+            RememberedConsents rememberedConsents) throws Exception {
         ApiSecurityHandlers.EntryPoint entryPoint = new ApiSecurityHandlers.EntryPoint(errors);
-        CallbackRedirectValidator redirects =
-                new CallbackRedirectValidator(trustForwardedHost, properties.cookies().secure());
+        // Where the one-time code may go is decided by the client the request names: this host's own callback for the
+        // platform's web client (unchanged), the exactly registered addresses for a user application (ADR-0297).
+        ClientAwareRedirectValidator redirects = new ClientAwareRedirectValidator(
+                new CallbackRedirectValidator(trustForwardedHost, properties.cookies().secure()));
         // Connected applications (Sprint 31): the client check and the grant of the client-credentials flow are ours;
-        // the library does the rest of the flow (ADR-0268, ADR-0270).
+        // the library does the rest of the flow (ADR-0268, ADR-0270). User applications (Sprint 31A) use the same
+        // client
+        // check, plus a converter for a public client that refreshes and a wrapper that lets it be given a refresh
+        // token (ADR-0298).
         ClientAuthLimiter limiter = new ClientAuthLimiter(counters, clientProperties.failures());
         ClientAuthenticationProvider clientAuthentication = new ClientAuthenticationProvider(clientStore,
-                transaction, limiter, counters, clientProperties, entitlements, gate, audit, meters,
-                properties.trustForwardedFor(), clock);
+                transaction, limiter, counters, clientProperties, properties.tokens(), entitlements, gate,
+                authorizations, audit, meters, properties.trustForwardedFor(), clock);
         http.oauth2AuthorizationServer(server -> {
             http.securityMatcher(server.getEndpointsMatcher());
             server.registeredClientRepository(clients)
                     .authorizationService(authorizations)
+                    .authorizationConsentService(rememberedConsents)
                     .authorizationServerSettings(settings)
                     .tokenGenerator(tokenGenerator)
                     .clientAuthentication(client -> client
+                            .authenticationConverters(converters -> converters.add(new PublicClientRefresh.Converter()))
                             .authenticationProviders(providers -> {
                                 providers.removeIf(provider -> provider instanceof ClientSecretAuthenticationProvider);
                                 providers.add(0, clientAuthentication);
@@ -173,6 +182,10 @@ class SecurityConfiguration {
                         for (int index = 0; index < providers.size(); index++) {
                             if (providers.get(index) instanceof OAuth2ClientCredentialsAuthenticationProvider library) {
                                 providers.set(index, new ScopedClientCredentialsProvider(library, meters));
+                            } else if (providers.get(index)
+                                    instanceof OAuth2AuthorizationCodeAuthenticationProvider code) {
+                                providers.set(index, new PublicClientRefresh.RefreshingCodeProvider(code,
+                                        clientProperties));
                             }
                         }
                     }))
@@ -189,7 +202,7 @@ class SecurityConfiguration {
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .requestCache(cache -> cache.disable())
                 .exceptionHandling(exceptions -> exceptions
-                        .authenticationEntryPoint(new ApiSecurityHandlers.AuthorizeEntryPoint(entryPoint))
+                        .authenticationEntryPoint(new ApiSecurityHandlers.AuthorizeEntryPoint(entryPoint, userApps))
                         .accessDeniedHandler(new ApiSecurityHandlers.Denied(errors)));
         return http.build();
     }

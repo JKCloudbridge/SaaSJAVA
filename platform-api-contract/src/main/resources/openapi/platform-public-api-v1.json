@@ -1,7 +1,7 @@
 {
   "openapi" : "3.1.0",
   "info" : {
-    "description" : "The public API of the platform: create, read, change, delete, restore, query and bulk-write the records of the objects of an organization, for the software of that organization. Standard and custom objects are used in exactly the same way. Every successful body is {\"data\": ...} (a page adds \"pagination\"); every failure is {\"error\": {code, message, fields?, requestId, traceId?}}; branch on the code, never on the message. Inside version v1 a change only adds; a breaking change is a new version beside this one, and anything that is retired is announced at least 12 months before it goes. Who may see or change what is decided on every request by the permissions of the member the token stands for, exactly as in the application: a scope only lets a request reach an operation, and never gives a right the member does not have. Software gets its tokens with a client identifier and a client secret (OAuth client credentials, see the security scheme clientCredentials); a person's own token works too. Every request is counted against a rate a minute and a quota a day, stated in the RateLimit-Policy and RateLimit headers of every answer; when one is reached the answer is 429 with Retry-After.",
+    "description" : "The public API of the platform: create, read, change, delete, restore, query and bulk-write the records of the objects of an organization, for the software of that organization. Standard and custom objects are used in exactly the same way. Every successful body is {\"data\": ...} (a page adds \"pagination\"); every failure is {\"error\": {code, message, fields?, requestId, traceId?}}; branch on the code, never on the message. Inside version v1 a change only adds; a breaking change is a new version beside this one, and anything that is retired is announced at least 12 months before it goes. Who may see or change what is decided on every request by the permissions of the member the token stands for, exactly as in the application: a scope only lets a request reach an operation, and never gives a right the member does not have. Software gets its tokens with a client identifier and a client secret (OAuth client credentials, see the security scheme clientCredentials); software that acts for a person who agrees to it uses the authorization code flow (see authorizationCode); a person's own token works too. Every request is counted against a rate a minute and a quota a day, stated in the RateLimit-Policy and RateLimit headers of every answer; when one is reached the answer is 429 with Retry-After.",
     "title" : "Public API",
     "version" : "v1"
   },
@@ -12,6 +12,8 @@
     "bearerAuth" : [ ]
   }, {
     "clientCredentials" : [ "objects.read", "records.read", "records.write" ]
+  }, {
+    "authorizationCode" : [ "objects.read", "records.read", "records.write" ]
   } ],
   "tags" : [ {
     "description" : "Which objects exist for the caller, and their fields.",
@@ -324,6 +326,8 @@
           "bearerAuth" : [ ]
         }, {
           "clientCredentials" : [ "objects.read" ]
+        }, {
+          "authorizationCode" : [ "objects.read" ]
         } ],
         "summary" : "The objects the caller may read",
         "tags" : [ "Objects" ]
@@ -637,6 +641,8 @@
           "bearerAuth" : [ ]
         }, {
           "clientCredentials" : [ "objects.read" ]
+        }, {
+          "authorizationCode" : [ "objects.read" ]
         } ],
         "summary" : "One object and the fields of it the caller may read",
         "tags" : [ "Objects" ]
@@ -1116,6 +1122,8 @@
           "bearerAuth" : [ ]
         }, {
           "clientCredentials" : [ "records.write" ]
+        }, {
+          "authorizationCode" : [ "records.write" ]
         } ],
         "summary" : "Create a record",
         "tags" : [ "Records" ]
@@ -1595,6 +1603,8 @@
           "bearerAuth" : [ ]
         }, {
           "clientCredentials" : [ "records.write" ]
+        }, {
+          "authorizationCode" : [ "records.write" ]
         } ],
         "summary" : "Create, change or delete many records of an object in one call",
         "tags" : [ "Records" ]
@@ -2029,6 +2039,8 @@
           "bearerAuth" : [ ]
         }, {
           "clientCredentials" : [ "records.read" ]
+        }, {
+          "authorizationCode" : [ "records.read" ]
         } ],
         "summary" : "Ask a question of the records of an object: filter, order, fields, links, one page at a time",
         "tags" : [ "Records" ]
@@ -2366,6 +2378,8 @@
           "bearerAuth" : [ ]
         }, {
           "clientCredentials" : [ "records.write" ]
+        }, {
+          "authorizationCode" : [ "records.write" ]
         } ],
         "summary" : "Move a record to the recycle bin",
         "tags" : [ "Records" ]
@@ -2685,6 +2699,8 @@
           "bearerAuth" : [ ]
         }, {
           "clientCredentials" : [ "records.read" ]
+        }, {
+          "authorizationCode" : [ "records.read" ]
         } ],
         "summary" : "Read one record",
         "tags" : [ "Records" ]
@@ -3171,6 +3187,8 @@
           "bearerAuth" : [ ]
         }, {
           "clientCredentials" : [ "records.write" ]
+        }, {
+          "authorizationCode" : [ "records.write" ]
         } ],
         "summary" : "Change some values of a record",
         "tags" : [ "Records" ]
@@ -3529,6 +3547,8 @@
           "bearerAuth" : [ ]
         }, {
           "clientCredentials" : [ "records.write" ]
+        }, {
+          "authorizationCode" : [ "records.write" ]
         } ],
         "summary" : "Take a record out of the recycle bin",
         "tags" : [ "Records" ]
@@ -4513,6 +4533,22 @@
       }
     },
     "securitySchemes" : {
+      "authorizationCode" : {
+        "description" : "Software made by someone else that a person lets act for them uses the authorization code flow with PKCE (S256 only, required of every application). It sends the person's browser to the authorization address of the organization's own host with response_type=code, its client_id, one of the redirect addresses its administrator registered (sent exactly as registered; a loopback address may carry any port), scope, state, code_challenge and code_challenge_method=S256. The person signs in if they must and is asked once whether to allow it (asked again only when the application asks for more); the application is then sent back to that address with a one-time code, or with error=access_denied, and its own state. It exchanges the code at the token address with the code_verifier (and its client secret, when it is a confidential application) and gets an opaque access token (5 to 60 minutes; 15 by default) and, when the application was allowed one, a refresh token that is replaced on every use: using a replaced one again ends them all, and one ends after 8 hours unused or 30 days in all. The application acts as the person who agreed and can do only what that person may do, and only the scopes they agreed to; the person can take it back at any time and every token of it ends at once, as it does when the person changes their password or signs out everywhere. A request that cannot be used gets one answer that does not say which part was wrong, and nothing is ever sent to an address that was not registered exactly.",
+        "flows" : {
+          "authorizationCode" : {
+            "authorizationUrl" : "/api/v1/oauth2/authorize",
+            "refreshUrl" : "/api/v1/oauth2/token",
+            "scopes" : {
+              "objects.read" : "List the objects the member may read and describe their fields. Reads no record.",
+              "records.read" : "Read one record and query records. Does not include describing objects or writing.",
+              "records.write" : "Create, change, delete and restore records, one at a time or in bulk. Does not include reading records or describing objects."
+            },
+            "tokenUrl" : "/api/v1/oauth2/token"
+          }
+        },
+        "type" : "oauth2"
+      },
       "bearerAuth" : {
         "description" : "An access token, sent as `Authorization: Bearer <token>`: the token of a signed-in person, or the token of a connected application (see clientCredentials). The organization is always the one the host name of the request names; a token never chooses it. No static key exists or will: a client secret is only ever exchanged for a short-lived token and is never accepted as a credential here.",
         "scheme" : "bearer",

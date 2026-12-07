@@ -17,8 +17,64 @@ is in [../public-api.md](../public-api.md) (section 2a); the decisions are in AD
 | `platform.identity.clients.last-used-interval` | `1m` | the shortest time between two writes of "last used" for one application |
 | `platform.identity.clients.kept-ended-secrets` | `10` | how many ended secrets the list of an application still shows |
 
+| `platform.identity.clients.user-apps.enabled` (`PLATFORM_USER_APPS_ENABLED`) | `false` | the switch of **applications for people** (Sprint 31A, ADR-0302); it also needs the switch above. `false` makes everything about them answer as if they did not exist (see "Applications for people" below). Merging the sprint changes nothing until an operator turns it on |
+| `platform.identity.clients.user-apps.request-life` | `10m` | how long an authorization request waits for the person to answer (1 to 30 minutes) |
+| `platform.identity.clients.user-apps.public-refresh` | `true` | whether an application that cannot keep a secret (a mobile application) may be given refresh tokens; the registration still has to ask for them |
+
 Every setting has a safe default; the `local` profile starts unchanged. The plan feature `integrations` must be on for the
 organization (it also gates credentials and connections); the abilities are `clients.view` and `clients.manage`.
+
+## Applications for people (Sprint 31A, ADR-0296 to ADR-0303)
+
+Software made by someone else that a **person** lets act for them: the person signs in, is shown what the application asks and
+agrees, and the application then acts as that person, within what they agreed to, until they take it back. It is the second
+kind of the same registry (`kind` `USER_APP`, identifiers `ua_...`), registered **per organization** by an administrator with
+`clients.manage`, on the same Setup screen.
+
+**Turning it on.** Set `PLATFORM_USER_APPS_ENABLED=true` and restart (or roll) the instances. Before turning it on in a
+deployment run the kept browser script `platform-web/browser-checks/user-app-cookies.mjs` against the staging environment (it
+proves which cookies arrive on a navigation that starts on another site and that none was weakened) and read the result of
+smoke step 39. **Turning it off** is the same variable set to `false`: registering one answers `404`, the list leaves them out,
+the authorization endpoint and the token endpoint answer as for a client that does not exist, the consent and
+authorised-applications endpoints answer `404`, and tokens stop at their next request. Nothing is lost; turning it on again
+brings back what had not ended. The organization's own software (machine applications) is not part of this switch.
+
+**What an administrator registers.** A name and a description (plain words: no markup and no web addresses), the scopes, an
+optional list of objects, how long a token lives, one to five **exact redirect addresses**, whether the application keeps a
+secret (a server) or not (a native or mobile application: it then proves itself with PKCE alone), and whether it may be given
+refresh tokens. The addresses are `https` with a lower-case host, or `http://127.0.0.1/<path>` and `http://[::1]/<path>` for a
+native application (any port is accepted at use). **Register the exact path**: no wildcard, no query, no fragment, no custom
+scheme. A code is never sent to an address that is not exactly one of them.
+
+**What an administrator sees.** For each application a **count** of the people who have authorised it and when it was last used;
+never which person. The person sees their own list under "Authorised applications" in the user menu and can revoke each.
+
+**A malicious or look-alike application is found.** Switch it off in Setup, Connected applications (every token, refresh token
+and pending request of it ends or is refused at once), then remove it (its consents and addresses end). The people who
+authorised it can see it in their own list until it is removed. If many organizations are affected, set
+`PLATFORM_USER_APPS_ENABLED=false` while the cause is understood. An application's name and description are the words of the
+organization's administrator: the consent screen shows them as plain text and always shows the **host** the person will be sent
+back to, so a look-alike name next to an unrelated host is visible to the person; tell people to read the host.
+
+**A secret of a confidential application leaks.** Make a new secret (rotate) and end the old one now, as for any application:
+the old secret stops working at once. A leaked secret alone cannot make a token: a code needs the person's consent and the PKCE
+verifier of the request that made it. A **public** application holds no secret, so there is none to leak; if its software is
+copied, switch the application off and register a new one, and tell the people to revoke the old.
+
+**A person reports they did not agree to something.** The audit trail (`clients.consent_granted`, `clients.consent_revoked`,
+`clients.consent_denied`, `clients.user_app_registered`, `clients.redirect_changed`) names the application and the person by
+identifier and counts only, never an address, a description or a scope text. Ask the person to revoke it in their own list; it
+ends every token at once. A password change, "sign out everywhere", the organization ending everyone's sessions, a
+deactivated or suspended member and a member who leaves also end the grants of applications for people (unlike a machine
+application's).
+
+**Metrics.** `platform.clients.user_app.requests{result}` (started, refused), `platform.clients.user_app.decisions{result}`
+(allowed, denied), and the existing `platform.clients.auth.failures{reason}` (`wrong_flow` is an application of one kind asking
+for the other's grant) and `platform.clients.tokens{result}`. Never a client or a person as a tag.
+
+**The consent page** is `/oauth/authorize` of the web application. Behind a proxy it must be served by the web application
+(everything outside `/api`); it carries `frame-ancestors 'none'`, `X-Frame-Options: DENY`, `Cache-Control: no-store` and
+`Referrer-Policy: no-referrer`, so a proxy must not remove or replace them.
 
 ## Switching it off, and back
 

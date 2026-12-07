@@ -19,23 +19,27 @@ import org.springframework.stereotype.Component;
 class IdentityCleanup implements SmartLifecycle {
 
     private static final Logger LOG = LoggerFactory.getLogger(IdentityCleanup.class);
+    private static final java.time.Duration MIN_KEPT_REQUEST = java.time.Duration.ofHours(2);
 
     private final LoginSessions loginSessions;
     private final AuthorizationStore authorizations;
     private final AccountTokenRepository tokens;
     private final HandoffRepository handoffs;
     private final InvitationRetention invitations;
+    private final PendingRequestStore pendingRequests;
     private final Clock clock;
     private final IdentityProperties.Cleanup settings;
     private ScheduledExecutorService executor;
 
     IdentityCleanup(LoginSessions loginSessions, AuthorizationStore authorizations, AccountTokenRepository tokens,
-            HandoffRepository handoffs, InvitationRetention invitations, Clock clock, IdentityProperties properties) {
+            HandoffRepository handoffs, InvitationRetention invitations, PendingRequestStore pendingRequests,
+            Clock clock, IdentityProperties properties) {
         this.loginSessions = loginSessions;
         this.authorizations = authorizations;
         this.tokens = tokens;
         this.handoffs = handoffs;
         this.invitations = invitations;
+        this.pendingRequests = pendingRequests;
         this.clock = clock;
         this.settings = properties.cleanup();
     }
@@ -47,6 +51,10 @@ class IdentityCleanup implements SmartLifecycle {
         authorizations.purgeEmbedded(settings.keepEnded());
         int links = tokens.purgeExpiredBefore(clock.instant().minus(settings.keepEnded()));
         int switches = handoffs.purgeExpiredBefore(clock.instant().minus(settings.keepEnded()));
+        // Authorization requests of user applications that waited for a person: gone well after they ended (the
+        // database refuses to delete one younger than an hour).
+        pendingRequests.purgeEndedBefore(settings.keepEnded().compareTo(MIN_KEPT_REQUEST) < 0
+                ? MIN_KEPT_REQUEST : settings.keepEnded());
         int blanked = invitations.anonymiseClosedBefore(clock.instant().minus(settings.keepClosedInvitations()));
         if (blanked > 0) {
             LOG.info("Blanked the address of {} closed invitations", blanked);

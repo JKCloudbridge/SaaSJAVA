@@ -28,14 +28,23 @@ import java.util.UUID;
  * @param createdAt when it was registered
  * @param lastUsedAt when a secret of it was last used (at most one minute behind), or null if never
  * @param version the version read; a change carries it back
+ * @param kind {@code MACHINE} (acts as the member who registered it) or {@code USER_APP} (acts as each person who
+ *        consents; Sprint 31A)
+ * @param confidential whether it holds secrets; false for a public user application that proves itself with PKCE
+ * @param allowsRefresh whether a user application may be given refresh tokens
+ * @param redirectUris the exact addresses a user application may be sent back to (empty for a machine application)
+ * @param authorisedBy how many people have a user application authorised now, or null for a machine application; the
+ *        administrator sees a count and never which person
  */
 public record ConnectedAppView(@NotNull UUID id, @NotNull String clientId, @NotNull String name,
         @NotNull String description, @NotNull String state, boolean running, String stoppedReason, String actsAs,
         boolean actsAsYou, @NotNull List<String> scopes, List<String> objects, int tokenMinutes, int activeSecrets,
-        @NotNull Instant createdAt, Instant lastUsedAt, long version) {
+        @NotNull Instant createdAt, Instant lastUsedAt, long version, @NotNull String kind, boolean confidential,
+        boolean allowsRefresh, @NotNull List<String> redirectUris, Integer authorisedBy) {
 
     public ConnectedAppView {
         scopes = List.copyOf(scopes);
         objects = objects == null ? null : List.copyOf(objects);
+        redirectUris = List.copyOf(redirectUris);
     }
 }

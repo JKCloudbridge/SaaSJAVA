@@ -1799,6 +1799,75 @@
         "tags" : [ "Authentication" ]
       }
     },
+    "/api/v1/authorised-applications" : {
+      "get" : {
+        "description" : "For the signed-in member's own session. Name, description, hosts, what was agreed to, when and when last used. Never a token. NOT_FOUND on the platform host, for a request that is unknown, ended, answered or made on another host, and when user applications are switched off.",
+        "operationId" : "listAuthorisedApplications",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseListAuthorisedApplicationView"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "default" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description" : "Error. The code says what went wrong; the message is safe to show."
+          }
+        },
+        "summary" : "The applications the person has authorised",
+        "tags" : [ "Authorised applications" ]
+      }
+    },
+    "/api/v1/authorised-applications/{id}/revoke" : {
+      "post" : {
+        "description" : "For the signed-in member's own session, with the forgery token. The consent ends and every access token and refresh token the application holds for the person ends now. Another person's, an ended and an unknown authorisation answer alike. NOT_FOUND on the platform host, for a request that is unknown, ended, answered or made on another host, and when user applications are switched off.",
+        "operationId" : "revokeAuthorisedApplication",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseBoolean"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "default" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description" : "Error. The code says what went wrong; the message is safe to show."
+          }
+        },
+        "summary" : "Take an authorisation back",
+        "tags" : [ "Authorised applications" ]
+      }
+    },
     "/api/v1/automation/health" : {
       "get" : {
         "description" : "Counts of what waits, what retries, what was set aside, which events were given up on, which approvals have nobody to decide them or are overdue, and which mails are stuck, each with the place to look. Counts only: never a value of a record. Needs automation.view. Organization hosts only.",
@@ -10441,6 +10510,86 @@
         "tags" : [ "Numbering" ]
       }
     },
+    "/api/v1/oauth-requests/decide" : {
+      "post" : {
+        "description" : "For the signed-in member's own session, with the forgery token. Allow records the consent and answers the address to send the person to, with the one-time code; Deny answers the address with access_denied. The first answer wins. NOT_FOUND on the platform host, for a request that is unknown, ended, answered or made on another host, and when user applications are switched off. CONFLICT when the code could not be made.",
+        "operationId" : "decideAuthorizationRequest",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/DecideAuthorizationRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseAuthorizationDecisionView"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "default" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description" : "Error. The code says what went wrong; the message is safe to show."
+          }
+        },
+        "summary" : "Allow or deny an application",
+        "tags" : [ "Authorised applications" ]
+      }
+    },
+    "/api/v1/oauth-requests/read" : {
+      "post" : {
+        "description" : "For the signed-in member's own session. The application's name and description, the host the person will be sent back to, and what is asked in plain words, all from the server's own record of the request. NOT_FOUND on the platform host, for a request that is unknown, ended, answered or made on another host, and when user applications are switched off.",
+        "operationId" : "readAuthorizationRequest",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ReadAuthorizationRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseAuthorizationRequestView"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "default" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description" : "Error. The code says what went wrong; the message is safe to show."
+          }
+        },
+        "summary" : "What an application is asking of the person",
+        "tags" : [ "Authorised applications" ]
+      }
+    },
     "/api/v1/objects/{objectApiName}/form" : {
       "get" : {
         "description" : "What a screen needs to draw the list, the create form and the edit form of the object for this member, in one answer. Only the fields the member may read are described (the others are absent, not masked), restricted to what the record type offers, with what they may type, the comparisons a filter accepts and whether a list can be ordered by each. The layout is the object's page layout for the member's profile and the record type, reduced to what they see, or one the platform makes when the object has none. recordType describes the object for one of the record types the member may use (VALIDATION_ERROR at recordType for any other, answered like a type that does not exist); without it, recordId (the record being edited) decides by the type that record holds, and without both the member's default type does. layout names the page layout to draw (a record page names one); a name that is not a layout of the object is ignored and the member's own resolution decides. Presentation only: every request that follows is decided again. NOT_FOUND for an object that does not exist, that a platform module owns or that the caller may not read (all three answer alike). Also NOT_FOUND for a record they cannot reach. Organization hosts only.",
@@ -18601,6 +18750,24 @@
         },
         "required" : [ "data" ]
       },
+      "ApiResponseAuthorizationDecisionView" : {
+        "type" : "object",
+        "properties" : {
+          "data" : {
+            "$ref" : "#/components/schemas/AuthorizationDecisionView"
+          }
+        },
+        "required" : [ "data" ]
+      },
+      "ApiResponseAuthorizationRequestView" : {
+        "type" : "object",
+        "properties" : {
+          "data" : {
+            "$ref" : "#/components/schemas/AuthorizationRequestView"
+          }
+        },
+        "required" : [ "data" ]
+      },
       "ApiResponseAutomationHealthView" : {
         "type" : "object",
         "properties" : {
@@ -19058,6 +19225,18 @@
             "type" : "array",
             "items" : {
               "$ref" : "#/components/schemas/AttemptView"
+            }
+          }
+        },
+        "required" : [ "data" ]
+      },
+      "ApiResponseListAuthorisedApplicationView" : {
+        "type" : "object",
+        "properties" : {
+          "data" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/AuthorisedApplicationView"
             }
           }
         },
@@ -21445,6 +21624,84 @@
         },
         "required" : [ "attributes", "id", "occurredAt", "outcome", "source", "type" ]
       },
+      "AuthorisedApplicationView" : {
+        "type" : "object",
+        "properties" : {
+          "allowedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "description" : {
+            "type" : "string"
+          },
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "lastUsedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "redirectHosts" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "scopes" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/ConsentScopeView"
+            }
+          }
+        },
+        "required" : [ "allowedAt", "description", "id", "name", "redirectHosts", "scopes" ]
+      },
+      "AuthorizationDecisionView" : {
+        "type" : "object",
+        "properties" : {
+          "allowed" : {
+            "type" : "boolean"
+          },
+          "redirectTo" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "redirectTo" ]
+      },
+      "AuthorizationRequestView" : {
+        "type" : "object",
+        "properties" : {
+          "actingNote" : {
+            "type" : "string"
+          },
+          "alreadyAllowed" : {
+            "type" : "boolean"
+          },
+          "applicationDescription" : {
+            "type" : "string"
+          },
+          "applicationName" : {
+            "type" : "string"
+          },
+          "redirectHost" : {
+            "type" : "string"
+          },
+          "redirectNote" : {
+            "type" : "string"
+          },
+          "scopes" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/ConsentScopeView"
+            }
+          }
+        },
+        "required" : [ "actingNote", "applicationDescription", "applicationName", "redirectHost", "redirectNote", "scopes" ]
+      },
       "AuthorshipView" : {
         "type" : "object",
         "properties" : {
@@ -22599,6 +22856,12 @@
           "actingNote" : {
             "type" : "string"
           },
+          "authorizationRequestExample" : {
+            "type" : "string"
+          },
+          "authorizePath" : {
+            "type" : "string"
+          },
           "defaultTokenMinutes" : {
             "type" : "integer",
             "format" : "int32"
@@ -22611,6 +22874,10 @@
             "type" : "integer",
             "format" : "int32"
           },
+          "maxRedirectUris" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
           "maxTokenMinutes" : {
             "type" : "integer",
             "format" : "int32"
@@ -22618,6 +22885,9 @@
           "minTokenMinutes" : {
             "type" : "integer",
             "format" : "int32"
+          },
+          "redirectNote" : {
+            "type" : "string"
           },
           "scopes" : {
             "type" : "array",
@@ -22633,9 +22903,15 @@
           },
           "tokenRequestExample" : {
             "type" : "string"
+          },
+          "userAppNote" : {
+            "type" : "string"
+          },
+          "userApps" : {
+            "type" : "boolean"
           }
         },
-        "required" : [ "actingNote", "scopes", "stoppedNote", "tokenPath", "tokenRequestExample" ]
+        "required" : [ "actingNote", "authorizationRequestExample", "authorizePath", "redirectNote", "scopes", "stoppedNote", "tokenPath", "tokenRequestExample", "userAppNote" ]
       },
       "ConnectedAppDetail" : {
         "type" : "object",
@@ -22665,8 +22941,18 @@
           "actsAsYou" : {
             "type" : "boolean"
           },
+          "allowsRefresh" : {
+            "type" : "boolean"
+          },
+          "authorisedBy" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
           "clientId" : {
             "type" : "string"
+          },
+          "confidential" : {
+            "type" : "boolean"
           },
           "createdAt" : {
             "type" : "string",
@@ -22679,6 +22965,9 @@
             "type" : "string",
             "format" : "uuid"
           },
+          "kind" : {
+            "type" : "string"
+          },
           "lastUsedAt" : {
             "type" : "string",
             "format" : "date-time"
@@ -22687,6 +22976,12 @@
             "type" : "string"
           },
           "objects" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "redirectUris" : {
             "type" : "array",
             "items" : {
               "type" : "string"
@@ -22716,7 +23011,7 @@
             "format" : "int64"
           }
         },
-        "required" : [ "clientId", "createdAt", "description", "id", "name", "scopes", "state" ]
+        "required" : [ "clientId", "createdAt", "description", "id", "kind", "name", "redirectUris", "scopes", "state" ]
       },
       "ConnectorChoice" : {
         "type" : "object",
@@ -22766,6 +23061,24 @@
           }
         },
         "required" : [ "authKinds", "description", "key", "label", "platformEvents", "settings", "version" ]
+      },
+      "ConsentScopeView" : {
+        "type" : "object",
+        "properties" : {
+          "added" : {
+            "type" : "boolean"
+          },
+          "description" : {
+            "type" : "string"
+          },
+          "key" : {
+            "type" : "string"
+          },
+          "title" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "description", "key", "title" ]
       },
       "Counter" : {
         "type" : "object",
@@ -22941,10 +23254,20 @@
       "CreateConnectedAppRequest" : {
         "type" : "object",
         "properties" : {
+          "allowsRefresh" : {
+            "type" : "boolean"
+          },
+          "confidential" : {
+            "type" : "boolean"
+          },
           "description" : {
             "type" : "string",
             "maxLength" : 500,
             "minLength" : 0
+          },
+          "kind" : {
+            "type" : "string",
+            "pattern" : "^(MACHINE|USER_APP)$"
           },
           "name" : {
             "type" : "string",
@@ -22958,6 +23281,16 @@
               "pattern" : "^[A-Za-z][A-Za-z0-9_]{0,79}$"
             },
             "maxItems" : 50,
+            "minItems" : 0
+          },
+          "redirectUris" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string",
+              "maxLength" : 2048,
+              "minLength" : 0
+            },
+            "maxItems" : 5,
             "minItems" : 0
           },
           "scopes" : {
@@ -23716,6 +24049,20 @@
           }
         },
         "required" : [ "count", "objectApiName", "reason", "workflow" ]
+      },
+      "DecideAuthorizationRequest" : {
+        "type" : "object",
+        "properties" : {
+          "allow" : {
+            "type" : "boolean"
+          },
+          "request" : {
+            "type" : "string",
+            "maxLength" : 128,
+            "minLength" : 0
+          }
+        },
+        "required" : [ "request" ]
       },
       "DecisionChoice" : {
         "type" : "object",
@@ -26973,7 +27320,7 @@
             "$ref" : "#/components/schemas/ConnectedAppDetail"
           }
         },
-        "required" : [ "clientSecret", "detail" ]
+        "required" : [ "detail" ]
       },
       "NewSheetVersionRequest" : {
         "type" : "object",
@@ -28704,6 +29051,17 @@
           }
         },
         "required" : [ "field" ]
+      },
+      "ReadAuthorizationRequest" : {
+        "type" : "object",
+        "properties" : {
+          "request" : {
+            "type" : "string",
+            "maxLength" : 128,
+            "minLength" : 0
+          }
+        },
+        "required" : [ "request" ]
       },
       "ReasonRequest" : {
         "type" : "object",
@@ -32610,6 +32968,16 @@
               "pattern" : "^[A-Za-z][A-Za-z0-9_]{0,79}$"
             },
             "maxItems" : 50,
+            "minItems" : 0
+          },
+          "redirectUris" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string",
+              "maxLength" : 2048,
+              "minLength" : 0
+            },
+            "maxItems" : 5,
             "minItems" : 0
           },
           "scopes" : {
