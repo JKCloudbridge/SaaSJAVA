@@ -111,8 +111,7 @@ class UserAppPermissionCeilingIT extends UserAppSupport {
         Response limited = delegate.program().post(EMPLOYEE_RECORDS + "/query", "{}");
         Response unknown = delegate.program().post(OBJECTS + "/NoSuch__c/records/query", "{}");
         assertThat(limited.status()).isEqualTo(404);
-        assertThat(limited.body()).as("the same words as an object that does not exist").isEqualTo(
-                unknown.body().replace("NoSuch__c", "Employee__c"));
+        assertThat(words(limited)).as("the same words as an object that does not exist").isEqualTo(words(unknown));
     }
 
     @Test

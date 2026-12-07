@@ -40,8 +40,7 @@ class UserAppAuthorizationIT extends UserAppSupport {
         assertThat(app.secret()).startsWith("cs_");
         assertThat(JsonPath.<String>read(registered.body(), "$.data.app.kind")).isEqualTo("USER_APP");
         assertThat(JsonPath.<Integer>read(registered.body(), "$.data.app.authorisedBy")).isZero();
-        assertThat(JsonPath.<Object>read(registered.body(), "$.data.app.actsAs"))
-                .as("it acts as nobody in particular").isNull();
+        assertThat(registered.body()).as("it acts as nobody in particular").doesNotContain("\"actsAs\"");
         assertThat(JsonPath.<List<String>>read(registered.body(), "$.data.app.redirectUris")).contains(CALLBACK);
 
         // 1. The person arrives from the application's site: no cookie, so the platform only keeps the request.

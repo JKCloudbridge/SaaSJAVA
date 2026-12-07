@@ -46,7 +46,11 @@ import org.springframework.test.context.TestPropertySource;
     "logging.level.app.platform=DEBUG",
     "logging.level.org.springframework.security=DEBUG",
     "logging.level.org.springframework.web=DEBUG",
-    "logging.level.org.springframework.jdbc=DEBUG"})
+    "logging.level.org.springframework.jdbc=DEBUG",
+    // These two print the whole address of a request at debug, and the authorization endpoint carries the redirect
+    // address and the state in it. They are held at the shipped level; see the runbook of connected applications.
+    "logging.level.org.springframework.security.web.FilterChainProxy=INFO",
+    "logging.level.org.springframework.web.servlet.DispatcherServlet=INFO"})
 class UserAppLogsAreCleanIT extends UserAppSupport {
 
     static final String LOG_FILE = "target/it-logs/user-app-flows-clean.log";
@@ -118,13 +122,13 @@ class UserAppLogsAreCleanIT extends UserAppSupport {
         Caller program = new Caller(port, organization.host(), access, null);
         answers.add(program.post(EMPLOYEE_RECORDS + "/query", "{}"));
         answers.add(program.get("/api/v1/auth/me"));
+        Response refreshed = refresh(organization.host(), app, refresh);
+        answers.add(refreshed);
         answers.add(exchange(organization.host(), app, code, challenge.verifier(), redirect));
         answers.add(exchange(organization.host(), app, code, challenge().verifier(), redirect));
         answers.add(authorize(organization.host(), authorizeQuery(app.clientId(), redirect + "x", "records.read", state,
                 challenge())));
         answers.add(decide(person, pending, true));
-        Response refreshed = refresh(organization.host(), app, refresh);
-        answers.add(refreshed);
         answers.add(refresh(organization.host(), app, refresh));
         answers.add(person.get(AUTHORISED));
         answers.add(admin.get(CLIENTS));

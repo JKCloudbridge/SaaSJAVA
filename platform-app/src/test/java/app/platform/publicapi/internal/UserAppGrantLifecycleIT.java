@@ -8,6 +8,7 @@ import app.platform.testsupport.IdentityDb;
 import app.platform.testsupport.PlatformIntegrationTest;
 import app.platform.testsupport.TestApplication;
 import app.platform.testsupport.TestBrowser;
+import app.platform.testsupport.TestHttp;
 import app.platform.testsupport.TestHttp.Response;
 import app.platform.testsupport.TestOrganizations.Member;
 import app.platform.testsupport.TestOrganizations.Organization;
@@ -225,7 +226,9 @@ class UserAppGrantLifecycleIT extends UserAppSupport {
 
         try (TestApplication off = TestApplication.start("platform.identity.clients.user-apps.enabled=false")) {
             assertThat(s.program().onInstance(off.port()).get(OBJECTS).status()).isEqualTo(401);
-            assertThat(authorize(s.organization().host(), s.app(), CALLBACK, "records.read", "s", challenge())
+            assertThat(new TestHttp(off.port()).get(AUTHORIZE + "?" + authorizeQuery(s.app().clientId(), CALLBACK,
+                    "records.read", "s", challenge()), "Host", s.organization().host(),
+                    "X-Forwarded-For", freshSource())
                     .header("Location").orElse("")).doesNotContain("/oauth/authorize");
         }
         try (TestApplication off = TestApplication.start("platform.identity.clients.enabled=false")) {
@@ -261,7 +264,8 @@ class UserAppGrantLifecycleIT extends UserAppSupport {
         String secondToken = JsonPath.read(second.body(), "$.refresh_token");
         assertThat(secondToken).isNotEqualTo(first);
         IdentityDb.execute("update oauth2_authorization set refresh_rotated_at = now() - interval '5 minutes', "
-                + "updated_by = user_id where oauth_client_id = ?", UUID.fromString(s.app().id()));
+                + "updated_by = user_id, version = version + 1 where oauth_client_id = ?",
+                UUID.fromString(s.app().id()));
 
         Response replay = s.delegate().refreshNow(first);
 

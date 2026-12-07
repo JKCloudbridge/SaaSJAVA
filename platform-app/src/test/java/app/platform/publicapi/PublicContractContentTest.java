@@ -200,8 +200,9 @@ class PublicContractContentTest {
         assertThat(document.path("components").path("securitySchemes").path("bearerAuth").path("scheme").asString())
                 .isEqualTo("bearer");
         assertThat(document.path("components").path("securitySchemes").size())
-                .as("only what is true today: a bearer token and the client-credentials flow").isEqualTo(2);
+                .as("only what is true today: a bearer token, the client-credentials and the code flow").isEqualTo(3);
         assertThat(document.path("components").path("securitySchemes").has("clientCredentials")).isTrue();
+        assertThat(document.path("components").path("securitySchemes").has("authorizationCode")).isTrue();
     }
 
     @Test

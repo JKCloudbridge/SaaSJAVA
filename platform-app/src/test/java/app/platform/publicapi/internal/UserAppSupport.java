@@ -140,6 +140,11 @@ abstract class UserAppSupport extends ClientSupport {
         return JsonPath.read(decision.body(), "$.data.redirectTo");
     }
 
+    /** An error answer without the two identifiers that differ from one request to the next. */
+    protected static String words(Response answer) {
+        return answer.body().replaceAll("\"(requestId|traceId)\":\"[^\"]*\"", "");
+    }
+
     /** The value of a query parameter of an address, decoded; null when it is not there. */
     protected static String param(String address, String name) {
         String query = URI.create(address).getRawQuery();

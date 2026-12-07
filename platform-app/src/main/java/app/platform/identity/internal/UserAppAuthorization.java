@@ -284,9 +284,12 @@ class UserAppAuthorization {
                 new LinkedHashSet<>(request.scopes()), extra);
         try {
             Authentication result = withServerContext(http, () -> codeRequests.authenticate(asked));
-            if (result instanceof OAuth2AuthorizationCodeRequestAuthenticationToken issued
-                    && issued.getAuthorizationCode() != null) {
-                return issued.getAuthorizationCode().getTokenValue();
+            if (result instanceof OAuth2AuthorizationCodeRequestAuthenticationToken issued) {
+                // Read once: a second call is not known to give the same answer as the one that was checked.
+                var code = issued.getAuthorizationCode();
+                if (code != null) {
+                    return code.getTokenValue();
+                }
             }
         } catch (OAuth2AuthenticationException e) {
             // The library's reason (also its request-specific kind) is never shown or logged: it can quote the other

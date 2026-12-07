@@ -100,7 +100,8 @@ final class ApiSecurityHandlers {
                         response.setCharacterEncoding("UTF-8");
                         response.getWriter().write(REFUSED);
                     }
-                    case NOT_MINE -> {
+                    // NOT_MINE: the request is not a user application's.
+                    default -> {
                         response.setStatus(HttpStatus.FOUND.value());
                         response.setHeader(HttpHeaders.LOCATION, "/sign-in");
                     }

@@ -64,7 +64,7 @@ class UserAppRedirectIT extends UserAppSupport {
                 authorizeQuery(app.clientId(), CALLBACK + "?x=1", "records.read", "s", challenge()));
 
         assertThat(differentHost.status()).isEqualTo(differentPath.status()).isEqualTo(withQuery.status());
-        assertThat(differentHost.body()).isEqualTo(differentPath.body()).isEqualTo(withQuery.body());
+        assertThat(words(differentHost)).isEqualTo(words(differentPath)).isEqualTo(words(withQuery));
     }
 
     @Test

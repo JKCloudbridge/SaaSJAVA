@@ -255,7 +255,7 @@ create table oauth_pending_request (
     constraint oauth_pending_decision_pair check ((decided_at is null) = (outcome is null))
 );
 
-create unique index oauth_pending_request_hash on oauth_pending_request (request_hash);
+create unique index oauth_pending_request_hash on oauth_pending_request (request_hash) where deleted_at is null;
 create index oauth_pending_request_expiry on oauth_pending_request (expires_at);
 
 create trigger oauth_pending_request_row_guard before insert or update on oauth_pending_request

@@ -76,6 +76,12 @@ for the other's grant) and `platform.clients.tokens{result}`. Never a client or 
 (everything outside `/api`); it carries `frame-ancestors 'none'`, `X-Frame-Options: DENY`, `Cache-Control: no-store` and
 `Referrer-Policy: no-referrer`, so a proxy must not remove or replace them.
 
+**Debug logging.** At the shipped levels no redirect address or `state` reaches a log. Switching
+`org.springframework.web` or `org.springframework.security` to `DEBUG` writes the whole address of every request,
+including those of the authorization endpoint. Do not do that in a deployment with real applications, or hold
+`org.springframework.security.web.FilterChainProxy` and `org.springframework.web.servlet.DispatcherServlet` at `INFO`
+while you do.
+
 ## Switching it off, and back
 
 Set `PLATFORM_CLIENTS_ENABLED=false` and restart (or roll) the instances. Applications can no longer get or use tokens and
