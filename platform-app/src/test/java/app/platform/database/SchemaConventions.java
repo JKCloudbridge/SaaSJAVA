@@ -62,7 +62,11 @@ final class SchemaConventions {
     static final Set<String> PLATFORM_TABLES = Set.of("tenant", "platform_user", "user_credential", "login_session",
             "oauth2_authorization", "audit_record", "account_token", "mail_queue", "organization_handoff",
             "platform_role_assignment", "licence_type", "feature", "plan", "plan_licence", "plan_feature",
-            "subscription", "entitlement_override", "embedded_token", "subscription_notice", "retained_object");
+            "subscription", "entitlement_override", "embedded_token", "subscription_notice", "retained_object",
+            // Sprint 31A (ADR-0300): an authorization request of a user application is made before anybody has signed
+            // in, so like the authorization records it has no tenant column; it is found only by the hash of a secret
+            // and only on the host named in bound_tenant_id.
+            "oauth_pending_request");
 
     /** Tables whose policies may admit a system scope next to the tenant, and the scopes they may name. */
     static final Set<String> SYSTEM_SCOPE_TABLES = Set.of("outbox_event", "processed_event", "membership",

@@ -214,14 +214,16 @@ final class TokenAuthentication {
                 audit.bindingRefused(found.userId(), "platform_session_too_old");
                 throw new BadOpaqueTokenException("The token is not valid.");
             }
-            if (found.machine()) {
-                // A connected application: the registration, the switch and the plan feature are judged now, and
-                // the scopes and the object list only ever narrow (ADR-0269, ADR-0270).
+            if (found.application()) {
+                // A connected application of either kind (a machine application, or a user application acting for the
+                // person who consented): the registration, the switches and the plan feature are judged now, and for a
+                // user application the person's consent too; the scopes and the object list only ever narrow
+                // (ADR-0269, ADR-0270, ADR-0301).
                 MachineTokens.Live live = machine.check(found)
                         .orElseThrow(() -> new BadOpaqueTokenException("The token is not valid."));
                 attributes.put("scope", List.copyOf(live.scopes()));
                 attributes.put(PublicApiAccessFilter.SCOPE_ATTRIBUTE, List.copyOf(live.scopes()));
-                attributes.put(CLIENT_ATTRIBUTE, found.clientId());
+                attributes.put(CLIENT_ATTRIBUTE, live.clientId());
                 attributes.put(CLIENT_ROW_ATTRIBUTE, found.clientRowId().toString());
                 if (live.objects() != null) {
                     attributes.put(OBJECTS_ATTRIBUTE, List.copyOf(live.objects()));

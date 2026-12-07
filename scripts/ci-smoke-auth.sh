@@ -1394,8 +1394,8 @@ if [ -n "$mail" ]; then
   status="$(call "$base/api/public/v1/openapi")"
   [ "$status" = "200" ] || fail "the public contract answered $status without a token: $(head -c 300 "$body")"
   grep -Fq '"title" : "Public API"' "$body" || fail "the document served is not the public contract"
-  # The one internal address the contract may name is the token address of the client-credentials flow (Sprint 31).
-  if grep -F '"/api/v1/' "$body" | grep -Fv '"/api/v1/oauth2/token"' | grep -q .; then
+  # The only internal addresses the contract may name are the two of the authorization server (Sprints 31 and 31A).
+  if grep -F '"/api/v1/' "$body" | grep -Fv '"/api/v1/oauth2/token"' | grep -Fv '"/api/v1/oauth2/authorize"' | grep -q .; then
     fail "the public contract names an internal address"
   fi
   status="$(call_host="$client_host" call "$base/api/public/v1/objects")"
@@ -1572,4 +1572,74 @@ if [ -n "$mail" ]; then
   status="$(client_call -X DELETE "$base/api/v1/connected-apps/$limited_id")"
   [ "$status" = "200" ] || [ "$status" = "204" ] || fail "removing the limited application answered $status: $(cat "$body")"
   echo "ok: the webhook catalogue was served, hostile addresses were refused without repeating them, a webhook was made with its secret shown once and could not be switched on unverified, and a small limit was exceeded with a 429, Retry-After and the rate-limit headers and taken away again by the platform's reset"
+
+  # 39. User applications (Sprint 31A, ADR-0296 to ADR-0303): an administrator registers a public application with an exact
+  # redirect address, a request from another site (no cookie) is kept and sent to the consent page with a one-time identifier,
+  # an address that is not exactly registered is refused before any redirect, the person reads what is asked and allows,
+  # the application exchanges the code with its PKCE verifier (a wrong verifier and a second use are refused), calls the public
+  # API as the person, cannot reach the internal interface, and after the person revokes the token is refused at once.
+  # The ceiling of the person's permissions, the lifecycle, the hostile corpus and the logs are proved by the user
+  # application tests. Written carefully and NOT claimed to work until this job has run it.
+  ua_redirect="http://127.0.0.1/callback"
+  status="$(client_call -X POST -H "$group_json" \
+    -d '{"name":"Smoke people application","description":"","scopes":["objects.read","records.read"],"kind":"USER_APP","redirectUris":["'"$ua_redirect"'"],"confidential":false,"allowsRefresh":true}' \
+    "$base/api/v1/connected-apps")"
+  [ "$status" = "201" ] || fail "registering an application for people answered $status: $(cat "$body")"
+  ua_id="$(grep -o '"id":"[^"]*"' "$body" | head -1 | cut -d'"' -f4)"
+  ua_client="$(grep -o '"clientId":"ua_[^"]*"' "$body" | head -1 | cut -d'"' -f4)"
+  [ -n "$ua_id" ] && [ -n "$ua_client" ] || fail "the registration lacks an identifier: $(cat "$body")"
+  if grep -Fq '"clientSecret":"' "$body"; then fail "a public application was given a secret"; fi
+  ua_verifier="$(openssl rand -base64 48 | tr -d '=+/\n' | cut -c1-64)"
+  ua_challenge="$(printf '%s' "$ua_verifier" | openssl dgst -sha256 -binary | openssl base64 -A | tr '+/' '-_' | tr -d '=')"
+  ua_redirect_sent="http://127.0.0.1:53211/callback"
+  ua_query="response_type=code&client_id=$ua_client&scope=objects.read%20records.read&state=smoke-state&code_challenge=$ua_challenge&code_challenge_method=S256"
+  status="$(call_host="$client_host" call "$base/api/v1/oauth2/authorize?$ua_query&redirect_uri=http%3A%2F%2F127.0.0.1%3A53211%2Fcallback")"
+  [ "$status" = "302" ] || fail "the authorization request answered $status: $(cat "$body")"
+  ua_location="$(grep -i '^location:' "$headers" | head -1 | tr -d '\r' | cut -d' ' -f2)"
+  case "$ua_location" in /oauth/authorize\?request=*) ;; *) fail "the request was not sent to the consent page: $ua_location" ;; esac
+  ua_request="${ua_location#/oauth/authorize?request=}"
+  status="$(call_host="$client_host" call "$base/api/v1/oauth2/authorize?$ua_query&redirect_uri=http%3A%2F%2F127.0.0.1%3A53211%2Fother")"
+  if grep -qi '^location:' "$headers"; then fail "an address that is not registered was redirected to"; fi
+  status="$(call_host="$client_host" call -X POST -H "$group_json" -d '{"request":"'"$ua_request"'"}' "$base/api/v1/oauth-requests/read")"
+  [ "$status" = "401" ] || fail "the request was readable without a sign-in ($status)"
+  status="$(client_call -X POST -H "$group_json" -d '{"request":"'"$ua_request"'"}' "$base/api/v1/oauth-requests/read")"
+  [ "$status" = "200" ] || fail "reading the request answered $status: $(cat "$body")"
+  grep -Fq '"applicationName":"Smoke people application"' "$body" || fail "the screen does not name the application: $(cat "$body")"
+  grep -Fq '"alreadyAllowed":false' "$body" || fail "the first question was skipped: $(cat "$body")"
+  status="$(client_call -X POST -H "$group_json" -d '{"request":"'"$ua_request"'","allow":true}' "$base/api/v1/oauth-requests/decide")"
+  [ "$status" = "200" ] || fail "answering the request answered $status: $(cat "$body")"
+  ua_back="$(grep -o '"redirectTo":"[^"]*"' "$body" | head -1 | cut -d'"' -f4)"
+  case "$ua_back" in "$ua_redirect_sent"\?*) ;; *) fail "the person was not sent back to the address the application used" ;; esac
+  ua_code="$(printf '%s' "$ua_back" | sed -n 's/.*[?&]code=\([^&]*\).*/\1/p')"
+  [ -n "$ua_code" ] || fail "no code came back"
+  printf '%s' "$ua_back" | grep -Fq 'state=smoke-state' || fail "the application's own state did not come back"
+  status="$(call_host="$client_host" call -X POST -d "grant_type=authorization_code&code=$ua_code&redirect_uri=$ua_redirect_sent&client_id=$ua_client&code_verifier=wrong-wrong-wrong-wrong-wrong-wrong-wrong-wrong" "$base/api/v1/oauth2/token")"
+  [ "$status" = "400" ] || fail "a wrong verifier answered $status: $(cat "$body")"
+  status="$(call_host="$client_host" call -X POST -d "grant_type=authorization_code&code=$ua_code&redirect_uri=$ua_redirect_sent&client_id=$ua_client&code_verifier=$ua_verifier" "$base/api/v1/oauth2/token")"
+  [ "$status" = "200" ] || fail "the code exchange answered $status: $(cat "$body")"
+  ua_token="$(grep -o '"access_token":"[^"]*"' "$body" | head -1 | cut -d'"' -f4)"
+  ua_refresh="$(grep -o '"refresh_token":"[^"]*"' "$body" | head -1 | cut -d'"' -f4)"
+  [ -n "$ua_token" ] && [ -n "$ua_refresh" ] || fail "the exchange gave no token or no refresh token: $(cat "$body")"
+  status="$(call_host="$client_host" call -X POST -d "grant_type=authorization_code&code=$ua_code&redirect_uri=$ua_redirect_sent&client_id=$ua_client&code_verifier=$ua_verifier" "$base/api/v1/oauth2/token")"
+  [ "$status" = "400" ] || fail "a code used twice answered $status: $(cat "$body")"
+  status="$(call_host="$client_host" call -H "Authorization: Bearer $ua_token" "$base/api/public/v1/objects")"
+  [ "$status" = "200" ] || fail "the application's token answered $status at the public interface: $(cat "$body")"
+  status="$(call_host="$client_host" call -H "Authorization: Bearer $ua_token" "$base/api/v1/members")"
+  [ "$status" = "403" ] || fail "the application's token reached the internal interface ($status)"
+  status="$(call_host="$client_host" call -H "Authorization: Bearer $ua_token" "$base/api/v1/authorised-applications")"
+  [ "$status" = "403" ] || fail "the application's token reached the list of authorisations ($status)"
+  status="$(call_host="$client_host" call -X POST -d "grant_type=refresh_token&refresh_token=$ua_refresh&client_id=$ua_client" "$base/api/v1/oauth2/token")"
+  [ "$status" = "200" ] || fail "the refresh answered $status: $(cat "$body")"
+  ua_token="$(grep -o '"access_token":"[^"]*"' "$body" | head -1 | cut -d'"' -f4)"
+  status="$(client_call "$base/api/v1/authorised-applications")"
+  [ "$status" = "200" ] || fail "the person's list answered $status: $(cat "$body")"
+  ua_consent="$(grep -o '"id":"[^"]*"' "$body" | head -1 | cut -d'"' -f4)"
+  [ -n "$ua_consent" ] || fail "the person's list does not show the application: $(cat "$body")"
+  status="$(client_call -X POST -H "$group_json" -d '{}' "$base/api/v1/authorised-applications/$ua_consent/revoke")"
+  [ "$status" = "200" ] || fail "revoking answered $status: $(cat "$body")"
+  status="$(call_host="$client_host" call -H "Authorization: Bearer $ua_token" "$base/api/public/v1/objects")"
+  [ "$status" = "401" ] || fail "the token still worked after the person took the consent back ($status)"
+  status="$(client_call -X DELETE "$base/api/v1/connected-apps/$ua_id")"
+  [ "$status" = "200" ] || [ "$status" = "204" ] || fail "removing the application answered $status: $(cat "$body")"
+  echo "ok: an application for people was registered, a request from another site was kept and sent to consent, an address that was not registered was never redirected to, the person allowed, the code was exchanged only with the right verifier and once, the token acted for the person at the public interface and nowhere else, and after the person revoked it the token was refused"
 fi

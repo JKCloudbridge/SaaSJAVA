@@ -1,6 +1,7 @@
 package app.platform.identity.internal;
 
 import app.platform.identity.PlatformAuthenticationProvider;
+import app.platform.licensing.Entitlements;
 import com.nimbusds.jose.jwk.source.JWKSource;
 import com.nimbusds.jose.proc.SecurityContext;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -145,7 +146,7 @@ class IdentityConfiguration {
      */
     @Bean
     RegisteredClientRepository registeredClientRepository(IdentityProperties properties, ClientStore clientStore,
-            TransactionTemplate transaction) {
+            TransactionTemplate transaction, ClientProperties clientProperties, Entitlements entitlements) {
         IdentityProperties.Tokens tokens = properties.tokens();
         RegisteredClient client = RegisteredClient.withId(UUID.nameUUIDFromBytes(CLIENT_NAME.getBytes(
                 java.nio.charset.StandardCharsets.UTF_8)).toString())
@@ -167,8 +168,9 @@ class IdentityConfiguration {
                         .build())
                 .build();
         // The platform's own web client first, then the connected applications of the organization the host names
-        // (Sprint 31, ADR-0267): one repository, two sources, so the web client's flow is exactly what it was.
+        // (Sprint 31, ADR-0267; user applications Sprint 31A, ADR-0296): one repository, two sources, so the web
+        // client's flow is exactly what it was.
         return new CompositeRegisteredClients(List.of(new InMemoryRegisteredClientRepository(client),
-                new PersistentRegisteredClients(clientStore, transaction)));
+                new PersistentRegisteredClients(clientStore, transaction, clientProperties, tokens, entitlements)));
     }
 }

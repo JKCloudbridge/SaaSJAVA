@@ -100,6 +100,34 @@ class AuthAudit {
                 .with("client", clientId).with("source", source));
     }
 
+    // ---- user applications (Sprint 31A, ADR-0303): identifiers and counts, never an address, a description, a scope
+    // text, a state, a code or a token ----
+
+    void userAppRegistered(UUID actor, String clientId, int scopes, int addresses, boolean confidential) {
+        write(AuditRecord.of("clients.user_app_registered", AuditOutcome.SUCCESS).forUser(actor)
+                .with("client", clientId).with("scopes", Integer.toString(scopes))
+                .with("addresses", Integer.toString(addresses)).with("confidential", Boolean.toString(confidential)));
+    }
+
+    void userAppAddressesChanged(UUID actor, String clientId, int added, int ended) {
+        write(AuditRecord.of("clients.redirect_changed", AuditOutcome.SUCCESS).forUser(actor).with("client", clientId)
+                .with("added", Integer.toString(added)).with("ended", Integer.toString(ended)));
+    }
+
+    void consentGranted(UUID user, String clientId, int scopes, boolean more) {
+        write(AuditRecord.of("clients.consent_granted", AuditOutcome.SUCCESS).forUser(user).with("client", clientId)
+                .with("scopes", Integer.toString(scopes)).with("more", Boolean.toString(more)));
+    }
+
+    void consentDenied(UUID user, String clientId) {
+        write(AuditRecord.of("clients.consent_denied", AuditOutcome.DENIED).forUser(user).with("client", clientId));
+    }
+
+    void consentRevoked(UUID user, String clientId, int tokensEnded) {
+        write(AuditRecord.of("clients.consent_revoked", AuditOutcome.SUCCESS).forUser(user).with("client", clientId)
+                .with("tokens_ended", Integer.toString(tokensEnded)));
+    }
+
     void tokenIssued(UUID userId, String grant, String clientId) {
         write(AuditRecord.of("auth.token.issued", AuditOutcome.SUCCESS).forUser(userId)
                 .with("grant", grant).with("client", clientId));

@@ -62,22 +62,50 @@ final class ApiSecurityHandlers {
      * The authorization endpoint without a sign-in sends the browser to the sign-in page; every other authorization
      * server endpoint answers 401 in the error model. The redirect is relative on purpose: the page lives on the same
      * host the person is on, which the API cannot always name (behind the development proxy it sees another address).
+     *
+     * <p>A request of a <em>user application</em> (Sprint 31A, ADR-0300) is different: it never has a sign-in (its
+     * navigation starts on another site, so no session cookie arrives, and the session is never read for it), so it is
+     * kept as a pending request and the browser is sent to the consent page of the platform's own web app, where the
+     * person signs in if they must and answers. A request of that kind that cannot go on is refused with one answer
+     * that
+     * names no part of it and redirects nowhere.
      */
     static final class AuthorizeEntryPoint implements AuthenticationEntryPoint {
 
-        private final EntryPoint fallback;
+        private static final String REFUSED = "{\"error\":\"invalid_request\","
+                + "\"error_description\":\"The request is not valid.\"}";
 
-        AuthorizeEntryPoint(EntryPoint fallback) {
+        private final EntryPoint fallback;
+        private final UserAppAuthorization userApps;
+
+        AuthorizeEntryPoint(EntryPoint fallback, UserAppAuthorization userApps) {
             this.fallback = fallback;
+            this.userApps = userApps;
         }
 
         @Override
         public void commence(HttpServletRequest request, HttpServletResponse response,
                 AuthenticationException exception) throws IOException {
             if (ApiPaths.OAUTH2_AUTHORIZE.equals(request.getRequestURI()) && "GET".equals(request.getMethod())) {
-                response.setStatus(HttpStatus.FOUND.value());
-                response.setHeader(HttpHeaders.LOCATION, "/sign-in");
+                UserAppAuthorization.Begin begin = userApps.begin(request);
                 response.setHeader(HttpHeaders.CACHE_CONTROL, "no-store");
+                switch (begin.outcome()) {
+                    case REDIRECT -> {
+                        response.setStatus(HttpStatus.FOUND.value());
+                        response.setHeader(HttpHeaders.LOCATION, begin.location());
+                    }
+                    case REFUSED -> {
+                        response.setStatus(HttpStatus.BAD_REQUEST.value());
+                        response.setContentType("application/json");
+                        response.setCharacterEncoding("UTF-8");
+                        response.getWriter().write(REFUSED);
+                    }
+                    // NOT_MINE: the request is not a user application's.
+                    default -> {
+                        response.setStatus(HttpStatus.FOUND.value());
+                        response.setHeader(HttpHeaders.LOCATION, "/sign-in");
+                    }
+                }
                 return;
             }
             fallback.commence(request, response, exception);
