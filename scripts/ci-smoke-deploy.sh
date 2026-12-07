@@ -103,7 +103,10 @@ took="$(( $(date +%s) - began ))"
 code="$(docker inspect -f '{{.State.ExitCode}}' smoke-validate)"
 [ "$took" -lt 55 ] || fail "the stop took $took seconds"
 [ "$code" = "0" ] || [ "$code" = "143" ] || fail "the application ended with exit code $code"
-docker logs smoke-validate 2>&1 | grep -q 'Not ready any more' || fail "the shutdown delay was not logged"
+# Into a file first: piped straight into grep -q, the first match closes the pipe while the logs are still being
+# written, and with pipefail that reads as a failure although the line was found.
+docker logs smoke-validate > stop.log 2>&1
+grep -q 'Not ready any more' stop.log || { tail -n 60 stop.log; fail "the shutdown delay was not logged"; }
 docker rm smoke-validate >/dev/null
 echo "ok: a stop was orderly (it took $took seconds)"
 
@@ -121,4 +124,4 @@ echo "ok: an application on a database that is behind its release refuses to sta
 
 owner_sql platform -c "drop database smoke_job" >/dev/null
 owner_sql platform -c "drop database smoke_behind" >/dev/null
-rm -f job.log job2.log behind.log
+rm -f job.log job2.log behind.log stop.log
