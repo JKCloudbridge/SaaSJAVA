@@ -2611,8 +2611,9 @@ form + .detail-section {
 
 .sheet-grid {
   position: relative;
-  height: var(--sheet-grid-height);
-  max-height: 70vh;
+  /* Never less than the plain height; on a taller screen it takes what the page leaves, so no empty band is left below it. */
+  height: max(var(--sheet-grid-height), calc(100vh - var(--sheet-grid-reserve)));
+  max-height: none;
   overflow: auto;
   border: var(--border-width) solid var(--color-border-strong);
   border-radius: var(--radius-md);

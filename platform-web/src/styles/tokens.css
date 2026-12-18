@@ -83,6 +83,8 @@
   --field-min-width: 10rem;
   --cell-max-width: 20rem;
   --sheet-grid-height: 30rem;
+  /* What the page keeps above and below the sheet (shell, strip, title band, tabs, toolbar, formula line, hint): the sheet takes the rest of a taller screen. */
+  --sheet-grid-reserve: 24rem;
   --sheet-input-min-width: 4rem;
   --sheet-page-portrait-width: 210mm;
   --sheet-page-landscape-width: 297mm;
