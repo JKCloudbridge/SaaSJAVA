@@ -322,6 +322,19 @@ public final class ApiPaths {
     public static final String CONNECTED_APPS = V1 + "/connected-apps";
 
     /**
+     * The authorization requests of user applications that wait for the person to answer (Sprint 31A, ADR-0300): read
+     * what is asked, and decide. Internal, for the person's own session only: a token of any application never reaches
+     * it. Both steps are POST so that the request identifier travels in a body and reaches no log.
+     */
+    public static final String OAUTH_REQUESTS = V1 + "/oauth-requests";
+
+    /**
+     * The applications the signed-in person has authorised, and taking that back (Sprint 31A, ADR-0299). Internal, for
+     * the person's own session only.
+     */
+    public static final String AUTHORISED_APPS = V1 + "/authorised-applications";
+
+    /**
      * The webhook subscriptions of the organization the host names (Sprint 32, ADR-0274): list, make, change, switch,
      * rotate the signing secret, test, remove, and the delivery log with replay. Internal; a token of a connected
      * application never reaches it.

@@ -124,5 +124,10 @@ platform:
       iterations: 1
     cookies:
       secure: false
+    clients:
+      # Applications that act for a person who consents (Sprint 31A) are off by default; the tests of them need them on,
+      # and the tests of the switch start an instance with it off.
+      user-apps:
+        enabled: true
     signing:
       ephemeral: true

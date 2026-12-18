@@ -17,6 +17,8 @@ import java.util.List;
  * @param objects the only objects it may use, or absent for every object its member may reach
  * @param tokenMinutes how long its tokens live
  * @param version the version read; the change is refused when the application has another version now
+ * @param redirectUris for a user application, the addresses it may be sent back to from now on (an old one that is not
+ *        listed ends); absent to leave them as they are
  */
 public record UpdateConnectedAppRequest(
         @NotBlank @Size(max = 80) String name,
@@ -24,11 +26,13 @@ public record UpdateConnectedAppRequest(
         @NotNull @Size(min = 1, max = 10) List<@NotBlank @Size(max = 40) String> scopes,
         @Size(max = 50) List<@Pattern(regexp = "^[A-Za-z][A-Za-z0-9_]{0,79}$") String> objects,
         @NotNull Integer tokenMinutes,
-        long version) {
+        long version,
+        @Size(max = 5) List<@NotBlank @Size(max = 2048) String> redirectUris) {
 
     public UpdateConnectedAppRequest {
         scopes = scopes == null ? null : List.copyOf(scopes);
         objects = objects == null ? null : List.copyOf(objects);
+        redirectUris = redirectUris == null ? null : List.copyOf(redirectUris);
     }
 
     /** Prints nothing typed: the name and the description are an administrator's words. */

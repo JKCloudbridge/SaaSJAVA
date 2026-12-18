@@ -12,10 +12,17 @@ import { useListScreen } from "@/components/ui/lists/useListScreen";
 import { api } from "@/lib/api/client";
 import { failureFromResponse } from "@/lib/api/errors";
 import {
+  actsAsWords,
+  addressesText,
+  authorisedWords,
   isSwitchedOff,
+  isUserApp,
+  KIND_MACHINE,
+  KIND_USER_APP,
   lastUsedWords,
   objectsText,
   objectsWords,
+  parseAddresses,
   parseObjects,
   secretEnded,
   stateWords,
@@ -42,6 +49,12 @@ interface FormValues {
   scopes: string[];
   objects: string[] | undefined;
   tokenMinutes: number | undefined;
+  /** The kind of a new application; an application that exists keeps its own. */
+  kind: string;
+  /** The addresses of an application for people; none for the organization's own software. */
+  redirectUris: string[];
+  confidential: boolean;
+  allowsRefresh: boolean;
 }
 
 /**
@@ -137,17 +150,27 @@ export function ConnectedAppsPanel() {
           scopes: values.scopes,
           objects: values.objects,
           tokenMinutes: values.tokenMinutes,
+          kind: values.kind,
+          redirectUris: values.kind === KIND_USER_APP ? values.redirectUris : undefined,
+          confidential: values.kind === KIND_USER_APP ? values.confidential : undefined,
+          allowsRefresh: values.kind === KIND_USER_APP ? values.allowsRefresh : undefined,
         },
       });
+      let text = "The connected application was registered.";
       if (result.response.ok && result.data) {
         // Kept in memory only until the dialog closes; never returned from this function or stored anywhere else.
-        setSecret(result.data.data.clientSecret);
+        // An application that cannot keep a secret has none to show.
+        const made = result.data.data.clientSecret;
+        if (made) {
+          setSecret(made);
+          text = "The connected application was registered. Its secret is shown once.";
+        }
         screen.back(true);
       }
       return {
         error: result.error,
         response: result.response,
-        text: "The connected application was registered. Its secret is shown once.",
+        text,
         problem: result.response.ok ? undefined : await refusal(result.error, result.response),
       };
     });
@@ -164,6 +187,7 @@ export function ConnectedAppsPanel() {
           objects: values.objects,
           tokenMinutes: values.tokenMinutes ?? latest.tokenMinutes ?? 0,
           version: latest.version ?? 0,
+          redirectUris: isUserApp(app) ? values.redirectUris : undefined,
         },
       });
       if (result.response.ok) {
@@ -311,9 +335,11 @@ export function ConnectedAppsPanel() {
                 <button type="button" className="button button-secondary" disabled={busy} onClick={() => setEditing(true)}>
                   Change
                 </button>
-                <button type="button" className="button button-secondary" disabled={busy} onClick={() => setRotating(true)}>
-                  Make a new secret
-                </button>
+                {item.confidential ? (
+                  <button type="button" className="button button-secondary" disabled={busy} onClick={() => setRotating(true)}>
+                    Make a new secret
+                  </button>
+                ) : null}
                 {isSwitchedOff(item) ? (
                   <button type="button" className="button button-secondary" disabled={busy} onClick={() => void switchTo(item, true)}>
                     Switch on
@@ -339,9 +365,30 @@ export function ConnectedAppsPanel() {
                 <Tag tone={item.running ? "ok" : "quiet"}>{item.running ? "Running" : "Stopped"}</Tag>{" "}
                 <span>{stateWords(item.state)}</span>
               </DetailItem>
-              <DetailItem label="Acts as" tone={item.actsAs ? undefined : "muted"}>
-                {item.actsAs ? (item.actsAsYou ? `${item.actsAs} (you)` : item.actsAs) : "A member who left"}
+              <DetailItem label="Kind">
+                {isUserApp(item) ? "For people (acts as each person who agrees)" : "Our own software"}
               </DetailItem>
+              <DetailItem label="Acts as" tone={isUserApp(item) || item.actsAs ? undefined : "muted"}>
+                {actsAsWords(item)}
+              </DetailItem>
+              {isUserApp(item) ? (
+                <>
+                  <DetailItem label="Authorised by">
+                    <span data-testid="connected-app-people">{authorisedWords(item)}</span>
+                  </DetailItem>
+                  <DetailItem label="Keeps a secret">{item.confidential ? "Yes" : "No: it proves itself with PKCE"}</DetailItem>
+                  <DetailItem label="Refresh tokens">{item.allowsRefresh ? "Allowed" : "Not allowed"}</DetailItem>
+                  <DetailItem label="Sent back to" wide>
+                    <ul data-testid="connected-app-addresses">
+                      {item.redirectUris.map((address) => (
+                        <li key={address}>
+                          <code>{address}</code>
+                        </li>
+                      ))}
+                    </ul>
+                  </DetailItem>
+                </>
+              ) : null}
               <DetailItem label="Scopes">{scopesWords(item)}</DetailItem>
               <DetailItem label="Objects" tone={item.objects ? undefined : "muted"}>
                 {objectsWords(item)}
@@ -363,6 +410,7 @@ export function ConnectedAppsPanel() {
               </p>
             ) : null}
           </DetailSection>
+          {item.confidential ? (
           <DetailSection title="Secrets">
             {detail && detail.app.id === item.id ? (
               detail.secrets.length === 0 ? (
@@ -406,16 +454,33 @@ export function ConnectedAppsPanel() {
             )}
             <p className="hint">A secret is shown once, when it is made, and cannot be shown again.</p>
           </DetailSection>
+          ) : null}
           {catalogue ? (
-            <DetailSection title="Asking for a token" stack>
-              <p className="hint">
-                The software asks for a token at <code>{catalogue.tokenPath}</code> on the host of this organization.
-              </p>
-              <div data-testid="connected-app-example">
-                {catalogue.tokenRequestExample.split("\n").map((line, index) => (
-                  <div key={index}>{line ? <code>{line}</code> : <br />}</div>
-                ))}
-              </div>
+            <DetailSection title={isUserApp(item) ? "Asking a person, then for a token" : "Asking for a token"} stack>
+              {isUserApp(item) ? (
+                <>
+                  <p className="hint">
+                    The software sends the person to <code>{catalogue.authorizePath}</code> on the host of this
+                    organization, then asks for a token at <code>{catalogue.tokenPath}</code>.
+                  </p>
+                  <div data-testid="connected-app-authorize-example">
+                    {catalogue.authorizationRequestExample.split("\n").map((line, index) => (
+                      <div key={index}>{line ? <code>{line}</code> : <br />}</div>
+                    ))}
+                  </div>
+                </>
+              ) : (
+                <>
+                  <p className="hint">
+                    The software asks for a token at <code>{catalogue.tokenPath}</code> on the host of this organization.
+                  </p>
+                  <div data-testid="connected-app-example">
+                    {catalogue.tokenRequestExample.split("\n").map((line, index) => (
+                      <div key={index}>{line ? <code>{line}</code> : <br />}</div>
+                    ))}
+                  </div>
+                </>
+              )}
             </DetailSection>
           ) : null}
         </DetailPage>
@@ -457,7 +522,7 @@ export function ConnectedAppsPanel() {
         sortPrimary
         columns={[
           { key: "scopes", header: "Scopes", kind: "muted", cell: (row) => scopesWords(row) },
-          { key: "actsAs", header: "Acts as", kind: "muted", cell: (row) => row.actsAs ?? "A member who left" },
+          { key: "actsAs", header: "Acts as", kind: "muted", cell: (row) => actsAsWords(row) },
           { key: "used", header: "Last used", kind: "muted", cell: (row) => lastUsedWords(row) },
           {
             key: "state",
@@ -567,6 +632,12 @@ interface FormProps {
 
 /** The form of a connected application: what it is, which scopes it holds, the objects it is limited to, how long its tokens live. */
 function AppForm({ title, submitLabel, catalogue, initial, busy, messages, onCancel, onSubmit }: FormProps) {
+  // The kind is chosen when an application is registered and never changes (the API holds it for good).
+  const [kind, setKind] = useState(initial?.kind ?? KIND_MACHINE);
+  const forPeople = kind === KIND_USER_APP;
+  const [addresses, setAddresses] = useState(addressesText(initial?.redirectUris));
+  const [confidential, setConfidential] = useState(initial?.confidential ?? true);
+  const [allowsRefresh, setAllowsRefresh] = useState(initial?.allowsRefresh ?? false);
   const [name, setName] = useState(initial?.name ?? "");
   const [description, setDescription] = useState(initial?.description ?? "");
   const [scopes, setScopes] = useState<string[]>(initial?.scopes ?? []);
@@ -585,6 +656,10 @@ function AppForm({ title, submitLabel, catalogue, initial, busy, messages, onCan
       scopes: catalogue.scopes.map((scope) => scope.key).filter((key) => scopes.includes(key)),
       objects: parseObjects(objects),
       tokenMinutes: Number.isFinite(parsed) ? parsed : undefined,
+      kind,
+      redirectUris: forPeople ? parseAddresses(addresses) : [],
+      confidential: forPeople ? confidential : true,
+      allowsRefresh: forPeople ? allowsRefresh : false,
     });
   };
 
@@ -606,7 +681,34 @@ function AppForm({ title, submitLabel, catalogue, initial, busy, messages, onCan
       }
     >
       <form id="connected-app-form" onSubmit={submit} noValidate autoComplete="off">
-        {initial ? null : (
+        {initial || !catalogue.userApps ? null : (
+          <fieldset className="field" data-testid="connected-app-kind">
+            <legend>What kind of application</legend>
+            <label>
+              <input
+                type="radio"
+                name="connected-app-kind"
+                checked={kind === KIND_MACHINE}
+                onChange={() => setKind(KIND_MACHINE)}
+              />{" "}
+              Our own software (it acts as you)
+            </label>
+            <label>
+              <input
+                type="radio"
+                name="connected-app-kind"
+                checked={kind === KIND_USER_APP}
+                onChange={() => setKind(KIND_USER_APP)}
+              />{" "}
+              Software for people (it acts as each person who agrees to it)
+            </label>
+          </fieldset>
+        )}
+        {initial ? null : forPeople ? (
+          <p className="hint" data-testid="connected-app-acting">
+            {catalogue.userAppNote}
+          </p>
+        ) : (
           <p className="hint" data-testid="connected-app-acting">
             {catalogue.actingNote} This application will act as the member who is signed in: you.
           </p>
@@ -623,6 +725,54 @@ function AppForm({ title, submitLabel, catalogue, initial, busy, messages, onCan
             </div>
           </DetailGrid>
         </DetailSection>
+        {forPeople ? (
+          <DetailSection title="Where people are sent back to" stack>
+            <div className="field">
+              <label htmlFor="connected-app-addresses">Addresses</label>
+              <textarea
+                id="connected-app-addresses"
+                value={addresses}
+                onChange={(event) => setAddresses(event.target.value)}
+                autoCapitalize="off"
+                spellCheck={false}
+              />
+              <span className="hint">
+                {catalogue.redirectNote} {`One address per line, at most ${catalogue.maxRedirectUris}.`}
+              </span>
+            </div>
+            {initial ? null : (
+              <>
+                <div className="field">
+                  <label>
+                    <input
+                      type="checkbox"
+                      checked={confidential}
+                      onChange={(event) => setConfidential(event.target.checked)}
+                    />{" "}
+                    It can keep a secret (software on a server)
+                  </label>
+                  <span className="hint">
+                    Leave this off for software that runs on a person&apos;s own device, such as a mobile application. It
+                    then holds no secret and proves itself with PKCE.
+                  </span>
+                </div>
+                <div className="field">
+                  <label>
+                    <input
+                      type="checkbox"
+                      checked={allowsRefresh}
+                      onChange={(event) => setAllowsRefresh(event.target.checked)}
+                    />{" "}
+                    It may be given refresh tokens
+                  </label>
+                  <span className="hint">
+                    A refresh token is replaced every time it is used; using a replaced one ends them all.
+                  </span>
+                </div>
+              </>
+            )}
+          </DetailSection>
+        ) : null}
         <DetailSection title="What it may do" stack>
           {catalogue.scopes.map((scope) => (
             <div className="field" key={scope.key}>

@@ -19,7 +19,7 @@ class ClientRulesTest {
         return new ClientStore.ClientRow(UUID.randomUUID(), "ca_abcdefghijklmnopqrstuvwx", "Name", "",
                 UUID.randomUUID(), UUID.randomUUID(), state, scopes, objects, 900, 0,
                 Instant.parse("2026-01-01T00:00:00Z"), "User A",
-                userStatus, membershipStatus, 1, null);
+                userStatus, membershipStatus, 1, null, ClientKind.MACHINE, true, false, List.of());
     }
 
     private static ClientStore.ClientRow row(List<String> scopes, List<String> objects) {

@@ -47,6 +47,23 @@ describe("UserMenu and creating an organization", () => {
     expect(screen.queryByRole("link", { name: "Create an organization" })).toBeNull();
   });
 
+  it("offers a signed-in person of an organization their list of authorised applications, and not on the platform's address", async () => {
+    shellApi();
+    const view = renderMenu();
+
+    expect(await screen.findByRole("link", { name: "Authorised applications" })).toHaveAttribute(
+      "href",
+      "/authorised-applications",
+    );
+    view.unmount();
+
+    shellApi({ platformHost: true });
+    renderMenu();
+    expect(await screen.findByTestId("user")).toHaveTextContent("User A");
+    await waitFor(() => expect(screen.getByRole("link", { name: "Create an organization" })).toBeInTheDocument());
+    expect(screen.queryByRole("link", { name: "Authorised applications" })).toBeNull();
+  });
+
   it("offers it to nobody who is not signed in", async () => {
     shellApi({
       platformHost: true,

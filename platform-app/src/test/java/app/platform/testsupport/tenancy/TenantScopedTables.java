@@ -845,6 +845,31 @@ public final class TenantScopedTables {
                         tenant, client, "sha256:" + "c".repeat(64), ActorId.SYSTEM.value(), ActorId.SYSTEM.value());
             });
 
+    /** One address a user application may be sent back to (Sprint 31A, V098). A probe row creates its application. */
+    public static final TenantScopedTable OAUTH_CLIENT_REDIRECT = new TenantScopedTable("oauth_client_redirect",
+            (connection, tenant) -> {
+                UUID client = probeUserApp(connection, tenant);
+                TenantFixtures.update(connection,
+                        "insert into oauth_client_redirect (tenant_id, client_row_id, uri, created_by, updated_by) "
+                                + "values (?, ?, 'https://app.example.test/callback', ?, ?)",
+                        tenant, client, ActorId.SYSTEM.value(), ActorId.SYSTEM.value());
+            });
+
+    /** What a person agreed to for a user application (Sprint 31A). A probe row creates its person and application. */
+    public static final TenantScopedTable OAUTH_CONSENT = new TenantScopedTable("oauth_consent",
+            (connection, tenant) -> {
+                UUID client = probeUserApp(connection, tenant);
+                UUID user = UUID.randomUUID();
+                TenantFixtures.update(connection,
+                        "insert into platform_user (id, email, display_name, created_by, updated_by) "
+                                + "values (?, ?, 'Probe', ?, ?)",
+                        user, "probe-" + user + "@example.test", ActorId.SYSTEM.value(), ActorId.SYSTEM.value());
+                TenantFixtures.update(connection,
+                        "insert into oauth_consent (tenant_id, client_row_id, user_id, scopes, created_by, "
+                                + "updated_by) values (?, ?, ?, array['records.read'], ?, ?)",
+                        tenant, client, user, ActorId.SYSTEM.value(), ActorId.SYSTEM.value());
+            });
+
     /** The connections of an organization to external systems (Sprint 26). Every probe uses its own name. */
     public static final TenantScopedTable INTEGRATION_CONNECTION = new TenantScopedTable("integration_connection",
             (connection, tenant) -> TenantFixtures.update(connection,
@@ -1168,7 +1193,7 @@ public final class TenantScopedTables {
             INTEGRATION_CONNECTION, INTEGRATION_MAPPING, INTEGRATION_MAPPING_VERSION, INTEGRATION_LINK,
             INTEGRATION_DELIVERY, INTEGRATION_ATTEMPT, INTEGRATION_FLOW_STATE, INTEGRATION_POLL, INTEGRATION_FILE,
             INTEGRATION_INBOUND_SEEN, SECRET_ENTRY, SECRET_VERSION, SECRET_USAGE, IDEMPOTENCY_RECORD,
-            OAUTH_CLIENT, OAUTH_CLIENT_SECRET,
+            OAUTH_CLIENT, OAUTH_CLIENT_SECRET, OAUTH_CLIENT_REDIRECT, OAUTH_CONSENT,
             SHEET_VERSION, SHEET_FILL,
             SHEET_FILL_VALUE,
             INSPECTION_PUBLICATION, INSPECTION_CHANGE_REQUEST, INSPECTION_CHANGE_COMMENT,
@@ -1235,6 +1260,18 @@ public final class TenantScopedTables {
                         + "array['records.read'], 900, ?, ?)",
                 client, tenant, "ca_" + UUID.randomUUID().toString().replace("-", "").substring(0, 24), membership,
                 user, ActorId.SYSTEM.value(), ActorId.SYSTEM.value());
+        return client;
+    }
+
+    /** A user application of the tenant for a probe row (it names no member); returns its row. */
+    private static UUID probeUserApp(java.sql.Connection connection, UUID tenant) throws java.sql.SQLException {
+        UUID client = UUID.randomUUID();
+        TenantFixtures.update(connection,
+                "insert into oauth_client (id, tenant_id, client_id, name, scopes, token_seconds, kind, "
+                        + "confidential, created_by, updated_by) values (?, ?, ?, 'probe', "
+                        + "array['records.read'], 900, 'USER_APP', false, ?, ?)",
+                client, tenant, "ua_" + UUID.randomUUID().toString().replace("-", "").substring(0, 24),
+                ActorId.SYSTEM.value(), ActorId.SYSTEM.value());
         return client;
     }
 

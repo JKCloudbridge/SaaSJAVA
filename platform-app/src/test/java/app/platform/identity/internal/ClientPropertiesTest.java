@@ -43,6 +43,36 @@ class ClientPropertiesTest {
     }
 
     @Test
+    void userApplicationsAreOffUntilTheirOwnSwitchIsTurnedOn() {
+        ClientProperties properties = defaults();
+
+        assertThat(properties.userApps().enabled()).isFalse();
+        assertThat(properties.allows(ClientKind.USER_APP)).isFalse();
+        assertThat(properties.allows(ClientKind.MACHINE)).isTrue();
+        assertThat(properties.userApps().requestLife()).isEqualTo(Duration.ofMinutes(10));
+        assertThat(properties.userApps().publicRefresh()).isTrue();
+    }
+
+    @Test
+    void theSwitchOfUserApplicationsDoesNothingWhileTheSwitchOfConnectedApplicationsIsOff() {
+        ClientProperties both = bound(java.util.Map.of("platform.identity.clients.user-apps.enabled", "true"));
+        ClientProperties noClients = bound(java.util.Map.of("platform.identity.clients.user-apps.enabled", "true",
+                "platform.identity.clients.enabled", "false"));
+
+        assertThat(both.allows(ClientKind.USER_APP)).isTrue();
+        assertThat(noClients.allows(ClientKind.USER_APP)).isFalse();
+        assertThat(noClients.allows(ClientKind.MACHINE)).isFalse();
+    }
+
+    @Test
+    void aRequestCannotWaitLongerThanThirtyMinutesOrLessThanOne() {
+        assertThatThrownBy(() -> new ClientProperties.UserApps(true, Duration.ofSeconds(30), true))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new ClientProperties.UserApps(true, Duration.ofMinutes(31), true))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
     void theKillSwitchCanBeTurnedOff() {
         assertThat(bound(java.util.Map.of("platform.identity.clients.enabled", "false")).enabled()).isFalse();
     }
@@ -64,9 +94,9 @@ class ClientPropertiesTest {
         ClientProperties ok = defaults();
 
         assertThatThrownBy(() -> new ClientProperties(true, ok.tokens(), 3, Duration.ofHours(25), 50, ok.failures(),
-                Duration.ofMinutes(1), 10)).isInstanceOf(IllegalArgumentException.class);
+                Duration.ofMinutes(1), 10, ok.userApps())).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> new ClientProperties(true, ok.tokens(), 3, Duration.ofHours(-1), 50, ok.failures(),
-                Duration.ofMinutes(1), 10)).isInstanceOf(IllegalArgumentException.class);
+                Duration.ofMinutes(1), 10, ok.userApps())).isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test
@@ -74,11 +104,11 @@ class ClientPropertiesTest {
         ClientProperties ok = defaults();
 
         assertThatThrownBy(() -> new ClientProperties(true, ok.tokens(), 0, Duration.ofHours(1), 50, ok.failures(),
-                Duration.ofMinutes(1), 10)).isInstanceOf(IllegalArgumentException.class);
+                Duration.ofMinutes(1), 10, ok.userApps())).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> new ClientProperties(true, ok.tokens(), 3, Duration.ofHours(1), 0, ok.failures(),
-                Duration.ofMinutes(1), 10)).isInstanceOf(IllegalArgumentException.class);
+                Duration.ofMinutes(1), 10, ok.userApps())).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> new ClientProperties(true, ok.tokens(), 3, Duration.ofHours(1), 50, ok.failures(),
-                Duration.ZERO, 10)).isInstanceOf(IllegalArgumentException.class);
+                Duration.ZERO, 10, ok.userApps())).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> new ClientProperties.Failures(0, Duration.ofMinutes(1), 10, Duration.ofMinutes(1)))
                 .isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> new ClientProperties.Failures(5, Duration.ZERO, 10, Duration.ofMinutes(1)))

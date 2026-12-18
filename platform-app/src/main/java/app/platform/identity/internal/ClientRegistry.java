@@ -20,6 +20,8 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
@@ -50,17 +52,20 @@ class ClientRegistry {
     private final Permissions permissions;
     private final Entitlements entitlements;
     private final ClientStore store;
+    private final ConsentStore consents;
     private final AuthorizationStore grants;
     private final AuthAudit audit;
     private final ClientProperties properties;
     private final Clock clock;
 
     ClientRegistry(Administration administration, Permissions permissions, Entitlements entitlements,
-            ClientStore store, AuthorizationStore grants, AuthAudit audit, ClientProperties properties, Clock clock) {
+            ClientStore store, ConsentStore consents, AuthorizationStore grants, AuthAudit audit,
+            ClientProperties properties, Clock clock) {
         this.administration = administration;
         this.permissions = permissions;
         this.entitlements = entitlements;
         this.store = store;
+        this.consents = consents;
         this.grants = grants;
         this.audit = audit;
         this.properties = properties;
@@ -81,11 +86,25 @@ class ClientRegistry {
                 50,
                 Words.ACTING,
                 Words.STOPPED,
-                Words.TOKEN_REQUEST));
+                Words.TOKEN_REQUEST,
+                properties.allows(ClientKind.USER_APP),
+                UserAppRedirects.MAX_ADDRESSES,
+                Words.REDIRECTS,
+                Words.USER_APP,
+                ApiPaths.OAUTH2_AUTHORIZE,
+                Words.AUTHORIZATION_REQUEST));
     }
 
     List<ConnectedAppView> list() {
-        return view("clients.list", own -> store.list().stream().map(row -> toView(row, own.userId())).toList());
+        return view("clients.list", own -> {
+            Map<UUID, Integer> people = properties.allows(ClientKind.USER_APP) ? consents.countsLive() : Map.of();
+            return store.list().stream().filter(row -> properties.allows(row.kind()))
+                    .map(row -> toView(row, own.userId(), peopleOf(row, people), row.lastUsedAt())).toList();
+        });
+    }
+
+    private static Integer peopleOf(ClientStore.ClientRow row, Map<UUID, Integer> people) {
+        return row.kind() == ClientKind.USER_APP ? people.getOrDefault(row.id(), 0) : null;
     }
 
     ConnectedAppDetail read(UUID id) {
@@ -95,7 +114,18 @@ class ClientRegistry {
     // ---- registering and changing ----
 
     NewClientSecret register(CreateConnectedAppRequest request) {
+        ClientKind kind = kindOf(request.kind());
+        if (!properties.allows(kind)) {
+            // Switched off: answers as if the thing did not exist, like every other part of it.
+            throw ApiException.notFound("This is not available at this address.");
+        }
+        if (kind == ClientKind.USER_APP) {
+            return manage("clients.register", own -> registerUserApp(own, request));
+        }
         return manage("clients.register", own -> {
+            if (request.redirectUris() != null && !request.redirectUris().isEmpty()) {
+                throw ApiException.validation("redirectUris", "Only an application for people has addresses.");
+            }
             List<String> scopes = scopesOf(request.scopes());
             List<String> objects = objectsOf(request.objects());
             int seconds = lifeOf(request.tokenMinutes());
@@ -125,9 +155,21 @@ class ClientRegistry {
             List<String> objects = objectsOf(request.objects());
             int seconds = lifeOf(request.tokenMinutes());
             String description = request.description() == null ? "" : request.description().strip();
+            int[] addresses = {0, 0};
+            if (before.kind() == ClientKind.USER_APP) {
+                requirePlainWords(request.name(), description);
+                if (request.redirectUris() != null) {
+                    addresses = changeAddresses(id, request.redirectUris(), own.userId());
+                }
+            } else if (request.redirectUris() != null && !request.redirectUris().isEmpty()) {
+                throw ApiException.validation("redirectUris", "Only an application for people has addresses.");
+            }
             if (!store.update(id, request.version(), request.name().strip(), description, scopes, objects, seconds,
                     own.userId())) {
                 throw new ApiException(ErrorCode.CONCURRENT_MODIFICATION);
+            }
+            if (addresses[0] + addresses[1] > 0) {
+                audit.userAppAddressesChanged(own.userId(), before.clientId(), addresses[0], addresses[1]);
             }
             // Narrowing takes effect at once: tokens already issued carry the old scopes (the registration is read at
             // every request as well, but the end of a token is the plain answer).
@@ -161,6 +203,11 @@ class ClientRegistry {
             ClientStore.ClientRow row = locked(id);
             store.endSecretsOf(id, "removed", own.userId());
             int ended = grants.revokeByClient(id, "client_removed", own.userId());
+            if (row.kind() == ClientKind.USER_APP) {
+                // What people agreed to ends with the application, and so do its addresses (ADR-0299).
+                consents.endAllOfClient(id, "removed", own.userId());
+                store.endRedirectsOf(id, "removed", own.userId());
+            }
             store.markRemoved(id, own.userId());
             audit.clientRemoved(own.userId(), row.clientId(), ended);
             return Boolean.TRUE;
@@ -176,6 +223,7 @@ class ClientRegistry {
     NewClientSecret rotate(UUID id, RotateClientSecretRequest request) {
         return manage("clients.rotate", own -> {
             ClientStore.ClientRow row = locked(id);
+            requireSecrets(row);
             int overlapHours = request == null || request.overlapHours() == null ? 0 : request.overlapHours();
             Duration overlap = Duration.ofHours(overlapHours);
             if (overlap.compareTo(properties.maxOverlap()) > 0) {
@@ -216,6 +264,7 @@ class ClientRegistry {
     ConnectedAppDetail revokeSecret(UUID id, UUID secretId) {
         return manage("clients.revoke_secret", own -> {
             ClientStore.ClientRow row = locked(id);
+            requireSecrets(row);
             ClientStore.SecretRow secret = store.findSecret(id, secretId)
                     .orElseThrow(() -> ApiException.notFound("This secret does not exist."));
             int tokens = 0;
@@ -296,7 +345,16 @@ class ClientRegistry {
     }
 
     private ClientStore.ClientRow found(UUID id) {
-        return store.find(id).orElseThrow(() -> ApiException.notFound("This connected application does not exist."));
+        // A user application answers as if it did not exist while its own switch is off.
+        return store.find(id).filter(row -> properties.allows(row.kind()))
+                .orElseThrow(() -> ApiException.notFound("This connected application does not exist."));
+    }
+
+    /** A public application holds no secret, so it has none to make, rotate or end. */
+    private static void requireSecrets(ClientStore.ClientRow row) {
+        if (!row.confidential()) {
+            throw new ApiException(ErrorCode.CONFLICT, "A public application holds no secret.");
+        }
     }
 
     /** The application, held for the rest of the transaction so that changes to it are made one at a time. */
@@ -321,7 +379,10 @@ class ClientRegistry {
             secrets.add(new ClientSecretView(secret.id(), secret.number(), stateOf(secret, now), secret.createdAt(),
                     secret.lastUsedAt(), endOf(secret)));
         }
-        return new ConnectedAppDetail(toView(row, caller), List.copyOf(secrets));
+        Integer people = row.kind() == ClientKind.USER_APP ? consents.countLive(row.id()) : null;
+        Instant lastUsed = row.kind() == ClientKind.USER_APP
+                ? consents.lastUsedOfClient(row.id()).orElse(null) : row.lastUsedAt();
+        return new ConnectedAppDetail(toView(row, caller, people, lastUsed), List.copyOf(secrets));
     }
 
     private static String stateOf(ClientStore.SecretRow secret, Instant now) {
@@ -338,12 +399,118 @@ class ClientRegistry {
         return secret.endedAt() != null ? secret.endedAt() : secret.expiresAt();
     }
 
-    private static ConnectedAppView toView(ClientStore.ClientRow row, UUID caller) {
+    private static ConnectedAppView toView(ClientStore.ClientRow row, UUID caller, Integer authorisedBy,
+            Instant lastUsedAt) {
         String stopped = !row.active() ? "disabled" : !row.memberCanAct() ? "member_not_active" : null;
+        // A user application acts as nobody in particular: no name, and never "you".
+        boolean asYou = row.userId() != null && row.userId().equals(caller);
         return new ConnectedAppView(row.id(), row.clientId(), row.name(), row.description(), row.state(),
-                stopped == null, stopped, blankToNull(row.actsAsName()), row.userId().equals(caller),
+                stopped == null, stopped, blankToNull(row.actsAsName()), asYou,
                 row.scopes(), row.objects(), row.tokenSeconds() / 60, row.activeSecrets(), row.createdAt(),
-                row.lastUsedAt(), row.version());
+                lastUsedAt, row.version(), row.kind().name(), row.confidential(), row.allowsRefresh(),
+                row.redirects(), authorisedBy);
+    }
+
+    // ---- user applications (Sprint 31A, ADR-0296, ADR-0297) ----
+
+    private static ClientKind kindOf(String requested) {
+        if (requested == null) {
+            return ClientKind.MACHINE;
+        }
+        return ClientKind.parse(requested)
+                .orElseThrow(() -> ApiException.validation("kind", "Choose machine or user application."));
+    }
+
+    /**
+     * Registers an application that acts for the people who consent. It acts as nobody in particular, so no member is
+     * named; its addresses are the only places a one-time code may go; a public one holds no secret.
+     */
+    private NewClientSecret registerUserApp(MembershipRepository.Own own, CreateConnectedAppRequest request) {
+        List<String> scopes = scopesOf(request.scopes());
+        List<String> objects = objectsOf(request.objects());
+        int seconds = lifeOf(request.tokenMinutes());
+        String description = request.description() == null ? "" : request.description().strip();
+        requirePlainWords(request.name(), description);
+        List<String> addresses = addressesOf(request.redirectUris());
+        boolean confidential = request.confidential() == null || request.confidential();
+        boolean refresh = Boolean.TRUE.equals(request.allowsRefresh());
+        if (!confidential && refresh && !properties.userApps().publicRefresh()) {
+            throw ApiException.validation("allowsRefresh",
+                    "This platform gives no refresh tokens to an application that cannot keep a secret.");
+        }
+        if (store.count() >= properties.maxPerOrganization()) {
+            throw new ApiException(ErrorCode.CONFLICT,
+                    "This organization has the most connected applications it may have.");
+        }
+        String clientId = ClientSecrets.newClientId(ClientKind.USER_APP);
+        UUID row = store.insert(ClientKind.USER_APP, clientId, request.name().strip(), description, null, null,
+                scopes, objects, seconds, confidential, refresh, own.userId());
+        addresses.forEach(address -> store.insertRedirect(row, address, own.userId()));
+        String secret = null;
+        if (confidential) {
+            secret = ClientSecrets.generate();
+            store.insertSecret(row, ClientSecrets.hash(secret), own.userId());
+            audit.clientSecretMade(own.userId(), clientId, false, 0, 0);
+        }
+        audit.userAppRegistered(own.userId(), clientId, scopes.size(), addresses.size(), confidential);
+        return new NewClientSecret(detail(found(row), own.userId()), secret);
+    }
+
+    /** The addresses a request lists: one to five, each registrable, without repeats. */
+    private static List<String> addressesOf(List<String> requested) {
+        List<String> addresses = requested == null ? List.of() : UserAppRedirects.distinct(requested);
+        if (addresses.isEmpty() || addresses.size() > UserAppRedirects.MAX_ADDRESSES) {
+            throw ApiException.validation("redirectUris", "Give from one to " + UserAppRedirects.MAX_ADDRESSES
+                    + " addresses.");
+        }
+        for (String address : addresses) {
+            Optional<String> problem = UserAppRedirects.problemWith(address);
+            if (problem.isPresent()) {
+                throw ApiException.validation("redirectUris", problem.get());
+            }
+        }
+        return addresses;
+    }
+
+    /**
+     * Puts the addresses of an application in line with the list: an address not listed any more ends, a new one is
+     * added, one that is listed already stays. @return how many were added and how many ended
+     */
+    private int[] changeAddresses(UUID id, List<String> requested, UUID actor) {
+        List<String> wanted = addressesOf(requested);
+        List<ClientStore.RedirectRow> current = store.redirectsOf(id);
+        int ended = 0;
+        for (ClientStore.RedirectRow row : current) {
+            if (!wanted.contains(row.uri())) {
+                store.endRedirect(row.id(), "replaced", actor);
+                ended++;
+            }
+        }
+        int added = 0;
+        for (String address : wanted) {
+            if (current.stream().noneMatch(row -> row.uri().equals(address))) {
+                store.insertRedirect(id, address, actor);
+                added++;
+            }
+        }
+        return new int[] {added, ended};
+    }
+
+    /**
+     * The name and the description of a user application are shown to people who are asked to trust it, so they are
+     * plain words: no markup, no control character and no web address (a person cannot be sent anywhere from the words,
+     * and the address they will be sent to is shown separately, from the registered one).
+     */
+    private static void requirePlainWords(String name, String description) {
+        for (String text : new String[] {name == null ? "" : name, description == null ? "" : description}) {
+            String lower = text.toLowerCase(java.util.Locale.ROOT);
+            boolean control = text.chars().anyMatch(c -> c < 0x20 || c == 0x7f);
+            if (text.indexOf('<') >= 0 || text.indexOf('>') >= 0 || control || lower.contains("://")
+                    || lower.contains("www.")) {
+                throw ApiException.validation("name",
+                        "Use plain words: no markup and no web addresses in the name or the description.");
+            }
+        }
     }
 
     private static String blankToNull(String text) {
@@ -364,6 +531,23 @@ class ClientRegistry {
                 + "Nothing is transferred automatically. Register a new application as another member (a dedicated "
                 + "integration member is best), give the software its new client identifier and secret, then remove "
                 + "this one.";
+
+        static final String REDIRECTS = "A user application is sent back only to an address you list here, exactly as "
+                + "you write it: https with a lower-case host, or a loopback address (http://127.0.0.1 or "
+                + "http://[::1], with no port) for a native application. No wildcard, no query, no fragment, no user "
+                + "information, no custom scheme. Register the exact path.";
+
+        static final String USER_APP = "A user application is software made by someone else that a person lets act "
+                + "for them. Each person is asked once and can take it back at any time. It acts as that person and "
+                + "can do only what that person may do, and only the scopes they agreed to; the scopes and the list of "
+                + "objects you choose here can only narrow it. You see how many people have authorised it, never "
+                + "which people. It needs no member of its own.";
+
+        static final String AUTHORIZATION_REQUEST = "GET " + ApiPaths.OAUTH2_AUTHORIZE + "?response_type=code"
+                + "&client_id=<client identifier>&redirect_uri=<one of the registered addresses>"
+                + "&scope=records.read&state=<random value>&code_challenge=<S256 challenge>"
+                + "&code_challenge_method=S256\n"
+                + "Host: <the address of your organization>";
 
         static final String TOKEN_REQUEST = "POST " + ApiPaths.OAUTH2_TOKEN + "\n"
                 + "Host: <the address of your organization>\n"

@@ -19,6 +19,8 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
  * @param lastUsedInterval the shortest time between two writes of "last used" for one application, so that no row
  *        becomes a hot spot
  * @param keptEndedSecrets how many ended secrets are kept in the list of an application (older ones are hidden)
+ * @param userApps the settings of the applications that act for a person who consents (Sprint 31A); a switch of their
+ *        own, off until an operator turns it on
  */
 @ConfigurationProperties("platform.identity.clients")
 record ClientProperties(
@@ -29,13 +31,46 @@ record ClientProperties(
         @DefaultValue("50") int maxPerOrganization,
         @DefaultValue Failures failures,
         @DefaultValue("1m") Duration lastUsedInterval,
-        @DefaultValue("10") int keptEndedSecrets) {
+        @DefaultValue("10") int keptEndedSecrets,
+        @DefaultValue UserApps userApps) {
 
     ClientProperties {
         if (maxActiveSecrets < 1 || maxActiveSecrets > 10 || maxPerOrganization < 1 || keptEndedSecrets < 0
                 || maxOverlap.isNegative() || maxOverlap.compareTo(Duration.ofHours(24)) > 0
                 || lastUsedInterval.isNegative() || lastUsedInterval.isZero()) {
             throw new IllegalArgumentException("platform.identity.clients: a value is outside its range");
+        }
+    }
+
+    /**
+     * Whether an application of the kind may be registered and used: user applications need their own switch on as well
+     * as the one of connected applications.
+     */
+    boolean allows(ClientKind kind) {
+        return enabled && (kind == ClientKind.MACHINE || userApps.enabled());
+    }
+
+    /**
+     * The applications that act for a person who consents (Sprint 31A, ADR-0296 to ADR-0303). The life of the tokens
+     * is the one of the web application's own sign-in ({@code platform.identity.tokens}: access, idle and absolute
+     * life of a refresh token); an application may be given a shorter access token with its registration.
+     *
+     * @param enabled whether user applications work at all ({@code PLATFORM_USER_APPS_ENABLED}, off by default): false
+     *        makes registering one answer {@code NOT_FOUND}, hides the ones that exist, makes the authorization and the
+     *        token endpoint answer as for a client that does not exist and stops live tokens
+     * @param requestLife how long an authorization request waits for the person to answer
+     * @param publicRefresh whether an application that cannot keep a secret (a public client) may be given refresh
+     *        tokens; false makes such an application ask again, which is silent while the consent and the person's
+     *        session exist
+     */
+    record UserApps(@DefaultValue("false") boolean enabled, @DefaultValue("10m") Duration requestLife,
+            @DefaultValue("true") boolean publicRefresh) {
+
+        UserApps {
+            if (requestLife.compareTo(Duration.ofMinutes(1)) < 0 || requestLife.compareTo(Duration.ofMinutes(30)) > 0) {
+                throw new IllegalArgumentException(
+                        "platform.identity.clients.user-apps.request-life: need 1m to 30m");
+            }
         }
     }
 

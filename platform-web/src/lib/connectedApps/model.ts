@@ -18,6 +18,50 @@ const SECRET_ENDED = "ENDED";
  */
 const MEMBER_STOPPED = "member_not_active";
 
+/**
+ * The two kinds of connected application, as the API names them (Sprint 31A): the organization's own software, which acts as
+ * the member who registered it, and software made by someone else, which acts as each person who agrees to it. They are
+ * the API's own values for its kind, not a list of anything the browser decides.
+ */
+export const KIND_MACHINE = "MACHINE";
+export const KIND_USER_APP = "USER_APP";
+
+/** Whether the application acts for the people who agree to it, and so has addresses and a count of people. */
+export function isUserApp(app: Pick<ConnectedApp, "kind">): boolean {
+  return app.kind === KIND_USER_APP;
+}
+
+/** Whom an application acts as, for a person: the member of a machine application, or the people who agree. */
+export function actsAsWords(app: Pick<ConnectedApp, "kind" | "actsAs" | "actsAsYou">): string {
+  if (isUserApp(app)) {
+    return "Each person who agrees to it";
+  }
+  if (!app.actsAs) {
+    return "A member who left";
+  }
+  return app.actsAsYou ? `${app.actsAs} (you)` : app.actsAs;
+}
+
+/** How many people have authorised an application: a count, never which people. */
+export function authorisedWords(app: Pick<ConnectedApp, "authorisedBy">): string {
+  const count = app.authorisedBy ?? 0;
+  return count === 1 ? "1 person" : `${count} people`;
+}
+
+/** The addresses typed in a form (one or more per line, or separated by commas or spaces); an empty box means none. */
+export function parseAddresses(text: string): string[] {
+  const addresses = text
+    .split(/[\s,;]+/)
+    .map((address) => address.trim())
+    .filter((address) => address.length > 0);
+  return Array.from(new Set(addresses));
+}
+
+/** Addresses for the box of a form. */
+export function addressesText(addresses: readonly string[] | undefined): string {
+  return (addresses ?? []).join("\n");
+}
+
 /** Whether the administrator switched the application off. */
 export function isSwitchedOff(app: Pick<ConnectedApp, "state">): boolean {
   return app.state === SWITCHED_OFF;

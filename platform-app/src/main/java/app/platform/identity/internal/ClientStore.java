@@ -32,19 +32,34 @@ class ClientStore {
      * @param membershipStatus the status of their membership of the organization
      * @param activeSecrets how many of its secrets work now
      * @param lastUsedAt the latest use of any of its secrets
+     * @param kind machine or user application (Sprint 31A)
+     * @param confidential whether it holds secrets (always for a machine application; a public user application, one
+     *        that cannot keep a secret, holds none and proves itself with PKCE)
+     * @param allowsRefresh whether it may be given refresh tokens (user applications only)
+     * @param redirects the addresses in use, in the order they were registered (user applications only)
      */
     record ClientRow(UUID id, String clientId, String name, String description, UUID membershipId, UUID userId,
             String state, List<String> scopes, List<String> objects, int tokenSeconds, long version,
             Instant createdAt, String actsAsName, String userStatus, String membershipStatus, int activeSecrets,
-            Instant lastUsedAt) {
+            Instant lastUsedAt, ClientKind kind, boolean confidential, boolean allowsRefresh,
+            List<String> redirects) {
 
         boolean active() {
             return "ACTIVE".equals(state);
         }
 
+        /**
+         * Whether the member a machine application acts as can still act; a user application has no such member (the
+         * person who consents is judged at every request), so the answer is always yes for it.
+         */
         boolean memberCanAct() {
-            return "ACTIVE".equals(userStatus) && MembershipRepository.ACTIVE.equals(membershipStatus);
+            return kind == ClientKind.USER_APP
+                    || ("ACTIVE".equals(userStatus) && MembershipRepository.ACTIVE.equals(membershipStatus));
         }
+    }
+
+    /** One address of a user application, with the identifier of its row. */
+    record RedirectRow(UUID id, String uri) {
     }
 
     /** One secret, as a hash and its marks. */
@@ -70,10 +85,14 @@ class ClientStore {
             + "(select count(*) from oauth_client_secret s where s.client_row_id = c.id and s.deleted_at is null "
             + "and s.ended_at is null and (s.expires_at is null or s.expires_at > now())) as active_secrets, "
             + "(select max(s.last_used_at) from oauth_client_secret s where s.client_row_id = c.id "
-            + "and s.deleted_at is null) as last_used_at";
+            + "and s.deleted_at is null) as last_used_at, c.kind, c.confidential, c.allows_refresh, "
+            + "coalesce((select string_agg(r.uri, ' ' order by r.created_at, r.id) from oauth_client_redirect r "
+            + "where r.client_row_id = c.id and r.ended_at is null and r.deleted_at is null), '') as redirects";
 
-    private static final String CLIENT_FROM = " from oauth_client c join platform_user u on u.id = c.user_id "
-            + "join membership m on m.id = c.membership_id ";
+    // A user application acts as nobody in particular, so the member and the person are joined only when there are
+    // some.
+    private static final String CLIENT_FROM = " from oauth_client c left join platform_user u on u.id = c.user_id "
+            + "left join membership m on m.id = c.membership_id ";
 
     private final JdbcClient jdbc;
 
@@ -88,24 +107,50 @@ class ClientStore {
                 .query(Integer.class).single();
     }
 
+    /** Registers a machine application: it acts as the member, for ever. */
     UUID insert(String clientId, String name, String description, UUID membershipId, UUID userId, List<String> scopes,
             List<String> objects, int tokenSeconds, UUID actor) {
+        return insert(ClientKind.MACHINE, clientId, name, description, membershipId, userId, scopes, objects,
+                tokenSeconds, true, false, actor);
+    }
+
+    /**
+     * Registers an application of either kind. A user application names no member (both are null); the database holds
+     * the ties between the kind and these columns, so a mistake here is refused there as well.
+     */
+    UUID insert(ClientKind kind, String clientId, String name, String description, UUID membershipId, UUID userId,
+            List<String> scopes, List<String> objects, int tokenSeconds, boolean confidential,
+            boolean allowsRefresh, UUID actor) {
         return jdbc.sql("insert into oauth_client (client_id, name, description, membership_id, user_id, scopes, "
-                        + "objects, token_seconds, created_by, updated_by) values (:clientId, :name, :description, "
-                        + ":membership, :user, string_to_array(:scopes, ','), "
+                        + "objects, token_seconds, kind, confidential, allows_refresh, created_by, updated_by) "
+                        + "values (:clientId, :name, :description, :membership, :user, "
+                        + "string_to_array(:scopes, ','), "
                         + "case when cast(:objects as text) is null then null "
-                        + "else string_to_array(:objects, ',') end, :seconds, :actor, :actor) returning id")
+                        + "else string_to_array(:objects, ',') end, :seconds, :kind, :confidential, :refresh, "
+                        + ":actor, :actor) returning id")
                 .param("clientId", clientId)
                 .param("name", name)
                 .param("description", description)
-                .param("membership", membershipId)
-                .param("user", userId)
+                .param("membership", membershipId, Types.OTHER)
+                .param("user", userId, Types.OTHER)
                 .param("scopes", String.join(",", scopes))
                 .param("objects", objects == null ? null : String.join(",", objects), Types.VARCHAR)
                 .param("seconds", tokenSeconds)
+                .param("kind", kind.name())
+                .param("confidential", confidential)
+                .param("refresh", allowsRefresh)
                 .param("actor", actor)
                 .query(UUID.class)
                 .single();
+    }
+
+    /** The kind of the application behind a row identifier, on the host of its organization only. */
+    Optional<ClientKind> kindOf(UUID id) {
+        return jdbc.sql("select kind from oauth_client where id = :id and deleted_at is null")
+                .param("id", id)
+                .query(String.class)
+                .optional()
+                .flatMap(ClientKind::parse);
     }
 
     List<ClientRow> list() {
@@ -131,10 +176,13 @@ class ClientStore {
                 .optional();
     }
 
-    /** The user an active application acts as, on the host of its organization only. */
+    /**
+     * The user an active machine application acts as, on the host of its organization only. A user application has no
+     * such user and is never found here: it cannot be given client credentials.
+     */
     Optional<UUID> actingMemberOfActive(UUID id) {
         return jdbc.sql("select user_id from oauth_client where id = :id and state = 'ACTIVE' "
-                        + "and deleted_at is null")
+                        + "and kind = 'MACHINE' and deleted_at is null")
                 .param("id", id)
                 .query(UUID.class)
                 .optional();
@@ -180,6 +228,48 @@ class ClientStore {
                         + "version = version + 1 where id = :id and deleted_at is null")
                 .param("actor", actor)
                 .param("id", id)
+                .update();
+    }
+
+    // ---- redirect addresses of a user application ----
+
+    /** Adds an address in use (the database refuses a sixth, and an address of a machine application). */
+    UUID insertRedirect(UUID clientRowId, String uri, UUID actor) {
+        return jdbc.sql("insert into oauth_client_redirect (client_row_id, uri, created_by, updated_by) "
+                        + "values (:client, :uri, :actor, :actor) returning id")
+                .param("client", clientRowId)
+                .param("uri", uri)
+                .param("actor", actor)
+                .query(UUID.class)
+                .single();
+    }
+
+    /** The addresses in use, in the order they were registered. */
+    List<RedirectRow> redirectsOf(UUID clientRowId) {
+        return jdbc.sql("select id, uri from oauth_client_redirect where client_row_id = :client "
+                        + "and ended_at is null and deleted_at is null order by created_at, id")
+                .param("client", clientRowId)
+                .query((rs, row) -> new RedirectRow(rs.getObject("id", UUID.class), rs.getString("uri")))
+                .list();
+    }
+
+    /** Ends one address; a row that has ended already is left as it is. */
+    void endRedirect(UUID id, String reason, UUID actor) {
+        jdbc.sql("update oauth_client_redirect set ended_at = now(), ended_reason = :reason, updated_by = :actor, "
+                        + "version = version + 1 where id = :id and ended_at is null")
+                .param("reason", reason)
+                .param("actor", actor)
+                .param("id", id)
+                .update();
+    }
+
+    /** Ends every address in use of an application. */
+    void endRedirectsOf(UUID clientRowId, String reason, UUID actor) {
+        jdbc.sql("update oauth_client_redirect set ended_at = now(), ended_reason = :reason, updated_by = :actor, "
+                        + "version = version + 1 where client_row_id = :client and ended_at is null")
+                .param("reason", reason)
+                .param("actor", actor)
+                .param("client", clientRowId)
                 .update();
     }
 
@@ -285,7 +375,15 @@ class ClientStore {
                 rs.getString("user_status"),
                 rs.getString("membership_status"),
                 rs.getInt("active_secrets"),
-                instant(rs, "last_used_at"));
+                instant(rs, "last_used_at"),
+                ClientKind.parse(rs.getString("kind")).orElse(ClientKind.MACHINE),
+                rs.getBoolean("confidential"),
+                rs.getBoolean("allows_refresh"),
+                spaced(rs.getString("redirects")));
+    }
+
+    private static List<String> spaced(String joined) {
+        return joined == null || joined.isEmpty() ? List.of() : List.copyOf(Arrays.asList(joined.split(" ")));
     }
 
     private static SecretRow secret(ResultSet rs, int row) throws SQLException {
