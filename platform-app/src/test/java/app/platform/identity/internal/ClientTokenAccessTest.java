@@ -57,6 +57,24 @@ class ClientTokenAccessTest {
         assertThat(ClientTokenAccessFilter.permits("/api/public/v1/objects\\..\\members")).isFalse();
     }
 
+    /**
+     * Sprint 31A (ADR-0301): the token of a user application carries the same attribute as a machine application's, so
+     * the
+     * same filter holds it to the public prefix; the consent and authorised-applications addresses, the management of
+     * applications and the authorization and token endpoints of the library are all outside it.
+     */
+    @Test
+    void theTokenOfAUserApplicationReachesThePublicPrefixAndNeitherTheConsentAddressesNorAnythingElse() {
+        assertThat(ClientTokenAccessFilter.clientOf(token(Map.of("cid", "ua_abcdefghijklmnopqrstuvwx"))))
+                .isEqualTo("ua_abcdefghijklmnopqrstuvwx");
+        assertThat(ClientTokenAccessFilter.permits("/api/public/v1/objects/Employee__c/records/query")).isTrue();
+        List.of("/api/v1/oauth-requests/read", "/api/v1/oauth-requests/decide", "/api/v1/authorised-applications",
+                "/api/v1/authorised-applications/x/revoke", "/api/v1/connected-apps", "/api/v1/connected-apps/x",
+                "/api/v1/oauth2/authorize", "/api/v1/oauth2/token", "/api/v1/oauth2/revoke", "/api/v1/auth/me",
+                "/oauth/authorize").forEach(path -> assertThat(ClientTokenAccessFilter.permits(path)).as(path)
+                        .isFalse());
+    }
+
     @Test
     void aCaseVariantOfThePrefixIsNotThePublicApi() {
         assertThat(ClientTokenAccessFilter.permits("/API/public/v1/objects")).isFalse();

@@ -104,6 +104,84 @@ shows what the member may read, limited by the application's list if it has one.
 A change made through a connected application is recorded in the organization's audit trail with the member **and the
 application** (`via_client`), so an administrator can tell your software's changes from a person's.
 
+### 2b. Applications for people: acting for a person who agrees
+
+Software made by someone else (a mobile application, a reporting tool of another company) that a **person** lets act for them
+uses the **authorization code flow with PKCE**. The application acts **as that person**, within what they agreed to, until they
+take it back; it can do only what that person may do, and only the scopes they agreed to (scope is necessary, never sufficient).
+There is no static key and no way to act as someone without their agreement.
+
+**1. Get registered.** An administrator of the organization registers your application in Setup, Connected applications, as
+software for people: its name and description (plain words), the scopes, and **the exact redirect addresses** it will be sent
+back to (up to five): `https` with a lower-case host, or `http://127.0.0.1/<path>` / `http://[::1]/<path>` for a native
+application (the port may vary and nothing else). No wildcard, no query, no fragment, no custom scheme. Register the exact
+path. You are given a client identifier that starts with `ua_` (different in each organization) and, if your application can
+keep a secret (a server), a client secret shown once. A native or mobile application keeps no secret and proves itself with PKCE.
+
+**2. Send the person to the organization's own host.**
+
+```
+GET /api/v1/oauth2/authorize?response_type=code
+    &client_id=<client identifier>
+    &redirect_uri=<exactly one of the registered addresses>
+    &scope=records.read%20objects.read
+    &state=<random value only you know>
+    &code_challenge=<S256 hash of your verifier, URL-safe Base64 without padding>
+    &code_challenge_method=S256
+Host: <the address of the organization>
+```
+
+`S256` is the only method and the challenge is required of every application. The person signs in if they must and is shown
+who is asking, what is asked in plain words and the **host** they will be sent to; they answer Allow or Deny. They are asked
+once for what you ask, and again only if you later ask for **more** (what they agreed to before is kept). Nothing is ever
+sent to an address that is not exactly registered; a request that cannot be used gets one answer that does not say which part
+was wrong, and no redirect.
+
+**3. The person is sent back to your address** with `code=<one-time code>&state=<your state>` (check the state), or with
+`error=access_denied&state=<your state>` if they denied. A code lives about two minutes and works once.
+
+**4. Exchange the code at the token address of the organization's own host.**
+
+```
+POST /api/v1/oauth2/token
+Host: <the address of the organization>
+Content-Type: application/x-www-form-urlencoded
+
+grant_type=authorization_code&code=<code>&redirect_uri=<the same address>&code_verifier=<your verifier>
+    &client_id=<client identifier>                       (a public application; a confidential one sends
+                                                          Authorization: Basic <identifier:secret> instead)
+```
+
+The answer has an opaque `access_token` (5 to 60 minutes; 15 by default; `expires_in` says), the `scope` the person agreed to,
+and, **if your application was allowed one**, a `refresh_token`. Send the access token as `Authorization: Bearer <token>` to
+the operations in section 5; it reaches `/api/public/v1/` and nothing else. A missing or wrong verifier, a code used twice, an
+expired code and a code made for another application all fail with `invalid_grant`.
+
+**5. Refresh.**
+
+```
+POST /api/v1/oauth2/token
+grant_type=refresh_token&refresh_token=<refresh token>&client_id=<client identifier>     (a public application)
+```
+
+A refresh token is **replaced every time it is used**: keep the new one. Using a replaced one again ends the whole family (all
+tokens of that person for your application) and the person is asked again. A refresh token ends after **8 hours unused** or **30
+days in all**. An application that was given none, or whose token ended, runs step 2 again: it is silent (no question) while
+the person's agreement and sign-in still exist.
+
+**What ends your access, at once:** the person revokes it in their list of authorised applications; they change their
+password, sign out everywhere, or are deactivated, suspended or leave the organization; an administrator switches your
+application off, narrows its scopes or removes it; or the organization loses the feature. A request then answers `401`, and a
+refresh answers `invalid_grant`. A scope the person did not agree to is `403`; an object outside your application's list
+answers as an object that does not exist.
+
+**Errors you will see at the authorization address** are shown by the platform itself (a `400` with `invalid_request` and no
+redirect) when the client or the address is wrong, and are sent to your registered address as `error=...` for a problem that
+does not concern the address (a missing challenge, an unknown scope). The token address answers `invalid_client` (`401`, one
+answer for every cause: unknown application, wrong secret, switched off, the other kind's flow), `invalid_grant` (`400`) or
+`invalid_scope` (`400`), and `429` with `Retry-After` after too many failed attempts. Keyed writes (`Idempotency-Key`) are kept
+apart for each application, so two applications used by one person never share a key.
+
 ## 3. What every answer looks like
 
 A success is `{"data": ...}`; a list of records adds `"pagination": {"limit", "hasMore", "nextCursor"}`. A failure is

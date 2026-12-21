@@ -357,6 +357,15 @@ platform:
     # max-active-secrets, max-overlap, max-per-organization, failures.*, last-used-interval, kept-ended-secrets).
     clients:
       enabled: ${PLATFORM_CLIENTS_ENABLED:true}
+      # User applications (Sprint 31A, ADR-0296 to ADR-0303): software made by someone else that a person lets act for
+      # them (OAuth authorization code with PKCE, a consent screen, refresh tokens). OFF by default, so that merging the
+      # sprint changes nothing for a deployment that does not want it; it also needs the switch above. false makes
+      # registering one answer NOT_FOUND, hides the ones that exist, makes the authorization and token endpoints answer
+      # as for a client that does not exist, and stops live tokens. Keys: request-life (how long a request waits for the
+      # person, 10m), public-refresh (whether an application that cannot keep a secret may be given refresh tokens).
+      # The life of the tokens is the web application's own (platform.identity.tokens).
+      user-apps:
+        enabled: ${PLATFORM_USER_APPS_ENABLED:false}
   publicapi:
     # The public API (Sprint 30, ADR-0244): a small, stable interface for other people's software under
     # /api/public/v1. false answers the whole prefix, the description included, with NOT_FOUND (the kill switch).

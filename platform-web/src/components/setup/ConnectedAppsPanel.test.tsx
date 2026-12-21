@@ -25,6 +25,12 @@ const CATALOGUE: ConnectedAppCatalogue = {
   actingNote: "The acting note, in the API's words.",
   stoppedNote: "The stopped guidance, in the API's words.",
   tokenRequestExample: "POST /token-path-from-the-api\nHost: <the address of your organization>\n\ngrant_type=client_credentials",
+  userApps: false,
+  maxRedirectUris: 5,
+  redirectNote: "The address note, in the API's words.",
+  userAppNote: "The note for software made by someone else, in the API's words.",
+  authorizePath: "/authorize-path-from-the-api",
+  authorizationRequestExample: "GET /authorize-path-from-the-api\nHost: <the address of your organization>",
 };
 
 const APP: ConnectedApp = {
@@ -41,6 +47,10 @@ const APP: ConnectedApp = {
   activeSecrets: 1,
   createdAt: "2026-11-01T09:00:00Z",
   version: 3,
+  kind: "MACHINE",
+  confidential: true,
+  allowsRefresh: false,
+  redirectUris: [],
 };
 
 const DETAIL: ConnectedAppDetail = {
@@ -307,5 +317,111 @@ describe("ConnectedAppsPanel", () => {
 
     signedIn(["clients.view", "clients.manage"], <ConnectedAppsPanel />);
     expect(await screen.findByRole("button", { name: "New connected application" })).toBeInTheDocument();
+  });
+});
+
+const PEOPLE_CATALOGUE: ConnectedAppCatalogue = { ...CATALOGUE, userApps: true };
+
+const PEOPLE_APP: ConnectedApp = {
+  ...APP,
+  id: "33333333-3333-4333-8333-333333333333",
+  clientId: "ua_exampleclientidentifier01",
+  name: "Mobile reports",
+  kind: "USER_APP",
+  confidential: false,
+  allowsRefresh: true,
+  actsAs: undefined,
+  redirectUris: ["https://app.example.test/callback", "http://127.0.0.1/cb"],
+  authorisedBy: 3,
+};
+
+describe("ConnectedAppsPanel: applications for people (Sprint 31A)", () => {
+  it("offers no choice of kind while applications for people are switched off", async () => {
+    api();
+    render(<ConnectedAppsPanel />);
+    await screen.findByTestId("connected-apps");
+
+    fireEvent.click(await screen.findByRole("button", { name: "New connected application" }));
+
+    expect(await screen.findByTestId("connected-app-acting")).toHaveTextContent("The acting note, in the API's words.");
+    expect(screen.queryByTestId("connected-app-kind")).toBeNull();
+    expect(screen.queryByLabelText("Addresses")).toBeNull();
+  });
+
+  it("registers an application for people with its addresses, and a public one has no secret to show", async () => {
+    const calls = fakeApi({
+      "GET /api/v1/connected-apps": () => json({ data: [] }),
+      "GET /api/v1/connected-apps/catalogue": () => json({ data: PEOPLE_CATALOGUE }),
+      "POST /api/v1/connected-apps": () =>
+        json({ data: { detail: { app: PEOPLE_APP, secrets: [] } } }, 201),
+    });
+    render(<ConnectedAppsPanel />);
+    await screen.findByTestId("connected-apps");
+    fireEvent.click(await screen.findByRole("button", { name: "New connected application" }));
+
+    fireEvent.click(await screen.findByLabelText(/Software for people/));
+    expect(screen.getByTestId("connected-app-acting")).toHaveTextContent("The note for software made by someone else");
+    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Mobile reports" } });
+    fireEvent.change(screen.getByLabelText("Addresses"), {
+      target: { value: "https://app.example.test/callback\nhttp://127.0.0.1/cb" },
+    });
+    fireEvent.click(screen.getByLabelText(/It can keep a secret/));
+    fireEvent.click(screen.getByLabelText(/It may be given refresh tokens/));
+    fireEvent.click(screen.getByLabelText(/First scope/));
+    fireEvent.click(screen.getByRole("button", { name: "Register the application" }));
+
+    await waitFor(() => expect(calls.some((call) => call.key === "POST /api/v1/connected-apps")).toBe(true));
+    const post = calls.find((call) => call.key === "POST /api/v1/connected-apps");
+    expect(JSON.parse(post?.body ?? "{}")).toMatchObject({
+      name: "Mobile reports",
+      kind: "USER_APP",
+      redirectUris: ["https://app.example.test/callback", "http://127.0.0.1/cb"],
+      confidential: false,
+      allowsRefresh: true,
+    });
+    expect(screen.queryByTestId("connected-app-secret-dialog")).toBeNull();
+  });
+
+  it("sends no addresses and no choice of secret for the organization's own software", async () => {
+    const calls = fakeApi({
+      "GET /api/v1/connected-apps": () => json({ data: [] }),
+      "GET /api/v1/connected-apps/catalogue": () => json({ data: PEOPLE_CATALOGUE }),
+      "POST /api/v1/connected-apps": () => json({ data: { detail: DETAIL, clientSecret: SECRET } }, 201),
+    });
+    render(<ConnectedAppsPanel />);
+    await screen.findByTestId("connected-apps");
+    fireEvent.click(await screen.findByRole("button", { name: "New connected application" }));
+    fireEvent.change(await screen.findByLabelText("Name"), { target: { value: "Reporting link" } });
+    fireEvent.click(screen.getByLabelText(/First scope/));
+    fireEvent.click(screen.getByRole("button", { name: "Register the application" }));
+
+    await screen.findByTestId("connected-app-secret-dialog");
+    const body = JSON.parse(calls.find((call) => call.key === "POST /api/v1/connected-apps")?.body ?? "{}");
+    expect(body.kind).toBe("MACHINE");
+    expect(body.redirectUris).toBeUndefined();
+    expect(body.confidential).toBeUndefined();
+  });
+
+  it("lists an application for people as acting as each person who agrees to it", async () => {
+    api([PEOPLE_APP], {}, { app: PEOPLE_APP, secrets: [] });
+    render(<ConnectedAppsPanel />);
+
+    const row = await screen.findByTestId("connected-app-row");
+
+    expect(row).toHaveTextContent("Mobile reports");
+    expect(row).toHaveTextContent("Each person who agrees to it");
+  });
+
+  it("shows the number of people and the addresses, never who, and offers no secret to a public application", async () => {
+    api([PEOPLE_APP], {}, { app: PEOPLE_APP, secrets: [] });
+    render(<ConnectedAppsPanel />);
+    const page = await openApp("Mobile reports");
+
+    expect(within(page).getByTestId("connected-app-people")).toHaveTextContent("3 people");
+    expect(within(page).getByTestId("connected-app-addresses")).toHaveTextContent("https://app.example.test/callback");
+    expect(within(page).getByTestId("connected-app-addresses")).toHaveTextContent("http://127.0.0.1/cb");
+    expect(within(page).queryByTestId("connected-app-secrets")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Make a new secret" })).toBeNull();
+    expect(within(page).getByTestId("connected-app-authorize-example")).toHaveTextContent("/authorize-path-from-the-api");
   });
 });

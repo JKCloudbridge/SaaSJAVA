@@ -42,9 +42,14 @@ final class ClientSecrets {
         return PREFIX + Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
     }
 
-    /** A new client identifier. */
+    /** A new client identifier of a machine application. */
     static String newClientId() {
-        StringBuilder text = new StringBuilder(CLIENT_ID_PREFIX);
+        return newClientId(ClientKind.MACHINE);
+    }
+
+    /** A new client identifier of the kind: {@code ca_} or {@code ua_} and 24 letters and digits. */
+    static String newClientId(ClientKind kind) {
+        StringBuilder text = new StringBuilder(kind.idPrefix());
         for (int i = 0; i < 24; i++) {
             text.append(ALPHABET.charAt(RANDOM.nextInt(ALPHABET.length())));
         }

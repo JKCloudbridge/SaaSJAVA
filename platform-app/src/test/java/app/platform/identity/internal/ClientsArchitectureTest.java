@@ -37,7 +37,12 @@ class ClientsArchitectureTest {
 
     private static final Path MAIN = Path.of("src/main/java/app/platform");
     private static final Pattern TABLE_STATEMENT = Pattern.compile(
-            "(?i)(from|join|into|update|delete\\s+from|table)\\s+(oauth_client|oauth_client_secret)\\b");
+            "(?i)(from|join|into|update|delete\\s+from|table)\\s+(oauth_client|oauth_client_secret|"
+                    + "oauth_client_redirect)\\b");
+    private static final Pattern CONSENT_TABLE = Pattern.compile(
+            "(?i)(from|join|into|update|delete\\s+from|table)\\s+oauth_consent\\b");
+    private static final Pattern PENDING_TABLE = Pattern.compile(
+            "(?i)(from|join|into|update|delete\\s+from|table)\\s+oauth_pending_request\\b");
     private static JavaClasses platform;
 
     @BeforeAll
@@ -65,12 +70,79 @@ class ClientsArchitectureTest {
 
         assertThat(offenders).as("classes that name a table of applications or secrets in a statement").isEmpty();
         assertThat(Files.readString(MAIN.resolve("identity/internal/ClientStore.java")))
-                .contains("from oauth_client c").contains("into oauth_client_secret");
+                .contains("from oauth_client c").contains("into oauth_client_secret")
+                .contains("into oauth_client_redirect");
+    }
+
+    @Test
+    void onlyTheConsentStoreNamesTheConsentTableAndOnlyThePendingStoreNamesThePendingRequests() throws IOException {
+        List<String> consentOffenders = sourcesMatching(CONSENT_TABLE).stream()
+                .map(path -> path.getFileName().toString()).filter(name -> !name.equals("ConsentStore.java")).toList();
+        List<String> pendingOffenders = sourcesMatching(PENDING_TABLE).stream()
+                .map(path -> path.getFileName().toString())
+                .filter(name -> !name.equals("PendingRequestStore.java")).toList();
+
+        assertThat(consentOffenders).as("classes that name the consent table in a statement").isEmpty();
+        assertThat(pendingOffenders).as("classes that name the table of pending requests in a statement").isEmpty();
+        assertThat(Files.readString(MAIN.resolve("identity/internal/ConsentStore.java")))
+                .contains("into oauth_consent");
+        assertThat(Files.readString(MAIN.resolve("identity/internal/PendingRequestStore.java")))
+                .contains("into oauth_pending_request");
+    }
+
+    @Test
+    void onlyTheServiceAndTheEntryPointBeginARequestAndNothingOutsideIdentityTouchesTheConsentOrPendingStores() {
+        noClasses().that().doNotHaveFullyQualifiedName(UserAppAuthorization.class.getName())
+                .and().doNotHaveFullyQualifiedName(ApiSecurityHandlers.AuthorizeEntryPoint.class.getName())
+                .should().callMethod(UserAppAuthorization.class, "begin", jakarta.servlet.http.HttpServletRequest.class)
+                .allowEmptyShould(true).check(platform);
+        noClasses().that().resideOutsideOfPackage("app.platform.identity..")
+                .should().dependOnClassesThat().haveFullyQualifiedName(ConsentStore.class.getName())
+                .allowEmptyShould(true).check(platform);
+        noClasses().that().resideOutsideOfPackage("app.platform.identity..")
+                .should().dependOnClassesThat().haveFullyQualifiedName(PendingRequestStore.class.getName())
+                .allowEmptyShould(true).check(platform);
+        noClasses().that().resideOutsideOfPackage("app.platform.identity..")
+                .should().dependOnClassesThat().haveFullyQualifiedName(UserAppAuthorization.class.getName())
+                .allowEmptyShould(true).check(platform);
+    }
+
+    @Test
+    void theSessionIsNeverReadForARequestOfAUserApplicationAndTheCodeIsMadeOnlyAfterTheConsent() throws IOException {
+        String repository = Files.readString(
+                MAIN.resolve("identity/internal/LoginSessionSecurityContextRepository.java"));
+        String service = Files.readString(MAIN.resolve("identity/internal/UserAppAuthorization.java"));
+
+        assertThat(repository).contains("namesAUserApplication(request)");
+        int resolve = repository.indexOf("private SecurityContext resolve(");
+        assertThat(resolve).isPositive();
+        assertThat(repository.indexOf("namesAUserApplication(request)", resolve))
+                .as("in resolve, the check comes before the cookie is read")
+                .isLessThan(repository.indexOf("AuthCookies.read", resolve));
+        assertThat(service.indexOf("consents.insert(")).as("the consent is written first")
+                .isLessThan(service.indexOf("issueCode(caller.userId()"));
+        assertThat(service.indexOf("pending.decide(")).as("the answer is taken before anything is made")
+                .isLessThan(service.indexOf("consents.insert("));
+    }
+
+    @Test
+    void theRulesForWhereACodeMayGoAreChosenByTheClientAndTheWebClientsRuleIsUntouched() throws IOException {
+        String chain = Files.readString(MAIN.resolve("identity/internal/SecurityConfiguration.java"));
+        String callback = Files.readString(MAIN.resolve("identity/internal/CallbackRedirectValidator.java"));
+
+        assertThat(chain).contains("new ClientAwareRedirectValidator(");
+        assertThat(callback).as("the web client's rule still names this host's callback and nothing else")
+                .contains("ApiPaths.AUTH_CALLBACK.equals(uri.getRawPath())").doesNotContain("UserAppRedirects");
+        noClasses().that().doNotHaveFullyQualifiedName(ClientAwareRedirectValidator.class.getName())
+                .and().doNotHaveFullyQualifiedName(UserAppAuthorization.class.getName())
+                .should().callMethod(UserAppRedirects.class, "matches", java.util.Collection.class, String.class)
+                .allowEmptyShould(true).check(platform);
     }
 
     @Test
     void onlyTheGrantStoreNamesTheColumnsThatTieAGrantToAnApplication() throws IOException {
-        List<String> offenders = sourcesMatching(Pattern.compile("oauth_client_id|client_secret_id")).stream()
+        List<String> offenders = sourcesMatching(
+                Pattern.compile("oauth_client_id|client_secret_id|consent_id")).stream()
                 .map(path -> path.getFileName().toString())
                 .filter(name -> !name.equals("AuthorizationStore.java")).toList();
 

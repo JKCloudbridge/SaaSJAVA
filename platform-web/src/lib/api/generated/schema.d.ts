@@ -788,6 +788,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/authorised-applications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The applications the person has authorised
+         * @description For the signed-in member's own session. Name, description, hosts, what was agreed to, when and when last used. Never a token. NOT_FOUND on the platform host, for a request that is unknown, ended, answered or made on another host, and when user applications are switched off.
+         */
+        get: operations["listAuthorisedApplications"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/authorised-applications/{id}/revoke": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Take an authorisation back
+         * @description For the signed-in member's own session, with the forgery token. The consent ends and every access token and refresh token the application holds for the person ends now. Another person's, an ended and an unknown authorisation answer alike. NOT_FOUND on the platform host, for a request that is unknown, ended, answered or made on another host, and when user applications are switched off.
+         */
+        post: operations["revokeAuthorisedApplication"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/automation/health": {
         parameters: {
             query?: never;
@@ -4028,6 +4068,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/oauth-requests/decide": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Allow or deny an application
+         * @description For the signed-in member's own session, with the forgery token. Allow records the consent and answers the address to send the person to, with the one-time code; Deny answers the address with access_denied. The first answer wins. NOT_FOUND on the platform host, for a request that is unknown, ended, answered or made on another host, and when user applications are switched off. CONFLICT when the code could not be made.
+         */
+        post: operations["decideAuthorizationRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/oauth-requests/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * What an application is asking of the person
+         * @description For the signed-in member's own session. The application's name and description, the host the person will be sent back to, and what is asked in plain words, all from the server's own record of the request. NOT_FOUND on the platform host, for a request that is unknown, ended, answered or made on another host, and when user applications are switched off.
+         */
+        post: operations["readAuthorizationRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/objects/{objectApiName}/form": {
         parameters: {
             query?: never;
@@ -6973,6 +7053,12 @@ export interface components {
         ApiResponseAudienceOptionsView: {
             data: components["schemas"]["AudienceOptionsView"];
         };
+        ApiResponseAuthorizationDecisionView: {
+            data: components["schemas"]["AuthorizationDecisionView"];
+        };
+        ApiResponseAuthorizationRequestView: {
+            data: components["schemas"]["AuthorizationRequestView"];
+        };
         ApiResponseAutomationHealthView: {
             data: components["schemas"]["AutomationHealthView"];
         };
@@ -7119,6 +7205,9 @@ export interface components {
         };
         ApiResponseListAttemptView: {
             data: components["schemas"]["AttemptView"][];
+        };
+        ApiResponseListAuthorisedApplicationView: {
+            data: components["schemas"]["AuthorisedApplicationView"][];
         };
         ApiResponseListAuthorshipView: {
             data: components["schemas"]["AuthorshipView"][];
@@ -7863,6 +7952,31 @@ export interface components {
             source: string;
             type: string;
         };
+        AuthorisedApplicationView: {
+            /** Format: date-time */
+            allowedAt: string;
+            description: string;
+            /** Format: uuid */
+            id: string;
+            /** Format: date-time */
+            lastUsedAt?: string;
+            name: string;
+            redirectHosts: string[];
+            scopes: components["schemas"]["ConsentScopeView"][];
+        };
+        AuthorizationDecisionView: {
+            allowed?: boolean;
+            redirectTo: string;
+        };
+        AuthorizationRequestView: {
+            actingNote: string;
+            alreadyAllowed?: boolean;
+            applicationDescription: string;
+            applicationName: string;
+            redirectHost: string;
+            redirectNote: string;
+            scopes: components["schemas"]["ConsentScopeView"][];
+        };
         AuthorshipView: {
             apiName: string;
             /** Format: date-time */
@@ -8244,6 +8358,8 @@ export interface components {
         };
         ConnectedAppCatalogue: {
             actingNote: string;
+            authorizationRequestExample: string;
+            authorizePath: string;
             /** Format: int32 */
             defaultTokenMinutes?: number;
             /** Format: int32 */
@@ -8251,13 +8367,18 @@ export interface components {
             /** Format: int32 */
             maxOverlapHours?: number;
             /** Format: int32 */
+            maxRedirectUris?: number;
+            /** Format: int32 */
             maxTokenMinutes?: number;
             /** Format: int32 */
             minTokenMinutes?: number;
+            redirectNote: string;
             scopes: components["schemas"]["ClientScopeView"][];
             stoppedNote: string;
             tokenPath: string;
             tokenRequestExample: string;
+            userAppNote: string;
+            userApps?: boolean;
         };
         ConnectedAppDetail: {
             app: components["schemas"]["ConnectedAppView"];
@@ -8268,16 +8389,22 @@ export interface components {
             activeSecrets?: number;
             actsAs?: string;
             actsAsYou?: boolean;
+            allowsRefresh?: boolean;
+            /** Format: int32 */
+            authorisedBy?: number;
             clientId: string;
+            confidential?: boolean;
             /** Format: date-time */
             createdAt: string;
             description: string;
             /** Format: uuid */
             id: string;
+            kind: string;
             /** Format: date-time */
             lastUsedAt?: string;
             name: string;
             objects?: string[];
+            redirectUris: string[];
             running?: boolean;
             scopes: string[];
             state: string;
@@ -8300,6 +8427,12 @@ export interface components {
             settings: components["schemas"]["Setting"][];
             /** Format: int32 */
             version: number;
+        };
+        ConsentScopeView: {
+            added?: boolean;
+            description: string;
+            key: string;
+            title: string;
         };
         Counter: {
             combination: string;
@@ -8353,9 +8486,13 @@ export interface components {
             name: string;
         };
         CreateConnectedAppRequest: {
+            allowsRefresh?: boolean;
+            confidential?: boolean;
             description?: string;
+            kind?: string;
             name: string;
             objects?: string[];
+            redirectUris?: string[];
             scopes: string[];
             /** Format: int32 */
             tokenMinutes?: number;
@@ -8570,6 +8707,10 @@ export interface components {
             objectApiName: string;
             reason: string;
             workflow: string;
+        };
+        DecideAuthorizationRequest: {
+            allow?: boolean;
+            request: string;
         };
         DecisionChoice: {
             key: string;
@@ -9682,7 +9823,7 @@ export interface components {
             text: string;
         };
         NewClientSecret: {
-            clientSecret: string;
+            clientSecret?: string;
             detail: components["schemas"]["ConnectedAppDetail"];
         };
         NewSheetVersionRequest: {
@@ -10216,6 +10357,9 @@ export interface components {
         QuerySortKey: {
             descending?: boolean;
             field: string;
+        };
+        ReadAuthorizationRequest: {
+            request: string;
         };
         ReasonRequest: {
             reason: string;
@@ -11538,6 +11682,7 @@ export interface components {
             description?: string;
             name: string;
             objects?: string[];
+            redirectUris?: string[];
             scopes: string[];
             /** Format: int32 */
             tokenMinutes: number;
@@ -13399,6 +13544,66 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Error. The code says what went wrong; the message is safe to show. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
+    listAuthorisedApplications: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseListAuthorisedApplicationView"];
+                };
+            };
+            /** @description Error. The code says what went wrong; the message is safe to show. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
+    revokeAuthorisedApplication: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseBoolean"];
+                };
             };
             /** @description Error. The code says what went wrong; the message is safe to show. */
             default: {
@@ -20160,6 +20365,72 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApiResponseNumberingPreviewView"];
+                };
+            };
+            /** @description Error. The code says what went wrong; the message is safe to show. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
+    decideAuthorizationRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DecideAuthorizationRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseAuthorizationDecisionView"];
+                };
+            };
+            /** @description Error. The code says what went wrong; the message is safe to show. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
+    readAuthorizationRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReadAuthorizationRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseAuthorizationRequestView"];
                 };
             };
             /** @description Error. The code says what went wrong; the message is safe to show. */

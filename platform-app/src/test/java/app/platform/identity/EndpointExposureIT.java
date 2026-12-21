@@ -183,6 +183,37 @@ class EndpointExposureIT {
         });
     }
 
+    /**
+     * Sprint 31A (ADR-0299, ADR-0300): the two steps of a consent question and the person's list of authorised
+     * applications are on none of the public lists (a person answers with their own session and the forgery token, and
+     * an
+     * application's token never reaches them: UserAppTokenBoundaryIT), so the walk holds every one to 401 without a
+     * sign-in; each exists, so a rename cannot leave a stale entry. The authorization endpoint is the library's, not a
+     * mapping of ours: a request without a client it knows is refused and never redirected anywhere.
+     */
+    @Test
+    void theConsentEndpointsAndThePersonsListAreNotPublicAndTheAuthorizationEndpointRedirectsNowhereUnknown() {
+        Set<String> existing = new TreeSet<>();
+        endpoints().forEach(endpoint -> existing.add(endpoint.key()));
+        TestBrowser anonymous = new TestBrowser(port, TestSignIn.PLATFORM_HOST);
+
+        assertThat(PUBLIC).noneMatch(key -> key.contains("/oauth-requests")
+                || key.contains("/authorised-applications"));
+        assertThat(existing).contains("POST /api/v1/oauth-requests/read", "POST /api/v1/oauth-requests/decide",
+                "GET /api/v1/authorised-applications", "POST /api/v1/authorised-applications/x/revoke");
+        existing.stream().filter(key -> key.contains("/oauth-requests") || key.contains("/authorised-applications"))
+                .forEach(key -> {
+                    String[] parts = key.split(" ");
+                    assertThat(anonymous.request(parts[0], parts[1], "{}").status()).as(key).isEqualTo(401);
+                });
+        Response authorize = new TestHttp(port).get("/api/v1/oauth2/authorize?response_type=code&client_id=ua_"
+                + "x".repeat(24) + "&redirect_uri=https%3A%2F%2Fapp.example.test%2Fcallback&scope=records.read"
+                + "&code_challenge=" + "a".repeat(43) + "&code_challenge_method=S256", "Host",
+                TestSignIn.PLATFORM_HOST);
+        assertThat(authorize.header("Location").orElse("")).doesNotContain("/oauth/authorize")
+                .doesNotContain("app.example.test");
+    }
+
     @Test
     void aPathThatDoesNotExistIsAlsoRefusedBeforeAnythingIsSaid() {
         TestBrowser anonymous = new TestBrowser(port, TestSignIn.PLATFORM_HOST);

@@ -74,13 +74,15 @@ class AuthorizationStore implements OAuth2AuthorizationService {
 
     /**
      * A grant is alive while it is not revoked, not past its absolute lifetime, and its user may sign in. A grant of a
-     * person also ends when the person's security version rises (a password change, leaving the active state). The
-     * grant of a connected application (it names its client) deliberately does not: an integration that a person set
-     * up must not die because they changed a password, and they end it by switching the application off. It still
-     * ends the moment its member is no longer active, because the user must be active (ADR-0269).
+     * person also ends when the person's security version rises (a password change, leaving the active state). So does
+     * the grant of a <em>user application</em> (Sprint 31A, ADR-0301): the authority is the person's own, so the
+     * person's own security events end it. The grant of a <em>machine application</em> (it names the secret that made
+     * it) deliberately does not: an integration that a person set up must not die because they changed a password, and
+     * they end it by switching the application off. It still ends the moment its member is no longer active, because
+     * the user must be active (ADR-0269).
      */
     private static final String ALIVE = "a.deleted_at is null and a.revoked_at is null and u.deleted_at is null "
-            + "and u.status = 'ACTIVE' and (a.oauth_client_id is not null or u.security_version = a.security_version) "
+            + "and u.status = 'ACTIVE' and (a.client_secret_id is not null or u.security_version = a.security_version) "
             + "and a.created_at + make_interval(secs => :absolute) > now()";
 
     /**
@@ -111,14 +113,20 @@ class AuthorizationStore implements OAuth2AuthorizationService {
      * @param expiresAt when the access token ends
      * @param startedAt when the grant (the sign-in) began; it does not move when tokens are refreshed
      * @param clientRowId the connected application behind the grant, or null for a person's own grant
-     * @param clientId the public identifier of that application (not a secret), or null
-     * @param secretId the secret that made the grant, or null
+     * @param secretId the secret that made the grant, or null (a delegated grant names none)
+     * @param consentId the consent a delegated grant hangs on, or null
      */
     record Introspected(UUID authorizationId, UUID userId, Set<String> scopes, Instant expiresAt,
-            Instant startedAt, UUID clientRowId, String clientId, UUID secretId) {
+            Instant startedAt, UUID clientRowId, UUID secretId, UUID consentId) {
 
-        boolean machine() {
+        /** Whether an application of either kind is behind the grant (its registration is judged on every request). */
+        boolean application() {
             return clientRowId != null;
+        }
+
+        /** Whether the grant came from the client-credentials flow of a machine application. */
+        boolean machine() {
+            return secretId != null;
         }
     }
 
@@ -127,6 +135,7 @@ class AuthorizationStore implements OAuth2AuthorizationService {
     private final TenantContexts contexts;
     private final AuthAudit audit;
     private final ClientStore clientStore;
+    private final ConsentStore consents;
     private final IdentityProperties.Tokens tokens;
     private final JdbcOAuth2AuthorizationService.JsonMapperOAuth2AuthorizationParametersMapper parameters =
             new JdbcOAuth2AuthorizationService.JsonMapperOAuth2AuthorizationParametersMapper();
@@ -137,7 +146,7 @@ class AuthorizationStore implements OAuth2AuthorizationService {
 
     AuthorizationStore(JdbcClient jdbc, JdbcOperations jdbcOperations, TransactionTemplate transaction,
             RegisteredClientRepository clients, TenantContexts contexts, AuthAudit audit,
-            IdentityProperties properties, ClientStore clientStore) {
+            IdentityProperties properties, ClientStore clientStore, ConsentStore consents) {
         // The library's mappers learn the column types of the table from a one-time look at it, which its own JDBC
         // service does when it is constructed. That service is not used for anything else here: building it is how the
         // mappers are initialised (the table has the library's documented layout for PostgreSQL).
@@ -147,6 +156,7 @@ class AuthorizationStore implements OAuth2AuthorizationService {
         this.contexts = contexts;
         this.audit = audit;
         this.clientStore = clientStore;
+        this.consents = consents;
         this.tokens = properties.tokens();
         this.rows = new JdbcOAuth2AuthorizationService.JsonMapperOAuth2AuthorizationRowMapper(clients);
     }
@@ -185,7 +195,12 @@ class AuthorizationStore implements OAuth2AuthorizationService {
                 if (machine) {
                     insertMachine(id, authorization, values);
                 } else {
-                    insert(id, principalUser, values);
+                    Optional<UUID> userApp = userAppOf(authorization.getRegisteredClientId());
+                    if (userApp.isPresent()) {
+                        insertDelegated(id, principalUser, userApp.get(), values);
+                    } else {
+                        insert(id, principalUser, values);
+                    }
                 }
                 return;
             }
@@ -266,8 +281,7 @@ class AuthorizationStore implements OAuth2AuthorizationService {
     Optional<Introspected> introspect(String accessToken) {
         Optional<Introspected> found = jdbc.sql("select a.id, a.user_id, a.bound_tenant_id, a.access_token_scopes, "
                         + "a.access_token_expires_at, a.created_at, a.oauth_client_id, a.client_secret_id, "
-                        + "case when a.oauth_client_id is null then null else a.principal_name end as client_name "
-                        + "from oauth2_authorization a "
+                        + "a.consent_id from oauth2_authorization a "
                         + "join platform_user u on u.id = a.user_id "
                         + "where a.access_token_value = :value and a.access_token_expires_at > now() and " + ALIVE)
                 .param("value", Hashes.stored(accessToken))
@@ -279,8 +293,8 @@ class AuthorizationStore implements OAuth2AuthorizationService {
                         rs.getObject("access_token_expires_at", OffsetDateTime.class).toInstant(),
                         rs.getObject("created_at", OffsetDateTime.class).toInstant(),
                         rs.getObject("oauth_client_id", UUID.class),
-                        rs.getString("client_name"),
-                        rs.getObject("client_secret_id", UUID.class)))
+                        rs.getObject("client_secret_id", UUID.class),
+                        rs.getObject("consent_id", UUID.class)))
                 .optional();
         if (found.isEmpty()) {
             return found;
@@ -351,16 +365,18 @@ class AuthorizationStore implements OAuth2AuthorizationService {
     }
 
     /**
-     * Revokes every sign-in grant of a user: all their tokens stop working now. The grants of connected applications
-     * the person registered are not sign-ins and are left alone (ADR-0269): changing a password or signing out
-     * everywhere does not stop an integration; switching the application off does, and so does the member leaving.
+     * Revokes every grant of a user that is the person's own authority: their sign-ins and the grants of the user
+     * applications they authorised (Sprint 31A, ADR-0301): all those tokens stop working now. The grants of machine
+     * applications the person registered are not the person's sign-ins and are left alone (ADR-0269): changing a
+     * password or signing out everywhere does not stop an integration; switching the application off does, and so does
+     * the member leaving.
      *
      * @return how many grants were alive
      */
     int revokeAll(UUID userId, String reason, UUID actor) {
         return jdbc.sql("update oauth2_authorization set revoked_at = now(), revoked_reason = :reason, "
                         + "updated_by = :actor, version = version + 1 "
-                        + "where user_id = :user and oauth_client_id is null and revoked_at is null "
+                        + "where user_id = :user and client_secret_id is null and revoked_at is null "
                         + "and deleted_at is null")
                 .param("reason", reason)
                 .param("actor", actor)
@@ -411,7 +427,7 @@ class AuthorizationStore implements OAuth2AuthorizationService {
     int revokeAllOfOrganization(UUID boundTenantId, UUID keepUser, String reason, UUID actor) {
         return jdbc.sql("update oauth2_authorization set revoked_at = now(), revoked_reason = :reason, "
                         + "updated_by = :actor, version = version + 1 "
-                        + "where bound_tenant_id = :tenant and oauth_client_id is null and revoked_at is null "
+                        + "where bound_tenant_id = :tenant and client_secret_id is null and revoked_at is null "
                         + "and deleted_at is null "
                         + "and (cast(:keep as uuid) is null or user_id <> cast(:keep as uuid))")
                 .param("reason", reason)
@@ -463,6 +479,22 @@ class AuthorizationStore implements OAuth2AuthorizationService {
                         + "where oauth_client_id = :client and revoked_at is null and deleted_at is null")
                 .param("reason", reason)
                 .param("actor", actor)
+                .param("client", clientRowId)
+                .update();
+    }
+
+    /**
+     * Revokes every grant one person made to one user application: the person took their consent back (ADR-0299), so
+     * its access tokens and refresh tokens stop now. @return how many grants were alive
+     */
+    int revokeByUserAndClient(UUID userId, UUID clientRowId, String reason, UUID actor) {
+        return jdbc.sql("update oauth2_authorization set revoked_at = now(), revoked_reason = :reason, "
+                        + "updated_by = :actor, version = version + 1 "
+                        + "where user_id = :user and oauth_client_id = :client and revoked_at is null "
+                        + "and deleted_at is null")
+                .param("reason", reason)
+                .param("actor", actor)
+                .param("user", userId)
                 .param("client", clientRowId)
                 .update();
     }
@@ -635,6 +667,46 @@ class AuthorizationStore implements OAuth2AuthorizationService {
                 .param("tenant", tenant, Types.OTHER)
                 .param("client", client)
                 .param("secret", secret);
+        bind(statement, values).update();
+    }
+
+    /**
+     * The row of the user application a grant is for, or empty when it is not for one (the web client's sign-in, which
+     * is not a row of {@code oauth_client}, and a machine application's grant). The application is found only on the
+     * host of its organization (row level security): on any other host a grant is not for it.
+     */
+    private Optional<UUID> userAppOf(String registeredClientId) {
+        UUID client;
+        try {
+            client = UUID.fromString(registeredClientId);
+        } catch (IllegalArgumentException e) {
+            return Optional.empty();
+        }
+        return clientStore.kindOf(client).filter(kind -> kind == ClientKind.USER_APP).map(kind -> client);
+    }
+
+    /**
+     * Writes the grant of a user application (Sprint 31A, ADR-0301): the person's own authority, so the user is the
+     * person and the security version is theirs, bound to the organization host. It hangs on the person's consent,
+     * which
+     * must be in force: a grant is never made without one (the decision that records the consent comes first, and the
+     * database check refuses a delegated grant that names none).
+     */
+    private void insertDelegated(UUID id, UUID userId, UUID clientRow, List<SqlParameterValue> values) {
+        UUID tenant = contexts.current().map(TenantContext::tenantId).map(t -> t.value()).orElse(null);
+        UUID consent = consents.liveOf(userId, clientRow).map(ConsentStore.ConsentRow::id)
+                .orElseThrow(() -> new OAuth2AuthenticationException(new OAuth2Error(OAuth2ErrorCodes.ACCESS_DENIED)));
+        String columns = String.join(", ", STANDARD_COLUMNS);
+        String placeholders = ":p" + String.join(", :p", indexes(STANDARD_COLUMNS.size()));
+        JdbcClient.StatementSpec statement = jdbc.sql("insert into oauth2_authorization (id, " + columns
+                + ", user_id, bound_tenant_id, security_version, oauth_client_id, consent_id, created_by, "
+                + "updated_by) values (:id, " + placeholders + ", :user, :tenant, "
+                + "(select security_version from platform_user where id = :user), :client, :consent, :user, :user)")
+                .param("id", id)
+                .param("user", userId)
+                .param("tenant", tenant, Types.OTHER)
+                .param("client", clientRow)
+                .param("consent", consent);
         bind(statement, values).update();
     }
 

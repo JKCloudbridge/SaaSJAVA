@@ -49,6 +49,9 @@ class InvitationRetentionIT {
     private HandoffRepository handoffs;
 
     @Autowired
+    private PendingRequestStore pendingRequests;
+
+    @Autowired
     private IdentityProperties properties;
 
     private Organization organization() {
@@ -120,7 +123,7 @@ class InvitationRetentionIT {
         revoke(organization, invitation);
         MutableClock clock = new MutableClock(Instant.now());
         IdentityCleanup cleanup = new IdentityCleanup(loginSessions, authorizations, tokens, handoffs, retention,
-                clock, properties);
+                pendingRequests, clock, properties);
 
         cleanup.runOnce();
         assertThat(emailOf(invitation)).as("day 0").doesNotStartWith("anonymised-");

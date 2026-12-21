@@ -57,6 +57,7 @@ reaches the container as a secret; everything else is written in the values file
 | `PLATFORM_SECRETS_KEK_ACTIVE_ID`, `PLATFORM_SECRETS_KEK_ACTIVE_KEY` | application | The key-encryption key of the secrets store: the identifier, and the key as a *secret*. Mandatory (the application does not start without a valid one) |
 | `PLATFORM_SECRETS_KEK_PREVIOUS_<n>_ID`, `..._KEY` | application | Older keys, while one is being replaced |
 | `PLATFORM_WEBHOOKS_ENABLED`, `PLATFORM_INTEGRATION_RELIABILITY_ENABLED`, `PLATFORM_INTEGRATION_FILES_ENABLED` | application | Outbound switches; false in staging |
+| `PLATFORM_USER_APPS_ENABLED` | application | Applications that act for a person who consents (Sprint 31A); **false by default**, also needs `PLATFORM_CLIENTS_ENABLED`; turn it on in staging first and run `platform-web/browser-checks/user-app-cookies.mjs` against it (`docs/runbooks/connected-apps.md`) |
 | `PLATFORM_SHEET_FORMAT_TWO_ENABLED` | application | Keep false until the sheet engine is released |
 | `PLATFORM_TRACE_EXPORT`, `PLATFORM_TRACE_ENDPOINT`, `PLATFORM_TRACE_SAMPLING` | application | Spans: off by default |
 | `PLATFORM_BUILD_COMMIT`, `PLATFORM_BUILD_TIME` | image | The release stamp, set by the image build, never a secret |

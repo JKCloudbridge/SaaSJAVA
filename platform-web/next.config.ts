@@ -37,6 +37,18 @@ const nextConfig: NextConfig = {
           { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
         ],
       },
+      {
+        // The page where a person answers an application that asks to act for them (Sprint 31A, ADR-0300): no site may
+        // frame it (the modern header and the older one above), nothing of it is cached, and the address, which holds
+        // the one-time identifier of the request, is not sent on as a referrer.
+        source: "/oauth/:path*",
+        headers: [
+          { key: "Content-Security-Policy", value: "frame-ancestors 'none'" },
+          { key: "X-Frame-Options", value: "DENY" },
+          { key: "Cache-Control", value: "no-store" },
+          { key: "Referrer-Policy", value: "no-referrer" },
+        ],
+      },
     ];
   },
 };
