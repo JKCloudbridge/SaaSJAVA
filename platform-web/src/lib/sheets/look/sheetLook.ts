@@ -5,14 +5,9 @@ import { NO_LOOK, readLook, type ResolvedLook } from "./look";
 
 /**
  * What the screen and the print view share about the look of one sheet (SH4): where a cell's look is read from, the thin
- * lines a cell a person types into has when it states no look, whether a document is drawn from its look at all, and the
- * answers of its formulas laid out by cell key.
+ * lines a cell a person types into has when it states no look, and the answers of its formulas laid out by cell key. Every
+ * sheet is drawn from its look (format version 1 was retired in RV1, ADR-0304).
  */
-
-/** A sheet in format version 2 is drawn from what it states; a sheet in version 1 takes none of the look. */
-export function isLooked(doc: GridDoc): boolean {
-  return doc.formatVersion === 2 && doc.sheet !== undefined;
-}
 
 /** The look a cell a person types into has when it states none: a thin line round it, as the file out draws it (SH3). */
 export const INPUT_LINES: ResolvedLook = Object.freeze({

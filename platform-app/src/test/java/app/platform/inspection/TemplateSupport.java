@@ -194,13 +194,17 @@ public abstract class TemplateSupport extends SolutionSupport {
         return JSON.writeValueAsString(grid);
     }
 
-    /** The grid with a header band and one named row, which is what a sheet needs to be more than a blank start. */
+    /**
+     * The grid with a header band and one named row, which is what a sheet needs to be more than a blank start. The
+     * body is the first sheet's: every grid is a document of format version 2 (RV1, ADR-0304).
+     */
     @SuppressWarnings("unchecked") // the grid is read back from our own answer
     protected static String withContent(String grid, String rowLabel) {
         Map<String, Object> document = JSON.readValue(grid, new TypeReference<Map<String, Object>>() {
         });
-        document.put("headerRows", new ArrayList<>(List.of(Map.of("id", "h1"))));
-        document.put("rows", new ArrayList<>(List.of(Map.of("id", "r1", "label", rowLabel))));
+        Map<String, Object> sheet = ((List<Map<String, Object>>) document.get("sheets")).get(0);
+        sheet.put("headerRows", new ArrayList<>(List.of(Map.of("id", "h1"))));
+        sheet.put("rows", new ArrayList<>(List.of(Map.of("id", "r1", "label", rowLabel))));
         return JSON.writeValueAsString(document);
     }
 

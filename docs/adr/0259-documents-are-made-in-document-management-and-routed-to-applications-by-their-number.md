@@ -120,3 +120,7 @@ owner makes the new format.
 The decisions on the shared counter (1), on the owners of the new format as a local list (4) and the three objects and six policies of the
 application are replaced; the decisions on publishing to places (2, kept as an option for MC2A) and the footer day (3, kept, now following the
 document) stand.
+
+## Version 1 retired in RV1 (2026-12-21, ADR-0304)
+
+The "switch" and the "owners of the new format" this record mentions are removed ([ADR-0304](0304-one-sheet-format-version-1-retired-fill-formats-1-and-2-retired.md)): every upload makes format version 2 whatever the owner.

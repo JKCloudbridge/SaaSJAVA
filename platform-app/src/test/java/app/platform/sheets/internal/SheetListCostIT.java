@@ -58,7 +58,7 @@ class SheetListCostIT {
                 try (PreparedStatement insert = connection.prepareStatement("insert into sheet_version (tenant_id, "
                         + "owner_object, owner_id, version_no, dimension, rows_mode, grid, grid_hash, grid_bytes, "
                         + "created_by, updated_by) values (?, 'Subject', ?, ?, 2, 'FIXED', "
-                        + "jsonb_build_object('formatVersion', 1, 'pad', ?::text), decode(repeat('00', 32), 'hex'), "
+                        + "jsonb_build_object('formatVersion', 2, 'pad', ?::text), decode(repeat('00', 32), 'hex'), "
                         + "?, ?, ?)")) {
                     insert.setObject(1, tenant.value());
                     insert.setObject(2, owner);

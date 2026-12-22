@@ -64,7 +64,8 @@ class FillInRacesIT extends FillSupport {
 
         List<Integer> answers = List.of(a.join().status(), b.join().status());
         assertThat(answers).as("one wins, the other is told it changed").containsExactlyInAnyOrder(200, 409);
-        String kept = JsonPath.read(fillView(world.filler().browser(), fill).body(), "$.data.cells.rows[0].cells.t");
+        String kept = JsonPath.read(fillView(world.filler().browser(), fill).body(),
+                "$.data.cells.sheets[0].rows[0].cells.t");
         assertThat(kept).isIn("from A", "from B");
         assertThat(scalar(world.setting().organization(), "select count(*) from sheet_fill where fill_id = ?",
                 java.util.UUID.fromString(fill))).isEqualTo(1);
@@ -90,7 +91,7 @@ class FillInRacesIT extends FillSupport {
         assertThat(saveStatus).as("saved before it was sent, or refused after").isIn(200, 403, 409);
         Response view = fillView(world.filler().browser(), fill);
         assertThat(JsonPath.<String>read(view.body(), "$.data.fill.status")).isEqualTo("SUBMITTED");
-        String t = JsonPath.read(view.body(), "$.data.cells.rows[0].cells.t");
+        String t = JsonPath.read(view.body(), "$.data.cells.sheets[0].rows[0].cells.t");
         assertThat(t).as("what was sent is what is stored: the change either got in first or never did")
                 .isEqualTo(saveStatus == 200 ? "Changed at the last moment" : "Door open");
     }

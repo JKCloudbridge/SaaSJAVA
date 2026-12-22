@@ -5,8 +5,8 @@ import { judge, readConditions } from "./look/conditions";
 import { displayOf, type Answer } from "./look/display";
 import { readLook } from "./look/look";
 import type { AnswerKind } from "./look/numberFormat";
-import { isLooked, lookSource, type AnswerMaps } from "./look/sheetLook";
-import type { Alignment, CellStyle, FontSize, GridCell, GridDoc, TextColour, Zone } from "./types";
+import { lookSource, type AnswerMaps } from "./look/sheetLook";
+import type { Alignment, CellStyle, FontSize, GridDoc, TextColour, Zone } from "./types";
 
 /**
  * The print view of a sheet (FA7, ADR-0201), as a plain model the component only draws: which columns, which header rows
@@ -27,7 +27,7 @@ export interface PrintCell {
   colSpan: number;
   header: boolean;
   style: CellStyle;
-  /** What a sheet in format version 2 adds (SH4): its look as fixed classes and custom properties, the alignment and the note for a screen reader. */
+  /** The look of the cell (SH4): fixed classes and custom properties, the alignment and the note for a screen reader. Absent on the band of labels. */
   look?: { classes: readonly string[]; props: Readonly<Record<string, string>>; alignment: Alignment; words: string | null };
 }
 
@@ -49,8 +49,6 @@ export interface PrintColumn {
 
 export interface PrintModel {
   orientation: Orientation;
-  /** True for a sheet in format version 2: it is drawn from its look, with only the borders it states. */
-  looked: boolean;
   /** The sheet's own page set-up (SH1A): whether it is fitted to the width of the page and whether its header rows repeat. */
   fitToWidth: boolean;
   repeatHeaderRows: boolean;
@@ -58,17 +56,6 @@ export interface PrintModel {
   /** The band of column labels and the header rows: repeated on every page. */
   head: PrintRow[];
   body: PrintRow[];
-}
-
-/** What a cell shows: text as it is, a yes or no in words. */
-function shown(value: GridCell["value"]): string {
-  if (value === true) {
-    return "Yes";
-  }
-  if (value === false) {
-    return "No";
-  }
-  return value ?? "";
 }
 
 /** The width of all columns together, in pixels. */
@@ -95,11 +82,8 @@ export function printModel(
   const rows = displayRows(doc);
   const indexes = indexesOf(doc, rows);
   const rects = mergeRects(doc, indexes);
-  const looked = isLooked(doc);
   const source = lookSource(doc, rows);
-  const rules = looked
-    ? readConditions(doc.sheet?.conditions, (id) => indexes.rowPos.get(id), (id) => indexes.colPos.get(id))
-    : [];
+  const rules = readConditions(doc.sheet?.conditions, (id) => indexes.rowPos.get(id), (id) => indexes.colPos.get(id));
   const page = doc.sheet?.print;
   const anchors = new Map(rects.map((rect) => [`${rect.r0}:${rect.c0}`, rect]));
   const covered = new Set<string>();
@@ -143,22 +127,18 @@ export function printModel(
       const area = anchors.get(`${r}:${c}`);
       const key = cellKey(row.id, column.id);
       // A template shows its input cells empty: what a filler will type is not part of the sheet.
-      let text = input && !options.showInput ? "" : shown(cell?.value);
-      let look: PrintCell["look"];
-      if (looked) {
-        const own = readLook(doc.sheet?.cells[key]?.look);
-        const answer = options.answers?.text[key];
-        const shownAnswer: Answer | undefined =
-          answer === undefined ? undefined : { text: answer, kind: kindOf(options.answers?.kinds[key]) };
-        const display = displayOf(doc, row.id, column.id, row.zone, input && !options.showInput ? undefined : cell, own, shownAnswer, false);
-        text = display.quiet ? "" : display.text;
-        const hit = judge(rules, r, c, display.number);
-        look = {
-          ...describeFor(own, edgesOf(source, r, c, area), hit),
-          alignment: cell?.style?.alignment ?? (display.number !== null ? "RIGHT" : "LEFT"),
-          words: hit ? hit.words : null,
-        };
-      }
+      const own = readLook(doc.sheet?.cells[key]?.look);
+      const answer = options.answers?.text[key];
+      const shownAnswer: Answer | undefined =
+        answer === undefined ? undefined : { text: answer, kind: kindOf(options.answers?.kinds[key]) };
+      const display = displayOf(doc, row.id, column.id, row.zone, input && !options.showInput ? undefined : cell, own, shownAnswer, false);
+      const text = display.quiet ? "" : display.text;
+      const hit = judge(rules, r, c, display.number);
+      const look: NonNullable<PrintCell["look"]> = {
+        ...describeFor(own, edgesOf(source, r, c, area), hit),
+        alignment: cell?.style?.alignment ?? (display.number !== null ? "RIGHT" : "LEFT"),
+        words: hit ? hit.words : null,
+      };
       cells.push({
         key,
         text,
@@ -166,18 +146,17 @@ export function printModel(
         colSpan: area ? area.c1 - area.c0 + 1 : 1,
         header: row.zone === "header",
         style: cell?.style ?? {},
-        ...(look ? { look } : {}),
+        look,
       });
     });
     return { id: row.id, zone: row.zone, height: row.height, cells };
   });
   return {
     orientation: orientationOf(doc),
-    looked,
     fitToWidth: page?.fitToWidth !== false,
     repeatHeaderRows: page?.repeatHeaderRows !== false,
     columns,
-    head: [...((options.labels ?? !looked) ? [labels] : []), ...drawn.filter((row) => row.zone === "header")],
+    head: [...(options.labels ? [labels] : []), ...drawn.filter((row) => row.zone === "header")],
     body: drawn.filter((row) => row.zone !== "header"),
   };
 }

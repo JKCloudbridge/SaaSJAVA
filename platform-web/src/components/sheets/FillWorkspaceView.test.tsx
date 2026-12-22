@@ -38,7 +38,7 @@ function serve(status = "DRAFT", canEdit = true) {
             updatedAt: "2026-10-23T09:00:00Z",
           },
           grid: sampleDoc(),
-          cells: { formatVersion: 1, rows: [{ id: "r1", cells: { c2: "12.5" } }] },
+          cells: { formatVersion: 3, sheets: [{ key: "main", rows: [{ id: "r1", cells: { c2: "12.5" } }] }] },
           canEdit,
           correction: false,
           limits: { maxBytes: 1_000_000, maxRows: 1000, maxCellChars: 1000 },

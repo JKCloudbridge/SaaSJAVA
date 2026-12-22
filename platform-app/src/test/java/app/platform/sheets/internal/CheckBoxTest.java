@@ -90,11 +90,11 @@ class CheckBoxTest {
         byte[] bytes = file(control(1025, "RID", 1, 20_000, 1), control(1026, "RID", 1, 300_000, 1),
                 control(1027, "RID", 3, 20_000, 1));
         SpreadsheetImporter importer = new SpreadsheetImporter(ImportProperties.standard(),
-                new SheetProperties(SheetProperties.Limits.standard(), 4096, new SheetProperties.FormatTwo(true)),
-                new SheetGridValidator(SheetProperties.Limits.standard(), new SheetSchemas(), true));
+                new SheetProperties(SheetProperties.Limits.standard(), 4096),
+                new SheetGridValidator(SheetProperties.Limits.standard(), new SheetSchemas()));
 
         SpreadsheetImporter.Imported imported = importer.read(bytes, Format.XLSX,
-                new SheetImportBuilder.Options(null, 2, RowsMode.FIXED, null, true));
+                new SheetImportBuilder.Options(null, 2, RowsMode.FIXED, null));
 
         SheetDocument.Tab tab = imported.checked().document().sheets().get(0);
         assertThat(tab.inputs()).hasSize(2).allSatisfy((key, input) -> assertThat(input.type()).isEqualTo("boolean"));
@@ -108,11 +108,11 @@ class CheckBoxTest {
     void aBoxOverAQuestionMakesThatCellAYesNoCellWithAReasonWhoseTextIsItsPrompt() {
         byte[] bytes = file(control(1025, "RID", 0, 20_000, 1));
         SpreadsheetImporter importer = new SpreadsheetImporter(ImportProperties.standard(),
-                new SheetProperties(SheetProperties.Limits.standard(), 4096, new SheetProperties.FormatTwo(true)),
-                new SheetGridValidator(SheetProperties.Limits.standard(), new SheetSchemas(), true));
+                new SheetProperties(SheetProperties.Limits.standard(), 4096),
+                new SheetGridValidator(SheetProperties.Limits.standard(), new SheetSchemas()));
 
         SpreadsheetImporter.Imported imported = importer.read(bytes, Format.XLSX,
-                new SheetImportBuilder.Options(null, 2, RowsMode.FIXED, null, true));
+                new SheetImportBuilder.Options(null, 2, RowsMode.FIXED, null));
 
         SheetDocument.Tab tab = imported.checked().document().sheets().get(0);
         // SH5.1: the beside rule is gone; the question's own cell takes the answer and keeps its text as the prompt
@@ -129,13 +129,13 @@ class CheckBoxTest {
     @Test
     void aBoxOverAQuestionWithNoCellInTheTableIsReportedByItsPlaceAndNothingIsInvented() {
         SpreadsheetImporter importer = new SpreadsheetImporter(ImportProperties.standard(),
-                new SheetProperties(SheetProperties.Limits.standard(), 4096, new SheetProperties.FormatTwo(true)),
-                new SheetGridValidator(SheetProperties.Limits.standard(), new SheetSchemas(), true));
+                new SheetProperties(SheetProperties.Limits.standard(), 4096),
+                new SheetGridValidator(SheetProperties.Limits.standard(), new SheetSchemas()));
 
         // a box on the label row: that row is not part of the body, so there is no cell to give
         SpreadsheetImporter.Imported imported = importer.read(
                 fileWith("z", control(1025, "RID", 0, 20_000, 0)), Format.XLSX,
-                new SheetImportBuilder.Options(null, 2, RowsMode.FIXED, null, true));
+                new SheetImportBuilder.Options(null, 2, RowsMode.FIXED, null));
 
         assertThat(imported.checked().document().sheets().get(0).inputs()).isEmpty();
         assertThat(imported.report().notes()).filteredOn(entry -> entry.note() == ImportNote.BOXES_NOT_PLACED)
@@ -146,11 +146,11 @@ class CheckBoxTest {
     @Test
     void aCellThatHoldsOnlyTheWordsYesOrNoUnderABoxIsTheYesNoCell() {
         SpreadsheetImporter importer = new SpreadsheetImporter(ImportProperties.standard(),
-                new SheetProperties(SheetProperties.Limits.standard(), 4096, new SheetProperties.FormatTwo(true)),
-                new SheetGridValidator(SheetProperties.Limits.standard(), new SheetSchemas(), true));
+                new SheetProperties(SheetProperties.Limits.standard(), 4096),
+                new SheetGridValidator(SheetProperties.Limits.standard(), new SheetSchemas()));
 
         SpreadsheetImporter.Imported imported = importer.read(fileWith("Yes / No", control(1025, "RID", 0, 20_000, 1)),
-                Format.XLSX, new SheetImportBuilder.Options(null, 2, RowsMode.FIXED, null, true));
+                Format.XLSX, new SheetImportBuilder.Options(null, 2, RowsMode.FIXED, null));
 
         SheetDocument.Tab tab = imported.checked().document().sheets().get(0);
         assertThat(tab.inputs()).hasSize(1);

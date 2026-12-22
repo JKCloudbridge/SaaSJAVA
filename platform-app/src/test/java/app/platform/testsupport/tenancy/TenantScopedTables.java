@@ -1031,7 +1031,7 @@ public final class TenantScopedTables {
             (connection, tenant) -> TenantFixtures.update(connection,
                     "insert into sheet_version (tenant_id, owner_object, owner_id, version_no, dimension, rows_mode, "
                             + "grid, grid_hash, grid_bytes, created_by, updated_by) values (?, 'Probe', ?, 1, 2, "
-                            + "'FIXED', cast('{}' as jsonb), ?, 2, ?, ?)",
+                            + "'FIXED', cast('{\"formatVersion\":2}' as jsonb), ?, 2, ?, ?)",
                     tenant, UUID.randomUUID(), new byte[32], ActorId.SYSTEM.value(), ActorId.SYSTEM.value()));
 
     /**
@@ -1044,7 +1044,7 @@ public final class TenantScopedTables {
                 TenantFixtures.update(connection,
                         "insert into sheet_version (tenant_id, owner_object, owner_id, version_no, dimension, "
                                 + "rows_mode, grid, grid_hash, grid_bytes, created_by, updated_by) values (?, "
-                                + "'Probe', ?, 1, 2, 'FIXED', cast('{}' as jsonb), ?, 2, ?, ?)",
+                                + "'Probe', ?, 1, 2, 'FIXED', cast('{\"formatVersion\":2}' as jsonb), ?, 2, ?, ?)",
                         tenant, owner, new byte[32], ActorId.SYSTEM.value(), ActorId.SYSTEM.value());
                 for (String status : List.of("IN_REVIEW", "APPROVED", "ACTIVE")) {
                     TenantFixtures.update(connection, "update sheet_version set status = '" + status
@@ -1053,7 +1053,8 @@ public final class TenantScopedTables {
                 TenantFixtures.update(connection,
                         "insert into sheet_fill (tenant_id, fill_object, fill_id, owner_object, owner_id, version_no, "
                                 + "cells, cells_hash, cells_bytes, created_by, updated_by) values (?, 'ProbeFill', "
-                                + "?, 'Probe', ?, 1, cast('{\"formatVersion\":1,\"rows\":[]}' as jsonb), ?, 28, ?, ?)",
+                                + "?, 'Probe', ?, 1, cast('{\"formatVersion\":3,\"sheets\":[]}' as jsonb), ?, 28, "
+                                + "?, ?)",
                         tenant, UUID.randomUUID(), owner, new byte[32], ActorId.SYSTEM.value(),
                         ActorId.SYSTEM.value());
             });

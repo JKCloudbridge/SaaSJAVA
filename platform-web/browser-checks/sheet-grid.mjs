@@ -72,12 +72,22 @@ async function api(page, method, path, body) {
 
 /** The largest grid the product allows, stored sparsely: 500 rows by 100 columns, a title band, a label in each row. */
 function largestGrid() {
+  return asDocument(largestBody());
+}
+
+/** A body as a document of format version 2 with that body as its one sheet: the only format since RV1 (ADR-0304). */
+function asDocument(body) {
+  const rest = { ...body };
+  delete rest.formatVersion;
+  return { formatVersion: 2, sheets: [{ key: "main", ...rest }] };
+}
+
+function largestBody() {
   const columns = Array.from({ length: 100 }, (_, i) => ({ id: `c${String(i).padStart(3, "0")}`, label: `Column ${i + 1}`, type: "text" }));
   const rows = Array.from({ length: 500 }, (_, i) => ({ id: `r${String(i).padStart(3, "0")}`, label: `Row ${i + 1}` }));
   const cells = { "h0:c000": { value: "Inspection of installations", style: { bold: true, fontSize: "TITLE" } } };
   for (const row of rows) cells[`${row.id}:c000`] = { value: row.label };
   return {
-    formatVersion: 1,
     dimension: 2,
     rowsMode: "FIXED",
     columns,
@@ -131,7 +141,7 @@ try {
   await grid.evaluate((el) => { el.scrollTop = el.scrollHeight; el.scrollLeft = el.scrollWidth; });
   await page.waitForTimeout(400);
   check("scrolling to the far corner draws the last column and the last row",
-    (await page.getByRole("columnheader", { name: "Column 100" }).count()) === 1 && (await page.getByRole("row", { name: "Row 500" }).count()) === 1);
+    (await page.getByRole("columnheader", { name: /, Column 100$/ }).count()) === 1 && (await page.getByRole("row", { name: "Row 500" }).count()) === 1);
   const afterScroll = await page.locator('[role="gridcell"]').count();
   check("and still only the cells on the screen", afterScroll < 800, `${afterScroll} cells`);
   await grid.evaluate((el) => { el.scrollTop = 0; el.scrollLeft = 0; });
@@ -258,12 +268,12 @@ try {
   });
   const lifeId = lifecycle.body?.data?.id;
   await api(page, "POST", `/api/v1/sheets/InspectionTemplate/${lifeId}/versions`, { dimension: 2 });
-  const lifeGrid = largestGrid();
+  const lifeGrid = largestBody();
   lifeGrid.columns = lifeGrid.columns.slice(0, 3);
   lifeGrid.rows = lifeGrid.rows.slice(0, 5);
   lifeGrid.cells = { "r000:c000": { value: "First" } };
   lifeGrid.merges = [];
-  await api(page, "PUT", `/api/v1/sheets/InspectionTemplate/${lifeId}/versions/1/grid?version=0`, JSON.stringify(lifeGrid));
+  await api(page, "PUT", `/api/v1/sheets/InspectionTemplate/${lifeId}/versions/1/grid?version=0`, JSON.stringify(asDocument(lifeGrid)));
   const submitted = await api(page, "POST", `/api/v1/objects/InspectionTemplate/records/${lifeId}/approval`, { process: processName, comment: null });
   check("the template is sent for approval", submitted.status === 201, `status ${submitted.status} ${JSON.stringify(submitted.body?.error ?? "")}`.slice(0, 200));
   const requestId = submitted.body?.data?.summary?.id;
@@ -425,7 +435,7 @@ try {
   const made = await api(page, "GET", `/api/v1/sheets/InspectionTemplate/${uploadId}/versions/1`);
   check("the draft holds the columns and rows of the file",
     JSON.stringify(made.body?.data?.grid?.columns?.map((c) => c.label)) === JSON.stringify(["Item", "Result"]) && made.body?.data?.grid?.rows?.length === 2);
-  check("the grid shows the file's column names", (await page.locator(".sheet-label", { hasText: "Item" }).count()) === 1);
+  check("the grid shows the file's column names", (await page.getByRole("columnheader", { name: /, Item$/ }).count()) === 1);
   const edge = page.locator('[role="separator"][aria-label^="Height of"]').first();
   const box = await edge.boundingBox();
   if (box) {

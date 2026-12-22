@@ -29,8 +29,8 @@ class SheetRevisionNumberIT {
 
     enum Role { APP, OWNER }
 
-    private static final String GRID = "{\"formatVersion\":1,\"dimension\":2,\"rowsMode\":\"FIXED\",\"columns\":[],"
-            + "\"rows\":[],\"cells\":{},\"merges\":[]}";
+    private static final String GRID = "{\"formatVersion\":2,\"sheets\":[{\"key\":\"main\",\"dimension\":2,"
+            + "\"rowsMode\":\"FIXED\",\"columns\":[],\"rows\":[],\"cells\":{},\"merges\":[]}]}";
     private static final String CHECK_VIOLATION = "23514";
     private static final UUID ACTOR = ActorId.SYSTEM.value();
 

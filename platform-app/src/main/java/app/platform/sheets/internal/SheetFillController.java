@@ -85,20 +85,19 @@ class SheetFillController {
     @Operation(
             operationId = "saveSheetFillCells",
             summary = "Save the cells of a fill-in",
-            description = "The body is the cells document itself: formatVersion 1 or 2 and rows with an id and "
-                    + "cells keyed by column identifier. Version 2 also accepts sparse styles keyed by column: "
-                    + "bold/italic/underline booleans, fontSize SMALL, NORMAL, LARGE or TITLE, alignment "
-                    + "LEFT/CENTER/RIGHT and colour DEFAULT/ACCENT/SUCCESS/DANGER, only on input cells. "
-                    + "Old version 1 documents retain their canonical bytes. The row version "
-                    + "that was read goes in the version parameter. The size is checked before anything is parsed, "
-                    + "from the length the client announces and again on the bytes read: PAYLOAD_TOO_LARGE above "
-                    + "the limit. Then the cells are checked in a fixed order and the first stage with a problem "
-                    + "answers alone, with every place of that stage under cells: VALIDATION_ERROR. Only input "
-                    + "cells accept a value, each value must fit the type of its column, and rows can be added "
-                    + "only where the sheet allows it. A draft may be saved half done. CONCURRENT_MODIFICATION "
-                    + "(409) when the fill-in has changed since it was read, and nothing changes. A fill-in that "
-                    + "was sent for review can be changed only as a counted correction by a caller who may "
-                    + "correct it (FORBIDDEN otherwise), and stays complete. CONFLICT when the sheet was retired. "
+            description = "The body is the cells document itself in fill format 3: formatVersion 3 and one entry "
+                    + "in sheets, named by the key of the sheet, with rows that have an id and cells keyed by column "
+                    + "identifier. The retired fill formats 1 and 2 are refused with fill_format_retired. The row "
+                    + "version that was read goes in the version parameter. The size is checked before anything "
+                    + "is parsed, from the length the client announces and again on the bytes read: "
+                    + "PAYLOAD_TOO_LARGE above the limit. Then the cells are checked in a fixed order and the "
+                    + "first stage with a problem answers alone, with every place of that stage under cells: "
+                    + "VALIDATION_ERROR. Only input cells accept a value, each value must fit the type of its "
+                    + "column, and rows can be added only where the sheet allows it. A draft may be saved half "
+                    + "done. CONCURRENT_MODIFICATION (409) when the fill-in has changed since it was read, and "
+                    + "nothing changes. A fill-in that was sent for review can be changed only as a counted "
+                    + "correction by a caller who may correct it (FORBIDDEN otherwise), and stays complete. "
+                    + "CONFLICT when the sheet was retired. "
                     + "Audited by the size, the hash and counts, never by content. " + UNKNOWN)
     @io.swagger.v3.oas.annotations.parameters.RequestBody(content = @Content(mediaType = "application/json",
             schema = @Schema(type = "object")))

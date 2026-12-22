@@ -38,9 +38,6 @@ final class FillClassRules {
      * @return the places, as {@code cells.rows[<index>].cells.<column>}; a removed cell is placed by its row's id
      */
     static List<String> violations(FillStructure structure, FillDoc before, FillDoc after, InputClass writer) {
-        if (!structure.isFormatThree()) {
-            return List.of();
-        }
         Map<String, Map<String, Object>> old = cellsByRow(before);
         List<String> out = new ArrayList<>();
         Set<String> seen = new HashSet<>();
@@ -75,7 +72,7 @@ final class FillClassRules {
 
     /** Whether the sheet has a cell of the reviewer's class, so that there is something for a reviewer to fill. */
     static boolean hasReviewerCells(FillStructure structure) {
-        return structure.isFormatThree() && structure.tab().inputs().values().stream()
+        return structure.tab().inputs().values().stream()
                 .anyMatch(input -> input.cls() == InputClass.REVIEWER);
     }
 

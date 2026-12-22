@@ -824,7 +824,7 @@ A spreadsheet that is a form (boxes to write in, a title across the page) now co
 
 #### When the new sheet format is on: the look of the file comes in (SH1B)
 
-When the administrator has switched on the new sheet format, a workbook comes in **as it looks**, as a draft revision in format version 2. (With the switch off nothing here applies: the upload is what it was above.)
+A workbook comes in **as it looks**, as a draft revision in format version 2, the only sheet format (the first format was retired in RV1, decision ADR-0304).
 
 - **Which worksheet.** The window lists the worksheets you can see, by their names, with the size the file says each has, and reads the first one that holds anything. Choose another and the window reads that one again. A template holds **one** sheet for now, so a workbook with several visible worksheets becomes several templates: upload the same file into each template and choose a different worksheet each time. Hidden worksheets are skipped and counted.
 - **What comes in:** text; column widths and row heights as they are (narrower columns and shorter rows than before are allowed); merged areas; the font, mapped to the nearest of sixteen fonts the platform draws (a font it does not know is drawn in a similar standard one, and the window says how many); the size; bold, italic and underline; the text colour and the fill colour exactly (theme colours and tints are worked out); the four borders in their six styles; the number format (percent, two decimals, thousands, month-year, short date, accounting); wrapping and alignment; the frozen rows and columns; the paper size, the direction and "fit to the width of the page"; a link to a secure web address on a cell with text; and a rule that paints a cell when its value is above, below or equal to a number (up to 50).
@@ -1350,17 +1350,17 @@ the department setup and the organization's groups. (Management Core shares even
 **The feature off:** an application whose plan feature is off is "not found" everywhere, exactly like an unknown one; a forged application name changes
 nothing.
 
-## 45. A sheet in format version 2, and the switch (SH1A)
+## 45. A sheet in format version 2, the only format (SH1A, RV1)
 
-For the person who sets sheets up, and for whoever builds a bundle with sheets. The decision is ADR-0251; the contributor notes are in the engineering guide.
+For the person who sets sheets up, and for whoever builds a bundle with sheets. The decisions are ADR-0251 and ADR-0304 (the first format was retired); the contributor notes are in the engineering guide.
 
-**What it is.** The platform can keep a sheet in a second, richer format beside the first. A sheet in format version 2 can say how a cell *looks*: its font (from a list of 16), its size (8 to 28 points), its text colour and background (any colour written `#rrggbb`), wrapping, where the text sits up and down, its four borders (thin, medium, thick, dotted, dashed, double) and its number format (one of ten). It can also name a title for its tab, freeze the first rows and columns, set how it prints (A4, A3 or Letter, portrait or landscape, fit to width, repeat the header rows), and say one by one that an input cell is a text, a number, a date, a list, a yes or no, or an **attachment** cell (up to five files), whether it is required, and who fills it (the filler or, from a later release, a reviewer). A cell with fixed text can carry a **link**: an `https` address only.
+**What it is.** Every sheet the platform keeps is in format version 2. A sheet can say how a cell *looks*: its font (from a list of 16), its size (8 to 28 points), its text colour and background (any colour written `#rrggbb`), wrapping, where the text sits up and down, its four borders (thin, medium, thick, dotted, dashed, double) and its number format (one of ten). It can also name a title for its tab, freeze the first rows and columns, set how it prints (A4, A3 or Letter, portrait or landscape, fit to width, repeat the header rows), and say one by one that an input cell is a text, a number, a date, a list, a yes or no, or an **attachment** cell (up to five files), whether it is required, and who fills it (the filler or, from a later release, a reviewer). A cell with fixed text can carry a **link**: an `https` address only.
 
-**What is different from the first format.** A fixed text may be 5,000 characters (a text typed into an input cell is still 1,000). A column may be as narrow as 8 pixels and a row as short as 4, so the narrow columns and short rows of the real forms fit. A sheet with no look at all is the first format's sheet with a key added.
+**Limits of the format.** A fixed text may be 5,000 characters (a text typed into an input cell is still 1,000). A column may be as narrow as 8 pixels and a row as short as 4, so the narrow columns and short rows of the real forms fit. A sheet with no look at all is a plain grid with a key.
 
-**What you can and cannot do today.** The format is stored, checked, copied, reviewed, approved, published and retired exactly like the first. **It is not drawn yet** (the look appears on screen from SH4, in the file from SH3), the upload does not make it yet (SH1B), there are no formulas yet (SH2), and **a fill-in cannot be started on a template in this format** until SH5: the screen says "This template uses the new sheet format, which cannot be filled in yet." The present editor opens such a sheet and keeps everything it does not know; you can change text, widths, heights and merges and the look comes back untouched. The colour and size buttons of the editor still work (they use the first format's four colour names and four sizes); if you set one on a cell that already has a colour or size of the new kind, yours replaces it.
+**What you can do.** The sheet is stored, checked, copied, drawn with its look, filled in, reviewed, approved, published, written to Excel and retired. A sheet or a fill-in that was saved in the first format before RV1 (only on a laptop or a test database) can no longer be opened: the screen says "This sheet is in a format that is no longer used." Nothing converts it. Start again from a new sheet or upload the workbook again; the manual steps of RV1 say how to reset local data.
 
-**The switch.** `platform.sheets.format-two.enabled` (the environment variable `PLATFORM_SHEET_FORMAT_TWO_ENABLED`) is **off** unless a profile switches it on. While it is off, saving a sheet in the new format and copying a version that is in it as a new draft both answer "This sheet is still in the earlier format.", and everything already stored is still read. The `local` profile and the automated tests have it on. Switch it on in a deployment only when the whole of the new sheet engine is built and tested.
+**There is no switch.** The setting `platform.sheets.format-two.enabled`, its list of owners and the variable `PLATFORM_SHEET_FORMAT_TWO_ENABLED` were removed in RV1: nothing to turn on, in any environment.
 
 **The limits** (`platform.sheets.limits.*`, new keys): `max-fixed-text-chars` 5,000, `min-column-width` 8, `max-column-width` 1,000, `min-row-height` 4, `max-row-height` 600, `max-sheets` 1, `max-files-per-cell` 5, `max-link-chars` 2,000. A setting can only narrow what the format allows. The screen reads them from the list of versions of a sheet.
 
@@ -1397,7 +1397,7 @@ For the person who sets sheets up, and for whoever builds a bundle with sheets. 
 
 ## 47. What the download carries (SH3)
 
-A template downloads as an Excel file written from its stored version. **A sheet in format version 1** is as before: text, widths, heights, merges, bold, italic, underline, four sizes, four colours (now the exact values `#93418b`, `#1e7b34`, `#b3261e`), every cell bordered, the band of column labels, the footer row. **A sheet in format version 2** also carries: the font (one fixed family for each of the 16 keys; a computer without it shows a nearby one), size, colours and fills, the four borders, the ten number formats, alignment and wrap, the frozen pane, the conditional colours, the page set-up (paper, orientation, fit to width, repeated header rows), `https` links, and **formulas as formulas** with the calculated answer stored beside each, so a program shows the right number before it recalculates; a calculated column has its formula at every sample row. Yes/No and picklist cells get a drop-down list.
+A template downloads as an Excel file written from its stored version. A sheet is written with its text, widths, heights, merges, bold, italic, underline, sizes and colours, the band of column labels and the footer row, and also with: the font (one fixed family for each of the 16 keys; a computer without it shows a nearby one), size, colours and fills, the four borders, the ten number formats, alignment and wrap, the frozen pane, the conditional colours, the page set-up (paper, orientation, fit to width, repeated header rows), `https` links, and **formulas as formulas** with the calculated answer stored beside each, so a program shows the right number before it recalculates; a calculated column has its formula at every sample row. Yes/No and picklist cells get a drop-down list.
 
 **What it does not carry:** a print area, images, charts, real check boxes (a Yes/No cell is a two-value list), comments, protection, macros, a password, a list with a comma in a value or over 255 characters, the date in the footer stamp. A text that starts with `=`, `+`, `-` or `@` is text. A column comes back from an upload within 5 pixels of its width. Cells with no look and no border are not bordered, except the cells a filler types into.
 
@@ -1432,7 +1432,7 @@ Decisions: [ADR-0259](adr/0259-documents-are-made-in-document-management-and-rou
 
 **The footer.** A document that belongs to an application that asks for it (Management Core does) shows, below the number and Revision, `Publish date: dd-Mon-yyyy`, the day the Revision in use was published, wherever the document is shown. On the screen and in print it is the reader's day; in the downloaded file it is the day in the zone `platform.inspection.footer.zone` (default UTC), so near midnight the two can differ by a day. A Revision from the history has no stored day and shows the first line only. A fill-in shows the same stamp on its sheet (SH5.2): the number and Revision, the Publish date when its Revision is the one in use, and once it is sent `Submitted by <name> on <day>`.
 
-**Uploading the workbook.** On the Sheet tab of a document choose Upload, pick the worksheet and save. With `platform.sheets.format-two.enabled` on, an upload makes a sheet in the new format; the list `platform.sheets.format-two.owners` is empty, so every document does.
+**Uploading the workbook.** On the Sheet tab of a document choose Upload, pick the worksheet and save. An upload always makes a sheet in format version 2, whatever the document.
 
 ## 50. Filling a form on the new sheet format (SH5)
 
@@ -1539,7 +1539,7 @@ a cell to fill is white; a colour the author gave, or a conditional colour, alwa
 the number of files; a click opens the files of that cell.
 
 **Existing templates and fill-ins.** A Revision never changes, so a cell cannot change kind under a fill-in that exists; a new Revision may, and
-only fill-ins started on it follow. A sheet in format version 1 keeps its named headings and colours. Decision: ADR-0263.
+only fill-ins started on it follow. Decision: ADR-0263.
 
 ### 54.1 An attachment cell with a prompt
 

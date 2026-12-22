@@ -18,7 +18,6 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import org.junit.jupiter.api.Test;
-import org.springframework.test.context.TestPropertySource;
 
 /**
  * The upload of a spreadsheet file into a sheet (UI3B, ADR-0195), through the real application on a real PostgreSQL:
@@ -28,9 +27,6 @@ import org.springframework.test.context.TestPropertySource;
  * race of two uploads in which one draft wins.
  */
 @PlatformIntegrationTest
-// This class holds the behaviour of the upload with format version 2 switched off (SH1B): nothing changes for a
-// deployment that has not switched it on. The upload with the switch on is in SheetImportFormatTwoIT.
-@TestPropertySource(properties = "platform.sheets.format-two.enabled=false")
 class SheetImportIT extends SheetSupport {
 
     private static final String OCTET = "application/octet-stream";
@@ -75,10 +71,11 @@ class SheetImportIT extends SheetSupport {
         assertThat(JsonPath.<Integer>read(made.text(), "$.data.report.mergedAreas")).isEqualTo(1);
         var opened = read(author, owner, 1);
         assertThat(opened.status()).as(opened.body()).isEqualTo(200);
-        assertThat(JsonPath.<List<String>>read(opened.body(), "$.data.grid.columns[*].label"))
+        assertThat(JsonPath.<List<String>>read(opened.body(), "$.data.grid.sheets[0].columns[*].label"))
                 .containsExactly("Item", "Result");
-        assertThat(JsonPath.<Integer>read(opened.body(), "$.data.grid.columns[0].width")).isEqualTo(215);
-        assertThat(JsonPath.<List<Object>>read(opened.body(), "$.data.grid.rows")).hasSize(2);
+        assertThat(JsonPath.<Integer>read(opened.body(), "$.data.grid.sheets[0].columns[0].width"))
+                .as("30 characters at 7 pixels each (format version 2)").isEqualTo(210);
+        assertThat(JsonPath.<List<Object>>read(opened.body(), "$.data.grid.sheets[0].rows")).hasSize(2);
         assertThat(opened.body()).contains("Door closes").doesNotContain("gone");
         assertThat(countRows(setting.organization(), owner)).isEqualTo(1);
     }
@@ -123,9 +120,9 @@ class SheetImportIT extends SheetSupport {
 
         assertThat(made.status()).as(made.text()).isEqualTo(201);
         var opened = read(setting.admin(), owner, 1);
-        assertThat(JsonPath.<List<String>>read(opened.body(), "$.data.grid.columns[*].label"))
+        assertThat(JsonPath.<List<String>>read(opened.body(), "$.data.grid.sheets[0].columns[*].label"))
                 .containsExactly("Column 1", "Column 2");
-        assertThat(JsonPath.<List<Object>>read(opened.body(), "$.data.grid.rows")).hasSize(2);
+        assertThat(JsonPath.<List<Object>>read(opened.body(), "$.data.grid.sheets[0].rows")).hasSize(2);
     }
 
     @Test
@@ -153,11 +150,11 @@ class SheetImportIT extends SheetSupport {
 
         assertThat(made.status()).as(made.text()).isEqualTo(201);
         var opened = read(author, owner, 1);
-        assertThat(JsonPath.<List<String>>read(opened.body(), "$.data.grid.columns[*].label"))
+        assertThat(JsonPath.<List<String>>read(opened.body(), "$.data.grid.sheets[0].columns[*].label"))
                 .containsExactly("Column 1", "Column 2", "Column 3");
-        assertThat(JsonPath.<List<Object>>read(opened.body(), "$.data.grid.rows")).hasSize(SampleForms.ROWS);
-        assertThat(JsonPath.<List<Object>>read(opened.body(), "$.data.grid.merges")).hasSize(2);
-        assertThat(JsonPath.<java.util.Map<String, Object>>read(opened.body(), "$.data.grid.cells"))
+        assertThat(JsonPath.<List<Object>>read(opened.body(), "$.data.grid.sheets[0].rows")).hasSize(SampleForms.ROWS);
+        assertThat(JsonPath.<List<Object>>read(opened.body(), "$.data.grid.sheets[0].merges")).hasSize(2);
+        assertThat(JsonPath.<List<Object>>read(opened.body(), "$.data.grid.sheets[0].cells[?(@.value)]"))
                 .as("only the texts are values: the blank cells are for the filler").hasSize(SampleForms.TEXT_CELLS);
         assertThat(opened.body()).contains(SampleForms.TITLE);
         assertThat(countRows(setting.organization(), owner)).isEqualTo(1);
@@ -181,7 +178,8 @@ class SheetImportIT extends SheetSupport {
 
         assertThat(made.status()).as(made.text()).isEqualTo(201);
         var opened = read(setting.admin(), owner, 1);
-        assertThat(JsonPath.<String>read(opened.body(), "$.data.grid.columns[0].label")).isEqualTo(SampleForms.TITLE);
+        assertThat(JsonPath.<String>read(opened.body(), "$.data.grid.sheets[0].columns[0].label"))
+                .isEqualTo(SampleForms.TITLE);
     }
 
     @Test
@@ -216,7 +214,7 @@ class SheetImportIT extends SheetSupport {
         assertThat(JsonPath.<List<String>>read(made.text(), "$.data.report.notes[*].code"))
                 .contains("rows_not_kept");
         var opened = read(setting.admin(), owner, 2);
-        assertThat(JsonPath.<List<String>>read(opened.body(), "$.data.grid.columns[*].label"))
+        assertThat(JsonPath.<List<String>>read(opened.body(), "$.data.grid.sheets[0].columns[*].label"))
                 .containsExactly("Item", "Result");
     }
 

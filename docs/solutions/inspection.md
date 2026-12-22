@@ -553,8 +553,8 @@ Short form; the decision is ADR-0251 and the administrator's view is [../metadat
 - **Nothing in the cluster reads a cell.** The lifecycle of a template (draft, review, the first approval's number, the correction of an approver, publish, unpublish, retire, the revised copy of a change request and its last approval that publishes) acts on a version and its status, so it works for a template in format version 2 without a change. `TemplateFormatTwoIT` runs the whole life on the real database: the grid and its hash are the same after every move, the next Revision replaces the one in use, a retire follows.
 - **A fill-in cannot be started on it yet.** `FillIns.start` makes the header record, then `FillLifecycle.start` refuses in fixed words and the transaction undoes the header (the list of the filler stays empty). The screen offers Start and shows the refusal; the call that tells whether a fill-in can be started does not know the format on purpose, so no business rule is repeated. SH5 builds fill format 3 and removes the refusal.
 - **The download** (`TemplateDownloads`, `SheetExports`) writes the text, widths, heights, merges and the footer of the first sheet, and the file's information says that the look is not in it yet. SH3 writes the look and one worksheet for each sheet.
-- **The register page and the places of a change request** read the first sheet's body (`SheetGridReader.read`), which is a version 1 grid; they are not changed. The places a request names are the grid's own identifiers, so they hold across the formats.
-- **With the switch off** (`platform.sheets.format-two.enabled`, the default) a revised copy of a version 2 template cannot be made and a save in that format is refused; a template already in the format is still read and published.
+- **The register page and the places of a change request** read the first sheet's body (`SheetGridReader.read`), which is the body of a sheet (columns, rows, cells, merges); they are not changed. The places a request names are the grid's own identifiers, so they hold across the formats.
+- **No switch since RV1** (ADR-0304): the setting `platform.sheets.format-two.enabled` was removed and every sheet is in this format. A version of the retired format version 1 that is still stored (a laptop from before RV1) is not copied and not read: it answers "This sheet is in a format that is no longer used."
 
 ## The upload reads a workbook as it looks (SH1B)
 
@@ -587,7 +587,7 @@ The download (`TemplateDownloads` then `SheetExports`) is unchanged in who may h
 
 ## The look on the screen (SH4)
 
-A sheet in format version 2 is drawn from its stored look; a sheet in format version 1 is drawn as it always was. The decision is [ADR-0256](../adr/0256-drawing-the-look-white-paper-the-route-of-a-free-colour-and-the-hidden-note.md); the code is `platform-web/src/lib/sheets/look/` (pure, tested without a browser) and `components/sheets/SheetGrid.tsx`, `SheetPrintView.tsx`.
+Every sheet is drawn from its stored look (the version 1 drawing was removed in RV1, ADR-0304). The decision is [ADR-0256](../adr/0256-drawing-the-look-white-paper-the-route-of-a-free-colour-and-the-hidden-note.md); the code is `platform-web/src/lib/sheets/look/` (pure, tested without a browser) and `components/sheets/SheetGrid.tsx`, `SheetPrintView.tsx`.
 
 - **White paper.** The grid carries `sheet-paper`, which redefines the colour roles inside it to the paper tokens, so a stated colour is never changed for the dark theme.
 - **One road for what a sheet states** (`readLook` then `describe`): colours only after `^#[0-9a-fA-F]{6}$`, as custom properties `--sheet-fill`, `--sheet-text`, `--sheet-pt` set through the style object model; fonts, borders and number formats as keys of closed lists. A bad part is dropped and the cell is still drawn. The lists exist in the schema, in `look.ts` and in `globals.css`; `look.test.ts` fails until the three agree.

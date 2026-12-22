@@ -8,9 +8,8 @@ describe("the print model of a sheet", () => {
   it("repeats the column labels and the header rows on every page and keeps the body apart", () => {
     const model = printModel(sampleDoc());
 
-    expect(model.head.map((row) => row.id)).toEqual(["labels", "h1", "h2"]);
-    expect(model.head[0]?.cells.map((cell) => cell.text)).toEqual(["Item", "Amount", "Result"]);
-    expect(model.head[1]?.cells[0]).toMatchObject({ text: "Inspection", header: true, style: { bold: true, fontSize: "TITLE" } });
+    expect(model.head.map((row) => row.id)).toEqual(["h1", "h2"]);
+    expect(model.head[0]?.cells[0]).toMatchObject({ text: "Inspection", header: true, style: { bold: true, fontSize: "TITLE" } });
     expect(model.body.map((row) => row.id)).toEqual(["r1", "r2", "r3"]);
   });
 

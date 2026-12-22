@@ -21,9 +21,9 @@ import org.junit.jupiter.api.Test;
 class FillFormatThreeCorpusTest {
 
     /** The codes a corpus line can provoke; a code of the validator that is not here and not below has no line. */
-    private static final Set<String> COVERED = Set.of("not_json", "shape", "format", "format_mismatch", "sheet_count",
-            "sheet_unknown", "unsafe_text", "duplicate_row", "row_id_reserved", "rows_fixed", "cell_unknown",
-            "cell_not_input", "value_type", "too_deep");
+    private static final Set<String> COVERED = Set.of("not_json", "shape", "format", "fill_format_retired",
+            "sheet_count", "sheet_unknown", "unsafe_text", "duplicate_row", "row_id_reserved", "rows_fixed",
+            "cell_unknown", "cell_not_input", "value_type", "too_deep");
 
     /**
      * The sheet of the unit test, with a formula in r3:c1 so that a typed value there is refused, and a third column

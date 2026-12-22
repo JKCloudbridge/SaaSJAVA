@@ -14,14 +14,14 @@ import java.util.Map;
 final class FormulaDocs {
 
     static final SheetGridValidator VALIDATOR = new SheetGridValidator(SheetProperties.Limits.standard(),
-            new SheetSchemas(), true);
+            new SheetSchemas());
 
     private FormulaDocs() {
     }
 
     /** A sheet that names its rows: a header row h1, three rows r1 to r3, and two number columns c1 and c2. */
     static Map<String, Object> named() {
-        Map<String, Object> document = TwoDocs.wrap(GridDocs.map("formatVersion", 1, "dimension", 2,
+        Map<String, Object> document = TwoDocs.wrap(GridDocs.map("dimension", 2,
                 "rowsMode", "FIXED",
                 "columns", new ArrayList<>(List.of(GridDocs.column("c1", "Quantity", "number"),
                         GridDocs.column("c2", "Price", "number"))),
@@ -34,7 +34,7 @@ final class FormulaDocs {
 
     /** A sheet where the filler adds all the rows: a header row h1 and two number columns c1 and c2. */
     static Map<String, Object> repeating() {
-        return TwoDocs.wrap(GridDocs.map("formatVersion", 1, "dimension", 1, "rowsMode", "REPEATABLE",
+        return TwoDocs.wrap(GridDocs.map("dimension", 1, "rowsMode", "REPEATABLE",
                 "columns", new ArrayList<>(List.of(GridDocs.column("c1", "Quantity", "number"),
                         GridDocs.column("c2", "Price", "number"))),
                 "headerRows", new ArrayList<>(List.of(GridDocs.map("id", "h1"))),

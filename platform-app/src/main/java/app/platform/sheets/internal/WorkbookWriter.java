@@ -104,8 +104,8 @@ final class WorkbookWriter {
      * One worksheet to write.
      *
      * @param title the title of the sheet, or null
-     * @param grid the body of the sheet (in format version 2, the body of the document's sheet)
-     * @param tab what format version 2 adds, or null for a sheet in format version 1
+     * @param grid the body of the sheet
+     * @param tab the sheet of the document: its look, formulas, conditions, panes and page set-up
      * @param answers the calculated answers of the formulas, or null when there are none
      * @param footer the text at the right of the footer row; empty leaves the row blank
      * @param plain true writes the rows as a page of their own: no band of column labels and no footer row
@@ -113,9 +113,18 @@ final class WorkbookWriter {
     record Page(String title, SheetGrid grid, SheetDocument.Tab tab, SheetCalculator.Outcome answers, String footer,
             boolean plain) {
 
-        /** A sheet in format version 1 with the band and the footer. */
+        Page {
+            if (tab == null) {
+                throw new IllegalArgumentException("A page is a sheet of format version 2");
+            }
+        }
+
+        /**
+         * A body with nothing of the look, as a plain sheet of format version 2 (RV1, ADR-0304), with the band and
+         * the footer.
+         */
         static Page one(SheetGrid grid, String footer) {
-            return new Page(null, grid, null, null, footer, false);
+            return new Page(null, grid, SheetDocument.plain(grid).sheets().get(0), null, footer, false);
         }
     }
 
@@ -407,7 +416,6 @@ final class WorkbookWriter {
         private final XSSFSheet sheet;
         private final SheetGrid grid;
         private final SheetDocument.Tab tab;
-        private final boolean two;
         private final int first;
         private final List<RowSpec> rows;
         private final Map<String, Integer> rowAt = new HashMap<>();
@@ -424,7 +432,6 @@ final class WorkbookWriter {
             this.sheet = sheet;
             this.grid = page.grid();
             this.tab = page.tab();
-            this.two = tab != null;
             this.first = page.plain() ? 0 : 1;
             this.rows = rowsOf(grid);
         }
@@ -511,7 +518,7 @@ final class WorkbookWriter {
                 Integer width = grid.columns().get(c).width();
                 sheet.setColumnWidth(c, characters(width == null ? DEFAULT_COLUMN_WIDTH : width));
             }
-            if (two && tab.freeze() != null && !tab.freeze().isNone()) {
+            if (tab.freeze() != null && !tab.freeze().isNone()) {
                 int frozenRows = tab.freeze().rows() == 0 ? 0 : first + tab.freeze().rows();
                 sheet.createFreezePane(tab.freeze().columns(), frozenRows);
             }
@@ -574,10 +581,10 @@ final class WorkbookWriter {
             Cell found = key == null ? null : grid.cells().get(key);
             String formula = null;
             SheetCalculator.Answer answer = null;
-            if (two && key != null && tab.formulas().containsKey(key)) {
+            if (key != null && tab.formulas().containsKey(key)) {
                 formula = tab.formulas().get(key);
                 answer = page.answers() == null ? null : page.answers().cells().get(key);
-            } else if (two && spec.id() == null && tab.columnFormulas().containsKey(column.id())) {
+            } else if (spec.id() == null && tab.columnFormulas().containsKey(column.id())) {
                 formula = tab.columnFormulas().get(column.id());
                 int sample = r - first - (rows.size() - SAMPLE_ROWS);
                 List<SheetCalculator.Answer> answers = page.answers() == null ? null
@@ -588,7 +595,7 @@ final class WorkbookWriter {
                     || found.kind() == null && found.value() == null && formula == null);
             boolean sample = spec.id() == null;
             String text = found == null || input || formula != null ? null : shown(found.value());
-            if (two && input && key != null) {
+            if (input && key != null) {
                 // A cell with a prompt (a Yes/No cell with a reason, an attachment cell) shows it in the file (SH5.1,
                 // ADR-0263); never a file name.
                 SheetDocument.Input stated = tab.inputs().get(key);
@@ -597,15 +604,15 @@ final class WorkbookWriter {
                 }
             }
             text = text == null ? null : clean(text);
-            SheetLook look = two && key != null ? tab.looks().get(key) : null;
-            StyleKey style = cellKey(found == null ? null : found.style(), look, input || sample && two);
+            SheetLook look = key != null ? tab.looks().get(key) : null;
+            StyleKey style = cellKey(found == null ? null : found.style(), look, input || sample);
             if (formula != null) {
                 formulaCell(row, r, c, formula, answer, style);
             } else {
-                String link = two && key != null && text != null && !text.isEmpty() ? tab.links().get(key) : null;
+                String link = key != null && text != null && !text.isEmpty() ? tab.links().get(key) : null;
                 put(row, c, text, build.style(withQuote(style, text)), link);
             }
-            if (two && formula == null && (input || sample)) {
+            if (formula == null && (input || sample)) {
                 listOf(column, key, r, c);
             }
         }
@@ -701,13 +708,6 @@ final class WorkbookWriter {
 
         private StyleKey cellKey(Style style, SheetLook look, boolean fillsIn) {
             Style used = style == null ? new Style(false, false, FontSize.NORMAL) : style;
-            if (!two) {
-                // Format version 1: every cell bordered, wrapped and centred vertically, as the screen draws it.
-                return new StyleKey(FontFamilies.PAGE_DEFAULT, points(used.fontSize()), used.bold(), used.italic(),
-                        used.underline(), named(used.colour()), null,
-                        used.alignment() == null ? "left" : used.alignment().name().toLowerCase(Locale.ROOT),
-                        "center", true, "THIN", "THIN", "THIN", "THIN", null, false);
-            }
             SheetLook seen = look == null ? new SheetLook(null, null, null, null, false, null, null, null) : look;
             SheetLook.Borders sides = seen.borders();
             // A cell a filler types into, and says nothing of its look, is bordered so that the place to type is
@@ -739,18 +739,17 @@ final class WorkbookWriter {
                 anchorKey = spec.id() == null ? null : spec.id() + ":" + grid.columns().get(area[1]).id();
                 anchor = anchorKey == null ? null : grid.cells().get(anchorKey);
             }
-            StyleKey base = cellKey(anchor == null ? null : anchor.style(), two && anchorKey != null
+            StyleKey base = cellKey(anchor == null ? null : anchor.style(), anchorKey != null
                     ? tab.looks().get(anchorKey) : null, false);
             if (area == null) {
                 return base;
             }
-            boolean v1 = !two;
             return new StyleKey(base.family(), base.points(), base.bold(), base.italic(), base.underline(),
                     base.colour(), base.fill(), base.horizontal(), base.vertical(), base.wrap(),
-                    r == area[0] ? base.top() : v1 ? base.top() : null,
-                    c == area[3] ? base.right() : v1 ? base.right() : null,
-                    r == area[2] ? base.bottom() : v1 ? base.bottom() : null,
-                    c == area[1] ? base.left() : v1 ? base.left() : null, base.numberCode(), false);
+                    r == area[0] ? base.top() : null,
+                    c == area[3] ? base.right() : null,
+                    r == area[2] ? base.bottom() : null,
+                    c == area[1] ? base.left() : null, base.numberCode(), false);
         }
 
         private static int points(FontSize size) {
@@ -782,7 +781,7 @@ final class WorkbookWriter {
         // ---- conditional colours ----
 
         private void conditions() {
-            if (!two || tab.conditions().isEmpty()) {
+            if (tab.conditions().isEmpty()) {
                 return;
             }
             XSSFSheetConditionalFormatting formatting = sheet.getSheetConditionalFormatting();
@@ -897,7 +896,7 @@ final class WorkbookWriter {
         // ---- print ----
 
         private void printSetup() {
-            PrintRules.Page printed = PrintRules.of(grid, two ? tab.print() : null);
+            PrintRules.Page printed = PrintRules.of(grid, tab.print());
             XSSFPrintSetup setup = sheet.getPrintSetup();
             setup.setPaperSize(switch (printed.paper()) {
                 case "A3" -> PrintSetup.A3_PAPERSIZE;
@@ -916,7 +915,7 @@ final class WorkbookWriter {
             sheet.setMargin(PageMargin.BOTTOM, PrintRules.MARGIN_TOP);
             sheet.setMargin(PageMargin.HEADER, 0.3);
             sheet.setMargin(PageMargin.FOOTER, 0.3);
-            boolean repeat = !page.plain() && (!two || tab.print() == null || tab.print().repeatHeaderRows());
+            boolean repeat = !page.plain() && (tab.print() == null || tab.print().repeatHeaderRows());
             if (repeat) {
                 sheet.setRepeatingRows(new CellRangeAddress(0, grid.headerRows().size(), -1, -1));
             }

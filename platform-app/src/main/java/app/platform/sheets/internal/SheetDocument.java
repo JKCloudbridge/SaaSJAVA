@@ -8,23 +8,35 @@ import java.util.Map;
 import java.util.Optional;
 
 /**
- * A sheet in format version 2 as a typed model (SH1A, ADR-0251): a list of sheets, each the whole body of a version 1
- * grid ({@link SheetGrid}) plus what version 2 adds. Immutable. Everything in it is text or design of the
- * organization, so every type prints as a redacted marker.
+ * A sheet in format version 2 as a typed model (SH1A, ADR-0251; the only format since RV1, ADR-0304): a list of
+ * sheets, each a body ({@link SheetGrid}: columns, rows, cells, merges) plus its look, formulas, conditions, panes,
+ * page set-up and stated input cells. Immutable. Everything in it is text or design of the organization, so every
+ * type prints as a redacted marker.
  *
- * <p>The body of each sheet is the version 1 model, so every rule that is the same for both formats is written once
- * (see {@link SheetGridValidator}). The look and the links of the cells are kept beside it by cell key, so the body
- * stays exactly what a version 1 reader expects.
+ * <p>The rules of a body are written once (see {@link SheetGridValidator#bodyProblems}). The look and the links of the
+ * cells are kept beside the body by cell key, so a reader that needs only the grid reads the body alone.
  *
  * @param sheets the sheets in the order of the tabs; the order is part of the document's meaning
  */
 record SheetDocument(List<Tab> sheets) {
 
-    /** The format number of this document. */
+    /** The format number of this document: the only format of a sheet since RV1 (ADR-0304). */
     static final int FORMAT_VERSION = 2;
+
+    /** The key of the first sheet of a document the platform makes itself (a blank sheet, an upload, a page). */
+    static final String FIRST_KEY = "main";
 
     SheetDocument {
         sheets = List.copyOf(sheets);
+    }
+
+    /**
+     * A document of one fillable sheet with this body and nothing more: no title, look, link, panes, page set-up,
+     * stated input cell, condition or formula. What a blank new sheet and a text file become (RV1, ADR-0304).
+     */
+    static SheetDocument plain(SheetGrid body) {
+        return new SheetDocument(List.of(new Tab(FIRST_KEY, null, true, null, null, Map.of(), body, Map.of(),
+                Map.of())));
     }
 
     /**
@@ -36,7 +48,7 @@ record SheetDocument(List<Tab> sheets) {
      * @param freeze the frozen panes, or null for none
      * @param print the page set-up, or null for the default
      * @param inputs the input cells that state their own type, requirement or class, by cell key
-     * @param body the version 1 body of the sheet
+     * @param body the body of the sheet: columns, rows, cells and merges
      * @param looks the look of the cells that have one, by cell key
      * @param links the https address of the cells that have a link, by cell key
      * @param conditions the conditional colours, in the order they are applied

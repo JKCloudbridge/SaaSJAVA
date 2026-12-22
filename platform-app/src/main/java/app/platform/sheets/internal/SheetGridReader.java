@@ -16,8 +16,8 @@ import java.util.Map;
 import tools.jackson.databind.JsonNode;
 
 /**
- * Turns a document that already fits the schema into the typed model (ADR-0186). It trusts the shape and does no
- * checking of its own: every rule that needs more than a shape is {@link SheetGridValidator}'s, which runs on the
+ * Turns the body of a sheet that already fits the schema into the typed model (ADR-0186). It trusts the shape and does
+ * no checking of its own: every rule that needs more than a shape is {@link SheetGridValidator}'s, which runs on the
  * result. Because the schema ran first, a missing or odd part is an internal mistake, not input, and fails loudly.
  */
 final class SheetGridReader {
@@ -26,19 +26,15 @@ final class SheetGridReader {
     }
 
     /**
-     * The grid of a stored document. A document of format version 2 is read as the body of its first sheet, which is a
-     * version 1 grid with the same text, widths, heights and merges: every reader that knows only format version 1
-     * (the download, the layout of the places, the register) therefore keeps working. A template holds one sheet for
-     * now; the release that raises that limit must revisit each of these readers.
+     * The body of the first sheet of a stored document (format version 2, RV1, ADR-0304): the columns, rows, cells and
+     * merges with their text, widths and heights, for every reader that needs the grid and not the look. A template
+     * holds one sheet for now; the release that raises that limit (SH7) must revisit each caller.
      */
     static SheetGrid read(JsonNode root) {
-        if (SheetGridValidator.isFormatTwo(root)) {
-            return SheetDocumentReader.firstBody(root);
-        }
-        return readBody(root);
+        return SheetDocumentReader.firstBody(root);
     }
 
-    /** The body of a grid or of one sheet: the parts both formats have. */
+    /** The body of one sheet of a document. */
     static SheetGrid readBody(JsonNode root) {
         List<Column> columns = new ArrayList<>();
         for (JsonNode column : root.path("columns")) {

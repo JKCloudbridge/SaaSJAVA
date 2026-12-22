@@ -45,9 +45,9 @@ class AttachmentCellsFromUploadTest {
 
     private static SpreadsheetImporter.Imported read(byte[] bytes, int dimension, RowsMode mode) {
         SpreadsheetImporter importer = new SpreadsheetImporter(ImportProperties.standard(),
-                new SheetProperties(SheetProperties.Limits.standard(), 4096, new SheetProperties.FormatTwo(true)),
-                new SheetGridValidator(SheetProperties.Limits.standard(), new SheetSchemas(), true));
-        return importer.read(bytes, Format.XLSX, new SheetImportBuilder.Options(null, dimension, mode, null, true));
+                new SheetProperties(SheetProperties.Limits.standard(), 4096),
+                new SheetGridValidator(SheetProperties.Limits.standard(), new SheetSchemas()));
+        return importer.read(bytes, Format.XLSX, new SheetImportBuilder.Options(null, dimension, mode, null));
     }
 
     private static int count(SpreadsheetImporter.Imported imported, ImportNote note) {

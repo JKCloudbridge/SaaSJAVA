@@ -124,7 +124,7 @@ export function SheetPrintView({
         <table
           className={[
             "sheet-print-table",
-            model.looked ? "sheet-print-looked" : "",
+            "sheet-print-looked",
             model.fitToWidth ? "sheet-print-fit" : "",
           ].filter(Boolean).join(" ")}
           style={{ "--table-px": `${naturalWidth}px` } as CSSProperties}

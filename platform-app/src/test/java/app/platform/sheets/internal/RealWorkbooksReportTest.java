@@ -28,8 +28,8 @@ class RealWorkbooksReportTest {
     void writesTheCountsOfTheRealWorkbooks() throws IOException {
         StringBuilder report = new StringBuilder();
         SpreadsheetImporter importer = new SpreadsheetImporter(ImportProperties.standard(),
-                new SheetProperties(LIMITS, 4096, new SheetProperties.FormatTwo(true)),
-                new SheetGridValidator(LIMITS, new SheetSchemas(), true));
+                new SheetProperties(LIMITS, 4096),
+                new SheetGridValidator(LIMITS, new SheetSchemas()));
         int workbook = 0;
         for (String path : System.getProperty("realWorkbooks").split(";")) {
             workbook++;
@@ -153,7 +153,7 @@ class RealWorkbooksReportTest {
     private static void imported(StringBuilder out, SpreadsheetImporter importer, byte[] file, int index) {
         try {
             SpreadsheetImporter.Imported imported = importer.read(file, Format.XLSX,
-                    new SheetImportBuilder.Options(null, 2, RowsMode.FIXED, index, true));
+                    new SheetImportBuilder.Options(null, 2, RowsMode.FIXED, index));
             SheetDocument.Tab tab = imported.checked().document().sheets().get(0);
             out.append("    as a sheet: ").append(imported.report().columns()).append(" columns, ")
                     .append(imported.report().rows()).append(" rows, ").append(imported.report().mergedAreas())

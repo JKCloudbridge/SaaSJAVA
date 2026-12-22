@@ -22,7 +22,7 @@ describe("the toolbar of the grid view", () => {
     draw();
 
     expect(screen.getByRole("toolbar", { name: "Formatting" })).toBeInTheDocument();
-    for (const name of ["Bold", "Italic", "Merge", "Unmerge", "Fixed text", "Input cell", "Undo", "Redo", "Add row", "Add column"]) {
+    for (const name of ["Bold", "Italic", "Merge", "Unmerge", "Fixed text", "Input cell…", "Undo", "Redo", "Add row", "Add column"]) {
       expect(screen.getByRole("button", { name })).toBeInTheDocument();
     }
     expect(screen.getByRole("combobox", { name: "Text size" })).toBeInTheDocument();
@@ -93,18 +93,6 @@ describe("the toolbar of the grid view", () => {
     click("Merge");
 
     expect(screen.getByRole("alert")).toHaveTextContent("cannot join header rows and body rows");
-  });
-
-  it("turns a fixed cell into an input cell and back", () => {
-    const { grid, doc } = draw();
-    key(grid, "ArrowDown");
-    key(grid, "ArrowDown");
-
-    click("Input cell");
-    expect(doc().cells["r1:c1"]).toBeUndefined();
-    expect(screen.getByRole("button", { name: "Input cell" })).toHaveAttribute("aria-pressed", "true");
-    click("Fixed text");
-    expect(doc().cells["r1:c1"]).toEqual({ kind: "fixed" });
   });
 
   it("adds a row after the selected one and a column after the selected column", () => {

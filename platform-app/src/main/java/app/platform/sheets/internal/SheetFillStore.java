@@ -57,8 +57,27 @@ class SheetFillStore {
         }
     }
 
-    /** A fill-in with its cells as the JSON text the database holds. The cells are the organization's text. */
-    record WithCells(Row row, String cells) {
+    /**
+     * A fill-in with its cells as the JSON text the database holds. The cells are the organization's text.
+     *
+     * @param format the format number the database read from the stored cells, or null when they state none (the
+     *        empty object of an archived fill-in)
+     * @param object the object of the fill-in, for the log line of cells in a retired format
+     */
+    record WithCells(Row row, String cells, String format, String object) {
+
+        /**
+         * The cells text. Cells stored in a retired format are refused here, when they are taken, so the rule of who
+         * may see a fill-in is asked first and no reader can forget the check (RV1, ADR-0304). The cells of an archived
+         * fill-in are the empty object; its document is checked when it is read back from the archive.
+         */
+        @Override
+        public String cells() {
+            if (!row.archived()) {
+                SheetFormats.requireStoredFill(format, object, row.fillId());
+            }
+            return cells;
+        }
 
         @Override
         public String toString() {
@@ -149,11 +168,16 @@ class SheetFillStore {
                 .query(SheetFillStore::map).optional();
     }
 
-    /** One fill-in with its cells: the only statement that reads a cells document. */
+    /**
+     * One fill-in with its cells: the only statement that reads a cells document. Cells stored in a retired format are
+     * refused when they are taken ({@link WithCells#cells()}, RV1, ADR-0304).
+     */
     Optional<WithCells> findCells(String object, UUID fill) {
-        return jdbc.sql("select " + COLUMNS + ", cells::text as cells_text from sheet_fill where " + WHERE_FILL)
+        return jdbc.sql("select " + COLUMNS + ", cells::text as cells_text, cells->>'formatVersion' as cells_format "
+                        + "from sheet_fill where " + WHERE_FILL)
                 .param("tenant", tenant()).param("object", object).param("fill", fill)
-                .query((rs, row) -> new WithCells(map(rs, row), rs.getString("cells_text"))).optional();
+                .query((rs, row) -> new WithCells(map(rs, row), rs.getString("cells_text"),
+                        rs.getString("cells_format"), object)).optional();
     }
 
     /** A header a job works on. */
@@ -209,12 +233,16 @@ class SheetFillStore {
                 .query(SheetFillStore::map).list();
     }
 
-    /** Starts the fill-in with an empty cells document; the database refuses a version that is not in use. */
-    void insert(String object, UUID fill, String ownerObject, UUID owner, int versionNo, UUID actor) {
-        byte[] bytes = FillValidator.EMPTY.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+    /**
+     * Starts the fill-in with the empty cells document of its sheet, in fill format 3 (RV1, ADR-0304); the database
+     * refuses a version that is not in use, and cells of any other format (V099).
+     */
+    void insert(String object, UUID fill, String ownerObject, UUID owner, int versionNo, String sheetKey, UUID actor) {
+        String empty = FillValidator.empty(sheetKey);
+        byte[] bytes = empty.getBytes(java.nio.charset.StandardCharsets.UTF_8);
         jdbc.sql(INSERT).param("tenant", tenant()).param("object", object).param("fill", fill)
                 .param("ownerObject", ownerObject).param("owner", owner).param("no", versionNo)
-                .param("cells", FillValidator.EMPTY).param("hash", SheetGridWriter.sha256(bytes))
+                .param("cells", empty).param("hash", SheetGridWriter.sha256(bytes))
                 .param("bytes", bytes.length).param("actor", actor).update();
     }
 

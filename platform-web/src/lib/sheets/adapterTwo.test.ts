@@ -167,9 +167,8 @@ describe("a sheet in format version 2 in the editor", () => {
     expect(canonicalText(ok(setCellText(doc, "r2", "c1", "Changed note", LIMITS)))).not.toBe(canonicalText(doc));
   });
 
-  it("leaves a sheet in format version 1 exactly as it was", () => {
-    const v1 = {
-      formatVersion: 1,
+  it("gives a body that came without extras the empty sheet and always sends format version 2", () => {
+    const body = {
       dimension: 2,
       rowsMode: "FIXED",
       columns: [{ id: "c1", label: "Item", type: "text" }],
@@ -179,10 +178,10 @@ describe("a sheet in format version 2 in the editor", () => {
       merges: [],
     };
 
-    const doc = fromApi(v1);
+    const doc = fromApi(body);
 
-    expect(doc.formatVersion).toBe(1);
-    expect(doc.sheet).toBeUndefined();
-    expect(JSON.parse(JSON.stringify(toApi(doc)))).toEqual(v1);
+    expect(doc.formatVersion).toBe(2);
+    expect(doc.sheet).toEqual({ key: "main", cells: {} });
+    expect(JSON.parse(JSON.stringify(toApi(doc)))).toEqual({ formatVersion: 2, sheets: [{ key: "main", ...body }] });
   });
 });

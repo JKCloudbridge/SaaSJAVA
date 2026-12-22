@@ -25,7 +25,7 @@ import { judge, readConditions } from "@/lib/sheets/look/conditions";
 import { displayOf, type Answer } from "@/lib/sheets/look/display";
 import { effectiveFreeze, readFreeze } from "@/lib/sheets/look/freeze";
 import { readLook } from "@/lib/sheets/look/look";
-import { isLooked, lookSource } from "@/lib/sheets/look/sheetLook";
+import { lookSource } from "@/lib/sheets/look/sheetLook";
 import type { AnswerKind } from "@/lib/sheets/look/numberFormat";
 import type { GridCell } from "@/lib/sheets/types";
 import type { SheetGridEditor } from "./useSheetEditor";
@@ -190,12 +190,11 @@ export function SheetGrid({
     let y = 0;
     return [...rows.map((row) => { const top = y; y += liveRow && liveRow.id === row.id ? liveRow.height : row.height; return top; }), y];
   }, [rows, liveRow]);
-  // The look (SH4): a sheet in format version 2 is drawn from what it states. A sheet in version 1 takes none of this.
-  const looked = isLooked(doc);
-  // A sheet in format version 2 has a band of row numbers at its left (SH5.1): every column starts after it.
-  // A grid drawn as the form leaves out the letters and the numbers (SH_6): only a sheet that has them to leave out.
-  const bare = paper && looked;
-  const gutter = looked && !bare ? ROW_NUMBER_WIDTH : 0;
+  // Every sheet is drawn from the look it states (SH4; format version 1 was retired in RV1, ADR-0304). It has a band of row
+  // numbers at its left (SH5.1): every column starts after it. A grid drawn as the form leaves out the letters and the
+  // numbers (SH_6).
+  const bare = paper;
+  const gutter = bare ? 0 : ROW_NUMBER_WIDTH;
   const band = bare ? 0 : LABEL_BAND_HEIGHT;
   const colLeft = useMemo(() => {
     let x = gutter;
@@ -209,19 +208,17 @@ export function SheetGrid({
 
   const borderSource = useMemo(() => lookSource(doc, rows), [doc, rows]);
   const rules = useMemo(
-    () => (looked ? readConditions(doc.sheet?.conditions, (id) => indexes.rowPos.get(id), (id) => indexes.colPos.get(id)) : []),
-    [looked, doc.sheet?.conditions, indexes],
+    () => readConditions(doc.sheet?.conditions, (id) => indexes.rowPos.get(id), (id) => indexes.colPos.get(id)),
+    [doc.sheet?.conditions, indexes],
   );
   // What the view measured, so the fixed part never takes more than a share of it. Until it is measured, a plain size.
   const [view, setView] = useState({ width: 800, height: 400 });
-  const freeze = looked
-    ? effectiveFreeze(readFreeze(doc.sheet?.freeze), rects, {
-        rowHeights: rows.map(heightOf),
-        columnWidths: doc.columns.map(widthOf),
-        viewHeight: Math.max(0, view.height - band),
-        viewWidth: Math.max(0, view.width - gutter),
-      })
-    : { rows: 0, columns: 0 };
+  const freeze = effectiveFreeze(readFreeze(doc.sheet?.freeze), rects, {
+    rowHeights: rows.map(heightOf),
+    columnWidths: doc.columns.map(widthOf),
+    viewHeight: Math.max(0, view.height - band),
+    viewWidth: Math.max(0, view.width - gutter),
+  });
   const frozenHeight = at(rowTop, freeze.rows);
   const frozenWidth = at(colLeft, freeze.columns);
 
@@ -479,15 +476,15 @@ export function SheetGrid({
     }
     if (modifier && key === "b") {
       event.preventDefault();
-      return editor.bold();
+      return editor.bold?.();
     }
     if (modifier && key === "i") {
       event.preventDefault();
-      return editor.italic();
+      return editor.italic?.();
     }
     if (modifier && key === "u") {
       event.preventDefault();
-      return editor.underline();
+      return editor.underline?.();
     }
     if (!modifier && !event.altKey && event.key.length === 1) {
       event.preventDefault();
@@ -595,31 +592,20 @@ export function SheetGrid({
     const inRect = i >= rect.r0 && i <= rect.r1 && j >= rect.c0 && j <= rect.c1;
     const active = i === selection.fr && j === selection.fc;
     const answer = formulaAnswers?.[key];
-    let described: CellStyleDescription | null = null;
-    let words: string | null = null;
-    let quiet = false;
-    let list: string | null = null;
-    let clip = false;
-    let whiteFill = false;
     let alignment = cell?.style?.alignment ?? "LEFT";
-    let text = answer !== undefined ? answer : shown(cell?.value);
-    if (looked) {
-      const own = readLook(doc.sheet?.cells[key]?.look);
-      const shownAnswer: Answer | undefined =
-        answer === undefined ? undefined : { text: answer, kind: answerKind(formulaKinds?.[key]) };
-      const display = displayOf(doc, row.id, column.id, row.zone, cell, own, shownAnswer, onResizeColumn !== undefined);
-      text = display.text;
-      quiet = display.quiet;
-      list = display.list;
-      clip = display.attachment === true;
-      if (cell?.style?.alignment === undefined && display.number !== null) alignment = "RIGHT";
-      const edges: Edges = edgesOf(borderSource, i, j, area);
-      const hit = judge(rules, i, j, display.number);
-      described = describe(own, edges, hit ?? undefined);
-      // A plain white fill of the cell's own counts as no fill for grey and white (SH5.1); a rule's colour still wins.
-      whiteFill = !hit && own.fill !== undefined && /^#f{6}$/i.test(own.fill);
-      words = hit ? hit.words : null;
-    }
+    const own = readLook(doc.sheet?.cells[key]?.look);
+    const shownAnswer: Answer | undefined =
+      answer === undefined ? undefined : { text: answer, kind: answerKind(formulaKinds?.[key]) };
+    const display = displayOf(doc, row.id, column.id, row.zone, cell, own, shownAnswer, onResizeColumn !== undefined);
+    const { text, quiet, list } = display;
+    const clip = display.attachment === true;
+    if (cell?.style?.alignment === undefined && display.number !== null) alignment = "RIGHT";
+    const edges: Edges = edgesOf(borderSource, i, j, area);
+    const hit = judge(rules, i, j, display.number);
+    const described: CellStyleDescription | null = describe(own, edges, hit ?? undefined);
+    // A plain white fill of the cell's own counts as no fill for grey and white (SH5.1); a rule's colour still wins.
+    const whiteFill = !hit && own.fill !== undefined && /^#f{6}$/i.test(own.fill);
+    const words: string | null = hit ? hit.words : null;
     const classes = [
       "sheet-cell",
       fixed ? "sheet-cell-fixed" : "sheet-cell-input",
@@ -773,17 +759,17 @@ export function SheetGrid({
 
   const renderLabel = (j: number) => {
     const column = at(doc.columns, j);
-    // A sheet in format version 2 is headed by letters, as the formula bar names its columns (SH5.1); the column's own
-    // name stays as the tooltip and is said to a screen reader. A sheet in version 1 keeps its named headings.
-    const heading = looked ? columnLetters(j) : column.label;
+    // A sheet is headed by letters, as the formula bar names its columns (SH5.1); the column's own name stays as the
+    // tooltip and is said to a screen reader.
+    const heading = columnLetters(j);
     return (
       <div
         key={column.id}
         role="columnheader"
         aria-colindex={j + 1}
-        aria-label={looked && column.label ? `${heading}, ${column.label}${column.required ? " (required)" : ""}` : undefined}
-        title={looked && column.label ? column.label : undefined}
-        className={looked ? "sheet-label sheet-label-letter" : "sheet-label"}
+        aria-label={column.label ? `${heading}, ${column.label}${column.required ? " (required)" : ""}` : undefined}
+        title={column.label ? column.label : undefined}
+        className="sheet-label sheet-label-letter"
         style={{ left: at(colLeft, j), width: widthOf(column), height: LABEL_BAND_HEIGHT }}
       >
         {heading}
@@ -808,7 +794,7 @@ export function SheetGrid({
     <div className="sheet-grid-wrap">
       <div
         ref={scrollRef}
-        className={looked ? "sheet-grid sheet-paper" : "sheet-grid"}
+        className="sheet-grid sheet-paper"
         role="grid"
         tabIndex={0}
         aria-label={label}

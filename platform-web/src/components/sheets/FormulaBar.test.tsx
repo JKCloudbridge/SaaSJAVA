@@ -100,11 +100,4 @@ describe("the formula bar of the author's grid", () => {
 
     expect(screen.queryByRole("textbox", { name: "Formula bar" })).not.toBeInTheDocument();
   });
-
-  it("is not drawn for a sheet in the earlier format", () => {
-    const earlier: GridDoc = { ...sheet(), formatVersion: 1, sheet: undefined };
-    draw(earlier);
-
-    expect(screen.queryByRole("textbox", { name: "Formula bar" })).not.toBeInTheDocument();
-  });
 });

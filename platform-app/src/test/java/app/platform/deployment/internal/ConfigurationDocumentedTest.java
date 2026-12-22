@@ -170,6 +170,7 @@ class ConfigurationDocumentedTest {
 
         assertThat(prod).doesNotContain("development-hosts");
         assertThat(deployment).doesNotContain("LOCAL_SEED_PASSWORD").doesNotContain("LOCAL_SECRETS_KEY")
-                .doesNotContain("PLATFORM_SHEET_FORMAT_TWO_ENABLED=true");
+                .as("the switch of the retired sheet format is gone (RV1)")
+                .doesNotContain("PLATFORM_SHEET_FORMAT_TWO_ENABLED");
     }
 }

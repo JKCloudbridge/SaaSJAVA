@@ -1,4 +1,4 @@
-# Hostile fill-ins of format 3 (SH5, ADR-0251, ADR-0254): one per line as  code | the reason | the document.
+# Hostile fill-ins (SH5, ADR-0251, ADR-0254; fill format 3 is the only one since RV1, ADR-0304): one per line as  code | the reason | the document.
 # Each must be refused with the first code named, in words that never repeat what was typed. A new refusal code of the
 # fill validator gets a line here (FillFormatThreeCorpusTest fails when a code of the list has none).
 not_json | text that is not a document | this is not json
@@ -11,8 +11,8 @@ shape | a cell that is a number | {"formatVersion":3,"sheets":[{"key":"main","ro
 shape | a list of files with a number in it | {"formatVersion":3,"sheets":[{"key":"main","rows":[{"id":"r1","cells":{"c1":[1]}}]}]}
 format | a format that does not exist | {"formatVersion":4,"sheets":[]}
 format | a format given as text | {"formatVersion":"3","sheets":[]}
-format_mismatch | the old format on a sheet of the new one | {"formatVersion":1,"rows":[]}
-format_mismatch | the second old format on a sheet of the new one | {"formatVersion":2,"rows":[]}
+fill_format_retired | the retired fill format 1 (RV1, ADR-0304) | {"formatVersion":1,"rows":[]}
+fill_format_retired | the retired fill format 2, with formatting of a cell | {"formatVersion":2,"rows":[{"id":"r1","cells":{},"styles":{"c1":{"bold":true}}}]}
 sheet_count | no sheet at all | {"formatVersion":3,"sheets":[]}
 sheet_count | two sheets | {"formatVersion":3,"sheets":[{"key":"main","rows":[]},{"key":"main2","rows":[]}]}
 sheet_unknown | a sheet the version does not have | {"formatVersion":3,"sheets":[{"key":"elsewhere","rows":[]}]}

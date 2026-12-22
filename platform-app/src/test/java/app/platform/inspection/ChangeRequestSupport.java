@@ -140,7 +140,7 @@ public abstract class ChangeRequestSupport extends TemplateSupport {
     protected static String columnOf(TestBrowser browser, String template, int number) {
         Response read = version(browser, template, number);
         assertThat(read.status()).as(read.body()).isEqualTo(200);
-        return JsonPath.read(read.body(), "$.data.grid.columns[0].id");
+        return JsonPath.read(read.body(), "$.data.grid.sheets[0].columns[0].id");
     }
 
     // ---- asking and commenting ----
@@ -284,10 +284,11 @@ public abstract class ChangeRequestSupport extends TemplateSupport {
     // ---- sheets ----
 
     /** The grid with its one named row taken out; the header band and the column stay. */
+    @SuppressWarnings("unchecked") // the grid is read back from our own answer: its sheets are objects
     protected static String withoutRows(String grid) {
         Map<String, Object> document = JSON.readValue(grid, new TypeReference<Map<String, Object>>() {
         });
-        document.put("rows", new ArrayList<>());
+        ((List<Map<String, Object>>) document.get("sheets")).get(0).put("rows", new ArrayList<>());
         return JSON.writeValueAsString(document);
     }
 }

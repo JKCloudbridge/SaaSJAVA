@@ -13,7 +13,7 @@ import org.junit.jupiter.api.Test;
  * The upload of a workbook with format version 2 switched on (SH1B, ADR-0253), through the real application on a real
  * PostgreSQL: the sheet that is made is a document of format version 2 with the look of the file, the report lists the
  * visible worksheets so a person can choose, the choice is carried out, and a choice that is not in the file stores
- * nothing. The same upload with the switch off is {@link SheetImportIT}.
+ * nothing. The rest of the upload's behaviour is in {@link SheetImportIT}.
  */
 @PlatformIntegrationTest
 class SheetImportFormatTwoIT extends SheetSupport {
@@ -51,7 +51,7 @@ class SheetImportFormatTwoIT extends SheetSupport {
         BytesResponse made = upload(author, owner, looked(), "?format=xlsx");
 
         assertThat(made.status()).as(made.text()).isEqualTo(201);
-        assertThat(JsonPath.<Boolean>read(made.text(), "$.data.report.formatTwo")).isTrue();
+        assertThat(made.text()).as("the report no longer says which format it made (RV1)").doesNotContain("formatTwo");
         var opened = read(author, owner, 1);
         assertThat(JsonPath.<Integer>read(opened.body(), "$.data.grid.formatVersion")).isEqualTo(2);
         assertThat(JsonPath.<String>read(opened.body(), "$.data.grid.sheets[0].title")).isEqualTo("One");

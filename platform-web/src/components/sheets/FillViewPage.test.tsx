@@ -125,23 +125,6 @@ describe("the View page as a form", () => {
 
     expect(within(page).queryByRole("textbox")).toBeNull();
   });
-
-  it("keeps the named headings of a sheet in the first format, which has no letters to leave out", async () => {
-    const handlers = asFiller(newServer());
-    const original = handlers[`GET ${FILL_URL}`] as Handler;
-    handlers[`GET ${FILL_URL}`] = async (request) => {
-      const body = (await (await original(request)).json()) as { data: Record<string, unknown> };
-      const sheet = (body.data.grid as { sheets: Record<string, unknown>[] }).sheets[0] as Record<string, unknown>;
-      body.data.grid = { formatVersion: 1, ...sheet, inputs: undefined, cells: { "r1:c1": { value: "Fire exit" } } };
-      body.data.cells = { formatVersion: 1, rows: [] };
-      return json(body);
-    };
-    await open(handlers);
-
-    const page = await openView();
-
-    expect(within(page).getAllByRole("columnheader").map((one) => one.textContent)).toEqual(["Item", "Mark"]);
-  });
 });
 
 async function typeMarkInTab(container: HTMLElement, cell: string, name: string, text: string) {

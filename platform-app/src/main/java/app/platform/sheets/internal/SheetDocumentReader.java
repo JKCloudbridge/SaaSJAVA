@@ -14,8 +14,8 @@ import tools.jackson.databind.JsonNode;
 /**
  * Turns a document of format version 2 that already fits its schema into the typed model (SH1A). Like
  * {@link SheetGridReader} it trusts the shape and checks nothing else: every rule is {@link SheetDocumentValidator}'s,
- * which runs on the result. The body of a sheet is read by the version 1 reader, which ignores what version 2 adds;
- * the look, the links and the stated input cells are read here.
+ * which runs on the result. The body of a sheet is read by {@link SheetGridReader#readBody}; the look, the links, the
+ * formulas, the conditions and the stated input cells are read here.
  */
 final class SheetDocumentReader {
 
@@ -31,7 +31,7 @@ final class SheetDocumentReader {
         return new SheetDocument(sheets);
     }
 
-    /** The body of the first sheet: what every reader that knows only format version 1 needs. */
+    /** The body of the first sheet: what every reader that needs the grid and not the look reads. */
     static SheetGrid firstBody(JsonNode root) {
         return SheetGridReader.readBody(root.path("sheets").get(0));
     }

@@ -12,13 +12,14 @@ import org.junit.jupiter.api.Test;
 
 /**
  * The validator of format version 2 (SH1A, ADR-0251): what it accepts, the one form it gives each meaning, and every
- * rule it adds, each with its code. The rules of the part both formats share are the version 1 tests' and the corpus'.
+ * rule it adds, each with its code, and the refusal of the retired format version 1 (RV1, ADR-0304). The rules of a
+ * body are the grid validator's tests' and the corpus'.
  */
 class SheetFormatTwoValidatorTest {
 
     private static final SheetSchemas SCHEMAS = new SheetSchemas();
     private static final SheetProperties.Limits STANDARD = SheetProperties.Limits.standard();
-    private static final SheetGridValidator ON = new SheetGridValidator(STANDARD, SCHEMAS, true);
+    private static final SheetGridValidator VALIDATOR = new SheetGridValidator(STANDARD, SCHEMAS);
 
     private static SheetProperties.Limits limits(int fixedText, int minWidth, int maxWidth, int minHeight,
             int maxHeight, int sheets, int files, int link) {
@@ -30,11 +31,11 @@ class SheetFormatTwoValidatorTest {
     }
 
     private static Result check(Map<String, Object> document) {
-        return ON.check(TwoDocs.bytes(document));
+        return VALIDATOR.check(TwoDocs.bytes(document));
     }
 
     private static Result checkWith(SheetProperties.Limits limits, Map<String, Object> document) {
-        return new SheetGridValidator(limits, SCHEMAS, true).check(TwoDocs.bytes(document));
+        return new SheetGridValidator(limits, SCHEMAS).check(TwoDocs.bytes(document));
     }
 
     private static String firstCode(Result result) {
@@ -49,7 +50,6 @@ class SheetFormatTwoValidatorTest {
         Result result = check(TwoDocs.minimal());
 
         assertThat(result.problems()).isEmpty();
-        assertThat(result.checked().formatVersion()).isEqualTo(2);
         assertThat(result.checked().canonical()).startsWith("{\"formatVersion\":2,\"sheets\":[{");
         assertThat(result.checked().document().sheets()).hasSize(1);
         assertThat(result.checked().grid().dimension()).isEqualTo(2);
@@ -101,7 +101,7 @@ class SheetFormatTwoValidatorTest {
         });
         TwoDocs.sheets(document).add(second);
         Result first = checkWith(two, document);
-        Result shuffled = new SheetGridValidator(two, SCHEMAS, true).check(GridDocs.bytes(
+        Result shuffled = new SheetGridValidator(two, SCHEMAS).check(GridDocs.bytes(
                 GridDocs.shuffled(document, new Random(7))));
         TwoDocs.sheets(document).add(0, TwoDocs.sheets(document).remove(1));
         Result swapped = checkWith(two, document);
@@ -117,7 +117,7 @@ class SheetFormatTwoValidatorTest {
     void theCanonicalTextIsAFixedPoint() {
         Result first = check(TwoDocs.rich());
 
-        Result again = ON.check(first.checked().canonical().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        Result again = VALIDATOR.check(first.checked().canonical().getBytes(java.nio.charset.StandardCharsets.UTF_8));
 
         assertThat(again.problems()).isEmpty();
         assertThat(again.checked().canonical()).isEqualTo(first.checked().canonical());
@@ -142,36 +142,29 @@ class SheetFormatTwoValidatorTest {
         assertThat(inputResult.problems().get(0).message()).contains("typed into a cell").contains("1000");
     }
 
-    // ---- the switch and the formats ----
+    // ---- the retired format ----
 
     @Test
-    void withTheSwitchOffADocumentOfFormatVersionTwoIsRefusedBeforeAnythingElse() {
-        SheetGridValidator off = new SheetGridValidator(STANDARD, SCHEMAS);
+    void aDocumentOfTheRetiredFormatVersionOneIsRefusedBeforeItsShapeIsLookedAt() {
+        Map<String, Object> retired = GridDocs.minimal();
+        retired.put("formatVersion", 1);
+        Map<String, Object> broken = GridDocs.map("formatVersion", 1, "nonsense", true);
 
-        Result result = off.check(TwoDocs.bytes(TwoDocs.minimal()));
+        Result result = VALIDATOR.check(GridDocs.bytes(retired));
 
-        assertThat(firstCode(result)).isEqualTo("format_two_off");
-        assertThat(result.problems().get(0).message()).isEqualTo("This sheet is still in the earlier format.");
-        Map<String, Object> broken = TwoDocs.minimal();
-        broken.put("sheets", List.of());
-        assertThat(firstCode(off.check(TwoDocs.bytes(broken)))).as("not even the shape is looked at")
-                .isEqualTo("format_two_off");
+        assertThat(firstCode(result)).isEqualTo("format_retired");
+        assertThat(result.problems().get(0).place()).isEqualTo("grid.formatVersion");
+        assertThat(result.problems().get(0).message()).isEqualTo(SheetFormats.SHEET_RETIRED);
+        assertThat(firstCode(VALIDATOR.check(GridDocs.bytes(broken)))).as("not even the shape is looked at")
+                .isEqualTo("format_retired");
     }
 
     @Test
-    void theSwitchDoesNotTouchFormatVersionOne() {
-        SheetGridValidator off = new SheetGridValidator(STANDARD, SCHEMAS);
-
-        assertThat(off.check(GridDocs.bytes(GridDocs.minimal())).problems()).isEmpty();
-        assertThat(ON.check(GridDocs.bytes(GridDocs.minimal())).problems()).isEmpty();
-        assertThat(ON.check(GridDocs.bytes(GridDocs.minimal())).checked().formatVersion()).isEqualTo(1);
-    }
-
-    @Test
-    void theValidatorOfFormatVersionOneRefusesADocumentOfFormatVersionTwo() {
-        Result result = ON.checkVersionOne(TwoDocs.bytes(TwoDocs.minimal()));
-
-        assertThat(firstCode(result)).isEqualTo("shape");
+    void aBodyWithoutAFormatNumberAndAnUnknownFormatAreTheWrongShape() {
+        assertThat(firstCode(VALIDATOR.check(GridDocs.bytes(GridDocs.minimal())))).isEqualTo("shape");
+        Map<String, Object> three = TwoDocs.minimal();
+        three.put("formatVersion", 3);
+        assertThat(firstCode(VALIDATOR.check(TwoDocs.bytes(three)))).isEqualTo("shape");
     }
 
     // ---- shape ----

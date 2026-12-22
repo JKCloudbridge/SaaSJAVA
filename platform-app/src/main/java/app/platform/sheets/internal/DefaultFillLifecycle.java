@@ -64,14 +64,17 @@ class DefaultFillLifecycle implements FillLifecycle {
         if (store.find(fillObject, fillId).isPresent()) {
             throw refused("start", Reason.ALREADY_STARTED);
         }
-        // A sheet in format version 2 is filled in format 3 (SH5); a tab that is not fillable takes no fill-in. The
-        // version itself is judged by the database when the row is inserted (it must be the one in use).
-        if (versions.findGrid(ownerObject, ownerId, versionNo)
-                .map(found -> !FillStructure.of(json.readTree(found.grid())).fillable()).orElse(false)) {
+        // A fill-in is in fill format 3 from its first moment (RV1, ADR-0304), so it starts as the empty document of
+        // its sheet; a tab that is not fillable takes no fill-in. The version itself is judged by the database when
+        // the row is inserted (it must be the one in use).
+        Optional<FillStructure> pinned = versions.findGrid(ownerObject, ownerId, versionNo)
+                .map(found -> FillStructure.of(json.readTree(found.grid())));
+        if (pinned.map(structure -> !structure.fillable()).orElse(false)) {
             throw refused("start", Reason.SHEET_NOT_FILLABLE);
         }
+        String sheetKey = pinned.map(FillStructure::sheetKey).orElse(SheetDocument.FIRST_KEY);
         try {
-            store.insert(fillObject, fillId, ownerObject, ownerId, versionNo, actor);
+            store.insert(fillObject, fillId, ownerObject, ownerId, versionNo, sheetKey, actor);
         } catch (DuplicateKeyException e) {
             // The lock makes this unreachable through this class; the unique index is the backstop.
             throw refused("start", Reason.ALREADY_STARTED);
@@ -124,9 +127,6 @@ class DefaultFillLifecycle implements FillLifecycle {
      * a file that is gone does not satisfy a required cell, whatever the cell still says.
      */
     private String requiredFileGone(FillStructure structure, FillDoc doc, UUID fillId) {
-        if (!structure.isFormatThree()) {
-            return null;
-        }
         List<String> named = FillValidator.attachmentIds(doc);
         Set<String> present = new java.util.HashSet<>();
         if (!named.isEmpty()) {
@@ -154,7 +154,7 @@ class DefaultFillLifecycle implements FillLifecycle {
             return false;
         }
         FillStructure structure = structureOf(found.get().row());
-        if (structure == null || !structure.isFormatThree()) {
+        if (structure == null) {
             return false;
         }
         String id = fileId.toString();
@@ -179,7 +179,7 @@ class DefaultFillLifecycle implements FillLifecycle {
         }
         SheetFillStore.Row row = found.get().row();
         FillStructure structure = structureOf(row);
-        if (structure == null || !structure.isFormatThree()) {
+        if (structure == null) {
             return;
         }
         String id = fileId.toString();
@@ -200,14 +200,14 @@ class DefaultFillLifecycle implements FillLifecycle {
                     cells.put(cell.getKey(), cell.getValue());
                 }
             }
-            if (!structure.isNamedRow(one.id()) || !cells.isEmpty() || !one.styles().isEmpty()) {
-                kept.add(new FillDoc.Row(one.id(), cells, one.styles()));
+            if (!structure.isNamedRow(one.id()) || !cells.isEmpty()) {
+                kept.add(new FillDoc.Row(one.id(), cells));
             }
         }
         if (!changed) {
             return;
         }
-        FillDoc next = new FillDoc(doc.formatVersion(), doc.sheetKey(), kept);
+        FillDoc next = new FillDoc(doc.sheetKey(), kept);
         String canonical = FillValidator.write(next);
         byte[] bytes = canonical.getBytes(java.nio.charset.StandardCharsets.UTF_8);
         FillValidator.Checked checked = new FillValidator.Checked(next, canonical, SheetGridWriter.sha256(bytes),
@@ -250,7 +250,7 @@ class DefaultFillLifecycle implements FillLifecycle {
             return Score.notCalculated();
         }
         FillStructure structure = structureOf(found.get().row());
-        if (structure == null || !structure.isFormatThree() || structure.tab().score() == null) {
+        if (structure == null || structure.tab().score() == null) {
             return Score.notMarked();
         }
         return ScoreReading.of(structure, calculations.calculate(structure, validator.read(found.get().cells())));

@@ -31,8 +31,7 @@ class FillCalculations {
 
     /** Whether the sheet has any formula at all; a sheet with none is never calculated. */
     static boolean hasFormulas(FillStructure structure) {
-        return structure.isFormatThree()
-                && (!structure.tab().formulas().isEmpty() || !structure.tab().columnFormulas().isEmpty());
+        return !structure.tab().formulas().isEmpty() || !structure.tab().columnFormulas().isEmpty();
     }
 
     /** The answers of the sheet for these cells, or null when the sheet has no formula. */

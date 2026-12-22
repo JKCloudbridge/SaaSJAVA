@@ -20,15 +20,13 @@ import java.util.List;
  * @param worksheet the worksheet this answer describes, as its number among the visible ones; absent for a text file
  *         (SH1B)
  * @param embeddedFilePlaces the cells where an embedded file stood in the worksheet, at most a hundred (SH1B)
- * @param formatTwo whether the sheet was made in format version 2, with the look of the file (SH1B)
  * @param unplacedBoxPlaces the cells of the worksheet where a check box stood that could not be made part of a cell,
  *         at most a hundred, for the author to set by hand. Absent from an older server (SH5.1, ADR-0263)
  */
 public record SheetImportReportView(@NotNull Integer columns, @NotNull Integer rows,
         @NotNull Integer mergedAreas, @NotNull List<SheetImportNoteView> notes, Boolean firstRowLabels,
         Boolean firstRowIsTitle, List<SheetImportWorksheetView> worksheets, Integer worksheet,
-        List<SheetImportPlaceView> embeddedFilePlaces, Boolean formatTwo,
-        List<SheetImportPlaceView> unplacedBoxPlaces) {
+        List<SheetImportPlaceView> embeddedFilePlaces, List<SheetImportPlaceView> unplacedBoxPlaces) {
 
     /** Copies the lists, so that they cannot be changed from outside. */
     public SheetImportReportView {

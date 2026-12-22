@@ -1,11 +1,11 @@
 import { isChoice, type FillChoice, type FillDisplayRow, type FillDoc, type FillLimits, type FillOp, type FillRow,
-  type FillStyle, type FillValue } from "./fillTypes";
+  type FillValue } from "./fillTypes";
 import { at, cellKey, cellKind, DEFAULT_ROW_HEIGHT, indexesOf, mergeRects, splitKey } from "./geometry";
 import { answerSet, plainNumber } from "./formula/edit";
 import type { FormulaSpec, Value as FormulaValue } from "./formula/types";
 import { newId } from "./ids";
 import type { ColumnType, DisplayRow, GridCell, GridColumn, GridDoc, GridLine } from "./types";
-import { ALIGNMENTS, COLUMN_TYPES, TEXT_COLOURS } from "./types";
+import { COLUMN_TYPES } from "./types";
 import { TEXT_UNSAFE, unsafeText, valueProblem } from "./values";
 
 /**
@@ -111,7 +111,7 @@ export function canEditAs(grid: GridDoc, editAs: EditAs, rowId: string, columnId
   if (!isInputCell(grid, rowId, columnId)) {
     return false;
   }
-  if (editAs === "CORRECTOR" || !editAs || grid.formatVersion !== 2) {
+  if (editAs === "CORRECTOR" || !editAs) {
     return true;
   }
   return cellSpec(grid, rowId, columnId).cls === (editAs === "REVIEWER" ? "reviewer" : "filler");
@@ -187,19 +187,18 @@ export function isInputCell(grid: GridDoc, rowId: string, columnId: string): boo
   return cellKind("body", grid.cells[key]) === "input" && !coveredKeys(grid).has(key);
 }
 
-/** Reads an answer of the API into a fill-in: every part present, nothing unknown kept. */
+/**
+ * Reads an answer of the API into a fill-in: every part present, nothing unknown kept. The only format is fill format 3
+ * (RV1, ADR-0304); anything else reads as an empty fill-in, which the server never sends.
+ */
 export function fromApiFill(raw: unknown): FillDoc {
   const rows: FillRow[] = [];
-  const source = typeof raw === "object" && raw !== null
-    ? (raw as { rows?: unknown; formatVersion?: unknown; sheets?: unknown })
-    : {};
-  const three = source.formatVersion === 3;
-  const sheet = three && Array.isArray(source.sheets) && typeof source.sheets[0] === "object" && source.sheets[0] !== null
+  const source = typeof raw === "object" && raw !== null ? (raw as { sheets?: unknown }) : {};
+  const sheet = Array.isArray(source.sheets) && typeof source.sheets[0] === "object" && source.sheets[0] !== null
     ? (source.sheets[0] as { key?: unknown; rows?: unknown })
     : {};
-  const list = three ? sheet.rows : source.rows;
-  for (const item of Array.isArray(list) ? list : []) {
-    const row = typeof item === "object" && item !== null ? (item as { id?: unknown; cells?: unknown; styles?: unknown }) : {};
+  for (const item of Array.isArray(sheet.rows) ? sheet.rows : []) {
+    const row = typeof item === "object" && item !== null ? (item as { id?: unknown; cells?: unknown }) : {};
     if (typeof row.id !== "string") {
       continue;
     }
@@ -208,38 +207,20 @@ export function fromApiFill(raw: unknown): FillDoc {
     for (const [columnId, value] of Object.entries(given)) {
       if (typeof value === "string" || typeof value === "boolean") {
         cells[columnId] = value;
-      } else if (three && Array.isArray(value) && value.every((file) => typeof file === "string")) {
+      } else if (Array.isArray(value) && value.every((file) => typeof file === "string")) {
         cells[columnId] = [...(value as string[])];
-      } else if (three && typeof value === "object" && value !== null && !Array.isArray(value)) {
-        const given = value as { answer?: unknown; reason?: unknown };
+      } else if (typeof value === "object" && value !== null && !Array.isArray(value)) {
+        const part = value as { answer?: unknown; reason?: unknown };
         const choice = tidyChoice({
-          ...(typeof given.answer === "boolean" ? { answer: given.answer } : {}),
-          ...(typeof given.reason === "string" ? { reason: given.reason } : {}),
+          ...(typeof part.answer === "boolean" ? { answer: part.answer } : {}),
+          ...(typeof part.reason === "string" ? { reason: part.reason } : {}),
         });
         if (choice) cells[columnId] = choice;
       }
     }
-    const styles: Record<string, FillStyle> = {};
-    if (source.formatVersion === 2 && row.styles && typeof row.styles === "object") {
-      for (const [column, rawStyle] of Object.entries(row.styles)) {
-        if (!rawStyle || typeof rawStyle !== "object") continue;
-        const style = rawStyle as FillStyle;
-        const kept: FillStyle = {};
-        if (typeof style.bold === "boolean") kept.bold = style.bold;
-        if (typeof style.italic === "boolean") kept.italic = style.italic;
-        if (typeof style.underline === "boolean") kept.underline = style.underline;
-        if (ALIGNMENTS.includes(style.alignment!)) kept.alignment = style.alignment;
-        if (TEXT_COLOURS.includes(style.colour!)) kept.colour = style.colour;
-        if (["SMALL", "NORMAL", "LARGE", "TITLE"].includes(style.fontSize ?? "")) kept.fontSize = style.fontSize;
-        if (Object.keys(kept).length) styles[column] = kept;
-      }
-    }
-    rows.push({ id: row.id, cells, ...(Object.keys(styles).length ? { styles } : {}) });
+    rows.push({ id: row.id, cells });
   }
-  if (three) {
-    return { formatVersion: 3, ...(typeof sheet.key === "string" ? { sheetKey: sheet.key } : {}), rows };
-  }
-  return { formatVersion: source.formatVersion === 2 ? 2 : 1, rows };
+  return { formatVersion: 3, ...(typeof sheet.key === "string" ? { sheetKey: sheet.key } : {}), rows };
 }
 
 /**
@@ -250,26 +231,17 @@ export function fromApiFill(raw: unknown): FillDoc {
 export function toApiFill(grid: GridDoc, fill: FillDoc): FillDoc {
   const named = grid.rows
     .map((line) => fill.rows.find((row) => row.id === line.id))
-    .filter((row): row is FillRow => row !== undefined && (Object.keys(row.cells).length > 0 || Object.keys(row.styles ?? {}).length > 0));
+    .filter((row): row is FillRow => row !== undefined && Object.keys(row.cells).length > 0);
   const added = fill.rows.filter((row) => !isNamedRow(grid, row.id));
-  const sheetKey = grid.formatVersion === 2 ? (grid.sheet?.key ?? fill.sheetKey) : undefined;
-  return { formatVersion: grid.formatVersion === 2 ? 3 : fill.formatVersion,
+  const sheetKey = grid.sheet?.key ?? fill.sheetKey;
+  return { formatVersion: 3,
     ...(sheetKey ? { sheetKey } : {}),
-    rows: [...named, ...added].map((row) => ({
-      id: row.id, cells: { ...row.cells },
-      ...(fill.formatVersion === 2 && Object.keys(row.styles ?? {}).length ? { styles: row.styles } : {}),
-    })) };
+    rows: [...named, ...added].map((row) => ({ id: row.id, cells: { ...row.cells } })) };
 }
 
-/**
- * The cells as they go to the server. A fill-in on a sheet in format version 2 is written in format 3, which names the
- * sheet and holds its rows inside it; every other fill-in is written as it always was.
- */
+/** The cells as they go to the server: fill format 3 names the sheet and holds its rows inside it. */
 export function toWire(grid: GridDoc, fill: FillDoc): unknown {
   const body = toApiFill(grid, fill);
-  if (body.formatVersion !== 3) {
-    return body;
-  }
   return { formatVersion: 3, sheets: [{ key: body.sheetKey, rows: body.rows }] };
 }
 
@@ -316,25 +288,10 @@ export function reapplyFill(base: FillDoc, local: FillDoc, remote: FillDoc, grid
       if (edited.cells[key] === undefined) delete target.cells[key];
       else target.cells[key] = edited.cells[key];
     }
-    const styles = { ...target.styles };
-    for (const key of new Set([...Object.keys(before.styles ?? {}), ...Object.keys(edited.styles ?? {})])) {
-      if (JSON.stringify(sorted(before.styles?.[key])) === JSON.stringify(sorted(edited.styles?.[key]))) continue;
-      const nextStyle = { ...styles[key] };
-      for (const part of ["bold", "italic", "underline", "fontSize", "alignment", "colour"] as const) {
-        if (before.styles?.[key]?.[part] === edited.styles?.[key]?.[part]) continue;
-        const value = edited.styles?.[key]?.[part];
-        if (value === undefined) delete nextStyle[part];
-        else Object.assign(nextStyle, { [part]: value });
-      }
-      if (Object.keys(nextStyle).length) styles[key] = nextStyle;
-      else delete styles[key];
-    }
-    rows.set(edited.id, { ...target, ...(Object.keys(styles).length ? { styles } : { styles: undefined }) });
+    rows.set(edited.id, target);
   }
   const sheetKey = local.sheetKey ?? remote.sheetKey;
-  const formatVersion = local.formatVersion === 3 || remote.formatVersion === 3 ? 3
-    : local.formatVersion === 2 || remote.formatVersion === 2 ? 2 : 1;
-  return { formatVersion, ...(sheetKey ? { sheetKey } : {}), rows: [...rows.values()] };
+  return { formatVersion: 3 as const, ...(sheetKey ? { sheetKey } : {}), rows: [...rows.values()] };
 }
 
 /** The rows as they are drawn below the header rows: the rows the sheet names, then the rows the filler added. */
@@ -382,12 +339,6 @@ export function displayDoc(grid: GridDoc, fill: FillDoc): GridDoc {
         // cell with a reason is drawn as its answer and reason in words, under its prompt (SH5.1).
         const drawn = Array.isArray(value) ? attachmentWords(value.length) : isChoice(value) ? choiceCellText(value) : value;
         cells[key] = { ...cells[key], value: drawn, kind: "input" };
-      }
-    }
-    for (const [columnId, style] of Object.entries(row.styles ?? {})) {
-      if (isInputCell(grid, row.id, columnId)) {
-        const key = cellKey(row.id, columnId);
-        cells[key] = { ...cells[key], kind: "input", style: { ...cells[key]?.style, ...style } };
       }
     }
   }
@@ -453,32 +404,9 @@ function withValue(fill: FillDoc, grid: GridDoc, rowId: string, columnId: string
   } else {
     cells[columnId] = value;
   }
-  const keep = Object.keys(cells).length > 0 || Object.keys(existing.styles ?? {}).length > 0 || !isNamedRow(grid, rowId);
+  const keep = Object.keys(cells).length > 0 || !isNamedRow(grid, rowId);
   const rows = fill.rows.flatMap((row) => (row.id !== rowId ? [row] : keep ? [{ ...row, cells }] : []));
   return { ...fill, rows };
-}
-
-/** Apply a bounded style override to input cells only; null resets to the published template's style. */
-export function formatFillCells(grid: GridDoc, fill: FillDoc, rowIds: readonly string[], columns: readonly string[],
-  patch: FillStyle | null, limits: FillLimits): FillOp {
-  let next = fill;
-  for (const rowId of rowIds) {
-    if (!isNamedRow(grid, rowId) && !fill.rows.some((row) => row.id === rowId)) continue;
-    for (const column of columns) {
-      if (!isInputCell(grid, rowId, column)) continue;
-      const held = next.rows.find((row) => row.id === rowId) ?? { id: rowId, cells: {} };
-      const styles = { ...held.styles };
-      if (patch === null) delete styles[column];
-      else styles[column] = { ...styles[column], ...patch };
-      const changed = { ...held, styles };
-      next = { formatVersion: 2, rows: next.rows.some((row) => row.id === rowId)
-        ? next.rows.map((row) => row.id === rowId ? changed : row) : [...next.rows, changed] };
-    }
-  }
-  if (new TextEncoder().encode(canonicalFillText(grid, next)).length > limits.maxBytes) {
-    return { ok: false, error: `The fill-in is larger than the allowed size of ${limits.maxBytes} bytes.` };
-  }
-  return { ok: true, fill: next };
 }
 
 /** Types text into a cell. The cell must be an input cell of a row that exists; text that means nothing clears it. */
@@ -825,7 +753,7 @@ function operandOf(grid: GridDoc, rowId: string, columnId: string, value: FillVa
  * with no formula, a sheet in the first format, or no table of functions from the server.
  */
 export function previewAnswers(grid: GridDoc, fill: FillDoc, spec: FormulaSpec | null): FillAnswers | null {
-  if (spec === null || grid.formatVersion !== 2 || !hasFormulas(grid)) {
+  if (spec === null || !hasFormulas(grid)) {
     return null;
   }
   const rows = toApiFill(grid, fill).rows;

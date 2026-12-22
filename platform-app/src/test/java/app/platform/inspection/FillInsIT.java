@@ -40,20 +40,22 @@ class FillInsIT extends FillSupport {
         assertThat(JsonPath.<String>read(first.body(), "$.data.fill.status")).isEqualTo("DRAFT");
         assertThat(JsonPath.<Boolean>read(first.body(), "$.data.canEdit")).isTrue();
         assertThat(JsonPath.<Boolean>read(first.body(), "$.data.correction")).isFalse();
-        assertThat(JsonPath.<String>read(first.body(), "$.data.grid.columns[0].label")).isEqualTo("Finding");
-        assertThat(JsonPath.<List<Object>>read(first.body(), "$.data.cells.rows")).isEmpty();
+        assertThat(JsonPath.<String>read(first.body(), "$.data.grid.sheets[0].columns[0].label")).isEqualTo("Finding");
+        assertThat(JsonPath.<List<Object>>read(first.body(), "$.data.cells.sheets[0].rows")).isEmpty();
 
         int second = nextVersionInUse(world);
 
         Response after = fillView(world.filler().browser(), fill);
         assertThat(JsonPath.<Integer>read(after.body(), "$.data.fill.versionNo")).as("pinned for ever").isEqualTo(1);
         assertThat(JsonPath.<String>read(after.body(), "$.data.fill.versionStatus")).isEqualTo("SUPERSEDED");
-        assertThat(JsonPath.<String>read(after.body(), "$.data.grid.columns[0].label")).as("its own structure")
+        assertThat(JsonPath.<String>read(after.body(), "$.data.grid.sheets[0].columns[0].label"))
+                .as("its own structure")
                 .isEqualTo("Finding");
         String next = started(world.colleague().browser(), world.template());
         Response onNew = fillView(world.colleague().browser(), next);
         assertThat(JsonPath.<Integer>read(onNew.body(), "$.data.fill.versionNo")).isEqualTo(second);
-        assertThat(JsonPath.<String>read(onNew.body(), "$.data.grid.columns[0].label")).isEqualTo("Observation");
+        assertThat(JsonPath.<String>read(onNew.body(), "$.data.grid.sheets[0].columns[0].label"))
+                .isEqualTo("Observation");
     }
 
     @Test
@@ -88,7 +90,7 @@ class FillInsIT extends FillSupport {
         Response view = fillView(world.filler().browser(), fill);
         assertThat(JsonPath.<Integer>read(view.body(), "$.data.fill.versionNo")).as("still the revision it was made on")
                 .isEqualTo(1);
-        assertThat(JsonPath.<String>read(view.body(), "$.data.grid.columns[0].label")).isEqualTo("Finding");
+        assertThat(JsonPath.<String>read(view.body(), "$.data.grid.sheets[0].columns[0].label")).isEqualTo("Finding");
     }
 
     @Test
@@ -137,9 +139,11 @@ class FillInsIT extends FillSupport {
 
         Response mineNow = fillView(world.filler().browser(), mine);
         Response theirsNow = fillView(world.colleague().browser(), theirs);
-        assertThat(JsonPath.<String>read(mineNow.body(), "$.data.cells.rows[0].cells.t")).isEqualTo("Door open");
-        assertThat(JsonPath.<List<Object>>read(theirsNow.body(), "$.data.cells.rows")).hasSize(1);
-        assertThat(JsonPath.<String>read(theirsNow.body(), "$.data.cells.rows[0].cells.t")).isEqualTo("Other");
+        assertThat(JsonPath.<String>read(mineNow.body(), "$.data.cells.sheets[0].rows[0].cells.t"))
+                .isEqualTo("Door open");
+        assertThat(JsonPath.<List<Object>>read(theirsNow.body(), "$.data.cells.sheets[0].rows")).hasSize(1);
+        assertThat(JsonPath.<String>read(theirsNow.body(), "$.data.cells.sheets[0].rows[0].cells.t"))
+                .isEqualTo("Other");
         assertThat(fillView(world.filler().browser(), theirs).status()).as("not even to look").isEqualTo(404);
         Response after = version(world.author().browser(), world.template(), 1);
         assertThat(JsonPath.<String>read(after.body(), "$.data.version.gridHash"))
@@ -166,7 +170,7 @@ class FillInsIT extends FillSupport {
                 .containsExactly("This cell cannot be typed into.");
         assertThat(refused.body()).doesNotContain("2026-01-01");
         assertThat(JsonPath.<List<Object>>read(fillView(world.filler().browser(), fill).body(),
-                "$.data.cells.rows")).as("nothing was saved").isEmpty();
+                "$.data.cells.sheets[0].rows")).as("nothing was saved").isEmpty();
     }
 
     @Test
@@ -188,7 +192,7 @@ class FillInsIT extends FillSupport {
                 "\"t\":\"x\",\"n\":\"-3.5\",\"d\":\"2026-02-28\",\"p\":\"Fail\",\"b\":false")));
         assertThat(good.status()).as(good.body()).isEqualTo(200);
         assertThat(JsonPath.<Boolean>read(fillView(world.filler().browser(), fill).body(),
-                "$.data.cells.rows[0].cells.b")).as("a false is a value").isFalse();
+                "$.data.cells.sheets[0].rows[0].cells.b")).as("a false is a value").isFalse();
     }
 
     @Test
@@ -203,7 +207,7 @@ class FillInsIT extends FillSupport {
         assertThat(stale.status()).isEqualTo(409);
         assertThat(code(stale)).isEqualTo("CONCURRENT_MODIFICATION");
         assertThat(JsonPath.<String>read(fillView(world.filler().browser(), fill).body(),
-                "$.data.cells.rows[0].cells.t")).isEqualTo("first");
+                "$.data.cells.sheets[0].rows[0].cells.t")).isEqualTo("first");
     }
 
     // ---- rows (criterion 5) ----
@@ -218,10 +222,11 @@ class FillInsIT extends FillSupport {
 
         Response view = fillView(world.filler().browser(), fill);
         assertThat(JsonPath.<Integer>read(view.body(), "$.data.fill.rowCount")).isEqualTo(3);
-        assertThat(JsonPath.<List<String>>read(view.body(), "$.data.cells.rows[*].id"))
+        assertThat(JsonPath.<List<String>>read(view.body(), "$.data.cells.sheets[0].rows[*].id"))
                 .containsExactly("r1", "add1", "add2");
         Response template = version(world.author().browser(), world.template(), 1);
-        assertThat(JsonPath.<List<String>>read(template.body(), "$.data.grid.rows[*].id")).containsExactly("r1", "r2");
+        assertThat(JsonPath.<List<String>>read(template.body(), "$.data.grid.sheets[0].rows[*].id"))
+                .containsExactly("r1", "r2");
     }
 
     @Test
@@ -326,7 +331,7 @@ class FillInsIT extends FillSupport {
         assertThat(approve(world.approver().browser(), second).status()).isEqualTo(200);
         assertThat(fillStatus(world.filler().browser(), fill)).isEqualTo("APPROVED");
         assertThat(JsonPath.<String>read(fillView(world.filler().browser(), fill).body(),
-                "$.data.cells.rows[0].cells.t")).isEqualTo("Door closed now");
+                "$.data.cells.sheets[0].rows[0].cells.t")).isEqualTo("Door closed now");
     }
 
     @Test
@@ -366,7 +371,7 @@ class FillInsIT extends FillSupport {
         assertThat(JsonPath.<Integer>read(corrected.body(), "$.data.corrections")).isEqualTo(1);
         assertThat(fillStatus(world.filler().browser(), fill)).isEqualTo("SUBMITTED");
         assertThat(JsonPath.<String>read(fillView(world.filler().browser(), fill).body(),
-                "$.data.cells.rows[0].cells.t")).isEqualTo("Corrected");
+                "$.data.cells.sheets[0].rows[0].cells.t")).isEqualTo("Corrected");
         assertThat(audited(world.setting().organization(), "sheets.fill.corrected")).isEqualTo(1);
         assertThat(approve(world.approver().browser(), request).status()).isEqualTo(200);
     }
@@ -443,7 +448,7 @@ class FillInsIT extends FillSupport {
         assertThat(view.status()).isEqualTo(200);
         assertThat(JsonPath.<String>read(view.body(), "$.data.fill.versionStatus")).isEqualTo("RETIRED");
         assertThat(JsonPath.<Boolean>read(view.body(), "$.data.canEdit")).isFalse();
-        assertThat(JsonPath.<String>read(view.body(), "$.data.cells.rows[0].cells.t")).isEqualTo("Door open");
+        assertThat(JsonPath.<String>read(view.body(), "$.data.cells.sheets[0].rows[0].cells.t")).isEqualTo("Door open");
         assertThat(saveCells(world.filler().browser(), fill, fillVersion(view), complete()).status())
                 .isEqualTo(409);
         Response send = sendFill(world.filler().browser(), fill, world.process());

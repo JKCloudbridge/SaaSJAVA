@@ -101,14 +101,13 @@ module "app" {
   shutdown_phase_timeout_seconds = var.shutdown_phase_timeout_seconds
   web_shutdown_delay_seconds     = var.web_shutdown_delay_seconds
 
-  smtp_host                = var.smtp_host
-  smtp_port                = var.smtp_port
-  smtp_credentials         = var.smtp_credentials
-  mail_sender              = var.mail_sender
-  mail_catcher             = var.mail_catcher
-  webhooks_enabled         = var.webhooks_enabled
-  integrations_enabled     = var.integrations_enabled
-  sheet_format_two_enabled = var.sheet_format_two_enabled
+  smtp_host            = var.smtp_host
+  smtp_port            = var.smtp_port
+  smtp_credentials     = var.smtp_credentials
+  mail_sender          = var.mail_sender
+  mail_catcher         = var.mail_catcher
+  webhooks_enabled     = var.webhooks_enabled
+  integrations_enabled = var.integrations_enabled
 
   kek_active_id           = var.kek_active_id
   kek_previous_id         = var.kek_previous_id

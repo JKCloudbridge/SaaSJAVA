@@ -42,7 +42,7 @@ function view(extra: Record<string, unknown> = {}, fill: Record<string, unknown>
       data: {
         fill: summary(fill),
         grid,
-        cells: { formatVersion: 1, rows: [] },
+        cells: { formatVersion: 3, sheets: [{ key: "main", rows: [] }] },
         canEdit: true,
         correction: false,
         limits: { maxBytes: 1_000_000, maxRows: 1000, maxCellChars: 1000 },
@@ -92,8 +92,8 @@ describe("a fill-in that can be filled in", () => {
     const put = calls.find((call) => call.key === `PUT ${URL_OF}/cells`);
     expect(put).toBeDefined();
     expect(bodyOf(calls, `PUT ${URL_OF}/cells`)).toEqual({
-      formatVersion: 1,
-      rows: [{ id: "r1", cells: { c2: "12.5" } }],
+      formatVersion: 3,
+      sheets: [{ key: "main", rows: [{ id: "r1", cells: { c2: "12.5" } }] }],
     });
     expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
     expect(told).toContain(true);
@@ -171,42 +171,26 @@ describe("a fill-in that can be filled in", () => {
 });
 
 describe("the grid view", () => {
-  it("shows the complete strip and persists formatting only on selected input cells", async () => {
-    const calls = fakeApi({
-      [`GET ${URL_OF}`]: view(),
-      [`PUT ${URL_OF}/cells`]: () => json({ data: summary({ version: 5 }) }),
-    });
-    const mounted = draw();
-    const { container } = mounted;
+  it("shows the tools of a fill-in and none for formatting: the look is the template's own", async () => {
+    fakeApi({ [`GET ${URL_OF}`]: view() });
+    const { container } = draw();
     await screen.findByRole("grid");
     fireEvent.mouseDown(container.querySelector('[data-r="2"][data-c="1"]') as HTMLElement);
     fireEvent.mouseUp(window);
-    const bold = screen.getByRole("button", { name: "Bold" });
-    expect(bold).not.toBeDisabled();
-    fireEvent.click(bold);
-    fireEvent.click(screen.getByRole("button", { name: "Underline" }));
-    fireEvent.change(screen.getByRole("combobox", { name: "Alignment" }), { target: { value: "CENTER" } });
-    fireEvent.change(screen.getByRole("combobox", { name: "Text colour" }), { target: { value: "ACCENT" } });
-    expect(container.querySelector('[data-r="2"][data-c="1"]'))
-      .toHaveClass("sheet-underline", "sheet-align-center", "sheet-colour-accent");
-    for (const gone of ["Merge", "Unmerge", "Fixed text", "Input cell", "Add column", "Column width", "Row height"]) {
+
+    expect(screen.getByRole("toolbar", { name: "Fill-in tools" })).toBeInTheDocument();
+    for (const present of ["Undo", "Redo", "Add row", "Remove row"]) {
+      expect(screen.getByRole("button", { name: present })).toBeInTheDocument();
+    }
+    for (const gone of ["Bold", "Italic", "Underline", "Reset formatting", "Merge", "Unmerge", "Fixed text", "Input cell",
+      "Add column", "Column width", "Row height"]) {
       expect(screen.queryByRole("button", { name: gone })).not.toBeInTheDocument();
     }
-    fireEvent.click(screen.getByRole("button", { name: "Save" }));
-    await screen.findByText("Saved");
-    expect(bodyOf(calls, `PUT ${URL_OF}/cells`)).toEqual({
-      formatVersion: 2, rows: [{ id: "r1", cells: {}, styles: {
-        c2: { bold: true, underline: true, alignment: "CENTER", colour: "ACCENT" },
-      } }],
-    });
-    const stored = bodyOf(calls, `PUT ${URL_OF}/cells`);
-    mounted.unmount();
-    fakeApi({ [`GET ${URL_OF}`]: view({ cells: stored }) });
-    const reopened = draw();
-    await screen.findByRole("grid");
-    expect(reopened.container.querySelector('[data-r="2"][data-c="1"]'))
-      .toHaveClass("sheet-underline", "sheet-align-center", "sheet-colour-accent");
+    for (const gone of ["Text size", "Alignment", "Text colour"]) {
+      expect(screen.queryByRole("combobox", { name: gone })).not.toBeInTheDocument();
+    }
   });
+
   it("does not open a cell the sheet fixes and says why", async () => {
     fakeApi({ [`GET ${URL_OF}`]: view() });
     const { container } = draw();
@@ -273,7 +257,7 @@ describe("a fill-in that cannot be changed", () => {
   it("says it was sent for review, draws no Save, disables the toolbar, and shows the cells", async () => {
     fakeApi({
       [`GET ${URL_OF}`]: view(
-        { canEdit: false, cells: { formatVersion: 1, rows: [{ id: "r1", cells: { c2: "9" } }] } },
+        { canEdit: false, cells: { formatVersion: 3, sheets: [{ key: "main", rows: [{ id: "r1", cells: { c2: "9" } }] }] } },
         { status: "SUBMITTED", rowCount: 1 },
       ),
     });
@@ -284,7 +268,7 @@ describe("a fill-in that cannot be changed", () => {
     expect(screen.queryByTestId("fill-status-note")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Save" })).not.toBeInTheDocument();
     expect(screen.getByRole("toolbar")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Bold" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Undo" })).toBeDisabled();
     expect(screen.getByRole("grid")).toHaveAttribute("aria-readonly", "true");
     fireEvent.click(screen.getByRole("tab", { name: "Form view" }));
     expect(within(screen.getAllByTestId("fill-row")[0] as HTMLElement).getByText("9")).toBeInTheDocument();

@@ -179,7 +179,7 @@ class YesNoReasonTest {
         assertThat(SheetDocumentWriter.write(new SheetDocument(List.of(tab))))
                 .contains("\"r1:c2\":{\"prompt\":\"" + PROMPT + "\",\"type\":\"attachment\"}");
         FillStructure structure = new FillStructure(tab.body(), tab);
-        SheetCalculator.Inputs inputs = FillCalculations.inputs(structure, new FillDoc(3, "main", List.of()));
+        SheetCalculator.Inputs inputs = FillCalculations.inputs(structure, new FillDoc("main", List.of()));
         assertThat(inputs.cells().values()).doesNotContain(PROMPT);
         assertThat(structure.effective("r1", "c2").type()).isEqualTo(FillStructure.CellType.ATTACHMENT);
     }

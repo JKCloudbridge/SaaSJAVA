@@ -57,9 +57,9 @@ interface Statement {
 
 const isKind = (value: unknown): value is InputKind => typeof value === "string" && (INPUT_KINDS as readonly string[]).includes(value);
 
-/** Whether the kind of a cell can be set at all here: a sheet in the new format that names its rows and is filled in. */
+/** Whether the kind of a cell can be set at all here: a sheet that names its rows and is filled in. */
 export function canStateInputs(doc: GridDoc): boolean {
-  return doc.formatVersion === 2 && doc.dimension === 2 && doc.sheet?.fillable !== false;
+  return doc.dimension === 2 && doc.sheet?.fillable !== false;
 }
 
 /** What the cell states now; a cell that states nothing is as its column says. */
@@ -174,8 +174,7 @@ export function setInputs(doc: GridDoc, keys: readonly string[], settings: Input
   if (changed === 0) {
     return { ok: false, error: "None of the selected cells can be an input cell: a header cell, a cell under a merged area and a cell with a formula stay as they are." };
   }
-  const sheet = next.sheet ?? doc.sheet;
-  const result: GridDoc = sheet ? { ...next, sheet: { ...sheet, inputs } } : next;
+  const result: GridDoc = { ...next, sheet: { ...(next.sheet ?? doc.sheet), inputs } };
   const words = `${changed} cell${changed === 1 ? " is" : "s are"} now ${settings.kind ? KIND_WORDS[settings.kind] : "as the column says"}.`;
   return { ok: true, doc: result, note: skipped > 0 ? `${words} ${skipped} could not change.` : words };
 }

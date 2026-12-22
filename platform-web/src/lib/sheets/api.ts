@@ -108,7 +108,7 @@ export function saveGrid(
     call(() =>
       api.PUT("/api/v1/sheets/{ownerObject}/{ownerId}/versions/{versionNo}/grid", {
         params: { path: { ownerObject: owner.object, ownerId: owner.id, versionNo }, query: { version } },
-        // Either format: the server tells them apart by formatVersion and checks every part again.
+        // The sheet is a document of format version 2; the server checks every part again.
         body: toApi(doc) as never,
       }),
     ),

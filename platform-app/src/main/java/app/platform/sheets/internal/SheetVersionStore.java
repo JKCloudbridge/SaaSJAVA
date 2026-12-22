@@ -50,8 +50,25 @@ class SheetVersionStore {
             int reviewEdits, UUID approvalRequestId, UUID updatedBy, Integer revisionNo) {
     }
 
-    /** A version with its grid as the JSON text the database holds. The grid is the organization's text. */
-    record WithGrid(Row row, String grid) {
+    /**
+     * A version with its grid as the JSON text the database holds. The grid is the organization's text.
+     *
+     * @param format the format number the database read from the stored grid, or null when it states none
+     * @param object the object the sheet belongs to, for the log line of a grid in a retired format
+     * @param owner the record the sheet belongs to, for the same
+     */
+    record WithGrid(Row row, String grid, String format, String object, UUID owner) {
+
+        /**
+         * The grid text. A grid stored in a retired format is refused here, when it is taken, and not when the row is
+         * found, so the rule of who may see a version is asked first (a version one may not see is never said to be
+         * in a retired format); no reader of a grid can forget the check (RV1, ADR-0304).
+         */
+        @Override
+        public String grid() {
+            SheetFormats.requireStoredSheet(format, object, owner, row.versionNo());
+            return grid;
+        }
 
         @Override
         public String toString() {
@@ -206,12 +223,28 @@ class SheetVersionStore {
                 .query(SheetVersionStore::map).optional();
     }
 
-    /** One version with its grid: the only statement that reads a grid. */
+    /**
+     * One version with its grid: the only statement that reads a grid. A grid stored in a retired format is refused
+     * when its text is taken ({@link WithGrid#grid()}), so no reader ever meets one (RV1, ADR-0304).
+     */
     Optional<WithGrid> findGrid(String object, UUID owner, int versionNo) {
-        return jdbc.sql("select " + COLUMNS + ", grid::text as grid_text from sheet_version where " + WHERE_OWNER
+        return jdbc.sql("select " + COLUMNS + ", grid::text as grid_text, grid->>'formatVersion' as grid_format "
+                        + "from sheet_version where " + WHERE_OWNER + " and version_no = :no")
+                .param("tenant", tenant()).param("object", object).param("owner", owner).param("no", versionNo)
+                .query((rs, row) -> new WithGrid(map(rs, row), rs.getString("grid_text"), rs.getString("grid_format"),
+                        object, owner)).optional();
+    }
+
+    /**
+     * The format number a stored version states, read by the database without the grid: what a copy is asked before
+     * the database copies a grid it never hands to the application (RV1, ADR-0304). Empty when there is no such
+     * version.
+     */
+    Optional<String> formatOf(String object, UUID owner, int versionNo) {
+        return jdbc.sql("select coalesce(grid->>'formatVersion', '') from sheet_version where " + WHERE_OWNER
                         + " and version_no = :no")
                 .param("tenant", tenant()).param("object", object).param("owner", owner).param("no", versionNo)
-                .query((rs, row) -> new WithGrid(map(rs, row), rs.getString("grid_text"))).optional();
+                .query(String.class).optional();
     }
 
     State state(String object, UUID owner) {

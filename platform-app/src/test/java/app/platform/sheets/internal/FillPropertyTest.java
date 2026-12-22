@@ -13,13 +13,11 @@ import net.jqwik.api.Property;
 import net.jqwik.api.constraints.LongRange;
 
 /**
- * Properties of the canonical form of a fill-in (FF1, ADR-0192) over many generated fill-ins of a sheet with every
- * column
- * type: the same fill-in has the same text and the same hash whatever order its keys arrive in; the canonical text is a
- * fixed point (checking it again gives itself); and what is stored reads back as the same document. A hash that
- * depended
- * on the order of keys would make two saves of one fill-in look different, and a canonical text that moved when it was
- * checked again would make "has this changed?" lie.
+ * Properties of the canonical form of a fill-in (FF1, ADR-0192; fill format 3, the only one since RV1, ADR-0304) over
+ * many generated fill-ins of a sheet with every column type: the same fill-in has the same text and the same hash
+ * whatever order its keys arrive in; the canonical text is a fixed point (checking it again gives itself); and what is
+ * stored reads back as the same document. A hash that depended on the order of keys would make two saves of one fill-in
+ * look different, and a canonical text that moved when it was checked again would make "has this changed?" lie.
  */
 class FillPropertyTest {
 
@@ -40,7 +38,7 @@ class FillPropertyTest {
     }
 
     private static FillStructure structure() {
-        return new FillStructure(SheetGridReader.read(GridDocs.JSON.readTree(GridDocs.json(grid()))));
+        return FillStructure.of(GridDocs.JSON.readTree(TwoDocs.jsonOf(grid())));
     }
 
     /** A fill-in of up to forty rows; each cell is empty or holds a value that fits its column. */
@@ -72,7 +70,14 @@ class FillPropertyTest {
             }
             rows.add(GridDocs.map("id", String.format("row%03d", i), "cells", cells));
         }
-        return GridDocs.map("formatVersion", 1, "rows", rows);
+        return GridDocs.map("formatVersion", 3, "sheets", new ArrayList<>(List.of(GridDocs.map("key", "main",
+                "rows", rows))));
+    }
+
+    /** The rows of a fill-in made by {@link #fill}, as the mutable list it holds. */
+    @SuppressWarnings("unchecked") // the document is built by this class
+    private static List<Map<String, Object>> rowsOf(Map<String, Object> doc) {
+        return (List<Map<String, Object>>) ((List<Map<String, Object>>) doc.get("sheets")).get(0).get("rows");
     }
 
     @Property(tries = 60)
@@ -108,8 +113,7 @@ class FillPropertyTest {
     @Property(tries = 40)
     void oneChangedValueGivesAnotherHash(@ForAll @LongRange(min = 1, max = 1_000_000) long seed) {
         Map<String, Object> doc = fill(seed);
-        @SuppressWarnings("unchecked") // the document is built by this class
-        List<Map<String, Object>> rows = (List<Map<String, Object>>) doc.get("rows");
+        List<Map<String, Object>> rows = rowsOf(doc);
         rows.add(GridDocs.map("id", "extra", "cells", GridDocs.map("t", "A")));
         FillValidator.Result first = VALIDATOR.check(GridDocs.bytes(doc), structure());
 

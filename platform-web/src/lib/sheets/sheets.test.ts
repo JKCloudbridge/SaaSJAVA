@@ -93,7 +93,6 @@ describe("identifiers", () => {
 describe("the adapter", () => {
   it("reads an answer into a complete document and drops what it does not know", () => {
     const doc = fromApi({
-      formatVersion: 1,
       dimension: 2,
       rowsMode: "FIXED",
       columns: [{ id: "c1", label: "A", type: "text", unknown: 1 }, { id: "bad", type: "nope" }, "text"],

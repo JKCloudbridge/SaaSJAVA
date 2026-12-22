@@ -9,10 +9,10 @@ import java.util.Map;
 import org.junit.jupiter.api.Test;
 
 /**
- * The checks of the cells of a fill-in (FF1, ADR-0192) with no database: only an input cell takes a value, each value
- * fits the type of its column, rows can be added only where the sheet allows it, the first stage with a problem answers
- * alone, the document is checked for size before it is parsed, the stored form is canonical, and no message ever
- * repeats
+ * The checks of the cells of a fill-in (FF1, ADR-0192; fill format 3, the only one since RV1, ADR-0304) with no
+ * database: only an input cell takes a value, each value fits the type of its column, rows can be added only where the
+ * sheet allows it, the first stage with a problem answers alone, the document is checked for size before it is parsed,
+ * the stored form is canonical, the retired fill formats are refused with their own code, and no message ever repeats
  * what a person typed.
  */
 class FillValidatorTest {
@@ -24,11 +24,11 @@ class FillValidatorTest {
     // ---- helpers ----
 
     private static FillStructure structure(Map<String, Object> grid) {
-        return new FillStructure(SheetGridReader.read(GridDocs.JSON.readTree(GridDocs.json(grid))));
+        return FillStructure.of(GridDocs.JSON.readTree(TwoDocs.jsonOf(grid)));
     }
 
     private static String doc(String... rows) {
-        return "{\"formatVersion\":1,\"rows\":[" + String.join(",", rows) + "]}";
+        return "{\"formatVersion\":3,\"sheets\":[{\"key\":\"main\",\"rows\":[" + String.join(",", rows) + "]}]}";
     }
 
     private static String row(String id, String cells) {
@@ -60,69 +60,34 @@ class FillValidatorTest {
     }
 
     @Test
-    void formattingIsCanonicalAndOldDocumentsKeepTheirBytes() {
-        String old = check(named(), doc(row("r1", "\"c1\":\"value\""))).checked().canonical();
-        assertThat(FillValidator.write(VALIDATOR.read(old))).isEqualTo(old);
-        String styled = """
-                {"formatVersion":2,"rows":[{"id":"r1","cells":{"c1":"value"},
-                "styles":{"c1":{"italic":false,"fontSize":"LARGE","bold":true}}}]}
-                """;
-        var result = check(named(), styled);
-        assertThat(result.problems()).isEmpty();
-        assertThat(result.checked().canonical()).contains("\"bold\":true,\"fontSize\":\"LARGE\",\"italic\":false");
-        assertThat(FillValidator.write(VALIDATOR.read(result.checked().canonical())))
-                .isEqualTo(result.checked().canonical());
-        assertThat(result.checked().hash()).isNotEqualTo(check(named(), old).checked().hash());
-    }
+    void theRetiredFillFormatsAreRefusedWithTheirOwnCodeWithOrWithoutFormatting() {
+        String one = "{\"formatVersion\":1,\"rows\":[{\"id\":\"r1\",\"cells\":{\"c1\":\"value\"}}]}";
+        String two = "{\"formatVersion\":2,\"rows\":[{\"id\":\"r1\",\"cells\":{},\"styles\":{\"c1\":{\"colour\":\""
+                + SECRET + "\"}}}]}";
 
-    @Test
-    void stylesAreClosedInputOnlyAndDoNotSatisfyARequiredValue() {
-        var grid = named();
-        GridDocs.list(grid, "columns").getFirst().put("required", true);
-        String styled = """
-                {"formatVersion":2,"rows":[{"id":"r1","cells":{},"styles":{"c1":{"bold":true}}}]}
-                """;
-        var result = check(grid, styled);
-        assertThat(result.problems()).isEmpty();
-        assertThat(VALIDATOR.completeness(structure(grid), result.checked().doc())).isNotEmpty();
-        assertThat(check(grid, styled.replace("\"bold\":true", "\"colour\":\"" + SECRET + "\""))
-                .problems()).allSatisfy(problem -> assertThat(problem.message()).doesNotContain(SECRET));
-        assertThat(codes(check(grid, styled.replace("\"bold\":true", "\"bold\":\"yes\""))))
-                .containsExactly("style_shape");
-        GridDocs.cells(grid).put("r1:c1", GridDocs.map("kind", "fixed", "value", "Fixed"));
-        assertThat(codes(check(grid, styled))).containsExactly("style_not_input");
-        assertThat(codes(check(named(), styled.replace("\"c1\":{\"bold\"", "\"unknown\":{\"bold\""))))
-                .containsExactly("style_not_input");
-    }
-
-    @Test
-    void underlineAlignmentAndThemeColourRoundTripIncludingExplicitDefaults() {
-        for (String alignment : List.of("LEFT", "CENTER", "RIGHT")) {
-            for (String colour : List.of("DEFAULT", "ACCENT", "SUCCESS", "DANGER")) {
-                String body = "{\"formatVersion\":2,\"rows\":[{\"id\":\"r1\",\"cells\":{},"
-                        + "\"styles\":{\"c1\":{\"underline\":false,\"alignment\":\"" + alignment
-                        + "\",\"colour\":\"" + colour + "\"}}}]}";
-                var result = check(named(), body);
-                assertThat(result.problems()).isEmpty();
-                assertThat(FillValidator.write(VALIDATOR.read(result.checked().canonical())))
-                        .isEqualTo(result.checked().canonical());
-                assertThat(result.checked().canonical()).contains("\"underline\":false",
-                        "\"alignment\":\"" + alignment + "\"", "\"colour\":\"" + colour + "\"");
-                assertThat(codes(check(named(), body.replace(colour, "url(secret-style)"))))
-                        .containsExactly("style_shape");
-            }
+        for (String retired : List.of(one, two, "{\"formatVersion\":1,\"rows\":[]}")) {
+            FillValidator.Result result = check(named(), retired);
+            assertThat(codes(result)).as(retired).containsExactly("fill_format_retired");
+            assertThat(result.problems().get(0).message()).isEqualTo(SheetFormats.FILL_RETIRED);
+            assertThat(result.problems().toString()).doesNotContain(SECRET);
         }
     }
 
     @Test
-    void styledDocumentsUseTheSameRawSizeDepthAndDuplicateKeyGuards() {
+    void aRowInFormatThreeCarriesNoFormatting() {
+        assertThat(codes(check(named(), doc("{\"id\":\"r1\",\"cells\":{},\"styles\":{\"c1\":{\"bold\":true}}}"))))
+                .containsExactly("shape");
+    }
+
+    @Test
+    void theRawSizeDepthAndDuplicateKeyGuardsComeFirst() {
         var small = new FillValidator(new FillProperties(1000, 1000, 6), LIMITS);
-        var tooLarge = small.check(("{\"formatVersion\":2,\"rows\":[],\"styles\":\"" + "x".repeat(1000) + "\"}")
+        var tooLarge = small.check(("{\"formatVersion\":3,\"sheets\":[],\"x\":\"" + "x".repeat(1000) + "\"}")
                 .getBytes(StandardCharsets.UTF_8), structure(named()));
         assertThat(codes(tooLarge)).containsExactly("too_large");
-        assertThat(codes(check(named(), "{\"formatVersion\":2,\"rows\":[],\"rows\":[]}")))
+        assertThat(codes(check(named(), "{\"formatVersion\":3,\"sheets\":[],\"sheets\":[]}")))
                 .containsExactly("not_json");
-        assertThat(codes(check(named(), "{\"formatVersion\":2,\"rows\":[[[[[[[[]]]]]]]]}")))
+        assertThat(codes(check(named(), "{\"formatVersion\":3,\"sheets\":[[[[[[[[[[]]]]]]]]]]}")))
                 .containsExactly("too_deep");
     }
 
@@ -133,7 +98,9 @@ class FillValidatorTest {
         FillValidator.Result result = check(named(), doc());
 
         assertThat(result.accepted()).isTrue();
-        assertThat(result.checked().canonical()).isEqualTo(FillValidator.EMPTY);
+        assertThat(result.checked().canonical()).isEqualTo(FillValidator.empty("main"));
+        assertThat(result.checked().canonical())
+                .isEqualTo("{\"formatVersion\":3,\"sheets\":[{\"key\":\"main\",\"rows\":[]}]}");
         assertThat(result.checked().hash()).hasSize(32);
     }
 
@@ -144,7 +111,8 @@ class FillValidatorTest {
         assertThat(result.problems()).isEmpty();
         assertThat(result.checked().doc().rows()).hasSize(1);
         assertThat(result.checked().canonical()).isEqualTo(
-                "{\"formatVersion\":1,\"rows\":[{\"cells\":{\"c1\":\"Valve\",\"c2\":\"12.50\"},\"id\":\"r1\"}]}");
+                "{\"formatVersion\":3,\"sheets\":[{\"key\":\"main\",\"rows\":[{\"cells\":{\"c1\":\"Valve\","
+                        + "\"c2\":\"12.50\"},\"id\":\"r1\"}]}]}");
     }
 
     @Test
@@ -295,9 +263,10 @@ class FillValidatorTest {
 
     @Test
     void notJsonAndARepeatedKeyAreRefusedWithoutTheParsersWords() {
-        FillValidator.Result broken = check(named(), "{\"formatVersion\":1,\"rows\":[" + SECRET);
+        FillValidator.Result broken = check(named(), "{\"formatVersion\":3,\"sheets\":[{\"key\":\"main\","
+                + "\"rows\":[" + SECRET);
         FillValidator.Result repeated = check(named(),
-                "{\"formatVersion\":1,\"rows\":[{\"id\":\"r1\",\"id\":\"" + SECRET + "\",\"cells\":{}}]}");
+                doc("{\"id\":\"r1\",\"id\":\"" + SECRET + "\",\"cells\":{}}"));
 
         assertThat(codes(broken)).containsExactly("not_json");
         assertThat(codes(repeated)).containsExactly("not_json");
@@ -307,18 +276,21 @@ class FillValidatorTest {
     @Test
     void theShapeIsCheckedBeforeTheLimitsAndTheRules() {
         // A wrong shape and a value that would break a rule: only the shape is told.
-        FillValidator.Result result = check(named(), "{\"formatVersion\":1,\"rows\":[{\"id\":\"r1\",\"cells\":"
-                + "{\"c2\":\"not a number\",\"c1\":[1]}}]}");
+        FillValidator.Result result = check(named(), doc("{\"id\":\"r1\",\"cells\":"
+                + "{\"c2\":\"not a number\",\"c1\":[1]}}"));
 
         assertThat(codes(result)).containsExactly("shape");
     }
 
     @Test
     void anUnknownPartAndAnotherFormatAreRefused() {
-        assertThat(codes(check(named(), "{\"formatVersion\":1,\"rows\":[],\"extra\":1}"))).containsExactly("shape");
-        assertThat(codes(check(named(), "{\"formatVersion\":4,\"rows\":[]}"))).containsExactly("format");
-        assertThat(codes(check(named(), "{\"rows\":[]}"))).containsExactly("format");
-        assertThat(codes(check(named(), "{\"formatVersion\":1}"))).containsExactly("shape");
+        assertThat(codes(check(named(), doc().replace("]}]}", "]}],\"extra\":1}")))).containsExactly("shape");
+        assertThat(codes(check(named(), "{\"formatVersion\":4,\"sheets\":[]}"))).containsExactly("format");
+        assertThat(codes(check(named(), "{\"sheets\":[]}"))).containsExactly("format");
+        assertThat(codes(check(named(), "{\"formatVersion\":3}"))).containsExactly("shape");
+        assertThat(codes(check(named(), "{\"formatVersion\":3,\"sheets\":[]}"))).containsExactly("sheet_count");
+        assertThat(codes(check(named(), "{\"formatVersion\":3,\"sheets\":[{\"key\":\"other\",\"rows\":[]}]}")))
+                .containsExactly("sheet_unknown");
         assertThat(codes(check(named(), "[]"))).containsExactly("shape");
         assertThat(codes(check(named(), doc("{\"id\":\"r1\",\"cells\":{},\"x\":1}")))).containsExactly("shape");
         assertThat(codes(check(named(), doc("{\"id\":\"has space\",\"cells\":{}}")))).containsExactly("shape");
@@ -333,7 +305,8 @@ class FillValidatorTest {
         hostile.add(doc(row("a", "\"c1\":\"<b>" + SECRET + "\"")));
         hostile.add(doc(row("a", "\"" + SECRET + SECRET + "\":true")));
         hostile.add("{\"" + SECRET + "\":1}");
-        hostile.add("{\"formatVersion\":1,\"rows\":[{\"id\":\"r1\",\"cells\":{},\"" + SECRET + "\":1}]}");
+        hostile.add(doc("{\"id\":\"r1\",\"cells\":{},\"" + SECRET + "\":1}"));
+        hostile.add("{\"formatVersion\":3,\"sheets\":[{\"key\":\"" + SECRET + "\",\"rows\":[]}]}");
 
         for (String document : hostile) {
             FillValidator.Result result = check(named(), document);
@@ -362,7 +335,8 @@ class FillValidatorTest {
 
         assertThat(result.problems()).isEmpty();
         assertThat(result.checked().canonical()).isEqualTo(
-                "{\"formatVersion\":1,\"rows\":[{\"cells\":{\"c1\":\"x\"},\"id\":\"r1\"}]}");
+                "{\"formatVersion\":3,\"sheets\":[{\"key\":\"main\",\"rows\":[{\"cells\":{\"c1\":\"x\"},"
+                        + "\"id\":\"r1\"}]}]}");
     }
 
     @Test
@@ -389,8 +363,8 @@ class FillValidatorTest {
     @Test
     void theSameFillInInAnotherOrderOfKeysHasTheSameTextAndHash() {
         Map<String, Object> grid = named();
-        FillValidator.Result one = check(grid, "{\"rows\":[{\"cells\":{\"c2\":\"1\",\"c1\":\"x\"},\"id\":\"r1\"}],"
-                + "\"formatVersion\":1}");
+        FillValidator.Result one = check(grid, "{\"sheets\":[{\"rows\":[{\"cells\":{\"c2\":\"1\",\"c1\":\"x\"},"
+                + "\"id\":\"r1\"}],\"key\":\"main\"}],\"formatVersion\":3}");
         FillValidator.Result other = check(grid, doc(row("r1", "\"c1\":\"x\",\"c2\":\"1\"")));
 
         assertThat(one.checked().canonical()).isEqualTo(other.checked().canonical());
@@ -433,14 +407,14 @@ class FillValidatorTest {
         GridDocs.cells(grid).put("r1:c1", GridDocs.map("value", "Fixed"));
         FillStructure structure = structure(grid);
 
-        assertThat(VALIDATOR.completeness(structure, new FillDoc(List.of()))).isEmpty();
+        assertThat(VALIDATOR.completeness(structure, new FillDoc("main", List.of()))).isEmpty();
     }
 
     @Test
     void aSheetWhoseFillerAddsTheRowsNeedsAtLeastOne() {
         FillStructure structure = structure(repeatable());
 
-        List<FillValidator.Problem> problems = VALIDATOR.completeness(structure, new FillDoc(List.of()));
+        List<FillValidator.Problem> problems = VALIDATOR.completeness(structure, new FillDoc("main", List.of()));
 
         assertThat(problems).extracting(FillValidator.Problem::code).containsExactly("no_rows");
     }

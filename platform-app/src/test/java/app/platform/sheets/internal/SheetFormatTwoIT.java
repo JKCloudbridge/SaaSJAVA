@@ -1,46 +1,37 @@
 package app.platform.sheets.internal;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import app.platform.testsupport.PlatformIntegrationTest;
-import app.platform.testsupport.TestApplication;
-import app.platform.testsupport.TestBrowser;
+import app.platform.testsupport.TestDatabase;
 import app.platform.testsupport.TestHttp.Response;
-import app.platform.testsupport.TestOrganizations;
+import app.platform.testsupport.TestOrganizations.Organization;
+import app.platform.testsupport.tenancy.TenantFixtures;
 import com.jayway.jsonpath.JsonPath;
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.SQLException;
+import java.sql.Statement;
+import java.util.List;
 import java.util.Map;
-import org.junit.jupiter.api.AfterAll;
-import org.junit.jupiter.api.BeforeAll;
+import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
 /**
- * Format version 2 on the sheets endpoints and the real database (SH1A, ADR-0251): a document is stored in its one
- * form with the hash of that form; a copy of a version as a new draft is the same document with the same hash; the
- * limits the screen reads state the new numbers; and the switch is a lock: an instance with format version 2 switched
- * off refuses to store, to copy and to move any document of that format, says so in fixed words, still reads what is
- * stored, and does not touch format version 1.
+ * Format version 2 on the sheets endpoints and the real database (SH1A, ADR-0251; the only format since RV1, ADR-0304):
+ * a document is stored in its one form with the hash of that form; a copy of a version as a new draft is the same
+ * document with the same hash; the limits the screen reads state the numbers; a document of the retired format
+ * version 1 is refused by the validator and by the database; and a version of that format that is still stored (a
+ * laptop from before RV1) is answered in fixed words, never with an error of the server.
  */
 @PlatformIntegrationTest
 class SheetFormatTwoIT extends SheetSupport {
 
-    private static TestApplication switchedOff;
-
-    @BeforeAll
-    static void startAnInstanceWithTheSwitchOff() {
-        // The second property is the one SheetSupport gives the main instance: a published sheet may be copied by hand.
-        switchedOff = TestApplication.start("platform.sheets.format-two.enabled=false",
-                "platform.inspection.hold-published-templates=false");
-    }
-
-    @AfterAll
-    static void stopIt() {
-        switchedOff.close();
-    }
-
-    private TestBrowser onSwitchedOff(Setting setting) {
-        return TestOrganizations.signedIn(switchedOff.port(), setting.organization().host(),
-                setting.organization().admin().person());
-    }
+    /** The smallest document of the retired format version 1. */
+    private static final String RETIRED = "{\"formatVersion\":1,\"dimension\":2,\"rowsMode\":\"FIXED\",\"columns\":"
+            + "[{\"id\":\"c1\",\"label\":\"A\",\"type\":\"text\"}],\"headerRows\":[],\"rows\":[],\"cells\":{},"
+            + "\"merges\":[]}";
 
     private static String rich() {
         return json(TwoDocs.rich());
@@ -62,7 +53,7 @@ class SheetFormatTwoIT extends SheetSupport {
         // The database keeps the keys of its own JSON type in its own order, so the text it gives back is not the text
         // that was hashed. The hash is the hash of the canonical text: write that text again from what was read back.
         SheetGridValidator.Result again = new SheetGridValidator(SheetProperties.Limits.standard(),
-                new SheetSchemas(), true).check(json(JsonPath.<Map<String, Object>>read(read.body(), "$.data.grid"))
+                new SheetSchemas()).check(json(JsonPath.<Map<String, Object>>read(read.body(), "$.data.grid"))
                         .getBytes(java.nio.charset.StandardCharsets.UTF_8));
         assertThat(again.problems()).isEmpty();
         assertThat(JsonPath.<String>read(read.body(), "$.data.version.gridHash"))
@@ -125,13 +116,12 @@ class SheetFormatTwoIT extends SheetSupport {
     // ---- what the screen is told ----
 
     @Test
-    void theLimitsTheScreenReadsStateTheNewNumbersAndTheSwitch() {
+    void theLimitsTheScreenReadsStateTheNumbersOfFormatVersionTwo() {
         Setting setting = setting();
         String owner = template(setting.admin());
         firstVersion(setting.admin(), owner, 2);
 
         Response list = setting.admin().get(versions(owner));
-        Response off = onSwitchedOff(setting).get(versions(owner));
 
         assertThat(JsonPath.<Integer>read(list.body(), "$.data.limits.maxFixedTextChars")).isEqualTo(5_000);
         assertThat(JsonPath.<Integer>read(list.body(), "$.data.limits.minColumnWidth")).isEqualTo(8);
@@ -141,54 +131,74 @@ class SheetFormatTwoIT extends SheetSupport {
         assertThat(JsonPath.<Integer>read(list.body(), "$.data.limits.maxSheets")).isEqualTo(1);
         assertThat(JsonPath.<Integer>read(list.body(), "$.data.limits.maxFilesPerCell")).isEqualTo(5);
         assertThat(JsonPath.<Integer>read(list.body(), "$.data.limits.maxLinkChars")).isEqualTo(2_000);
-        assertThat(JsonPath.<Boolean>read(list.body(), "$.data.limits.formatTwoEnabled")).isTrue();
-        assertThat(JsonPath.<Boolean>read(off.body(), "$.data.limits.formatTwoEnabled")).isFalse();
+        assertThat(list.body()).as("the switch of RV1 is gone").doesNotContain("formatTwoEnabled");
     }
 
-    // ---- the switch ----
+    // ---- the retired format version 1 (RV1) ----
 
     @Test
-    void withTheSwitchOffNothingStoresACopiesOrReopensADocumentOfFormatVersionTwo() {
+    void aDocumentOfTheRetiredFormatIsRefusedWhenSavedAndByTheDatabase() {
         Setting setting = setting();
         String owner = template(setting.admin());
         firstVersion(setting.admin(), owner, 2);
-        assertThat(save(setting.admin(), owner, 1, 0, rich()).status()).isEqualTo(200);
-        walkTo(setting.organization(), owner, 1, "IN_REVIEW", "APPROVED", "ACTIVE");
-        String other = template(setting.admin());
-        firstVersion(setting.admin(), other, 2);
-        TestBrowser off = onSwitchedOff(setting);
 
-        Response saved = save(off, other, 1, 0, rich());
-        Response copied = startFrom(off, owner, null);
+        Response saved = save(setting.admin(), owner, 1, 0, RETIRED);
 
         assertThat(saved.status()).as(saved.body()).isEqualTo(400);
-        assertThat(saved.body()).contains("This sheet is still in the earlier format.");
         assertThat(JsonPath.<String>read(saved.body(), "$.error.code")).isEqualTo("VALIDATION_ERROR");
-        assertThat(copied.status()).as(copied.body()).isEqualTo(409);
-        assertThat(JsonPath.<String>read(copied.body(), "$.error.message"))
-                .isEqualTo("This sheet is still in the earlier format.");
-        assertThat(countRows(setting.organization(), owner)).as("no copy was made").isEqualTo(1);
-        assertThat(JsonPath.<Integer>read(read(setting.admin(), other, 1).body(), "$.data.grid.formatVersion"))
-                .as("nothing was stored").isEqualTo(1);
+        assertThat(JsonPath.<List<String>>read(saved.body(), "$.error.fields['grid.formatVersion']"))
+                .containsExactly(SheetFormats.SHEET_RETIRED);
+        assertThatThrownBy(() -> storeAsTheOwner(setting.organization(), owner, 1, false))
+                .as("the database refuses it too (V099)").hasRootCauseInstanceOf(SQLException.class)
+                .rootCause().hasMessageContaining("format version 2");
+        assertThat(JsonPath.<Integer>read(read(setting.admin(), owner, 1).body(), "$.data.grid.formatVersion"))
+                .as("nothing was stored").isEqualTo(2);
     }
 
     @Test
-    void withTheSwitchOffWhatIsStoredIsStillReadAndFormatVersionOneIsUntouched() {
+    void aStoredVersionOfTheRetiredFormatIsAnsweredInFixedWordsAndNeverWithAnErrorOfTheServer() {
         Setting setting = setting();
         String owner = template(setting.admin());
         firstVersion(setting.admin(), owner, 2);
-        assertThat(save(setting.admin(), owner, 1, 0, rich()).status()).isEqualTo(200);
-        String other = template(setting.admin());
-        firstVersion(setting.admin(), other, 2);
-        TestBrowser off = onSwitchedOff(setting);
+        storeAsTheOwner(setting.organization(), owner, 1, true);
 
-        Response read = read(off, owner, 1);
-        Map<String, Object> grid = gridMap(read(off, other, 1));
-        list(grid, "columns").get(0).put("label", "Still saves");
-        Response saved = save(off, other, 1, 0, json(grid));
+        Response listed = setting.admin().get(versions(owner));
+        Response opened = read(setting.admin(), owner, 1);
+        Response calculated = setting.admin().get(versions(owner) + "/1/calculation");
 
-        assertThat(read.status()).as(read.body()).isEqualTo(200);
-        assertThat(JsonPath.<Integer>read(read.body(), "$.data.grid.formatVersion")).isEqualTo(2);
-        assertThat(saved.status()).as(saved.body()).isEqualTo(200);
+        assertThat(listed.status()).as("the list reads no grid").isEqualTo(200);
+        for (Response answer : List.of(opened, calculated)) {
+            assertThat(answer.status()).as(answer.body()).isEqualTo(409);
+            assertThat(JsonPath.<String>read(answer.body(), "$.error.message")).isEqualTo(SheetFormats.SHEET_RETIRED);
+        }
+    }
+
+    /**
+     * Writes the retired format into the draft as the owner role, the way a database from before RV1 holds it. With
+     * {@code past} the guard of V099 is set aside for this one statement, which only the owner of the table can do.
+     */
+    private static void storeAsTheOwner(Organization organization, String owner, int number, boolean past) {
+        try (Connection connection = TestDatabase.ownerConnection()) {
+            connection.setAutoCommit(false);
+            TenantFixtures.setTenant(connection, organization.id());
+            try (Statement plain = connection.createStatement()) {
+                if (past) {
+                    plain.execute("alter table sheet_version disable trigger sheet_version_format_guard");
+                }
+                try (PreparedStatement update = connection.prepareStatement("update sheet_version set grid = "
+                        + "cast(? as jsonb) where owner_id = ? and version_no = ?")) {
+                    update.setString(1, RETIRED);
+                    update.setObject(2, UUID.fromString(owner));
+                    update.setInt(3, number);
+                    assertThat(update.executeUpdate()).isEqualTo(1);
+                }
+                if (past) {
+                    plain.execute("alter table sheet_version enable trigger sheet_version_format_guard");
+                }
+            }
+            connection.commit();
+        } catch (SQLException e) {
+            throw new IllegalStateException("The database refused the grid", e);
+        }
     }
 }

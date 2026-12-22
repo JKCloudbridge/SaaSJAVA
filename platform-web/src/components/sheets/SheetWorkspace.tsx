@@ -397,7 +397,7 @@ function VersionEditor({
   const narrow = useNarrowScreen();
   const [summary, setSummary] = useState(first);
   // The server's answers of the formulas (SH2): asked for when the sheet has any and again after every save.
-  const hasFormulas = editor.doc.formatVersion === 2 && editor.canWriteFormulas;
+  const hasFormulas = editor.canWriteFormulas;
   const serverAnswers = useServerAnswers(owner, summary.versionNo, summary.version, hasFormulas);
   // The print view shows the same answers the grid shows: the server's when the document is the saved one, else the browser's.
   const printAnswers = useMemo(

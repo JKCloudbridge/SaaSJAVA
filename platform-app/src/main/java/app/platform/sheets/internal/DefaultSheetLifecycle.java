@@ -135,8 +135,8 @@ class DefaultSheetLifecycle implements SheetLifecycle {
         if (state.count() >= properties.limits().maxVersionsPerOwner()) {
             throw refused("start", Reason.TOO_MANY_VERSIONS);
         }
-        if (SheetFormats.copyRefused(properties, store, json, ownerObject, ownerId, basedOn)) {
-            throw refused("start", Reason.EARLIER_FORMAT);
+        if (retired(ownerObject, ownerId, basedOn)) {
+            throw refused("start", Reason.RETIRED_FORMAT);
         }
         int versionNo = state.highest() + 1;
         SheetVersionStore.Row row = store.insertCopy(ownerObject, ownerId, versionNo, basedOn, actor)
@@ -155,13 +155,23 @@ class DefaultSheetLifecycle implements SheetLifecycle {
         if (state.count() >= properties.limits().maxVersionsPerOwner()) {
             throw refused("start_held", Reason.TOO_MANY_VERSIONS);
         }
-        if (SheetFormats.copyRefused(properties, store, json, ownerObject, ownerId, basedOn)) {
-            throw refused("start_held", Reason.EARLIER_FORMAT);
+        if (retired(ownerObject, ownerId, basedOn)) {
+            throw refused("start_held", Reason.RETIRED_FORMAT);
         }
         SheetVersionStore.Row row = store.insertHeldCopy(ownerObject, ownerId, state.highest() + 1, basedOn, requestId,
                 actor).orElseThrow(() -> refused("start_held", Reason.NO_VERSION));
         changes.created(actor, ownerObject, ownerId, row.versionNo(), basedOn, row.dimension());
         return new Started(row.versionNo(), true);
+    }
+
+    /**
+     * Whether the version a draft would be copied from is stored in a retired format (RV1, ADR-0304). The database
+     * copies the grid without handing it to the application, so the format is asked first; the database refuses such a
+     * copy too (V099).
+     */
+    private boolean retired(String ownerObject, UUID ownerId, int basedOn) {
+        return store.formatOf(ownerObject, ownerId, basedOn)
+                .map(format -> !Integer.toString(SheetFormats.SHEET_FORMAT).equals(format)).orElse(false);
     }
 
     @Override

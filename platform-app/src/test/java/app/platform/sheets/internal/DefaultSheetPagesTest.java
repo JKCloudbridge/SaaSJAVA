@@ -56,6 +56,9 @@ class DefaultSheetPagesTest {
         byte[] file = pages.xlsx(page());
         String sheet = part(file, "xl/worksheets/sheet1.xml");
 
+        assertThat(part(file, "xl/styles.xml")).as("the cells are boxed, as before RV1").contains("thin")
+                .contains("wrapText=\"true\"");
+
         assertThat(sheet).contains("<row r=\"1\"").contains("<row r=\"3\"").doesNotContain("<row r=\"4\"");
         assertThat(sheet).contains("<dimension ref=\"A1:B3\"/>").contains("<mergeCell ref=\"A1:B1\"/>");
         assertThat(part(file, "xl/workbook.xml")).as("no repeated title rows for a page")
@@ -84,16 +87,25 @@ class DefaultSheetPagesTest {
     }
 
     @Test
+    @SuppressWarnings("unchecked") // the document is the module's own canonical text read back as maps
     void theGridIsTheSheetDocumentTheScreenDraws() {
-        Map<String, Object> grid = pages.grid(page());
+        Map<String, Object> document = pages.grid(page());
 
-        assertThat(grid).containsEntry("dimension", 2).containsEntry("rowsMode", "FIXED");
+        assertThat(document).containsEntry("formatVersion", 2);
+        assertThat((List<?>) document.get("sheets")).as("one sheet, format version 2 (RV1)").hasSize(1);
+        Map<String, Object> grid = ((List<Map<String, Object>>) document.get("sheets")).get(0);
+        assertThat(grid).containsEntry("key", "main").containsEntry("dimension", 2).containsEntry("rowsMode", "FIXED");
         assertThat((List<?>) grid.get("columns")).hasSize(2);
         assertThat((List<?>) grid.get("rows")).hasSize(3);
         assertThat(((Map<?, ?>) grid.get("cells")).keySet().stream().map(Object::toString).toList())
                 .containsExactlyInAnyOrder("r1:c1", "r1:c2", "r2:c1", "r2:c2", "r3:c1", "r3:c2");
         assertThat((List<?>) grid.get("merges")).hasSize(1);
-        assertThat(grid.toString()).doesNotContain("redacted");
+        Map<String, Object> boxed = (Map<String, Object>) ((Map<String, Object>) ((Map<String, Object>) grid
+                .get("cells")).get("r2:c2")).get("look");
+        assertThat(boxed).as("every cell is a box, as the page was drawn before RV1").containsEntry("wrap", true)
+                .containsEntry("verticalAlignment", "MIDDLE").containsEntry("borders", Map.of("top", "THIN", "right",
+                        "THIN", "bottom", "THIN", "left", "THIN"));
+        assertThat(document.toString()).doesNotContain("redacted");
     }
 
     @Test

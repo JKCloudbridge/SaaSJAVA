@@ -36,19 +36,17 @@ class SheetHostileCorpusTest {
     private static final String CORPUS = "/sheets/hostile-grids.txt";
     private static final SheetProperties.Limits LIMITS = SheetProperties.Limits.standard();
     private static final SheetSchemas SCHEMAS = new SheetSchemas();
-    /** The validator of the platform with format version 2 on: it dispatches, so it answers for both formats. */
-    private static final SheetGridValidator VALIDATOR = new SheetGridValidator(LIMITS, SCHEMAS, true);
-    /** The switch off: a document of format version 2 is refused before anything else is looked at. */
-    private static final SheetGridValidator SWITCH_OFF = new SheetGridValidator(LIMITS, SCHEMAS, false);
+    /** The validator of the platform. */
+    private static final SheetGridValidator VALIDATOR = new SheetGridValidator(LIMITS, SCHEMAS);
     /** A template of two sheets, for the rules about several sheets. */
     private static final SheetGridValidator TWO_SHEETS = new SheetGridValidator(limits(5_000, 8, 1_000, 4, 600, 2),
-            SCHEMAS, true);
+            SCHEMAS);
     /** Settings that narrow the widths and heights the schema allows. */
     private static final SheetGridValidator NARROWED = new SheetGridValidator(limits(5_000, 40, 1_000, 16, 400, 1),
-            SCHEMAS, true);
+            SCHEMAS);
 
     /** Settings that narrow the bounds of the formulas (SH2). */
-    private static final SheetGridValidator NARROW_FORMULAS = new SheetGridValidator(LIMITS, SCHEMAS, true,
+    private static final SheetGridValidator NARROW_FORMULAS = new SheetGridValidator(LIMITS, SCHEMAS,
             new FormulaLimits(100, 32, 8, 1000, 1000, 2000, 2, 3));
 
     private static SheetProperties.Limits limits(int fixedText, int minWidth, int maxWidth, int minHeight,
@@ -66,8 +64,8 @@ class SheetHostileCorpusTest {
             "picklist_blank", "picklist_unexpected", "rows_mode", "default_type", "cell_unknown", "header_input",
             "fixed_value", "value_type", "style_on_input", "merge_unknown", "merge_zones", "merge_order",
             "merge_single", "merge_overlap", "merge_covered", "too_many_reportable",
-            // Format version 2 (SH1A, ADR-0251):
-            "format_two_off", "too_many_sheets", "duplicate_sheet_key", "title_invalid", "width_range",
+            // Format version 2 (SH1A, ADR-0251), and format version 1 retired (RV1, ADR-0304):
+            "format_retired", "too_many_sheets", "duplicate_sheet_key", "title_invalid", "width_range",
             "height_range", "look_conflict", "link_invalid", "link_target", "freeze_range", "inputs_need_named_rows",
             "inputs_on_info_sheet", "input_unknown_cell", "input_not_an_input_cell", "input_picklist",
             "input_max_files", "input_preset", "input_prompt",
@@ -83,10 +81,9 @@ class SheetHostileCorpusTest {
             "formula_column_not_allowed", "formula_too_long", "formula_too_complex", "formula_too_many_formulas",
             "formula_chain_too_deep"));
 
-    /** The validator a line is judged by: the platform's, except where the line is about a setting or the switch. */
+    /** The validator a line is judged by: the platform's, except where the line is about a setting. */
     private static SheetGridValidator validatorFor(Construct construct) {
         return switch (construct.expected()) {
-            case "format_two_off" -> SWITCH_OFF;
             case "duplicate_sheet_key" -> TWO_SHEETS;
             case "width_range", "height_range" -> NARROWED;
             case "formula_too_long", "formula_too_complex", "formula_too_many_formulas", "formula_chain_too_deep" ->
@@ -120,7 +117,7 @@ class SheetHostileCorpusTest {
                 assertThat(parts).as("line " + number + " must be: code, kind, payload, reason, separated by TABs")
                         .hasSize(4);
                 assertThat(parts[3]).as("the reason on line " + number).isNotBlank();
-                assertThat(parts[1]).as("the kind on line " + number).isIn("merge", "raw", "gen", "two");
+                assertThat(parts[1]).as("the kind on line " + number).isIn("merge", "raw", "gen");
                 constructs.add(new Construct(number, parts[0], parts[1], parts[2], parts[3]));
             }
         }
@@ -163,59 +160,20 @@ class SheetHostileCorpusTest {
         assertThat(constructs()).hasSizeGreaterThanOrEqualTo(100);
     }
 
-    /**
-     * The dispatching validator answers a hostile document of format version 1 exactly as the version 1 path alone
-     * does: the same problems with the same codes, places and words (SH1A: version 1 is not touched).
-     */
-    @Test
-    void theDispatchingValidatorAnswersEveryVersionOneLineAsTheVersionOnePathDoes() throws IOException {
-        int compared = 0;
-        for (Construct construct : constructs()) {
-            if ("two".equals(construct.kind()) || construct.expected().equals("format_two_off")
-                    || construct.expected().endsWith("sheets") || construct.expected().equals("duplicate_sheet_key")) {
-                continue;
-            }
-            byte[] document = documentOf(construct);
-            if (claimsFormatTwo(document)) {
-                continue;
-            }
-            assertThat(VALIDATOR.check(document).problems()).as(construct.toString())
-                    .isEqualTo(VALIDATOR.checkVersionOne(document).problems());
-            compared++;
-        }
-        assertThat(compared).as("lines compared").isGreaterThanOrEqualTo(100);
-    }
-
-    private static boolean claimsFormatTwo(byte[] document) {
-        try {
-            return SheetGridValidator.isFormatTwo(GridDocs.JSON.readTree(document));
-        } catch (RuntimeException e) {
-            return false;
-        }
-    }
-
     // ---- making the documents ----
 
     private static byte[] documentOf(Construct construct) {
         return switch (construct.kind()) {
             case "raw" -> construct.payload().getBytes(StandardCharsets.UTF_8);
             case "merge" -> patched(construct.payload());
-            case "two" -> patchedTwo(construct.payload());
             default -> generated(construct.payload());
         };
     }
 
-    /** The smallest valid document of format version 2 with the merge patch applied to its first sheet. */
-    private static byte[] patchedTwo(String patch) {
+    /** The smallest valid document with the merge patch (RFC 7386) applied to its first sheet. */
+    private static byte[] patched(String patch) {
         JsonNode base = GridDocs.JSON.valueToTree(TwoDocs.minimal());
         merge((ObjectNode) base.path("sheets").get(0), GridDocs.JSON.readTree(patch));
-        return GridDocs.JSON.writeValueAsBytes(base);
-    }
-
-    /** The smallest valid document with the merge patch applied (RFC 7386). */
-    private static byte[] patched(String patch) {
-        JsonNode base = GridDocs.JSON.valueToTree(GridDocs.minimal());
-        merge((ObjectNode) base, GridDocs.JSON.readTree(patch));
         return GridDocs.JSON.writeValueAsBytes(base);
     }
 
@@ -241,21 +199,20 @@ class SheetHostileCorpusTest {
             case "deep-10000" -> ("[".repeat(10_000) + "]".repeat(10_000)).getBytes(StandardCharsets.UTF_8);
             case "deep-over-by-one" -> ("[".repeat(LIMITS.maxDepth() + 1) + "]".repeat(LIMITS.maxDepth() + 1))
                     .getBytes(StandardCharsets.UTF_8);
-            case "columns-101" -> GridDocs.bytes(GridDocs.template(0, LIMITS.maxColumns() + 1, 1, 0, 1));
+            case "columns-101" -> TwoDocs.bytesOf(GridDocs.template(0, LIMITS.maxColumns() + 1, 1, 0, 1));
             case "reportable-21" -> reportable(SheetGridValidator.MAX_REPORTABLE + 1);
-            case "rows-501" -> GridDocs.bytes(GridDocs.template(LIMITS.maxRows() + 1, 3, 2, 0, 1));
+            case "rows-501" -> TwoDocs.bytesOf(GridDocs.template(LIMITS.maxRows() + 1, 3, 2, 0, 1));
             case "headers-11" -> headers(LIMITS.maxHeaderRows() + 1);
             case "merges-2001" -> merges(LIMITS.maxMerges() + 1);
             case "values-101" -> values(LIMITS.maxPicklistValues() + 1);
             case "value-101chars" -> valueOf("HOSTILEMARK" + "x".repeat(101 - "HOSTILEMARK".length()));
-            case "cell-1001" -> withCell("HOSTILEMARK" + "x".repeat(1001 - "HOSTILEMARK".length()));
-            case "default-1001" -> defaultOf("HOSTILEMARK" + "x".repeat(1001 - "HOSTILEMARK".length()));
+            case "cell-5001" -> withCell("HOSTILEMARK" + "x".repeat(5001 - "HOSTILEMARK".length()));
+            case "default-5001" -> defaultOf("HOSTILEMARK" + "x".repeat(5001 - "HOSTILEMARK".length()));
             case "label-201" -> labelOf("HOSTILEMARK" + "x".repeat(201 - "HOSTILEMARK".length()));
             case "fixed-5001" -> twoWithCell("h1:c1", GridDocs.map("value", "HOSTILEMARK"
                     + "x".repeat(5001 - "HOSTILEMARK".length())));
             case "input-1001" -> twoWithCell("r1:c1", GridDocs.map("value", "HOSTILEMARK"
                     + "x".repeat(1001 - "HOSTILEMARK".length()), "kind", "input"));
-            case "switch-off" -> TwoDocs.bytes(TwoDocs.minimal());
             case "two-sheets" -> twoSheets("second");
             case "same-key" -> twoSheets("main");
             default -> throw new IllegalArgumentException("The corpus names a generator the test does not have");
@@ -281,13 +238,13 @@ class SheetHostileCorpusTest {
     private static byte[] withCell(String text) {
         var doc = GridDocs.minimal();
         GridDocs.cells(doc).put("r1:c1", GridDocs.map("value", text));
-        return GridDocs.bytes(doc);
+        return TwoDocs.bytesOf(doc);
     }
 
     private static byte[] defaultOf(String text) {
         var doc = GridDocs.minimal();
         GridDocs.list(doc, "columns").get(0).put("default", text);
-        return GridDocs.bytes(doc);
+        return TwoDocs.bytesOf(doc);
     }
 
     private static byte[] reportable(int count) {
@@ -297,20 +254,20 @@ class SheetHostileCorpusTest {
         for (int i = columns.size(); i < count; i++) {
             columns.add(GridDocs.map("id", "x" + i, "label", "A", "type", "text", "reportable", true));
         }
-        return GridDocs.bytes(doc);
+        return TwoDocs.bytesOf(doc);
     }
 
     private static byte[] labelOf(String text) {
         var doc = GridDocs.minimal();
         GridDocs.list(doc, "columns").get(0).put("label", text);
-        return GridDocs.bytes(doc);
+        return TwoDocs.bytesOf(doc);
     }
 
     private static byte[] valueOf(String text) {
         var doc = GridDocs.minimal();
         GridDocs.list(doc, "columns").set(0, GridDocs.map("id", "c1", "label", "A", "type", "picklist", "picklist",
                 GridDocs.map("values", List.of(text))));
-        return GridDocs.bytes(doc);
+        return TwoDocs.bytesOf(doc);
     }
 
     private static byte[] headers(int count) {
@@ -319,7 +276,7 @@ class SheetHostileCorpusTest {
         for (int i = 0; i < count; i++) {
             GridDocs.list(doc, "headerRows").add(GridDocs.map("id", "h" + i));
         }
-        return GridDocs.bytes(doc);
+        return TwoDocs.bytesOf(doc);
     }
 
     private static byte[] values(int count) {
@@ -330,7 +287,7 @@ class SheetHostileCorpusTest {
         }
         GridDocs.list(doc, "columns").set(0, GridDocs.map("id", "c1", "label", "A", "type", "picklist", "picklist",
                 GridDocs.map("values", values)));
-        return GridDocs.bytes(doc);
+        return TwoDocs.bytesOf(doc);
     }
 
     /** More merges than allowed, none overlapping: pairs of neighbours, 50 pairs a row on 100 columns. */
@@ -344,6 +301,6 @@ class SheetHostileCorpusTest {
             GridDocs.list(doc, "merges").add(GridDocs.map("from", String.format("r%03d:c%03d", row, column), "to",
                     String.format("r%03d:c%03d", row, column + 1)));
         }
-        return GridDocs.bytes(doc);
+        return TwoDocs.bytesOf(doc);
     }
 }

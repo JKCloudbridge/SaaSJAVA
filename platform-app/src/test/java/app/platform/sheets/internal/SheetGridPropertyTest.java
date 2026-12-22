@@ -31,11 +31,11 @@ class SheetGridPropertyTest {
     @Property(tries = 60)
     void theHashDoesNotDependOnTheOrderOfKeys(@ForAll @LongRange(min = 1, max = 1_000_000) long seed) {
         Map<String, Object> doc = grid(seed);
-        SheetGridValidator.Result first = VALIDATOR.check(GridDocs.bytes(doc));
+        SheetGridValidator.Result first = VALIDATOR.check(TwoDocs.bytesOf(doc));
         assertThat(first.problems()).isEmpty();
 
         for (int i = 0; i < 3; i++) {
-            SheetGridValidator.Result other = VALIDATOR.check(GridDocs.bytes(GridDocs.shuffled(doc,
+            SheetGridValidator.Result other = VALIDATOR.check(GridDocs.bytes(GridDocs.shuffled(TwoDocs.wrap(doc),
                     new Random(seed * 31 + i))));
             assertThat(other.checked().hash()).isEqualTo(first.checked().hash());
             assertThat(other.checked().canonical()).isEqualTo(first.checked().canonical());
@@ -44,7 +44,7 @@ class SheetGridPropertyTest {
 
     @Property(tries = 60)
     void theCanonicalTextIsAFixedPoint(@ForAll @LongRange(min = 1, max = 1_000_000) long seed) {
-        SheetGridValidator.Result first = VALIDATOR.check(GridDocs.bytes(grid(seed)));
+        SheetGridValidator.Result first = VALIDATOR.check(TwoDocs.bytesOf(grid(seed)));
 
         SheetGridValidator.Result again = VALIDATOR.check(first.checked().canonical()
                 .getBytes(StandardCharsets.UTF_8));
@@ -59,11 +59,11 @@ class SheetGridPropertyTest {
     @Property(tries = 40)
     void oneChangedCellGivesAnotherHash(@ForAll @LongRange(min = 1, max = 1_000_000) long seed) {
         Map<String, Object> doc = grid(seed);
-        SheetGridValidator.Result first = VALIDATOR.check(GridDocs.bytes(doc));
+        SheetGridValidator.Result first = VALIDATOR.check(TwoDocs.bytesOf(doc));
         // The title is the top left cell of a merged area, so it can hold text whatever the shape of the grid.
         GridDocs.cells(doc).put("h0:c000", GridDocs.map("value", "Changed " + seed));
 
-        SheetGridValidator.Result changed = VALIDATOR.check(GridDocs.bytes(doc));
+        SheetGridValidator.Result changed = VALIDATOR.check(TwoDocs.bytesOf(doc));
 
         assertThat(changed.problems()).isEmpty();
         assertThat(changed.checked().hash()).isNotEqualTo(first.checked().hash());

@@ -165,8 +165,8 @@ describe("when there is nothing to show", () => {
     expect(previewAnswers(marks(), filled({ r1: { c2: "5" } }), null)).toBeNull();
   });
 
-  it("is nothing for a sheet in the first format", () => {
-    const grid: GridDoc = { ...marks(), formatVersion: 1, sheet: undefined };
+  it("is nothing for a sheet that has no formula", () => {
+    const grid: GridDoc = { ...marks(), sheet: { key: "main", cells: {} } };
 
     expect(previewAnswers(grid, filled({ r1: { c2: "5" } }), spec)).toBeNull();
   });

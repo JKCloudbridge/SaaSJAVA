@@ -25,7 +25,7 @@ import { oneDimension, sampleDoc } from "./fixtures";
 import type { GridDoc } from "./types";
 
 const LIMITS: FillLimits = { maxBytes: 1_000_000, maxRows: 5, maxCellChars: 20 };
-const EMPTY: FillDoc = { formatVersion: 1, rows: [] };
+const EMPTY: FillDoc = { formatVersion: 3, sheetKey: "main", rows: [] };
 
 /** The sample sheet that lets the filler add rows after the three it names. */
 function repeatableNamed(): GridDoc {
@@ -33,7 +33,7 @@ function repeatableNamed(): GridDoc {
 }
 
 function fill(rows: FillDoc["rows"]): FillDoc {
-  return { formatVersion: 1, rows };
+  return { formatVersion: 3, rows };
 }
 
 describe("which cells take a value", () => {
@@ -240,16 +240,22 @@ describe("the form the server is sent", () => {
 
   it("reads an answer of the API and ignores what it does not know", () => {
     const read = fromApiFill({
-      rows: [
-        { id: "a", cells: { c1: "x", c2: false, c3: 7, c4: null } },
-        { cells: { c1: "no id" } },
-        "not a row",
-      ],
+      formatVersion: 3,
+      sheets: [{
+        key: "main",
+        rows: [
+          { id: "a", cells: { c1: "x", c2: false, c3: 7, c4: null } },
+          { cells: { c1: "no id" } },
+          "not a row",
+        ],
+      }],
     });
 
-    expect(read).toEqual({ formatVersion: 1, rows: [{ id: "a", cells: { c1: "x", c2: false } }] });
-    expect(fromApiFill(null)).toEqual(EMPTY);
-    expect(fromApiFill({ rows: "x" })).toEqual(EMPTY);
+    expect(read).toEqual({ formatVersion: 3, sheetKey: "main", rows: [{ id: "a", cells: { c1: "x", c2: false } }] });
+    expect(fromApiFill(null)).toEqual({ formatVersion: 3, rows: [] });
+    expect(fromApiFill({ sheets: "x" })).toEqual({ formatVersion: 3, rows: [] });
+    expect(fromApiFill({ formatVersion: 1, rows: [{ id: "a", cells: { c1: "x" } }] }))
+      .toEqual({ formatVersion: 3, rows: [] });
   });
 });
 

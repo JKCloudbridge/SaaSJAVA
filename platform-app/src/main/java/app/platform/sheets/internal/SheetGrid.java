@@ -8,7 +8,7 @@ import java.util.Map;
 import java.util.Optional;
 
 /**
- * The grid of one version as a typed model (ADR-0173, ADR-0186): the only form of a grid the rest of the module sees,
+ * The body of one sheet as a typed model (ADR-0173, ADR-0186): the only form of a grid the rest of the module sees,
  * so no code reads a map by a string key. Immutable. Everything in it is text of the organization, so every type prints
  * as a redacted marker.
  *
@@ -22,9 +22,6 @@ import java.util.Optional;
  */
 record SheetGrid(int dimension, RowsMode rowsMode, List<Column> columns, List<Line> headerRows, List<Line> rows,
         Map<String, Cell> cells, List<Merge> merges) {
-
-    /** The format number this release reads and writes. */
-    static final int FORMAT_VERSION = 1;
 
     SheetGrid {
         columns = List.copyOf(columns);

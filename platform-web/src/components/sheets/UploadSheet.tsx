@@ -301,13 +301,9 @@ export function UploadSheet({
                 ) : null}
                 {(report.embeddedFilePlaces?.length ?? 0) > 0 ? (
                   <p data-testid="upload-embedded-places">
-                    {report.formatTwo
-                      ? "Embedded files stood in these cells and could not become attachment cells (the cell holds text or a formula, or is not on the sheet): "
-                      : "Embedded files stood in these cells of the worksheet: "}
-                    {placesWords(report.embeddedFilePlaces ?? [])}.{" "}
-                    {report.formatTwo
-                      ? "If one of them should take files, choose the cell and set its kind to Attachment with Input cell when you edit the sheet."
-                      : "Files cannot be attached to a sheet in the earlier format."}
+                    Embedded files stood in these cells and could not become attachment cells (the cell holds text or a formula,
+                    or is not on the sheet): {placesWords(report.embeddedFilePlaces ?? [])}.{" "}
+                    If one of them should take files, choose the cell and set its kind to Attachment with Input cell when you edit the sheet.
                   </p>
                 ) : null}
                 {unplacedBoxes(report).length > 0 ? (

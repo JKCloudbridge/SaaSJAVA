@@ -9,10 +9,11 @@ import java.util.Random;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * Grid documents for the tests of the sheets module, as plain maps so that a test can break one thing at a time. The
- * generator is the one of the prototype of FA0 ported to Java: a header band with two merged cells, a label in the
- * first column of each row, a few fixed cells, the rest input cells that are not stored. Seeded, so that every run
- * makes the same documents.
+ * Bodies of a sheet (columns, rows, cells, merges) for the tests of the sheets module, as plain maps so that a test can
+ * break one thing at a time. The generator is the one of the prototype of FA0 ported to Java: a header band with two
+ * merged cells, a label in the first column of each row, a few fixed cells, the rest input cells that are not stored.
+ * Seeded, so that every run makes the same documents. A body is not a document: {@link TwoDocs#wrap} makes the
+ * document of format version 2 that holds it as its one sheet (RV1, ADR-0304).
  */
 final class GridDocs {
 
@@ -48,16 +49,16 @@ final class GridDocs {
         return column;
     }
 
-    /** The smallest document with a header row, one named row and two columns (a text and a number). */
+    /** The smallest body with a header row, one named row and two columns (a text and a number). */
     static Map<String, Object> minimal() {
-        return map("formatVersion", 1, "dimension", 2, "rowsMode", "FIXED",
+        return map("dimension", 2, "rowsMode", "FIXED",
                 "columns", new ArrayList<>(List.of(column("c1", "Item", "text"), column("c2", "Amount", "number"))),
                 "headerRows", new ArrayList<>(List.of(map("id", "h1"))),
                 "rows", new ArrayList<>(List.of(map("id", "r1", "label", "First"))),
                 "cells", map(), "merges", new ArrayList<>());
     }
 
-    /** The smallest one-dimensional document: columns only. */
+    /** The smallest one-dimensional body: columns only. */
     static Map<String, Object> minimalOneDimension() {
         Map<String, Object> doc = minimal();
         doc.put("dimension", 1);
@@ -128,7 +129,7 @@ final class GridDocs {
                 }
             }
         }
-        return map("formatVersion", 1, "dimension", dimension, "rowsMode", dimension == 2 ? "FIXED" : "REPEATABLE",
+        return map("dimension", dimension, "rowsMode", dimension == 2 ? "FIXED" : "REPEATABLE",
                 "columns", cols, "headerRows", new ArrayList<>(List.of(map("id", "h0", "height", 24))),
                 "rows", body, "cells", cells, "merges", merges);
     }

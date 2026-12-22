@@ -122,7 +122,7 @@ function answers(rows = [row(FILL, { filledBy: "Pat Filler" }), row(OTHER, { sta
             updatedAt: "2026-10-23T09:00:00Z",
           },
           grid: sampleDoc(),
-          cells: { formatVersion: 1, rows: [] },
+          cells: { formatVersion: 3, sheets: [{ key: "main", rows: [] }] },
           canEdit: true,
           correction: false,
           limits: { maxBytes: 1_000_000, maxRows: 1000, maxCellChars: 1000 },

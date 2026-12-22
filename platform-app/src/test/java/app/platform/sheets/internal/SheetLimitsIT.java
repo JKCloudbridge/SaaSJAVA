@@ -45,11 +45,13 @@ class SheetLimitsIT extends SheetSupport {
 
     private static String gridOfSize(int bytes) {
         Map<String, Object> grid = GridDocs.minimal();
+        // The document holds the body's own map of cells, so a change of a cell is a change of the document.
+        Map<String, Object> document = TwoDocs.wrap(grid);
         GridDocs.cells(grid).put("r1:c1", GridDocs.map("value", "x"));
-        int fixed = GridDocs.bytes(grid).length;
+        int fixed = GridDocs.bytes(document).length;
         GridDocs.cells(grid).put("r1:c1", GridDocs.map("value", "x".repeat(1 + bytes - fixed)));
-        assertThat(GridDocs.bytes(grid)).hasSize(bytes);
-        return GridDocs.json(grid);
+        assertThat(GridDocs.bytes(document)).hasSize(bytes);
+        return GridDocs.json(document);
     }
 
     // ---- the size of a grid ----

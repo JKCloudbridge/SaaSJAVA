@@ -40,6 +40,15 @@ final class BlankGrids {
                 List.of());
     }
 
+    /**
+     * A blank sheet of the shape as the text of a document of format version 2 (RV1, ADR-0304): one sheet with the key
+     * {@code main} and nothing of the look, for the validator, which makes it canonical.
+     */
+    static byte[] document(int dimension, RowsMode rowsMode) {
+        return SheetDocumentWriter.write(SheetDocument.plain(of(dimension, rowsMode)))
+                .getBytes(java.nio.charset.StandardCharsets.UTF_8);
+    }
+
     /** A new identifier: a prefix and twelve characters of a random number, never typed by a person. */
     static String identifier(String prefix) {
         return prefix + UUID.randomUUID().toString().replace("-", "").substring(0, 12);
