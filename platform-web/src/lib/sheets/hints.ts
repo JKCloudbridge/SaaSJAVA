@@ -1,4 +1,5 @@
 import { splitKey, zoneOfRow } from "./geometry";
+import { tabDocs } from "./tabs";
 import type { GridDoc, Problem, SheetLimits } from "./types";
 import { TEXT_UNSAFE, unsafeText, valueProblem } from "./values";
 
@@ -104,6 +105,18 @@ export function problemsFromFields(fields: Record<string, string[]> | undefined)
  * row and column in this document, never by an identifier. A place the document does not explain is shown as it is.
  */
 export function explainPlace(doc: GridDoc, place: string): string {
+  // The server numbers the sheets in the order the document stores them (`grid.sheets[1].columns[0].label`), and the editor
+  // may hold another tab first, so the number is read against the stored order and never against the open tab (SH7).
+  const sheet = /^grid\.sheets\[(\d+)\](.*)$/.exec(place);
+  if (sheet) {
+    const tabs = tabDocs(doc);
+    const tab = tabs[Number(sheet[1])];
+    if (!tab) {
+      return place.replace(/^grid\./, "");
+    }
+    const words = explainPlace(tab.doc, `grid${sheet[2] ?? ""}`);
+    return tabs.length > 1 ? `${tab.name}, ${words.charAt(0).toLowerCase()}${words.slice(1)}` : words;
+  }
   const indexed = /^grid\.(columns|rows|headerRows|merges)\[(\d+)\](?:\.(.+))?$/.exec(place);
   if (indexed) {
     const names: Record<string, string> = { columns: "Column", rows: "Row", headerRows: "Header row", merges: "Merged area" };

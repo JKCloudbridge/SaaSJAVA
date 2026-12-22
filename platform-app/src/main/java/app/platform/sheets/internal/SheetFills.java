@@ -127,8 +127,9 @@ class SheetFills {
                 editable = false;
                 note = "Only the reviewer fills in this sheet.";
             }
-            out.add(new SheetFillTabView(tab.key(), tab.title(), structure != null,
-                    structure == null ? 0 : missing.getOrDefault(tab.key(), 0), reviewer, editable, note));
+            int lacking = structure == null ? 0 : missing.getOrDefault(tab.key(), 0).intValue();
+            out.add(new SheetFillTabView(tab.key(), tab.title(), structure != null, lacking, reviewer, editable,
+                    note));
         }
         return new SheetFillTabsView(out);
     }

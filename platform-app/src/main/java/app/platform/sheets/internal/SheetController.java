@@ -168,7 +168,8 @@ class SheetController {
                 // No worksheet chosen: every visible worksheet becomes a sheet of the template (SH7).
                 imported = importer.readAll(file, plan.kept(), growing, firstRowLabels);
             } else {
-                boolean added = plan.kept().get("main") == null && growing.contains(worksheet == null ? 0 : worksheet);
+                int chosen = worksheet == null ? 0 : worksheet.intValue();
+                boolean added = plan.kept().get("main") == null && growing.contains(chosen);
                 SheetImportBuilder.Shape shape = added ? SheetImportBuilder.Shape.ADDED
                         : new SheetImportBuilder.Shape(plan.dimension(), plan.rowsMode());
                 imported = importer.read(file, kind, new SheetImportBuilder.Options(firstRowLabels,
