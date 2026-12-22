@@ -12,14 +12,19 @@ import {
   type VersionSummary,
 } from "@/lib/sheets/api";
 import { explainPlace, hintsFor, problemsFromFields } from "@/lib/sheets/hints";
-import { defaultVersion, useServerAnswers, useVersion, useVersions } from "@/lib/sheets/hooks";
+import { defaultVersion, useOtherTabAnswers, useServerAnswers, useVersion, useVersions } from "@/lib/sheets/hooks";
 import { answerMaps } from "@/lib/sheets/look/sheetLook";
+import { displayRows } from "@/lib/sheets/geometry";
+import { chooseTab, tabLabel, versionTags, type StripTab } from "@/lib/sheets/tabStrip";
 import { revisionWords, versionTitle } from "@/lib/sheets/revision";
 import { isDraft } from "@/lib/sheets/tags";
+import { tabDocs, tabNames } from "@/lib/sheets/tabs";
 import type { GridDoc, Problem, SheetLimits } from "@/lib/sheets/types";
 import { FormView } from "./FormView";
 import { GridView } from "./GridView";
-import { SheetPrintView } from "./SheetPrintView";
+import { SheetPrintView, type PrintTab } from "./SheetPrintView";
+import { SheetTabStrip, stripTabId } from "./SheetTabStrip";
+import { TabsDialog } from "./TabsDialog";
 import { useNarrowScreen } from "./useNarrowScreen";
 import { useSheetEditor } from "./useSheetEditor";
 import { UploadSheet } from "./UploadSheet";
@@ -87,6 +92,13 @@ export interface SheetWorkspaceProps {
    * depends on the versions again (whether the template can be sent for approval).
    */
   onVersionsChanged?: () => void;
+  /**
+   * The key of the tab that is open, when the page keeps it in the address (`?sheet=<key>`, SH7) so that a link opens it and
+   * Back returns to the one before. Left out, the workspace keeps the choice itself. An unknown key opens the first tab.
+   */
+  sheet?: string;
+  /** Told when the person chooses another tab; the page writes it in the address. */
+  onSheet?(key: string): void;
 }
 
 interface Notice {
@@ -116,6 +128,8 @@ export function SheetWorkspace({
   allowNewDraft = true,
   focusVersion,
   onVersionsChanged,
+  sheet,
+  onSheet,
 }: SheetWorkspaceProps) {
   const owner = useMemo<SheetOwner>(() => ({ object: given.object, id: given.id }), [given.object, given.id]);
   const { state, reload } = useVersions(owner);
@@ -354,6 +368,10 @@ export function SheetWorkspace({
           onReload={() => setRefresh((n) => n + 1)}
           footer={footer}
           actions={actions}
+          sheet={sheet}
+          onSheet={onSheet}
+          tabFacts={version.version.tabs}
+          usedKeys={state.view.usedSheetKeys}
         />
       ) : null}
     </section>
@@ -376,7 +394,17 @@ function VersionEditor({
   onReload,
   footer,
   actions,
+  sheet,
+  onSheet,
+  tabFacts,
+  usedKeys,
 }: {
+  /** Every tab key any version of this template ever stored (ED1): a new tab never gets one of them again. */
+  usedKeys?: readonly string[];
+  sheet?: string;
+  onSheet?(key: string): void;
+  /** What the server says about each tab of this version (SH7): the information tabs and the reviewer's. */
+  tabFacts?: readonly { key: string; title?: string | null; fillable: boolean; reviewer: boolean }[];
   owner: SheetOwner;
   label: string;
   summary: VersionSummary;
@@ -398,7 +426,15 @@ function VersionEditor({
   const [summary, setSummary] = useState(first);
   // The server's answers of the formulas (SH2): asked for when the sheet has any and again after every save.
   const hasFormulas = editor.canWriteFormulas;
-  const serverAnswers = useServerAnswers(owner, summary.versionNo, summary.version, hasFormulas);
+  const names = useMemo(() => tabNames(editor.doc), [editor.doc]);
+  const several = names.length > 1;
+  const serverAnswers = useServerAnswers(
+    owner,
+    summary.versionNo,
+    summary.version,
+    hasFormulas,
+    several ? editor.tabKey : undefined,
+  );
   // The print view shows the same answers the grid shows: the server's when the document is the saved one, else the browser's.
   const printAnswers = useMemo(
     () => answerMaps(serverAnswers && !editor.dirty ? serverAnswers : editor.previews, editor.rows),
@@ -409,6 +445,53 @@ function VersionEditor({
   const [refused, setRefused] = useState<{ doc: GridDoc; problems: Problem[]; message: string; stale: boolean } | null>(null);
   const [saved, setSaved] = useState(false);
   const [viewing, setViewing] = useState(false);
+  // The tab that is open follows the address when the page keeps it there (SH7); the editor then works on that tab.
+  const wanted = chooseTab(
+    names.map((one) => one.key),
+    sheet,
+  );
+  const { focus, tabKey } = editor;
+  const controlled = sheet !== undefined || onSheet !== undefined;
+  // The address is read when it changes, not at every draw: an edit of the tabs (ED1) may move the open tab on its own (the
+  // open tab was removed, an undo) and the address then follows it, below, instead of being fought.
+  const addressSeen = useRef<string | undefined | null>(null);
+  useEffect(() => {
+    // With the address in charge (`onSheet` given) a missing parameter means the first tab, as it does for a link.
+    if (controlled && addressSeen.current !== (sheet ?? undefined)) {
+      addressSeen.current = sheet ?? undefined;
+      if (wanted !== tabKey) {
+        focus(wanted);
+      }
+    }
+  }, [controlled, sheet, wanted, tabKey, focus]);
+  const tabSeen = useRef(tabKey);
+  useEffect(() => {
+    if (tabSeen.current === tabKey) {
+      return;
+    }
+    tabSeen.current = tabKey;
+    // The open tab changed without the address (the tab open was removed, or an edit was undone): the address follows.
+    if (onSheet && (sheet ?? names[0]?.key) !== tabKey) {
+      onSheet(tabKey);
+    }
+  }, [tabKey, sheet, names, onSheet]);
+  const chooseSheet = (key: string) => (onSheet ? onSheet(key) : focus(key));
+  const [managing, setManaging] = useState(false);
+  // The tabs after the one open are drawn by the print view, with the server's answers asked for only while it is open.
+  const otherKeys = useMemo(() => names.filter((one) => one.key !== tabKey).map((one) => one.key), [names, tabKey]);
+  const otherAnswers = useOtherTabAnswers(owner, summary.versionNo, summary.version, otherKeys, viewing && several);
+  const printTabs = useMemo<PrintTab[] | undefined>(() => {
+    if (!viewing || !several) {
+      return undefined;
+    }
+    return tabDocs(editor.doc).map((one) => {
+      if (one.key === tabKey) {
+        return { key: one.key, name: one.name, doc: one.doc, answers: printAnswers };
+      }
+      const answers = otherAnswers[one.key];
+      return { key: one.key, name: one.name, doc: one.doc, answers: answers ? answerMaps(answers, displayRows(one.doc)) : undefined };
+    });
+  }, [viewing, several, editor.doc, tabKey, otherAnswers, printAnswers]);
   const footerText = typeof footer === "function" ? footer(first.versionNo) : footer;
   const tabs = useId();
 
@@ -432,6 +515,28 @@ function VersionEditor({
         ? "On a narrow screen the grid is for reading. Build in the form view, or use a wider screen."
         : undefined;
   const gridReadOnly = readOnly || narrow;
+  // The strip under the grid (SH7): the server's facts about each tab where it gave them, else what the document says.
+  const stripTabs: StripTab[] = names.map((one) => {
+    const fact = tabFacts?.find((found) => found.key === one.key);
+    return {
+      key: one.key,
+      name: fact ? tabLabel(fact) : one.name,
+      tags: versionTags({ key: one.key, fillable: fact ? fact.fillable : one.fillable, reviewer: fact?.reviewer ?? false }),
+    };
+  });
+  const asTabs = several && !narrow;
+  const panelId = `${tabs}-sheet`;
+  const strip = several ? (
+    <SheetTabStrip
+      tabs={stripTabs}
+      current={editor.tabKey}
+      onChange={chooseSheet}
+      label="Sheets of the template"
+      prefix={tabs}
+      panelId={panelId}
+      narrow={narrow}
+    />
+  ) : null;
 
   const hints = useMemo(() => hintsFor(editor.doc, limits), [editor.doc, limits]);
   // What the server refused applies to the document that was sent; after any further edit it is out of date.
@@ -519,6 +624,17 @@ function VersionEditor({
         <button type="button" className="button button-secondary" onClick={() => setViewing(true)} data-testid="sheet-view">
           View
         </button>
+        {draft && !readOnly ? (
+          <button
+            type="button"
+            className="button button-secondary"
+            onClick={() => setManaging(true)}
+            data-testid="sheet-tabs-open"
+            aria-haspopup="dialog"
+          >
+            Tabs
+          </button>
+        ) : null}
         {actions ? actions({ versionNo: summary.versionNo }) : null}
         {draft && summary.held && canChangeHeld ? (
           <UploadSheet
@@ -582,6 +698,12 @@ function VersionEditor({
         </div>
       ) : null}
 
+      {narrow || tab === "form" ? strip : null}
+      <div
+        role={asTabs ? "tabpanel" : undefined}
+        id={several ? panelId : undefined}
+        aria-labelledby={asTabs ? stripTabId(tabs, editor.tabKey) : undefined}
+      >
       {tab === "form" ? (
         <div role="tabpanel" id={`${tabs}-form`} aria-labelledby={`${tabs}-form-tab`}>
           <FormView
@@ -604,10 +726,18 @@ function VersionEditor({
           />
         </div>
       )}
+      </div>
+      {!narrow && tab === "grid" ? strip : null}
+      {managing ? (
+        <TabsDialog editor={editor} usedKeys={usedKeys ?? []} onOpen={chooseSheet} onClose={() => setManaging(false)} />
+      ) : null}
       {viewing ? (
         <SheetPrintView
           doc={editor.doc}
+          tabs={printTabs}
+          current={editor.tabKey}
           answers={printAnswers}
+          note={printTabs && editor.dirty ? "The other sheets show the answers of the last saved copy." : undefined}
           footer={footerText ?? ""}
           label={`${label}, ${versionTitle(summary).toLowerCase()}`}
           onClose={() => setViewing(false)}

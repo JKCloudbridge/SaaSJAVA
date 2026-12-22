@@ -314,16 +314,16 @@ describe("the upload of a spreadsheet", () => {
     expect(calls.filter((call) => call.key === IMPORT)).toHaveLength(0);
   });
 
-  it("tells a person who starts the first revision that the sheet will name its rows", async () => {
+  it("tells a person who starts the first revision that a sheet names its rows unless they choose otherwise", async () => {
     fakeApi({ [IMPORT]: () => json({ data: { saved: false, report: REPORT } }) });
     draw({ firstVersion: true, label: "Start from a spreadsheet" });
 
     pick("a.xlsx");
 
-    expect(await screen.findByText(/This sheet will name its rows/)).toBeInTheDocument();
+    expect(await screen.findByText(/A sheet names its rows unless you choose/)).toBeInTheDocument();
   });
 
-  it("offers the visible worksheets, asks again for the one chosen and saves that one", async () => {
+  it("takes every visible worksheet unless one is chosen, asks again for the one chosen and saves that one", async () => {
     const urls: string[] = [];
     const worksheets = [
       { index: 0, title: "Notes", rows: 10, columns: 3 },
@@ -348,7 +348,9 @@ describe("the upload of a spreadsheet", () => {
 
     pick("Workbook.xlsx");
     const choice = await screen.findByRole("combobox");
-    expect(screen.getByRole("option", { name: "Data (about 60 rows, 22 columns)" })).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: "Only Data (about 60 rows, 22 columns)" })).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: "Every visible worksheet" })).toBeInTheDocument();
+    expect(choice).toHaveValue("all");
     expect(screen.getByTestId("upload-embedded-places")).toHaveTextContent("B12");
     expect(urls[0]).not.toContain("worksheet=");
 
@@ -360,6 +362,114 @@ describe("the upload of a spreadsheet", () => {
     await waitFor(() => expect(onSaved).toHaveBeenCalledWith(DRAFT));
     expect(urls[urls.length - 1]).toContain("worksheet=1");
     expect(urls[urls.length - 1]).toContain("preview=false");
+  });
+
+  describe("a workbook that gives several sheets (SH7)", () => {
+    const worksheets = [
+      { index: 0, title: "Checklist", rows: 10, columns: 3 },
+      { index: 1, title: "Data", rows: 60, columns: 22 },
+    ];
+    const tab = (key: string, title: string | undefined, worksheet: number, dimension: number, extra = {}) => ({
+      key,
+      title,
+      worksheet,
+      dimension,
+      columns: 4,
+      rows: dimension === 1 ? 0 : 12,
+      mergedAreas: 0,
+      firstRowLabels: true,
+      firstRowIsTitle: false,
+      embeddedFilePlaces: [],
+      unplacedBoxPlaces: [],
+      ...extra,
+    });
+
+    function twoTabs() {
+      const urls: string[] = [];
+      fakeApi({
+        [IMPORT]: (request) => {
+          urls.push(request.url);
+          const params = new URL(request.url).searchParams;
+          const adds = params.getAll("fillerAddsRows").map(Number);
+          const report = {
+            ...REPORT,
+            columns: 8,
+            rows: adds.includes(1) ? 12 : 24,
+            worksheets,
+            tabs: [
+              tab("main", "Checklist", 0, 2, { embeddedFilePlaces: [{ row: 5, column: "B" }] }),
+              tab("t2", "Data", 1, adds.includes(1) ? 1 : 2, { unplacedBoxPlaces: [{ row: 9, column: "C" }] }),
+            ],
+          };
+          return params.get("preview") === "true"
+            ? json({ data: { saved: false, report } })
+            : json({ data: { saved: true, version: DRAFT, report } }, 201);
+        },
+      });
+      return urls;
+    }
+
+    it("lists each sheet with its size and says how many sheets the file gives", async () => {
+      twoTabs();
+      draw();
+
+      pick("Workbook.xlsx");
+
+      const list = await screen.findByTestId("upload-tabs");
+      expect(list).toHaveTextContent("Checklist: 4 columns, 12 rows");
+      expect(list).toHaveTextContent("Data: 4 columns, 12 rows");
+      fireEvent.click(screen.getByRole("button", { name: "More information" }));
+      expect(screen.getByText(/The file gives 2 sheets: 8 columns/)).toBeInTheDocument();
+    });
+
+    it("names the sheet each unplaced file or check box belongs to", async () => {
+      twoTabs();
+      draw();
+
+      pick("Workbook.xlsx");
+
+      await screen.findByTestId("upload-tabs");
+      expect(screen.getByTestId("upload-embedded-places")).toHaveTextContent("Checklist: B5");
+      expect(screen.getByTestId("upload-unplaced-boxes")).toHaveTextContent("Data: C9");
+      expect(screen.getByTestId("upload-to-check")).toHaveTextContent("4 things to check");
+    });
+
+    it("asks again, with the worksheet, when the person says who adds the rows of one sheet, and saves with it", async () => {
+      const urls = twoTabs();
+      const onSaved = draw();
+
+      pick("Workbook.xlsx");
+      await screen.findByTestId("upload-tabs");
+      const adds = screen.getByRole("checkbox", { name: "The person who fills in Data adds the rows" });
+      expect(adds).not.toBeChecked();
+      fireEvent.click(adds);
+
+      await waitFor(() => expect(urls.some((url) => url.includes("fillerAddsRows=1"))).toBe(true));
+      await waitFor(() =>
+        expect(screen.getByRole("checkbox", { name: "The person who fills in Data adds the rows" })).toBeChecked(),
+      );
+      expect(screen.getByTestId("upload-tabs")).toHaveTextContent("Data: 4 columns, the person who fills it in adds the rows");
+      fireEvent.click(screen.getByRole("button", { name: "Save as a new draft" }));
+
+      await waitFor(() => expect(onSaved).toHaveBeenCalledWith(DRAFT));
+      expect(urls[urls.length - 1]).toContain("fillerAddsRows=1");
+      expect(urls[urls.length - 1]).toContain("preview=false");
+      expect(urls[urls.length - 1]).not.toContain("worksheet=");
+    });
+
+    it("forgets the shape choices when one worksheet only is chosen, and draws no list of sheets", async () => {
+      const urls = twoTabs();
+      draw();
+      pick("Workbook.xlsx");
+      await screen.findByTestId("upload-tabs");
+      fireEvent.click(screen.getByRole("checkbox", { name: "The person who fills in Data adds the rows" }));
+      await waitFor(() => expect(urls.some((url) => url.includes("fillerAddsRows=1"))).toBe(true));
+
+      fireEvent.change(screen.getByTestId("upload-worksheet").querySelector("select")!, { target: { value: "1" } });
+
+      await waitFor(() => expect(urls[urls.length - 1]).toContain("worksheet=1"));
+      expect(urls[urls.length - 1]).not.toContain("fillerAddsRows");
+    });
   });
 
   it("offers no choice for a workbook with one visible worksheet", async () => {

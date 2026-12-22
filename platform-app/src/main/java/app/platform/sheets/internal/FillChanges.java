@@ -106,10 +106,10 @@ class FillChanges {
     }
 
     private static AuditRecord counts(AuditRecord record, long version, FillValidator.Checked checked) {
-        long cells = checked.doc().rows().stream().mapToLong(row -> row.cells().size()).sum();
         return record.with("version", Long.toString(version)).with("bytes", Integer.toString(checked.bytes()))
                 .with("hash", SheetGridWriter.hex(checked.hash()))
-                .with("rows", Integer.toString(checked.doc().rows().size())).with("cells", Long.toString(cells));
+                .with("rows", Integer.toString(checked.cells().rowCount()))
+                .with("cells", Long.toString(checked.cells().cellCount()));
     }
 
     private AuditRecord base(String type, UUID actor, String object, UUID fill) {

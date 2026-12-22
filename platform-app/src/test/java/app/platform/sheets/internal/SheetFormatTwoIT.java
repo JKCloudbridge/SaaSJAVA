@@ -128,7 +128,7 @@ class SheetFormatTwoIT extends SheetSupport {
         assertThat(JsonPath.<Integer>read(list.body(), "$.data.limits.maxColumnWidth")).isEqualTo(1_000);
         assertThat(JsonPath.<Integer>read(list.body(), "$.data.limits.minRowHeight")).isEqualTo(4);
         assertThat(JsonPath.<Integer>read(list.body(), "$.data.limits.maxRowHeight")).isEqualTo(600);
-        assertThat(JsonPath.<Integer>read(list.body(), "$.data.limits.maxSheets")).isEqualTo(1);
+        assertThat(JsonPath.<Integer>read(list.body(), "$.data.limits.maxSheets")).isEqualTo(8);
         assertThat(JsonPath.<Integer>read(list.body(), "$.data.limits.maxFilesPerCell")).isEqualTo(5);
         assertThat(JsonPath.<Integer>read(list.body(), "$.data.limits.maxLinkChars")).isEqualTo(2_000);
         assertThat(list.body()).as("the switch of RV1 is gone").doesNotContain("formatTwoEnabled");

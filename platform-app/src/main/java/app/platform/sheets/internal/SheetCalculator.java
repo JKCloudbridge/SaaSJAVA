@@ -115,33 +115,67 @@ final class SheetCalculator {
      * @return the answers
      */
     static Outcome calculate(Tab tab, Inputs inputs, FormulaLimits limits) {
-        Run run = new Run(tab, inputs, limits);
-        Map<String, Answer> cells = new TreeMap<>();
-        for (String key : new TreeMap<>(tab.formulas()).keySet()) {
-            cells.put(key, run.answer(run.cellFormula(key)));
-        }
-        Map<String, List<Answer>> columns = new LinkedHashMap<>();
-        for (SheetGrid.Column column : tab.body().columns()) {
-            if (tab.columnFormulas().containsKey(column.id())) {
-                List<Answer> answers = new ArrayList<>();
-                for (int row = 0; row < run.bodyCount(); row++) {
-                    answers.add(run.answer(run.columnFormula(column.id(), row)));
-                }
-                columns.put(column.id(), answers);
-            }
-        }
-        return new Outcome(cells, columns);
+        return calculateAll(List.of(tab), Map.of(tab.key(), inputs), limits).get(tab.key());
     }
 
-    /** One calculation. */
+    /**
+     * Calculates every sheet of a template in one pass (SH7, ADR-0264): a formula may read a cell of another sheet by
+     * its key, so the sheets are calculated together, each formula once, in the order the references need, within one
+     * time bound for the whole template. A sheet that is given no values is calculated as empty.
+     *
+     * @param tabs the sheets of the template
+     * @param inputs the values of the input cells of each sheet, by sheet key
+     * @param limits the bounds
+     * @return the answers of each sheet, by sheet key, in the order of the sheets
+     */
+    static Map<String, Outcome> calculateAll(List<Tab> tabs, Map<String, Inputs> inputs, FormulaLimits limits) {
+        World world = new World(System.nanoTime() + limits.maxCalculationMillis() * 1_000_000L);
+        for (Tab tab : tabs) {
+            world.runs.put(tab.key(), new Run(world, tab, inputs.getOrDefault(tab.key(), Inputs.none()), limits));
+        }
+        Map<String, Outcome> out = new LinkedHashMap<>();
+        for (Tab tab : tabs) {
+            Run run = world.runs.get(tab.key());
+            Map<String, Answer> cells = new TreeMap<>();
+            for (String key : new TreeMap<>(tab.formulas()).keySet()) {
+                cells.put(key, run.answer(run.cellFormula(key)));
+            }
+            Map<String, List<Answer>> columns = new LinkedHashMap<>();
+            for (SheetGrid.Column column : tab.body().columns()) {
+                if (tab.columnFormulas().containsKey(column.id())) {
+                    List<Answer> answers = new ArrayList<>();
+                    for (int row = 0; row < run.bodyCount(); row++) {
+                        answers.add(run.answer(run.columnFormula(column.id(), row)));
+                    }
+                    columns.put(column.id(), answers);
+                }
+            }
+            out.put(tab.key(), new Outcome(cells, columns));
+        }
+        return out;
+    }
+
+    /** What every sheet of one calculation shares: the time bound, the depth of the chain, and the sheets. */
+    private static final class World {
+
+        private final long deadline;
+        private final Map<String, Run> runs = new LinkedHashMap<>();
+        private int nesting;
+
+        World(long deadline) {
+            this.deadline = deadline;
+        }
+    }
+
+    /** One sheet of one calculation. */
     private static final class Run implements FormulaEvaluator.Grid {
 
         private static final int MOST_NESTING = 64;
 
+        private final World world;
         private final Tab tab;
         private final Inputs inputs;
         private final FormulaLimits limits;
-        private final long deadline;
         private final Map<String, Integer> columnAt = new HashMap<>();
         private final Map<String, Integer> rowAt = new HashMap<>();
         private final List<String> order = new ArrayList<>();
@@ -149,13 +183,12 @@ final class SheetCalculator {
         private final Map<String, Node> trees = new HashMap<>();
         private final Map<String, Object> memo = new HashMap<>();
         private final Set<String> running = new HashSet<>();
-        private int nesting;
 
-        Run(Tab tab, Inputs inputs, FormulaLimits limits) {
+        Run(World world, Tab tab, Inputs inputs, FormulaLimits limits) {
+            this.world = world;
             this.tab = tab;
             this.inputs = inputs;
             this.limits = limits;
-            this.deadline = System.nanoTime() + limits.maxCalculationMillis() * 1_000_000L;
             SheetGrid grid = tab.body();
             for (int c = 0; c < grid.columns().size(); c++) {
                 columnAt.put(grid.columns().get(c).id(), c);
@@ -191,13 +224,13 @@ final class SheetCalculator {
             if (memo.containsKey(id)) {
                 return memo.get(id);
             }
-            if (!running.add(id) || nesting >= MOST_NESTING) {
+            if (!running.add(id) || world.nesting >= MOST_NESTING) {
                 return XlError.REF;
             }
-            nesting++;
+            world.nesting++;
             try {
                 Object result;
-                if (System.nanoTime() > deadline) {
+                if (System.nanoTime() > world.deadline) {
                     result = XlError.LIMIT;
                 } else {
                     try {
@@ -211,7 +244,7 @@ final class SheetCalculator {
                 memo.put(id, result);
                 return result;
             } finally {
-                nesting--;
+                world.nesting--;
                 running.remove(id);
             }
         }
@@ -288,6 +321,12 @@ final class SheetCalculator {
         @Override
         public List<String> bodyRows() {
             return body;
+        }
+
+        /** Another sheet of the template: a reference to a key that no sheet has is a reference error. */
+        @Override
+        public FormulaEvaluator.Grid sheet(String key) {
+            return world.runs.get(key);
         }
     }
 }

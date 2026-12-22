@@ -208,6 +208,18 @@ final class RawSheet {
     int worksheet = -1;
     /** The name of the tab the sheet was read from, or null when it cannot be used. */
     String title;
+    /**
+     * The name of the worksheet exactly as the file spells it, or null for a text file (SH7): what a formula of
+     * another worksheet writes before the exclamation mark. Organization text: never logged.
+     */
+    String fileName;
+    /**
+     * The lists of the drop-down cells of the worksheet as the file spells them, each cut at 255 characters and at
+     * most 500 of them (SH7): kept only to see whether a list reads a worksheet that is not brought in.
+     */
+    final List<String> listSources = new ArrayList<>();
+    /** The cells and rows read from the worksheet, which a workbook counts against its one limit (SH7). */
+    int elementsRead;
 
     void put(int row, int column, Cell cell) {
         rows.computeIfAbsent(row, key -> new TreeMap<>()).put(column, cell);

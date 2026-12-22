@@ -207,19 +207,145 @@ class SheetFormatTwoValidatorTest {
 
     // ---- the sheets ----
 
-    @Test
-    void moreSheetsThanTheLimitAreRefusedAndTheLimitIsOneByDefault() {
+    /** A document of this many sheets, each the smallest sheet under its own key (main, s2, s3 ...). */
+    private static Map<String, Object> sheetsOf(int count) {
         Map<String, Object> document = TwoDocs.minimal();
-        Map<String, Object> second = GridDocs.map("key", "second");
-        TwoDocs.sheet(TwoDocs.minimal()).forEach((name, value) -> {
-            if (!"key".equals(name)) {
-                second.put(name, value);
-            }
-        });
-        TwoDocs.sheets(document).add(second);
+        for (int i = 2; i <= count; i++) {
+            Map<String, Object> next = GridDocs.map();
+            next.putAll(TwoDocs.sheet(TwoDocs.minimal()));
+            next.put("key", "s" + i);
+            TwoDocs.sheets(document).add(next);
+        }
+        return document;
+    }
 
-        assertThat(firstCode(check(document))).isEqualTo("too_many_sheets");
-        assertThat(checkWith(limits(5_000, 8, 1_000, 4, 600, 2, 5, 2_000), document).problems()).isEmpty();
+    @Test
+    void moreSheetsThanTheLimitAreRefusedAndTheLimitIsEightByDefault() {
+        Map<String, Object> two = sheetsOf(2);
+
+        assertThat(SheetProperties.Limits.standard().maxSheets()).isEqualTo(8);
+        assertThat(firstCode(checkWith(limits(5_000, 8, 1_000, 4, 600, 1, 5, 2_000), two)))
+                .isEqualTo("too_many_sheets");
+        assertThat(check(two).problems()).isEmpty();
+        assertThat(check(sheetsOf(8)).problems()).as("eight tabs fit").isEmpty();
+    }
+
+    @Test
+    void aNinthSheetIsRefusedByTheShapeWhateverTheSetting() {
+        Result result = checkWith(limits(5_000, 8, 1_000, 4, 600, 8, 5, 2_000), sheetsOf(9));
+
+        assertThat(result.accepted()).isFalse();
+        assertThat(firstCode(result)).isEqualTo("shape");
+    }
+
+    @Test
+    void twoSheetsMayNotHaveTheSameNameWhateverTheCapitalLetters() {
+        Map<String, Object> document = sheetsOf(2);
+        TwoDocs.sheets(document).get(0).put("title", "Data");
+        TwoDocs.sheets(document).get(1).put("title", "DATA");
+
+        Result result = check(document);
+
+        assertThat(firstCode(result)).isEqualTo("duplicate_sheet_title");
+        assertThat(result.problems().get(0).place()).isEqualTo("grid.sheets[1].title");
+        assertThat(result.problems().get(0).message()).doesNotContain("Data").doesNotContain("DATA");
+    }
+
+    @Test
+    void aSheetWithNoTitleIsNamedByItsKeyAndMayNotShareThatNameWithATitle() {
+        Map<String, Object> document = sheetsOf(2);
+        TwoDocs.sheets(document).get(0).put("title", "S2");
+
+        assertThat(firstCode(check(document))).as("the second sheet is named s2").isEqualTo("duplicate_sheet_title");
+
+        TwoDocs.sheets(document).get(0).put("title", "Summary");
+        assertThat(check(document).problems()).isEmpty();
+    }
+
+    @Test
+    void aTemplateHasOneScoreAndItIsOnASheetThatIsFilledIn() {
+        Map<String, Object> twice = sheetsOf(2);
+        TwoDocs.sheets(twice).get(0).put("score", "r1:c1");
+        TwoDocs.sheets(twice).get(1).put("score", "r1:c1");
+        Map<String, Object> onInfo = sheetsOf(2);
+        TwoDocs.sheets(onInfo).get(1).put("fillable", false);
+        TwoDocs.sheets(onInfo).get(1).put("score", "r1:c1");
+
+        assertThat(firstCode(check(twice))).isEqualTo("score_twice");
+        assertThat(check(twice).problems().get(0).place()).isEqualTo("grid.sheets[1].score");
+        assertThat(firstCode(check(onInfo))).isEqualTo("score_info_sheet");
+    }
+
+    @Test
+    void anInformationSheetHasNoReportableColumnAndItsBlankCellsAreNotAnObjection() {
+        Map<String, Object> document = sheetsOf(2);
+        TwoDocs.sheets(document).get(1).put("fillable", false);
+        // Blank body cells are input cells by default; an information sheet is still allowed to have them.
+        assertThat(check(document).problems()).isEmpty();
+
+        GridDocs.list(TwoDocs.sheets(document).get(1), "columns").get(0).put("reportable", true);
+        Result refused = check(document);
+
+        assertThat(firstCode(refused)).isEqualTo("reportable_info_sheet");
+        assertThat(refused.problems().get(0).place()).isEqualTo("grid.sheets[1].columns[0].reportable");
+        // The same column on a sheet that is filled in is fine.
+        TwoDocs.sheets(document).get(1).put("fillable", true);
+        assertThat(check(document).problems()).isEmpty();
+    }
+
+    @Test
+    void theLimitOfReportableColumnsIsForTheWholeTemplate() {
+        Map<String, Object> document = sheetsOf(2);
+        for (int sheet = 0; sheet < 2; sheet++) {
+            @SuppressWarnings("unchecked")
+            List<Map<String, Object>> columns = (List<Map<String, Object>>) TwoDocs.sheets(document).get(sheet)
+                    .get("columns");
+            columns.forEach(column -> column.put("reportable", true));
+            for (int i = columns.size(); i < 11; i++) {
+                columns.add(GridDocs.map("id", "x" + i, "label", "A", "type", "text", "reportable", true));
+            }
+        }
+
+        Result result = check(document);
+
+        assertThat(firstCode(result)).isEqualTo("too_many_reportable");
+        assertThat(result.problems().get(0).place()).isEqualTo("grid.sheets");
+    }
+
+    @Test
+    void aTemplateOverTheSizeNamesTheSheetThatIsLargestByItsPlace() {
+        SheetProperties.Limits small = new SheetProperties.Limits(2_000, STANDARD.maxRows(), STANDARD.maxColumns(),
+                STANDARD.maxHeaderRows(), STANDARD.maxCellChars(), STANDARD.maxLabelChars(),
+                STANDARD.maxPicklistValues(), STANDARD.maxMerges(), STANDARD.maxDepth(),
+                STANDARD.maxVersionsPerOwner(), STANDARD.maxFixedTextChars(), STANDARD.minColumnWidth(),
+                STANDARD.maxColumnWidth(), STANDARD.minRowHeight(), STANDARD.maxRowHeight(), STANDARD.maxSheets(),
+                STANDARD.maxFilesPerCell(), STANDARD.maxLinkChars());
+        Map<String, Object> document = sheetsOf(3);
+        TwoDocs.cells0(TwoDocs.sheets(document).get(1)).put("h1:c1", GridDocs.map("value", "x".repeat(1_800)));
+
+        Result result = checkWith(small, document);
+
+        assertThat(firstCode(result)).isEqualTo("too_large");
+        assertThat(result.problems().get(0).place()).isEqualTo("grid.sheets[1]");
+        assertThat(result.problems().get(0).message()).contains("Sheet 2 is the largest").doesNotContain("xxxx");
+    }
+
+    @Test
+    void aTemplateOfOneSheetOverTheSizeSaysWhatItAlwaysSaid() {
+        SheetProperties.Limits small = new SheetProperties.Limits(1_000, STANDARD.maxRows(), STANDARD.maxColumns(),
+                STANDARD.maxHeaderRows(), STANDARD.maxCellChars(), STANDARD.maxLabelChars(),
+                STANDARD.maxPicklistValues(), STANDARD.maxMerges(), STANDARD.maxDepth(),
+                STANDARD.maxVersionsPerOwner(), STANDARD.maxFixedTextChars(), STANDARD.minColumnWidth(),
+                STANDARD.maxColumnWidth(), STANDARD.minRowHeight(), STANDARD.maxRowHeight(), STANDARD.maxSheets(),
+                STANDARD.maxFilesPerCell(), STANDARD.maxLinkChars());
+
+        Map<String, Object> document = TwoDocs.minimal();
+        TwoDocs.cells0(TwoDocs.sheets(document).get(0)).put("h1:c1", GridDocs.map("value", "x".repeat(1_200)));
+
+        Result result = checkWith(small, document);
+
+        assertThat(firstCode(result)).isEqualTo("too_large");
+        assertThat(result.problems().get(0).place()).isEqualTo("grid");
     }
 
     @Test

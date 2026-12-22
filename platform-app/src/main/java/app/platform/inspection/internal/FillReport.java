@@ -92,7 +92,8 @@ class FillReport {
         access.visible(set, templateId);
         int version = version(set, templateId, versionNo);
         List<ReportColumnView> columns = reports.columns(set.template(), templateId, version).stream()
-                .map(column -> new ReportColumnView(column.id(), column.label(), column.type(), column.values()))
+                .map(column -> new ReportColumnView(column.sheetKey(), column.sheetTitle(), column.id(), column.label(),
+                        column.type(), column.values()))
                 .toList();
         return new ReportColumnsView(version, columns);
     }
@@ -116,7 +117,7 @@ class FillReport {
         boolean more = true;
         for (int batches = 0; batches < MOST_BATCHES && more && rows.size() < size; batches++) {
             FillReports.Batch batch = reports.find(set.fill(), set.template(), request.templateId(), version,
-                    request.columnId(), condition, scanned, BATCH);
+                    request.sheetKey(), request.columnId(), condition, scanned, BATCH);
             more = batch.more();
             if (batch.fillIds().isEmpty()) {
                 break;

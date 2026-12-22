@@ -6,6 +6,7 @@ import app.platformapi.ApiResponse;
 import app.platformapi.ErrorCode;
 import app.platformapi.SheetCalculationView;
 import app.platformapi.SheetFillSummaryView;
+import app.platformapi.SheetFillTabsView;
 import app.platformapi.SheetFillView;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -73,12 +74,29 @@ class SheetFillController {
             description = "Calculated now, by the server, from the sheet version the fill-in is pinned to and its "
                     + "cells; nothing calculated is stored, so every read is the answer of today's rules. A "
                     + "calculated column has one answer for each row of a sheet where the filler adds the rows. The "
-                    + "browser's own calculation is only a preview while a person types. Readable by whoever may "
-                    + "read the fill-in. " + UNKNOWN)
+                    + "browser's own calculation is only a preview while a person types. The sheets of the template "
+                    + "are calculated together, so a formula that reads another sheet has its answer; the sheet "
+                    + "parameter names the sheet whose answers are wanted (the first one that is filled in when it "
+                    + "is left out). Readable by whoever may read the fill-in. " + UNKNOWN)
     ResponseEntity<ApiResponse<SheetCalculationView>> calculation(@PathVariable String fillObject,
-            @PathVariable UUID fillId) {
+            @PathVariable UUID fillId, @RequestParam(required = false) String sheet) {
         return ResponseEntity.ok().header(HttpHeaders.CACHE_CONTROL, "no-store")
-                .body(ApiResponse.of(fills.calculation(fillObject, fillId)));
+                .body(ApiResponse.of(fills.calculation(fillObject, fillId, sheet)));
+    }
+
+    @GetMapping(FILL + "/tabs")
+    @Operation(
+            operationId = "getSheetFillTabs",
+            summary = "What the server says about each tab of a fill-in",
+            description = "Every tab of the sheet version the fill-in is pinned to, in its order: the key, the title, "
+                    + "whether the tab takes a fill-in (an information tab does not), how many required values it "
+                    + "still lacks (the ones Submit would ask for, counted from the cells as they are stored now), "
+                    + "whether the reviewer types in it, and whether the caller may type in it now with the reason "
+                    + "when the reason is the tab's own. The screen shows these on the tab strip and decides "
+                    + "nothing; every save is decided again. Readable by whoever may read the fill-in. " + UNKNOWN)
+    ResponseEntity<ApiResponse<SheetFillTabsView>> tabs(@PathVariable String fillObject, @PathVariable UUID fillId) {
+        return ResponseEntity.ok().header(HttpHeaders.CACHE_CONTROL, "no-store")
+                .body(ApiResponse.of(fills.tabs(fillObject, fillId)));
     }
 
     @PutMapping(value = FILL + "/cells", consumes = MediaType.APPLICATION_JSON_VALUE)

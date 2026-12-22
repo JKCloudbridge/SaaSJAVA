@@ -2,21 +2,24 @@
 
 import { useEffect, useRef, useState } from "react";
 import { saveFillCells, type FillOwner, type FillSummary } from "@/lib/sheets/fillApi";
-import { canonicalFillText } from "@/lib/sheets/fillModel";
-import type { FillDoc } from "@/lib/sheets/fillTypes";
+import { canonicalFillSetText, type FillSet } from "@/lib/sheets/fillSet";
 import type { GridDoc } from "@/lib/sheets/types";
 import type { ApiFailure } from "@/lib/api/errors";
 
-/** One serialized queue for manual Save, Submit, navigation and the two-second draft debounce. */
+/**
+ * One serialized queue for manual Save, Submit, navigation and the two-second draft debounce. It saves the cells of every
+ * tab that takes a fill-in in one document (SH7): the server holds a fill-in as a whole, so a save is never one tab.
+ */
 export function useFillAutosave(options: {
-  owner: FillOwner; grid: GridDoc; fill: FillDoc; initial: FillDoc; version: number; enabled: boolean; dirty: boolean;
-  accepted(sent: FillDoc, summary: FillSummary): void; refused(sent: FillDoc, failure: ApiFailure): void;
+  owner: FillOwner; grids: Readonly<Record<string, GridDoc>>; fill: FillSet; initial: FillSet; version: number;
+  enabled: boolean; dirty: boolean;
+  accepted(sent: FillSet, summary: FillSummary): void; refused(sent: FillSet, failure: ApiFailure): void;
 }) {
   const latest = useRef(options);
   useEffect(() => { latest.current = options; });
   const version = useRef(options.version);
   const baseline = useRef(options.initial);
-  const acknowledged = useRef(canonicalFillText(options.grid, options.initial));
+  const acknowledged = useRef(canonicalFillSetText(options.grids, options.initial));
   const queue = useRef<Promise<boolean> | null>(null);
   const paused = useRef(false);
   const [saving, setSaving] = useState(false);
@@ -30,7 +33,7 @@ export function useFillAutosave(options: {
     if (paused.current && !manual) return false;
     if (manual) paused.current = false;
     const now = latest.current;
-    const fingerprint = canonicalFillText(now.grid, now.fill);
+    const fingerprint = canonicalFillSetText(now.grids, now.fill);
     if (fingerprint === acknowledged.current) return true;
     if (!manual && !now.enabled) return false;
     setSaving(true);
@@ -39,10 +42,10 @@ export function useFillAutosave(options: {
       for (;;) {
         const snapshot = latest.current;
         const sent = snapshot.fill;
-        const key = canonicalFillText(snapshot.grid, sent);
+        const key = canonicalFillSetText(snapshot.grids, sent);
         if (key === acknowledged.current) return true;
         if (!manual && !snapshot.enabled) return false;
-        const answer = await saveFillCells(snapshot.owner, version.current, snapshot.grid, sent);
+        const answer = await saveFillCells(snapshot.owner, version.current, snapshot.grids, sent);
         if (!answer.ok) {
           paused.current = true;
           latest.current.refused(sent, answer.failure);
@@ -68,10 +71,10 @@ export function useFillAutosave(options: {
   }, [options.fill, options.enabled, options.dirty, saving]);
 
   return { saving, saved, baseline, flush,
-    rebase(next: FillDoc, nextVersion: number) {
+    rebase(next: FillSet, nextVersion: number) {
       version.current = nextVersion;
       baseline.current = next;
-      acknowledged.current = canonicalFillText(latest.current.grid, next);
+      acknowledged.current = canonicalFillSetText(latest.current.grids, next);
       paused.current = false;
     },
   };

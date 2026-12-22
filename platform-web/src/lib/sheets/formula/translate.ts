@@ -4,9 +4,11 @@ import { DEFAULT_BOUNDS, FormulaRefused } from "./types";
 /**
  * Translates between the text a spreadsheet program writes (`SUM(D4:D9)`) and the stored form in which every reference
  * names its column and row by permanent identifier (SH2, ADR-0252). It is a scanner, not a parser: it skips text
- * constants, rewrites each plain reference, and refuses a reference outside the sheet, another sheet, another file, a
- * name, the characters `@ { [ ! '` and a text that is not closed. Inserting, moving or removing a row or column
- * rewrites no stored formula; only the text drawn back changes. The server has the same translators.
+ * constants, rewrites each plain reference, and refuses a reference outside the sheet, another file, a name, the
+ * characters `@ { [ ! '` and a text that is not closed. A reference to another sheet of the same template, typed the way a
+ * spreadsheet program writes it (`Data!B4`, `'Supplier data'!B4:C9`), is rewritten to that sheet's identifiers and its
+ * key (SH7, ADR-0264). Inserting, moving or removing a row or column rewrites no stored formula; only the text drawn
+ * back changes. The server has the same translators.
  */
 
 /**
@@ -21,6 +23,16 @@ export interface Layout {
   rowIds: readonly string[];
   growing: boolean;
   bodyRows: number;
+}
+
+/**
+ * Another sheet of the same template as the translators see it: the key a stored formula names, the name an author types
+ * for it (its title, or its key when it has none), and its columns and rows.
+ */
+export interface Other {
+  key: string;
+  name: string;
+  layout: Layout;
 }
 
 const MOST_ROW = 9_999_999;
@@ -140,12 +152,66 @@ function token(found: Found, row: number, layout: Layout): string {
   return `${out}}`;
 }
 
+/** The name of a sheet and the exclamation mark after it, quoted or plain, that start at the position; or null. */
+function prefixAt(s: string, i: number): { name: string; end: number } | null {
+  const c = s.charAt(i);
+  if (c === "'") {
+    let name = "";
+    let k = i + 1;
+    while (k < s.length) {
+      if (s.charAt(k) === "'") {
+        if (s.charAt(k + 1) === "'") {
+          name += "'";
+          k += 2;
+          continue;
+        }
+        break;
+      }
+      name += s.charAt(k++);
+    }
+    return s.charAt(k) === "'" && s.charAt(k + 1) === "!" && name.length > 0 ? { name, end: k + 2 } : null;
+  }
+  if ((isLetter(c) || c === "_") && wordStart(s, i)) {
+    let k = i;
+    while (k < s.length && wordChar(s.charAt(k))) k++;
+    if (s.charAt(k) === "!") return { name: s.slice(i, k), end: k + 1 };
+  }
+  return null;
+}
+
+/** One reference to another sheet: its row is always named, so a position that has no identifier is refused. */
+function otherToken(found: Found, there: Layout, key: string): string {
+  if (found.column >= there.columnIds.length) throw new FormulaRefused("column_outside_sheet");
+  const id = there.rowIds[found.row - 1];
+  if (found.row < 1 || id === undefined || id === "") throw new FormulaRefused("row_outside_sheet");
+  return `@{${there.columnIds[found.column]},${id},${found.absoluteColumn ? "c" : ""}${found.absoluteRow ? "r" : ""},${key}}`;
+}
+
+/** Writes the reference or range that follows the name of another sheet; returns the position after it. */
+function otherReference(excel: string, prefix: { name: string; end: number }, others: readonly Other[]): [string, number] {
+  const target = others.find((one) => one.name.toLowerCase() === prefix.name.toLowerCase());
+  if (target === undefined) throw new FormulaRefused("unknown_sheet");
+  const found = referenceAt(excel, prefix.end);
+  if (found === null) throw new FormulaRefused("bad_reference_token");
+  if (excel.charAt(found.end) === ":") {
+    const second = referenceAt(excel, found.end + 1);
+    if (second !== null) {
+      if (growingRange(found, second, target.layout)) {
+        return [`@{${target.layout.columnIds[found.column]},*,,${target.key}}`, second.end];
+      }
+      return [`${otherToken(found, target.layout, target.key)}:${otherToken(second, target.layout, target.key)}`, second.end];
+    }
+  }
+  return [otherToken(found, target.layout, target.key), found.end];
+}
+
 /**
- * Spreadsheet text to the stored form. `row` is the 1-based position of the cell that holds the formula.
+ * Spreadsheet text to the stored form. `row` is the 1-based position of the cell that holds the formula; `others` are
+ * the other sheets of the template a reference may name.
  *
  * @throws FormulaRefused when a reference cannot be named by identifiers, or a character is not allowed
  */
-export function toIds(excel: string, row: number, layout: Layout): string {
+export function toIds(excel: string, row: number, layout: Layout, others: readonly Other[] = []): string {
   if (excel.length > DEFAULT_BOUNDS.maxChars) throw new FormulaRefused("too_long");
   let out = "";
   let i = 0;
@@ -154,6 +220,13 @@ export function toIds(excel: string, row: number, layout: Layout): string {
     if (c === '"') {
       const end = endOfText(excel, i);
       out += excel.slice(i, end);
+      i = end;
+      continue;
+    }
+    const prefix = others.length === 0 ? null : prefixAt(excel, i);
+    if (prefix !== null) {
+      const [text, end] = otherReference(excel, prefix, others);
+      out += text;
       i = end;
       continue;
     }
@@ -192,14 +265,11 @@ export function toIds(excel: string, row: number, layout: Layout): string {
 
 /**
  * The stored form drawn as spreadsheet text at a row, with the whole body of a column drawn as the rows that exist now.
+ * A reference to another sheet is drawn with that sheet's name in single quotes and an exclamation mark.
  *
- * @throws FormulaRefused when a token names a column or row that does not exist
+ * @throws FormulaRefused when a token names a sheet, column or row that does not exist
  */
-export function toExcel(stored: string, row: number, layout: Layout): string {
-  const columns = new Map(layout.columnIds.map((id, i) => [id, i]));
-  const rows = new Map(layout.rowIds.map((id, i) => [id, i]));
-  const first = layout.rowIds.length + 1;
-  const last = layout.rowIds.length + layout.bodyRows;
+export function toExcel(stored: string, row: number, layout: Layout, others: readonly Other[] = []): string {
   let out = "";
   let i = 0;
   while (i < stored.length) {
@@ -218,14 +288,27 @@ export function toExcel(stored: string, row: number, layout: Layout): string {
     const close = stored.indexOf("}", i);
     if (!stored.startsWith("@{", i) || close < 0) throw new FormulaRefused("bad_reference_token");
     const ref = referenceToken(stored.slice(i + 2, close));
+    let use = layout;
+    let sheetName: string | null = null;
+    if (ref.sheet !== undefined) {
+      const found = others.find((one) => one.key === ref.sheet);
+      if (found === undefined) throw new FormulaRefused("unknown_sheet");
+      use = found.layout;
+      sheetName = found.name;
+    }
+    const columns = new Map(use.columnIds.map((id, k) => [id, k]));
+    const rows = new Map(use.rowIds.map((id, k) => [id, k]));
+    const first = use.rowIds.length + 1;
+    const last = use.rowIds.length + use.bodyRows;
     const column = columns.get(ref.column);
     if (column === undefined) throw new FormulaRefused("unknown_column");
     const name = letters(column);
     const after = stored.charAt(close + 1);
     const before = out.charAt(out.length - 1);
+    if (sheetName !== null && before !== ":") out += `'${sheetName.replaceAll("'", "''")}'!`;
     if (ref.growing) {
-      if (!layout.growing) throw new FormulaRefused("growing_not_allowed");
-      if (layout.bodyRows < 1) throw new FormulaRefused("no_body_rows");
+      if (!use.growing) throw new FormulaRefused("growing_not_allowed");
+      if (use.bodyRows < 1) throw new FormulaRefused("no_body_rows");
       if (after === ":") out += `${name}${first}`;
       else if (before === ":") out += `${name}${last}`;
       else out += `${name}${first}:${name}${last}`;

@@ -96,6 +96,12 @@ record SheetDocument(List<Tab> sheets) {
                     columns, score);
         }
 
+        /** The same sheet with another title (null shows the sheet by its key). */
+        Tab withTitle(String other) {
+            return new Tab(key, other, fillable, freeze, print, inputs, body, looks, links, conditions, formulas,
+                    columnFormulas, score);
+        }
+
         @Override
         public String toString() {
             return "Tab[redacted]";

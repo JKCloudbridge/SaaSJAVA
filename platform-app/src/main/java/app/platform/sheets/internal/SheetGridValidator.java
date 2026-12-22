@@ -122,8 +122,7 @@ final class SheetGridValidator {
      */
     Result check(byte[] raw) {
         if (raw.length > limits.maxBytes()) {
-            return rejected(new Problem("too_large", "grid", "The grid is larger than the allowed size of "
-                    + limits.maxBytes() + " bytes."));
+            return rejected(tooLarge(raw));
         }
         if (nestingOf(raw) > limits.maxDepth()) {
             return rejected(new Problem("too_deep", "grid", "The grid is nested deeper than the allowed "
@@ -143,6 +142,38 @@ final class SheetGridValidator {
             return rejected(new Problem("format_retired", "grid.formatVersion", SheetFormats.SHEET_RETIRED));
         }
         return two.check(document);
+    }
+
+    /**
+     * The refusal of a document over the size of a template. For a template of several sheets it also says which
+     * sheet is the largest, by its place in the list (a title is the organization's text, so it is never named), so
+     * the author knows where to cut (SH7). Only a body within a few times the limit that nests no deeper than allowed
+     * is read for that; anything bigger is refused without being parsed, as it always was.
+     */
+    private Problem tooLarge(byte[] raw) {
+        String words = "The grid is larger than the allowed size of " + limits.maxBytes() + " bytes.";
+        if (raw.length <= 4L * limits.maxBytes() && nestingOf(raw) <= limits.maxDepth()) {
+            try {
+                JsonNode sheets = json.readTree(raw).path("sheets");
+                if (sheets.isArray() && sheets.size() > 1) {
+                    int largest = 0;
+                    int most = -1;
+                    for (int i = 0; i < sheets.size(); i++) {
+                        int size = json.writeValueAsBytes(sheets.get(i)).length;
+                        if (size > most) {
+                            most = size;
+                            largest = i;
+                        }
+                    }
+                    return new Problem("too_large", "grid.sheets[" + largest + "]", words + " Sheet " + (largest + 1)
+                            + " is the largest, with " + most + " bytes.");
+                }
+            } catch (RuntimeException e) {
+                // Whatever the parser says quotes the text: the plain refusal below is the answer.
+                return new Problem("too_large", "grid", words);
+            }
+        }
+        return new Problem("too_large", "grid", words);
     }
 
     /** Whether a parsed document states the retired format version 1. */

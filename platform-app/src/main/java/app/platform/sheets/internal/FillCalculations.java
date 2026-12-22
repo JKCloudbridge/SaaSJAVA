@@ -29,17 +29,22 @@ class FillCalculations {
         this.formulas = formulas;
     }
 
-    /** Whether the sheet has any formula at all; a sheet with none is never calculated. */
-    static boolean hasFormulas(FillStructure structure) {
-        return !structure.tab().formulas().isEmpty() || !structure.tab().columnFormulas().isEmpty();
-    }
-
-    /** The answers of the sheet for these cells, or null when the sheet has no formula. */
-    SheetCalculator.Outcome calculate(FillStructure structure, FillDoc doc) {
-        if (!hasFormulas(structure)) {
+    /**
+     * The answers of every sheet of the template for these cells, by sheet key, or null when no sheet has a formula
+     * (SH7, ADR-0264): the sheets are calculated together, because a formula may read a cell of another sheet. A sheet
+     * that is not filled in is calculated from what it fixes.
+     */
+    Map<String, SheetCalculator.Outcome> calculate(FillStructures structures, FillCells cells) {
+        if (!structures.hasFormulas()) {
             return null;
         }
-        return SheetCalculator.calculate(structure.tab(), inputs(structure, doc), formulas.limits());
+        Map<String, SheetCalculator.Inputs> values = new HashMap<>();
+        for (FillStructure structure : structures.fillable()) {
+            FillDoc doc = cells.tab(structure.sheetKey());
+            values.put(structure.sheetKey(),
+                    inputs(structure, doc == null ? new FillDoc(structure.sheetKey(), List.of()) : doc));
+        }
+        return SheetCalculator.calculateAll(structures.tabs(), values, formulas.limits());
     }
 
     /**
@@ -100,18 +105,27 @@ class FillCalculations {
         return t.length() <= 40 && t.matches("[+-]?(\\d+(\\.\\d*)?|\\.\\d+)");
     }
 
-    /** The answers as the screen reads them. */
-    SheetCalculationView view(FillStructure structure, FillDoc doc) {
-        SheetCalculator.Outcome outcome = calculate(structure, doc);
+    /**
+     * The answers of one sheet as the screen reads them; the sheets are calculated together, so a formula that reads
+     * another sheet has its answer.
+     *
+     * @param sheetKey the sheet whose answers are wanted: a sheet of the template, filled in or not
+     */
+    SheetCalculationView view(FillStructures structures, FillCells cells, String sheetKey) {
+        Map<String, SheetCalculator.Outcome> all = calculate(structures, cells);
+        SheetCalculator.Outcome outcome = all == null ? null : all.get(sheetKey);
+        FillStructure structure = structures.of(sheetKey);
+        FillDoc doc = cells.tab(sheetKey);
         if (outcome == null) {
             return new SheetCalculationView(0, List.of(), List.of());
         }
-        List<SheetCalculatedCellView> cells = new ArrayList<>();
-        outcome.cells().forEach((cell, answer) -> cells.add(new SheetCalculatedCellView(cell, answer(answer))));
+        List<SheetCalculatedCellView> cellViews = new ArrayList<>();
+        outcome.cells().forEach((cell, answer) -> cellViews.add(new SheetCalculatedCellView(cell, answer(answer))));
         List<SheetCalculatedColumnView> columns = new ArrayList<>();
         outcome.columns().forEach((column, answers) -> columns.add(new SheetCalculatedColumnView(column,
                 answers.stream().map(FillCalculations::answer).toList())));
-        return new SheetCalculationView(structure.fillerAddsAllRows() ? doc.rows().size() : 0, cells, columns);
+        return new SheetCalculationView(structure != null && doc != null && structure.fillerAddsAllRows()
+                ? doc.rows().size() : 0, cellViews, columns);
     }
 
     private static SheetCalculatedAnswerView answer(SheetCalculator.Answer answer) {

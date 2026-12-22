@@ -117,13 +117,16 @@ public final class FillInViews {
     /**
      * A column an author flagged reportable in a version of a template, for the report to offer.
      *
+     * @param sheetKey the permanent key of the tab the column is on; with the identifier it names the column, because
+     *        two tabs of a template may both have a column c1
+     * @param sheetTitle the title of that tab, or null when it has none
      * @param id the stable identifier of the column
      * @param label what the column is called
      * @param type {@code text}, {@code number}, {@code date}, {@code picklist} or {@code boolean}
      * @param values the listed values of a picklist column, empty for any other type
      */
-    public record ReportColumnView(@NotNull String id, @NotNull String label, @NotNull String type,
-            @NotNull List<String> values) {
+    public record ReportColumnView(@NotNull String sheetKey, String sheetTitle, @NotNull String id,
+            @NotNull String label, @NotNull String type, @NotNull List<String> values) {
     }
 
     /**
@@ -142,6 +145,8 @@ public final class FillInViews {
      * @param templateId the template
      * @param versionNo the version, or null for the version in use
      * @param columnId the reportable column
+     * @param sheetKey the tab the column is on, or null for the first tab that has a reportable column with that
+     *        identifier
      * @param operator {@code EQUALS}, {@code ONE_OF} or {@code BETWEEN}
      * @param values for EQUALS one value, for ONE_OF one to 100; left out for BETWEEN. A number is the digits, a date
      *        is year-month-day, a yes or no is {@code true} or {@code false}
@@ -152,8 +157,8 @@ public final class FillInViews {
      * @param cursor the cursor of the previous page of the same question, or null
      */
     public record FillReportRequest(@NotNull UUID templateId, Integer versionNo, @NotNull String columnId,
-            @NotNull String operator, List<String> values, String from, String to, String status, Integer size,
-            String cursor) {
+            String sheetKey, @NotNull String operator, List<String> values, String from, String to, String status,
+            Integer size, String cursor) {
 
         /** Prints a marker, never a value. */
         @Override

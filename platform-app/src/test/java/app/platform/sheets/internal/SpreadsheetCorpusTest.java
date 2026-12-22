@@ -16,6 +16,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.stream.Stream;
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
@@ -40,7 +41,11 @@ class SpreadsheetCorpusTest {
     private static final Set<String> CODES = new TreeSet<>(Set.of("not_xlsx", "old_format", "no_sheet", "not_csv",
             "not_utf8", "macros", "file_too_large", "inflated", "entries", "cells", "too_many_merges",
             "too_many_columns", "too_many_rows", "text_too_long", "unsafe_text", "empty_file", "styles",
-            "duplicate_part", "unsafe_part_name", "formula_too_long", "formula_too_deep", "doctype"));
+            "duplicate_part", "unsafe_part_name", "formula_too_long", "formula_too_deep", "doctype",
+            "too_many_worksheets"));
+
+    /** The codes only a workbook read as a whole can answer with. */
+    private static final Set<String> ALL_ONLY = Set.of("too_many_worksheets");
 
     /** One line of the corpus. */
     record Construct(int line, String expected, String format, String generator, String reason) {
@@ -85,12 +90,38 @@ class SpreadsheetCorpusTest {
     @ParameterizedTest(name = "{1}")
     @MethodSource("corpus")
     void everyHostileFileIsRefusedWithItsCodeAndRepeatsNothing(Construct construct, String reason) {
+        // A refusal that only a workbook read as a whole can give is proved by the next test.
+        Assumptions.assumeFalse(ALL_ONLY.contains(construct.expected()));
         Made made = made(construct.generator());
         Format format = Format.of(construct.format()).orElseThrow();
 
         ImportRefusal refusal = SpreadsheetImporterTest.refused(made.settings(), made.bytes(), format,
                 SpreadsheetImporterTest.NAMED_ROWS);
 
+        assertThat(refusal.code()).as(construct + " answered with " + refusal.code()).isEqualTo(construct.expected());
+        assertThat(refusal.words()).isNotBlank().doesNotContain("HOSTILEMARK").doesNotContain("<")
+                .doesNotContain("‮").doesNotContain("file:///").doesNotContain("etc/hosts");
+    }
+
+    /**
+     * The same files read the way an upload reads them by default, every visible worksheet (SH7), are refused with the
+     * same codes and the same safe words: no guard is left behind on the other path.
+     */
+    @ParameterizedTest(name = "every worksheet: {1}")
+    @MethodSource("corpus")
+    void everyHostileWorkbookIsRefusedTheSameWayWhenEveryWorksheetIsRead(Construct construct, String reason) {
+        Assumptions.assumeTrue("xlsx".equals(construct.format()));
+        Made made = made(construct.generator());
+
+        Throwable thrown = null;
+        try {
+            SpreadsheetImporterTest.importer(made.settings()).readAll(made.bytes(), Map.of(), Set.of(), null);
+        } catch (RuntimeException e) {
+            thrown = e;
+        }
+
+        assertThat(thrown).as("a refusal for " + construct).isInstanceOf(ImportRefusal.class);
+        ImportRefusal refusal = (ImportRefusal) thrown;
         assertThat(refusal.code()).as(construct + " answered with " + refusal.code()).isEqualTo(construct.expected());
         assertThat(refusal.words()).isNotBlank().doesNotContain("HOSTILEMARK").doesNotContain("<")
                 .doesNotContain("‮").doesNotContain("file:///").doesNotContain("etc/hosts");
@@ -143,6 +174,7 @@ class SpreadsheetCorpusTest {
             case "too-many-cells" -> new Made(cells(), SMALL);
             case "too-many-values" -> new Made(bytes("a,".repeat(SMALL.maxCells() + 1)), SMALL);
             case "too-many-merges" -> new Made(merges(), standard);
+            case "nine-worksheets" -> new Made(nineWorksheets(), standard);
             case "columns-101" -> new Made(bytes(header(101) + "\n"), standard);
             case "rows-501" -> new Made(bytes("h\n" + "x\n".repeat(501)), standard);
             case "cell-5001" -> new Made(bytes("h\nHOSTILEMARK" + "x".repeat(5_001) + "\n"), standard);
@@ -195,6 +227,16 @@ class SpreadsheetCorpusTest {
             out.append(i == 0 ? "" : ",").append("h").append(i);
         }
         return out.toString();
+    }
+
+    /** Nine visible worksheets, one more than a template holds. */
+    private static byte[] nineWorksheets() {
+        XlsxFile file = new XlsxFile().row(1, XlsxFile.text("A1", "h"));
+        for (int i = 1; i <= 8; i++) {
+            file.extraSheet("Tab" + i, null, XlsxFile.sheetXml("<row r=\"1\">" + XlsxFile.text("A1", "h")
+                    + "</row>"));
+        }
+        return file.bytes();
     }
 
     private static byte[] noSheet() {

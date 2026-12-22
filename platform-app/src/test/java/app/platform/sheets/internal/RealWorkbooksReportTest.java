@@ -35,6 +35,7 @@ class RealWorkbooksReportTest {
             workbook++;
             byte[] file = Files.readAllBytes(Path.of(path));
             report.append("workbook ").append(workbook).append(": ").append(file.length).append(" bytes\n");
+            crossTabs(report, importer, file);
             int worksheets = new WorkbookReader(ImportProperties.standard(), LIMITS).read(file, null).worksheets.size();
             for (int i = 0; i < worksheets; i++) {
                 long started = System.nanoTime();
@@ -47,6 +48,80 @@ class RealWorkbooksReportTest {
         Files.createDirectories(Path.of("target"));
         Files.writeString(Path.of("target/real-workbooks-report.txt"), report.toString());
         assertThat(report).isNotEmpty();
+    }
+
+    /**
+     * SH7 question 10: how many formulas read another worksheet of the same workbook, and how many read another
+     * file. Counts only. First what the importer made of every visible worksheet (stored references that name a
+     * sheet), then, from the bytes of the archive, the formulas that name a worksheet or an external workbook.
+     */
+    private static void crossTabs(StringBuilder out, SpreadsheetImporter importer, byte[] file) {
+        java.util.regex.Pattern named = java.util.regex.Pattern.compile("@\\{[^}]*,[^}]*,[^}]*,[^}]+\\}");
+        try {
+            SpreadsheetImporter.Imported all = importer.readAll(file, java.util.Map.of(), java.util.Set.of(), null);
+            int tabs = all.checked().document().sheets().size();
+            int formulas = 0;
+            int crossing = 0;
+            int tabsThatCross = 0;
+            for (SheetDocument.Tab tab : all.checked().document().sheets()) {
+                int here = 0;
+                java.util.List<String> texts = new java.util.ArrayList<>(tab.formulas().values());
+                texts.addAll(tab.columnFormulas().values());
+                for (String text : texts) {
+                    formulas++;
+                    if (named.matcher(text).find()) {
+                        here++;
+                    }
+                }
+                crossing += here;
+                if (here > 0) {
+                    tabsThatCross++;
+                }
+            }
+            out.append("  all visible worksheets as tabs: ").append(tabs).append(" tabs, ").append(formulas)
+                    .append(" formulas kept, ").append(crossing).append(" of them read another tab (in ")
+                    .append(tabsThatCross).append(" tabs); notes:");
+            all.report().notes().forEach(entry -> out.append(' ').append(entry.note().code()).append('=')
+                    .append(entry.count()));
+            out.append('\n');
+        } catch (ImportRefusal e) {
+            out.append("  all visible worksheets as tabs: refused with code ").append(e.code()).append('\n');
+        }
+        int formulas = 0;
+        int sheetNames = 0;
+        int external = 0;
+        int externalParts = 0;
+        java.util.regex.Pattern formula = java.util.regex.Pattern.compile("<f\\b[^>]*>([^<]*)</f>");
+        java.util.regex.Pattern outside = java.util.regex.Pattern.compile("\\[\\d+\\]");
+        try (java.util.zip.ZipInputStream zip = new java.util.zip.ZipInputStream(
+                new java.io.ByteArrayInputStream(file))) {
+            for (java.util.zip.ZipEntry entry = zip.getNextEntry(); entry != null; entry = zip.getNextEntry()) {
+                String name = entry.getName();
+                if (name.startsWith("xl/externalLinks/externalLink") && name.endsWith(".xml")) {
+                    externalParts++;
+                }
+                if (name.startsWith("xl/worksheets/sheet") && name.endsWith(".xml")) {
+                    String xml = new String(zip.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+                    java.util.regex.Matcher found = formula.matcher(xml);
+                    while (found.find()) {
+                        formulas++;
+                        String text = found.group(1);
+                        if (text.indexOf('!') >= 0) {
+                            sheetNames++;
+                        }
+                        if (outside.matcher(text).find()) {
+                            external++;
+                        }
+                    }
+                }
+            }
+        } catch (IOException e) {
+            out.append("  archive not read\n");
+            return;
+        }
+        out.append("  in the archive: ").append(formulas).append(" formulas with text, ").append(sheetNames)
+                .append(" name a worksheet, ").append(external).append(" read another file; ").append(externalParts)
+                .append(" external link parts\n");
     }
 
     private static void describe(StringBuilder out, int index, RawSheet raw, long millis) {

@@ -7,6 +7,7 @@ import {
   type AnswerSet,
   barText,
   check,
+  othersOf,
   clearCellFormula,
   clearColumnFormula,
   columnBarText,
@@ -43,6 +44,17 @@ import {
 import * as hist from "@/lib/sheets/history";
 import { setInputs, type InputSettings } from "@/lib/sheets/inputs";
 import { canMarkScore, isScore, setScore } from "@/lib/sheets/score";
+import {
+  addTab,
+  moveTab,
+  removeTab,
+  renameTab,
+  setFreeze,
+  setTabInformation,
+  type TabOutcome,
+  type TabShape,
+} from "@/lib/sheets/tabEdit";
+import { focusTab, otherTabDocs } from "@/lib/sheets/tabs";
 import type { Alignment, TextColour } from "@/lib/sheets/types";
 import type { CellKind, DisplayRow, FontSize, GridDoc, GridLine, OpResult, Rect, RowsMode, Selection, SheetLimits } from "@/lib/sheets/types";
 
@@ -67,6 +79,7 @@ type Action =
   | { type: "redo" }
   | { type: "say"; message: EditorMessage | null }
   | { type: "reset"; doc: GridDoc }
+  | { type: "focus"; key: string }
   | { type: "saved"; doc: GridDoc };
 
 const START: Selection = { ar: 0, ac: 0, fr: 0, fc: 0 };
@@ -107,9 +120,35 @@ function reduce(state: State, action: Action): State {
       return { ...state, message: action.message };
     case "reset":
       return { history: hist.start(action.doc), saved: action.doc, selection: START, message: null };
+    case "focus": {
+      // Another tab is the one worked on (SH7). The saved copy is turned the same way, so that choosing a tab never makes
+      // the document look changed; the undo history belongs to the tab it was made on and starts again.
+      const now = focusTab(state.history.present, action.key);
+      if (now === state.history.present) {
+        return state;
+      }
+      return { history: hist.start(now), saved: focusTab(state.saved, action.key), selection: START, message: null };
+    }
     case "saved":
       return { ...state, saved: action.doc };
   }
+}
+
+/**
+ * The author's edits of the tabs of the template (ED1, ADR-0305). Each is one step of the history; each answers the reason
+ * in words when it is refused, otherwise null, and a refused edit changes nothing. The server judges the whole document
+ * again at save.
+ */
+export interface TabEditing {
+  /** A new blank tab at the end: its title, its shape, and every key the server says a version ever stored. */
+  add(title: string, shape: TabShape, used: readonly string[]): { key: string } | { error: string };
+  rename(key: string, title: string): string | null;
+  move(key: string, delta: -1 | 1): string | null;
+  /** Marks a tab as information only (nothing in it is filled in), or as filled in again. */
+  setInformation(key: string, information: boolean): string | null;
+  remove(key: string): string | null;
+  /** The rows and columns of the open tab that stay in view while the rest scrolls; zero and zero takes the freeze off. */
+  freeze(rows: number, columns: number): string | null;
 }
 
 /** What the editor offers a view. Every edit is one step of the history; a refused edit changes nothing. */
@@ -178,6 +217,12 @@ export interface SheetEditor {
   moveRow(id: string, delta: -1 | 1): void;
   updateRow(id: string, change: Partial<Pick<GridLine, "label" | "height">>): void;
   shape(dimension: 1 | 2, rowsMode?: RowsMode): void;
+  /** The key of the tab the editor works on (SH7); a template of one tab has the one. */
+  tabKey: string;
+  /** Works on another tab of the template; every tab is written back in its own place. An unknown key does nothing. */
+  focus(key: string): void;
+  /** Adds, renames, moves, marks and removes tabs, and freezes panes (ED1). */
+  tabEditing: TabEditing;
   /** Starts again from a document just loaded: no history, nothing unsaved. */
   reset(doc: GridDoc): void;
   /** The document in the editor is what is stored now: nothing is unsaved. */
@@ -238,12 +283,38 @@ export function useSheetEditor(initial: GridDoc, limits: SheetLimits): SheetEdit
   const selected = useMemo(() => selectionState(doc, rows, rect), [doc, rows, rect]);
   const dirty = useMemo(() => !sameDocument(doc, state.saved), [doc, state.saved]);
   const spec = useMemo(() => specOf(limits.formulas), [limits.formulas]);
-  const previews = useMemo(() => answerSet(doc, spec), [doc, spec]);
+  // The other tabs are read for the formulas that name them (SH7): what is shown is what the server will calculate.
+  const otherSheets = doc.sheet.otherSheets;
+  const others = useMemo(
+    () => otherTabDocs(otherSheets).map((tab) => ({ key: tab.key, doc: tab.doc })),
+    [otherSheets],
+  );
+  const previews = useMemo(() => answerSet(doc, spec, undefined, others), [doc, spec, others]);
 
   const run = useCallback((op: (d: GridDoc) => OpResult, success?: string) => dispatch({ type: "run", op, success }), []);
 
   const rowAt = (index: number) => rows[index];
   const keys = selected.keys;
+  // An edit of the tabs: the answer is read from the document now, and the same function is the step of the history.
+  const tabStep = (op: (d: GridDoc) => TabOutcome): TabOutcome => {
+    const result = op(doc);
+    if (result.ok) {
+      dispatch({ type: "run", op });
+    }
+    return result;
+  };
+  const refusal = (result: TabOutcome): string | null => (result.ok ? null : result.error);
+  const tabEditing: TabEditing = {
+    add: (title, shape, used) => {
+      const result = tabStep((d) => addTab(d, { title, shape, used }, limits));
+      return result.ok ? { key: result.open } : { error: result.error };
+    },
+    rename: (key, title) => refusal(tabStep((d) => renameTab(d, key, title))),
+    move: (key, delta) => refusal(tabStep((d) => moveTab(d, key, delta))),
+    setInformation: (key, information) => refusal(tabStep((d) => setTabInformation(d, key, information))),
+    remove: (key) => refusal(tabStep((d) => removeTab(d, key))),
+    freeze: (rowCount, columnCount) => refusal(tabStep((d) => setFreeze(d, rowCount, columnCount))),
+  };
 
   return {
     doc,
@@ -282,7 +353,7 @@ export function useSheetEditor(initial: GridDoc, limits: SheetLimits): SheetEdit
       const layout = layoutOf(doc, 1);
       const position = layout.rowIds.indexOf(rowId) + 1;
       if (position === 0) return "A formula belongs to a row of the sheet, not to a row the filler adds.";
-      const result = check(text, position, layout, spec);
+      const result = check(text, position, layout, spec, othersOf(doc));
       return result.ok ? null : result.error;
     },
     setColumnFormula: (columnId, text) => {
@@ -339,6 +410,9 @@ export function useSheetEditor(initial: GridDoc, limits: SheetLimits): SheetEdit
     moveRow: (id, delta) => run((d) => moveRow(d, id, delta)),
     updateRow: (id, change) => run((d) => updateRow(d, id, change, limits)),
     shape: (dimension, rowsMode) => run((d) => setShape(d, dimension, rowsMode)),
+    tabKey: doc.sheet.key,
+    focus: (key) => dispatch({ type: "focus", key }),
+    tabEditing,
     reset: (next) => dispatch({ type: "reset", doc: next }),
     markSaved: (next) => dispatch({ type: "saved", doc: next }),
   };

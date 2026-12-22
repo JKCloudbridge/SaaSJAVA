@@ -36,9 +36,9 @@ class FillFormatThreeTest {
         return document;
     }
 
-    static FillStructure structure(Map<String, Object> document) {
+    static FillStructures structure(Map<String, Object> document) {
         Tab tab = FormulaDocs.accepted(document);
-        return new FillStructure(tab.body(), tab);
+        return new FillStructures(new SheetDocument(List.of(tab)));
     }
 
     private static FillValidator.Result check(Map<String, Object> document, String body) {
@@ -79,7 +79,7 @@ class FillFormatThreeTest {
 
     @Test
     void aCellStatesItsOwnTypeAndTheColumnsTypeIsUsedOtherwise() {
-        FillStructure structure = structure(sheet());
+        FillStructure structure = structure(sheet()).fillable().get(0);
 
         assertThat(structure.effective("r1", "c1").type()).isEqualTo(FillStructure.CellType.ATTACHMENT);
         assertThat(structure.effective("r1", "c1").maxFiles()).isEqualTo(2);
@@ -120,10 +120,10 @@ class FillFormatThreeTest {
     }
 
     @Test
-    void exactlyOneSheetIsHeldForNow() {
+    void aSheetTheTemplateDoesNotHaveIsRefusedWhateverComesWithIt() {
         String body = "{\"formatVersion\":3,\"sheets\":[{\"key\":\"main\",\"rows\":[]},{\"key\":\"x\",\"rows\":[]}]}";
 
-        assertThat(codes(check(sheet(), body))).containsExactly("sheet_count");
+        assertThat(codes(check(sheet(), body))).containsExactly("sheet_unknown");
     }
 
     @Test
@@ -168,14 +168,15 @@ class FillFormatThreeTest {
 
     @Test
     void theFilesOfAFillInAreFoundAndTheOnesThatAreGoneAreNamed() {
-        FillDoc doc = check(sheet(), three(row("r1", "\"c1\":[\"" + FILE_A + "\",\"" + FILE_B + "\"]")))
-                .checked().doc();
+        FillCells doc = check(sheet(), three(row("r1", "\"c1\":[\"" + FILE_A + "\",\"" + FILE_B + "\"]")))
+                .checked().cells();
 
         assertThat(FillValidator.attachmentIds(doc)).containsExactly(FILE_A, FILE_B);
-        List<FillValidator.Problem> gone = FillValidator.unknownFiles(doc, java.util.Set.of(FILE_A));
+        FillStructures structures = structure(sheet());
+        List<FillValidator.Problem> gone = FillValidator.unknownFiles(doc, structures, java.util.Set.of(FILE_A));
         assertThat(gone).extracting(FillValidator.Problem::code).containsExactly("file_unknown");
         assertThat(gone.get(0).message()).doesNotContain(FILE_B);
-        assertThat(FillValidator.unknownFiles(doc, java.util.Set.of(FILE_A, FILE_B))).isEmpty();
+        assertThat(FillValidator.unknownFiles(doc, structures, java.util.Set.of(FILE_A, FILE_B))).isEmpty();
     }
 
     // ---- calculated columns ----
@@ -183,10 +184,10 @@ class FillFormatThreeTest {
     @Test
     void aCellOfACalculatedColumnIsNeverTypedInAndNothingCalculatedIsStored() {
         Map<String, Object> document = FormulaDocs.withColumn(FormulaDocs.repeating(), "c2", "@{c1}*2");
-        FillStructure structure = structure(document);
+        FillStructures structure = structure(document);
 
-        assertThat(structure.isInput("r1", "c2")).isFalse();
-        assertThat(structure.isInput("r1", "c1")).isTrue();
+        assertThat(structure.fillable().get(0).isInput("r1", "c2")).isFalse();
+        assertThat(structure.fillable().get(0).isInput("r1", "c1")).isTrue();
         assertThat(codes(VALIDATOR.check(("{\"formatVersion\":3,\"sheets\":[{\"key\":\"main\",\"rows\":["
                 + row("x1", "\"c1\":\"2\",\"c2\":\"4\"") + "]}]}").getBytes(StandardCharsets.UTF_8), structure)))
                 .containsExactly("cell_not_input");
@@ -195,17 +196,17 @@ class FillFormatThreeTest {
     @Test
     void theCalculatorIsGivenNumbersAsNumbersAndNeverFilesOrAnswers() {
         Map<String, Object> document = FormulaDocs.withColumn(FormulaDocs.repeating(), "c2", "@{c1}*2");
-        FillStructure structure = structure(document);
-        FillDoc doc = VALIDATOR.check(("{\"formatVersion\":3,\"sheets\":[{\"key\":\"main\",\"rows\":["
+        FillStructures structure = structure(document);
+        FillCells doc = VALIDATOR.check(("{\"formatVersion\":3,\"sheets\":[{\"key\":\"main\",\"rows\":["
                 + row("x1", "\"c1\":\"2.5\"") + "," + row("x2", "\"c1\":\"4\"") + "]}]}")
-                .getBytes(StandardCharsets.UTF_8), structure).checked().doc();
+                .getBytes(StandardCharsets.UTF_8), structure).checked().cells();
 
-        SheetCalculator.Inputs inputs = FillCalculations.inputs(structure, doc);
+        SheetCalculator.Inputs inputs = FillCalculations.inputs(structure.fillable().get(0), doc.tabs().get(0));
 
         assertThat(inputs.rows()).hasSize(2);
         assertThat(inputs.rows().get(0).get("c1")).isEqualTo(2.5);
         assertThat(inputs.rows().get(1).get("c1")).isEqualTo(4.0);
-        SheetCalculator.Outcome outcome = SheetCalculator.calculate(structure.tab(), inputs,
+        SheetCalculator.Outcome outcome = SheetCalculator.calculate(structure.fillable().get(0).tab(), inputs,
                 new FormulaProperties(4000, 32, 1000, 100_000, 100_000, 2000, 10, 500).limits());
         assertThat(outcome.columns().get("c2")).extracting(SheetCalculator.Answer::value).containsExactly("5", "8");
     }
@@ -214,10 +215,10 @@ class FillFormatThreeTest {
 
     @Test
     void theFillerChangesOnlyTheCellsOfTheFillersClassAndTheReviewerOnlyTheReviewers() {
-        FillStructure structure = structure(sheet());
-        FillDoc empty = check(sheet(), three("")).checked().doc();
-        FillDoc fillerWork = check(sheet(), three(row("r3", "\"c2\":\"x\""))).checked().doc();
-        FillDoc reviewerWork = check(sheet(), three(row("r2", "\"c1\":\"7\""))).checked().doc();
+        FillStructures structure = structure(sheet());
+        FillCells empty = check(sheet(), three("")).checked().cells();
+        FillCells fillerWork = check(sheet(), three(row("r3", "\"c2\":\"x\""))).checked().cells();
+        FillCells reviewerWork = check(sheet(), three(row("r2", "\"c1\":\"7\""))).checked().cells();
 
         assertThat(FillClassRules.violations(structure, empty, fillerWork, InputClass.FILLER)).isEmpty();
         assertThat(FillClassRules.violations(structure, empty, reviewerWork, InputClass.FILLER))
@@ -229,9 +230,9 @@ class FillFormatThreeTest {
 
     @Test
     void takingAReviewersValueAwayIsAChangeOfTheReviewersCell() {
-        FillStructure structure = structure(sheet());
-        FillDoc reviewed = check(sheet(), three(row("r2", "\"c1\":\"7\""))).checked().doc();
-        FillDoc cleared = check(sheet(), three("")).checked().doc();
+        FillStructures structure = structure(sheet());
+        FillCells reviewed = check(sheet(), three(row("r2", "\"c1\":\"7\""))).checked().cells();
+        FillCells cleared = check(sheet(), three("")).checked().cells();
 
         assertThat(FillClassRules.violations(structure, reviewed, cleared, InputClass.FILLER))
                 .containsExactly("cells.rows.r2.cells.c1");
@@ -240,9 +241,9 @@ class FillFormatThreeTest {
 
     @Test
     void anUnchangedDocumentChangesNothingWhoeverSavesIt() {
-        FillStructure structure = structure(sheet());
-        FillDoc both = check(sheet(), three(row("r2", "\"c1\":\"7\"") + "," + row("r3", "\"c2\":\"x\""))).checked()
-                .doc();
+        FillStructures structure = structure(sheet());
+        FillCells both = check(sheet(), three(row("r2", "\"c1\":\"7\"") + "," + row("r3", "\"c2\":\"x\""))).checked()
+                .cells();
 
         assertThat(FillClassRules.violations(structure, both, both, InputClass.FILLER)).isEmpty();
         assertThat(FillClassRules.violations(structure, both, both, InputClass.REVIEWER)).isEmpty();
@@ -252,9 +253,9 @@ class FillFormatThreeTest {
 
     @Test
     void theFillerIsAskedForTheFillersRequiredCellsOnlyAndAnAttachmentNeedsAFile() {
-        FillStructure structure = structure(sheet());
-        FillDoc nothing = check(sheet(), three("")).checked().doc();
-        FillDoc filled = check(sheet(), three(row("r1", "\"c1\":[\"" + FILE_A + "\"]"))).checked().doc();
+        FillStructures structure = structure(sheet());
+        FillCells nothing = check(sheet(), three("")).checked().cells();
+        FillCells filled = check(sheet(), three(row("r1", "\"c1\":[\"" + FILE_A + "\"]"))).checked().cells();
 
         assertThat(VALIDATOR.completeness(structure, nothing)).extracting(FillValidator.Problem::place)
                 .containsExactly("cells.rows.r1.cells.c1");

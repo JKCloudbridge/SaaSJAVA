@@ -36,9 +36,13 @@ export function token(ref: Ref): string {
   let out = `@{${ref.column}`;
   if (ref.growing) {
     out += ",*";
+    if (ref.sheet !== undefined) out += `,,${ref.sheet}`;
   } else if (ref.row !== null) {
     out += `,${ref.row}`;
-    if (ref.absoluteColumn || ref.absoluteRow) out += `,${ref.absoluteColumn ? "c" : ""}${ref.absoluteRow ? "r" : ""}`;
+    if (ref.absoluteColumn || ref.absoluteRow || ref.sheet !== undefined) {
+      out += `,${ref.absoluteColumn ? "c" : ""}${ref.absoluteRow ? "r" : ""}`;
+    }
+    if (ref.sheet !== undefined) out += `,${ref.sheet}`;
   } else if (ref.absoluteColumn) {
     out += ",,c";
   }

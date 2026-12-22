@@ -14,7 +14,8 @@ format | a format given as text | {"formatVersion":"3","sheets":[]}
 fill_format_retired | the retired fill format 1 (RV1, ADR-0304) | {"formatVersion":1,"rows":[]}
 fill_format_retired | the retired fill format 2, with formatting of a cell | {"formatVersion":2,"rows":[{"id":"r1","cells":{},"styles":{"c1":{"bold":true}}}]}
 sheet_count | no sheet at all | {"formatVersion":3,"sheets":[]}
-sheet_count | two sheets | {"formatVersion":3,"sheets":[{"key":"main","rows":[]},{"key":"main2","rows":[]}]}
+sheet_unknown | a second sheet the template does not have | {"formatVersion":3,"sheets":[{"key":"main","rows":[]},{"key":"main2","rows":[]}]}
+sheet_count | nine sheets | {"formatVersion":3,"sheets":[{"key":"a","rows":[]},{"key":"b","rows":[]},{"key":"c","rows":[]},{"key":"d","rows":[]},{"key":"e","rows":[]},{"key":"f","rows":[]},{"key":"g","rows":[]},{"key":"h","rows":[]},{"key":"i","rows":[]}]}
 sheet_unknown | a sheet the version does not have | {"formatVersion":3,"sheets":[{"key":"elsewhere","rows":[]}]}
 unsafe_text | markup in a cell | {"formatVersion":3,"sheets":[{"key":"main","rows":[{"id":"r3","cells":{"c2":"<script>"}}]}]}
 duplicate_row | a row twice | {"formatVersion":3,"sheets":[{"key":"main","rows":[{"id":"r3","cells":{}},{"id":"r3","cells":{}}]}]}

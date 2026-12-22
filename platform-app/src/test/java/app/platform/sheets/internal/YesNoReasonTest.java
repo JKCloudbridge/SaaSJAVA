@@ -41,9 +41,9 @@ class YesNoReasonTest {
         return document;
     }
 
-    private static FillStructure structure() {
+    private static FillStructures structure() {
         Tab tab = FormulaDocs.accepted(sheet());
-        return new FillStructure(tab.body(), tab);
+        return new FillStructures(new SheetDocument(List.of(tab)));
     }
 
     private static FillValidator.Result check(String cells) {
@@ -64,7 +64,8 @@ class YesNoReasonTest {
         assertThat(tab.body().cells()).doesNotContainKey("r1:c1");
         assertThat(SheetDocumentWriter.write(new SheetDocument(List.of(tab))))
                 .contains("\"r1:c1\":{\"prompt\":\"" + PROMPT + "\",\"required\":true,\"type\":\"boolean_reason\"}");
-        assertThat(structure().effective("r1", "c1").type()).isEqualTo(FillStructure.CellType.BOOLEAN_REASON);
+        assertThat(structure().fillable().get(0).effective("r1", "c1").type())
+                .isEqualTo(FillStructure.CellType.BOOLEAN_REASON);
     }
 
     @Test
@@ -76,7 +77,7 @@ class YesNoReasonTest {
         assertThat(canonical).isEqualTo("{\"formatVersion\":3,\"sheets\":[{\"key\":\"main\",\"rows\":[{\"cells\":"
                 + "{\"c1\":{\"answer\":false,\"reason\":\"" + REASON + "\"}},\"id\":\"r1\"}]}]}");
         assertThat(FillValidator.write(VALIDATOR.read(canonical))).isEqualTo(canonical);
-        assertThat(VALIDATOR.read(canonical).rows().get(0).cells().get("c1"))
+        assertThat(VALIDATOR.read(canonical).tabs().get(0).rows().get(0).cells().get("c1"))
                 .isEqualTo(new FillDoc.Choice(false, REASON));
     }
 
@@ -90,14 +91,14 @@ class YesNoReasonTest {
 
     @Test
     void aReasonMayStandAloneButSubmitAsksARequiredCellForItsAnswer() {
-        FillStructure structure = structure();
+        FillStructures structure = structure();
         FillValidator.Result reasonOnly = check(row("r1", "\"c1\":{\"reason\":\"" + REASON + "\"}"));
         FillValidator.Result answered = check(row("r1", "\"c1\":{\"answer\":true}"));
 
         assertThat(reasonOnly.problems()).isEmpty();
-        assertThat(VALIDATOR.completeness(structure, reasonOnly.checked().doc()))
+        assertThat(VALIDATOR.completeness(structure, reasonOnly.checked().cells()))
                 .extracting(FillValidator.Problem::code).containsExactly("required");
-        assertThat(VALIDATOR.completeness(structure, answered.checked().doc())).isEmpty();
+        assertThat(VALIDATOR.completeness(structure, answered.checked().cells())).isEmpty();
     }
 
     @Test
@@ -120,11 +121,11 @@ class YesNoReasonTest {
 
     @Test
     void aFormulaReadsTheAnswerAndNeverTheReason() {
-        FillStructure structure = structure();
-        FillDoc doc = check(row("r1", "\"c1\":{\"answer\":true,\"reason\":\"" + REASON + "\"}")).checked().doc();
+        FillStructures structure = structure();
+        FillCells doc = check(row("r1", "\"c1\":{\"answer\":true,\"reason\":\"" + REASON + "\"}")).checked().cells();
 
-        SheetCalculator.Inputs inputs = FillCalculations.inputs(structure, doc);
-        SheetCalculator.Outcome outcome = SheetCalculator.calculate(structure.tab(), inputs,
+        SheetCalculator.Inputs inputs = FillCalculations.inputs(structure.fillable().get(0), doc.tabs().get(0));
+        SheetCalculator.Outcome outcome = SheetCalculator.calculate(structure.fillable().get(0).tab(), inputs,
                 new FormulaProperties(4000, 32, 1000, 100_000, 100_000, 2000, 10, 500).limits());
 
         assertThat(inputs.cells()).containsEntry("r1:c1", Boolean.TRUE);
@@ -134,11 +135,11 @@ class YesNoReasonTest {
 
     @Test
     void theReportKeepsTheAnswerInAYesNoColumnAndNeverTheReason() {
-        FillStructure structure = structure();
-        FillDoc doc = check(row("r1", "\"c1\":{\"answer\":true,\"reason\":\"" + REASON + "\"}") + ","
-                + row("r2", "\"c2\":{\"answer\":false,\"reason\":\"" + REASON + "\"}")).checked().doc();
+        FillStructures structure = structure();
+        FillCells doc = check(row("r1", "\"c1\":{\"answer\":true,\"reason\":\"" + REASON + "\"}") + ","
+                + row("r2", "\"c2\":{\"answer\":false,\"reason\":\"" + REASON + "\"}")).checked().cells();
 
-        List<FillValues.Value> values = FillValues.of(structure.grid(), doc);
+        List<FillValues.Value> values = FillValues.of(structure.fillable().get(0).grid(), doc.tabs().get(0));
 
         assertThat(values).hasSize(1);
         assertThat(values.get(0).kind()).isEqualTo(FillValues.Kind.BOOLEAN);

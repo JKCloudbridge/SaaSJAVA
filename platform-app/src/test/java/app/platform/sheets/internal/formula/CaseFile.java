@@ -132,6 +132,31 @@ final class CaseFile {
         return want.equals(got);
     }
 
+    /** A grid that also reaches other sheets of the template by their key (SH7). */
+    static FormulaEvaluator.Grid withSheets(FormulaEvaluator.Grid own, Map<String, FormulaEvaluator.Grid> others) {
+        return new FormulaEvaluator.Grid() {
+            @Override
+            public Object cell(String column, String row) {
+                return own.cell(column, row);
+            }
+
+            @Override
+            public List<Object> range(String fromColumn, String fromRow, String toColumn, String toRow) {
+                return own.range(fromColumn, fromRow, toColumn, toRow);
+            }
+
+            @Override
+            public List<String> bodyRows() {
+                return own.bodyRows();
+            }
+
+            @Override
+            public FormulaEvaluator.Grid sheet(String key) {
+                return others.get(key);
+            }
+        };
+    }
+
     /** A grid over the cells of a case. */
     static FormulaEvaluator.Grid grid(Map<String, Object> cells, List<String> bodyRows) {
         return new FormulaEvaluator.Grid() {

@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import type { AnswerMaps } from "@/lib/sheets/look/sheetLook";
 import { SheetGrid } from "./SheetGrid";
-import { SheetPrintView } from "./SheetPrintView";
+import { SheetPrintView, type PrintTab } from "./SheetPrintView";
 import type { FillEditor } from "./useFillEditor";
 
 /**
@@ -33,6 +33,9 @@ export function FillViewPage({
   onSave,
   onBack,
   openCell,
+  strip,
+  printTabs,
+  onPrinting,
 }: {
   editor: FillEditor;
   /** What the fill-in is called for a screen reader. */
@@ -61,8 +64,17 @@ export function FillViewPage({
   /** Leaves the page. */
   onBack(): void;
   openCell(rowId: string, columnId: string): boolean;
+  /** The tab strip of a template of several tabs, drawn under the sheet (SH7); the caller owns which tab is open. */
+  strip?: ReactNode;
+  /** Every tab with its answers, for the print view's choice of all (SH7); left out, the open tab alone is printed. */
+  printTabs?: PrintTab[];
+  /** Told when the print view opens and closes, so the caller can ask for the answers of the other tabs only then. */
+  onPrinting?(printing: boolean): void;
 }) {
   const [printing, setPrinting] = useState(false);
+  useEffect(() => {
+    onPrinting?.(printing);
+  }, [printing, onPrinting]);
   const [asking, setAsking] = useState(false);
   const [working, setWorking] = useState(false);
   const first = useRef(editor);
@@ -188,10 +200,13 @@ export function FillViewPage({
           openCell={openCell}
         />
       </div>
+      {strip}
       {popups}
       {printing ? (
         <SheetPrintView
           doc={editor.doc}
+          tabs={printTabs}
+          current={editor.tabKey}
           showInput
           answers={answers ?? undefined}
           label={label}

@@ -108,3 +108,70 @@ describe("View on the sheet", () => {
     expect(screen.queryByTestId("form-footer")).toBeNull();
   });
 });
+
+// SH7: a template of several tabs prints the current tab or all of them, each with the answers the server calculates for it.
+describe("View on a template of several tabs", () => {
+  const first = {
+    key: "main",
+    title: "Checks",
+    columns: [{ id: "c1", label: "Item", type: "text" }],
+    rows: [{ id: "r1" }],
+    cells: { "r1:c1": { value: "Fire exit", kind: "fixed" } },
+  };
+  const second = {
+    key: "t2",
+    title: "Data",
+    columns: [
+      { id: "k1", label: "Supplier", type: "text" },
+      { id: "k2", label: "Total", type: "number" },
+    ],
+    rows: [{ id: "q1" }],
+    cells: { "q1:k1": { value: "Bolts", kind: "fixed" }, "q1:k2": { kind: "fixed", formula: "1+2" } },
+  };
+
+  function serveTwoTabs(asked: string[]) {
+    fakeApi({
+      [`GET ${BASE}`]: () => json({ data: { versions: [summary(2, "ACTIVE")], canChange: false, limits: LIMITS } }),
+      [`GET ${BASE}/2`]: () =>
+        json({ data: { version: summary(2, "ACTIVE"), grid: { formatVersion: 2, sheets: [first, second] } } }),
+      [`GET ${BASE}/2/calculation`]: (request) => {
+        asked.push(new URL(request.url).search);
+        return json({
+          data: {
+            bodyRows: 1,
+            cells: [{ cell: "q1:k2", answer: { kind: "number", value: "3" } }],
+            columns: [],
+          },
+        });
+      },
+    });
+  }
+
+  it("draws the first tab, offers every tab and All sheets, and asks the server for the other tab's answers by its key", async () => {
+    const asked: string[] = [];
+    serveTwoTabs(asked);
+    render(<SheetWorkspace owner={OWNER} label="Fire checks" footer="F/MR/16  Rev No.'01'" />);
+
+    fireEvent.click(await screen.findByTestId("sheet-view"));
+
+    const view = await screen.findByRole("dialog", { name: "View of Fire checks, revision 01" });
+    const choice = within(view).getByRole("combobox", { name: "Sheets to print" });
+    expect(within(choice).getAllByRole("option").map((option) => option.textContent)).toEqual(["Checks", "Data", "All sheets"]);
+    expect(within(view).getByText("Fire exit")).toBeInTheDocument();
+    fireEvent.change(choice, { target: { value: "all" } });
+
+    expect(await within(view).findByText("Bolts")).toBeInTheDocument();
+    expect(await within(view).findByText("3")).toBeInTheDocument();
+    expect(asked.some((query) => query.includes("sheet=t2"))).toBe(true);
+    expect(within(view).getByTestId("sheet-print-footer-t2").textContent).toBe("F/MR/16  Rev No.'01'");
+  });
+
+  it("asks for the other tabs' answers only while the print view is open", async () => {
+    const asked: string[] = [];
+    serveTwoTabs(asked);
+    render(<SheetWorkspace owner={OWNER} label="Fire checks" />);
+
+    await screen.findByRole("grid");
+    expect(asked).toEqual([]);
+  });
+});

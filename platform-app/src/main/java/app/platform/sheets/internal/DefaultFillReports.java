@@ -6,6 +6,7 @@ import app.platform.sheets.internal.FillValues.Kind;
 import app.platform.sheets.internal.SheetGrid.Column;
 import app.platform.sheets.internal.SheetGrid.ColumnType;
 import app.platformapi.ApiException;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -43,27 +44,53 @@ class DefaultFillReports implements FillReports {
 
     @Override
     public List<ReportColumn> columns(String ownerObject, UUID ownerId, int versionNo) {
-        return grid(ownerObject, ownerId, versionNo).map(grid -> FillValues.reportableColumns(grid).stream()
-                .map(column -> new ReportColumn(column.id(), column.label(), column.type().json(),
-                        column.picklist() == null ? List.of() : column.picklist()))
-                .toList()).orElse(List.of());
+        List<ReportColumn> out = new ArrayList<>();
+        document(ownerObject, ownerId, versionNo).ifPresent(document -> {
+            for (SheetDocument.Tab tab : document.sheets()) {
+                // A sheet that is not filled in holds no value to report.
+                if (!tab.fillable()) {
+                    continue;
+                }
+                for (Column column : FillValues.reportableColumns(tab.body())) {
+                    out.add(new ReportColumn(tab.key(), tab.title(), column.id(), column.label(),
+                            column.type().json(), column.picklist() == null ? List.of() : column.picklist()));
+                }
+            }
+        });
+        return out;
     }
 
     @Override
-    public Batch find(String fillObject, String ownerObject, UUID ownerId, int versionNo, String columnId,
-            Condition condition, UUID after, int limit) {
+    public Batch find(String fillObject, String ownerObject, UUID ownerId, int versionNo, String sheetKey,
+            String columnId, Condition condition, UUID after, int limit) {
         if (limit < 1 || limit > MOST_BATCH) {
             throw new IllegalArgumentException("A batch is 1 to " + MOST_BATCH);
         }
-        SheetGrid grid = grid(ownerObject, ownerId, versionNo)
+        SheetDocument document = document(ownerObject, ownerId, versionNo)
                 .orElseThrow(() -> ApiException.validation("column", COLUMN));
-        Column column = FillValues.reportableColumns(grid).stream().filter(one -> one.id().equals(columnId))
-                .findFirst().orElseThrow(() -> ApiException.validation("column", COLUMN));
+        // The column is on one tab: the one named, else the first tab that has a reportable column of that id.
+        SheetDocument.Tab tab = null;
+        Column column = null;
+        for (SheetDocument.Tab one : document.sheets()) {
+            if (!one.fillable() || sheetKey != null && !one.key().equals(sheetKey)) {
+                continue;
+            }
+            Column found = FillValues.reportableColumns(one.body()).stream()
+                    .filter(candidate -> candidate.id().equals(columnId)).findFirst().orElse(null);
+            if (found != null) {
+                tab = one;
+                column = found;
+                break;
+            }
+        }
+        if (tab == null) {
+            throw ApiException.validation("column", COLUMN);
+        }
         Kind kind = kindOf(column.type());
         FillValueStore.Shape shape = check(column, kind, condition);
         String first = shape == FillValueStore.Shape.EQUALS ? condition.values().get(0) : condition.from();
-        List<UUID> found = values.find(fillObject, ownerObject, ownerId, versionNo, columnId, kind, shape, first,
-                condition.values(), condition.to(), after, limit + 1);
+        List<UUID> found = values.find(fillObject, ownerObject, ownerId, versionNo, tab.key(), columnId, kind, shape,
+                first, condition.values(), condition.to(), after, limit + 1);
         boolean more = found.size() > limit;
         List<UUID> batch = more ? found.subList(0, limit) : found;
         return new Batch(batch, batch.isEmpty() ? null : batch.get(batch.size() - 1), more);
@@ -71,10 +98,10 @@ class DefaultFillReports implements FillReports {
 
     // ---- the pieces ----
 
-    private Optional<SheetGrid> grid(String ownerObject, UUID ownerId, int versionNo) {
+    private Optional<SheetDocument> document(String ownerObject, UUID ownerId, int versionNo) {
         return versions.findGrid(ownerObject, ownerId, versionNo)
                 .filter(found -> SheetStatus.valueOf(found.row().status()).readableByReaders())
-                .map(found -> SheetGridReader.read(json.readTree(found.grid())));
+                .map(found -> SheetDocumentReader.read(json.readTree(found.grid())));
     }
 
     private static Kind kindOf(ColumnType type) {

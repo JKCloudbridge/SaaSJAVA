@@ -5,6 +5,8 @@ import app.platform.sheets.internal.SheetGrid.RowsMode;
 import app.platformapi.ApiException;
 import app.platformapi.ErrorCode;
 import app.platformapi.SheetVersionSummaryView;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.dao.DuplicateKeyException;
@@ -32,8 +34,10 @@ class SheetImports {
      * @param rowsMode the rows mode that goes with the dimension
      * @param replaces the number of the draft held for a change request whose grid the file replaces in place, or 0
      *        when the file makes a new draft
+     * @param kept the shape of every sheet the first Revision of the template has, by key (SH7): a sheet keeps its
+     *        shape for good, a sheet that is new may take any; empty when the template has no Revision yet
      */
-    record Plan(int dimension, RowsMode rowsMode, int replaces) {
+    record Plan(int dimension, RowsMode rowsMode, int replaces, Map<String, SheetImportBuilder.Shape> kept) {
     }
 
     private final SheetOwners owners;
@@ -147,8 +151,19 @@ class SheetImports {
     }
 
     private Plan shapeOf(SheetOwners.Reach reach, int replaces) {
-        SheetVersionStore.Row first = store.first(reach.object(), reach.id()).orElseThrow();
-        return new Plan(first.dimension(), RowsMode.of(first.rowsMode()).orElseThrow(), replaces);
+        return keptShapes(reach, store.first(reach.object(), reach.id()).orElseThrow(), replaces);
+    }
+
+    /** The plan of a sheet that has a first Revision: the shape of each of its sheets, by key. */
+    private Plan keptShapes(SheetOwners.Reach reach, SheetVersionStore.Row first, int replaces) {
+        Map<String, SheetImportBuilder.Shape> kept = new LinkedHashMap<>();
+        for (SheetVersionStore.Tab tab : store.tabsOf(reach.object(), reach.id(), first.versionNo())) {
+            kept.put(tab.key(), new SheetImportBuilder.Shape(tab.dimension(),
+                    RowsMode.of(tab.rowsMode()).orElseThrow()));
+        }
+        SheetImportBuilder.Shape main = kept.get("main");
+        return new Plan(main == null ? first.dimension() : main.dimension(),
+                main == null ? RowsMode.of(first.rowsMode()).orElseThrow() : main.rowsMode(), replaces, kept);
     }
 
     /** Counts a refused file by a fixed code, never by what it held. */
@@ -173,9 +188,8 @@ class SheetImports {
                     + properties.limits().maxVersionsPerOwner() + ").");
         }
         if (state.count() == 0) {
-            return new Plan(2, RowsMode.FIXED, 0);
+            return new Plan(2, RowsMode.FIXED, 0, Map.of());
         }
-        SheetVersionStore.Row first = store.first(reach.object(), reach.id()).orElseThrow();
-        return new Plan(first.dimension(), RowsMode.of(first.rowsMode()).orElseThrow(), 0);
+        return keptShapes(reach, store.first(reach.object(), reach.id()).orElseThrow(), 0);
     }
 }

@@ -20,7 +20,7 @@ class TypedNumbersTest {
 
     /** Two text columns; r1:c2 and r2:c2 take marks, r3:c2 adds them with SUM and r3:c1 with a plus. */
     @SuppressWarnings("unchecked") // the test documents are maps and lists built by GridDocs
-    private static FillStructure structure() {
+    private static FillStructures structure() {
         Map<String, Object> document = FormulaDocs.named();
         Map<String, Object> sheet = TwoDocs.sheet(document);
         sheet.put("columns", new ArrayList<>(List.of(GridDocs.column("c1", "Activity", "text"),
@@ -29,17 +29,19 @@ class TypedNumbersTest {
         cells.put("r3:c2", GridDocs.map("formula", "SUM(@{c2,r1}:@{c2,r2})"));
         cells.put("r3:c1", GridDocs.map("formula", "@{c2,r1}+@{c2,r2}"));
         Tab tab = FormulaDocs.accepted(document);
-        return new FillStructure(tab.body(), tab);
+        return new FillStructures(new SheetDocument(List.of(tab)));
     }
 
     private static SheetCalculator.Outcome calculate(String first, String second) {
         String body = "{\"formatVersion\":3,\"sheets\":[{\"key\":\"main\",\"rows\":["
                 + "{\"id\":\"r1\",\"cells\":{\"c2\":\"" + first + "\"}},"
                 + "{\"id\":\"r2\",\"cells\":{\"c2\":\"" + second + "\"}}]}]}";
-        FillStructure structure = structure();
+        FillStructures structure = structure();
         FillValidator.Result result = VALIDATOR.check(body.getBytes(StandardCharsets.UTF_8), structure);
         assertThat(result.problems()).isEmpty();
-        return SheetCalculator.calculate(structure.tab(), FillCalculations.inputs(structure, result.checked().doc()),
+        FillStructure one = structure.fillable().get(0);
+        return SheetCalculator.calculate(one.tab(),
+                FillCalculations.inputs(one, result.checked().cells().tabs().get(0)),
                 new FormulaProperties(4000, 32, 1000, 100_000, 100_000, 2000, 10, 500).limits());
     }
 

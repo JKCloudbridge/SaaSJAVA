@@ -81,9 +81,12 @@ public final class FormulaPrinter {
         out.append("@{").append(ref.column());
         if (ref.growing()) {
             out.append(",*");
+            if (ref.sheet() != null) {
+                out.append(",,").append(ref.sheet());
+            }
         } else if (ref.row() != null) {
             out.append(',').append(ref.row());
-            if (ref.absoluteColumn() || ref.absoluteRow()) {
+            if (ref.absoluteColumn() || ref.absoluteRow() || ref.sheet() != null) {
                 out.append(',');
                 if (ref.absoluteColumn()) {
                     out.append('c');
@@ -91,6 +94,9 @@ public final class FormulaPrinter {
                 if (ref.absoluteRow()) {
                     out.append('r');
                 }
+            }
+            if (ref.sheet() != null) {
+                out.append(',').append(ref.sheet());
             }
         } else if (ref.absoluteColumn()) {
             out.append(",,c");

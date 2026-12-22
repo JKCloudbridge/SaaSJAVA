@@ -54,6 +54,16 @@ public final class FormulaEvaluator {
 
         /** The tokens of the body rows in order (empty for a sheet that names its rows). */
         List<String> bodyRows();
+
+        /**
+         * Another sheet of the same template, by its permanent key (SH7, ADR-0264).
+         *
+         * @param key the key of the sheet
+         * @return that sheet's cells, or null when there is none (a reference to it is then a reference error)
+         */
+        default Grid sheet(String key) {
+            return null;
+        }
     }
 
     private record Cells(List<Object> values) {
@@ -155,39 +165,60 @@ public final class FormulaEvaluator {
         };
     }
 
-    private Object reference(Ref r) {
-        if (r.growing()) {
-            return growing(r.column());
-        }
-        return grid.cell(r.column(), r.row() == null ? ownRow : r.row());
+    /** The cells a reference reads: the formula's own sheet, or another sheet of the template; null when none. */
+    private Grid gridOf(Ref r) {
+        return r.sheet() == null ? grid : grid.sheet(r.sheet());
     }
 
-    private Object growing(String column) {
-        List<String> body = grid.bodyRows();
+    /** The row a part of a reference means: its own, else the formula's row (only on the formula's own sheet). */
+    private String rowOf(Ref r) {
+        return r.row() != null ? r.row() : r.sheet() == null ? ownRow : null;
+    }
+
+    private Object reference(Ref r) {
+        Grid cells = gridOf(r);
+        if (cells == null) {
+            return XlError.REF;
+        }
+        if (r.growing()) {
+            return growing(cells, r.column());
+        }
+        String row = rowOf(r);
+        return row == null ? XlError.REF : cells.cell(r.column(), row);
+    }
+
+    private Object growing(Grid cells, String column) {
+        List<String> body = cells.bodyRows();
         if (body.isEmpty()) {
             return new Cells(List.of());
         }
-        List<Object> values = grid.range(column, body.get(0), column, body.get(body.size() - 1));
+        List<Object> values = cells.range(column, body.get(0), column, body.get(body.size() - 1));
         tick(values.size());
         return new Cells(values);
     }
 
     private Object range(Range r) {
+        Grid cells = gridOf(r.from());
+        if (cells == null) {
+            return XlError.REF;
+        }
         if (r.from().growing() || r.to().growing()) {
-            List<String> body = grid.bodyRows();
-            String first = r.from().growing() ? (body.isEmpty() ? null : body.get(0))
-                    : r.from().row() == null ? ownRow : r.from().row();
-            String last = r.to().growing() ? (body.isEmpty() ? null : body.get(body.size() - 1))
-                    : r.to().row() == null ? ownRow : r.to().row();
+            List<String> body = cells.bodyRows();
+            String first = r.from().growing() ? (body.isEmpty() ? null : body.get(0)) : rowOf(r.from());
+            String last = r.to().growing() ? (body.isEmpty() ? null : body.get(body.size() - 1)) : rowOf(r.to());
             if (first == null || last == null) {
                 return new Cells(List.of());
             }
-            List<Object> values = grid.range(r.from().column(), first, r.to().column(), last);
+            List<Object> values = cells.range(r.from().column(), first, r.to().column(), last);
             tick(values.size());
             return new Cells(values);
         }
-        List<Object> values = grid.range(r.from().column(), r.from().row() == null ? ownRow : r.from().row(),
-                r.to().column(), r.to().row() == null ? ownRow : r.to().row());
+        String first = rowOf(r.from());
+        String last = rowOf(r.to());
+        if (first == null || last == null) {
+            return XlError.REF;
+        }
+        List<Object> values = cells.range(r.from().column(), first, r.to().column(), last);
         tick(values.size());
         return new Cells(values);
     }

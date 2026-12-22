@@ -115,6 +115,73 @@ class FormulaCasesTest {
         }
     }
 
+    /** The second sheet of the [tabs] cases: the key a stored formula names and the name an author types. */
+    private static final List<FormulaTranslator.Other> OTHERS = List.of(
+            new FormulaTranslator.Other("other", "Other", FLAT));
+
+    @Test
+    void everyCaseThatReadsAnotherSheetGivesTheDocumentedValue() {
+        List<String> wrong = new ArrayList<>();
+        List<Line> lines = CaseFile.section("tabs");
+        for (Line line : lines) {
+            String stored = FormulaTranslator.toIds(line.fields().get(1), 1, FLAT, OTHERS);
+            Node tree = FormulaParser.parse(stored, LIMITS);
+            FormulaEvaluator.Grid own = CaseFile.grid(CaseFile.inputs(line.fields().get(2)), List.of());
+            FormulaEvaluator.Grid other = CaseFile.grid(CaseFile.inputs(line.fields().get(3)), List.of());
+            Object got = FormulaEvaluator.evaluate(tree, "r1", CaseFile.withSheets(own, Map.of("other", other)),
+                    LIMITS);
+            if (!CaseFile.same(line.fields().get(4), got)) {
+                wrong.add("line " + line.number() + " " + line.name() + ": expected " + line.fields().get(4)
+                        + " got " + got);
+            }
+            // Drawn back and typed again, it is the very same stored text.
+            assertThat(FormulaTranslator.toIds(FormulaTranslator.toExcel(stored, 1, FLAT, OTHERS), 1, FLAT, OTHERS))
+                    .as("line %s", line.number()).isEqualTo(stored);
+        }
+        assertThat(lines.size()).isGreaterThan(15);
+        assertThat(wrong).isEmpty();
+    }
+
+    @Test
+    void aSheetThatIsNotThereIsAReferenceErrorWhateverIsAskedOfIt() {
+        Node tree = FormulaParser.parse("@{c1,r1,,gone}", LIMITS);
+
+        assertThat(FormulaEvaluator.evaluate(tree, "r1", CaseFile.grid(Map.of(), List.of()), LIMITS))
+                .isEqualTo(XlError.REF);
+    }
+
+    @Test
+    void everyRefusedCaseThatNamesAnotherSheetIsRefusedWithItsReason() {
+        List<String> wrong = new ArrayList<>();
+        List<Line> lines = CaseFile.section("tabrefuse");
+        for (Line line : lines) {
+            try {
+                FormulaParser.parse(FormulaTranslator.toIds(line.fields().get(1), 1, FLAT, OTHERS), LIMITS);
+                wrong.add("line " + line.number() + " " + line.name() + ": accepted");
+            } catch (FormulaRefused refused) {
+                if (!refused.reason().equals(line.fields().get(2))) {
+                    wrong.add("line " + line.number() + " " + line.name() + ": " + refused.reason() + " not "
+                            + line.fields().get(2));
+                }
+                assertThat(FormulaWords.known(refused.reason())).isTrue();
+                assertThat(refused.getMessage()).doesNotContain(line.fields().get(1));
+            }
+        }
+        assertThat(lines.size()).isGreaterThan(5);
+        assertThat(wrong).isEmpty();
+    }
+
+    @Test
+    void everyCaseThatReadsAnotherSheetHasItsOneCanonicalForm() {
+        List<Line> lines = CaseFile.section("tabcanonical");
+        assertThat(lines.size()).isGreaterThan(5);
+        for (Line line : lines) {
+            String stored = FormulaTranslator.toIds(line.name(), 1, FLAT, OTHERS);
+            assertThat(FormulaPrinter.canonical(stored, LIMITS)).as("line %s", line.number())
+                    .isEqualTo(line.fields().get(1));
+        }
+    }
+
     @Test
     void theFunctionTableIsTheOneTheCaseFileListsForTheBrowser() {
         List<String> table = new ArrayList<>();

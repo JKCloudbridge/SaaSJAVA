@@ -67,14 +67,15 @@ class DefaultFillLifecycle implements FillLifecycle {
         // A fill-in is in fill format 3 from its first moment (RV1, ADR-0304), so it starts as the empty document of
         // its sheet; a tab that is not fillable takes no fill-in. The version itself is judged by the database when
         // the row is inserted (it must be the one in use).
-        Optional<FillStructure> pinned = versions.findGrid(ownerObject, ownerId, versionNo)
-                .map(found -> FillStructure.of(json.readTree(found.grid())));
-        if (pinned.map(structure -> !structure.fillable()).orElse(false)) {
+        Optional<FillStructures> pinned = versions.findGrid(ownerObject, ownerId, versionNo)
+                .map(found -> FillStructures.of(json.readTree(found.grid())));
+        if (pinned.map(structures -> !structures.takesFillIns()).orElse(false)) {
             throw refused("start", Reason.SHEET_NOT_FILLABLE);
         }
-        String sheetKey = pinned.map(FillStructure::sheetKey).orElse(SheetDocument.FIRST_KEY);
+        // One empty entry for each tab of the Revision that takes a fill-in (SH7, ADR-0264).
+        List<String> sheetKeys = pinned.map(FillStructures::fillableKeys).orElse(List.of(SheetDocument.FIRST_KEY));
         try {
-            store.insert(fillObject, fillId, ownerObject, ownerId, versionNo, sheetKey, actor);
+            store.insert(fillObject, fillId, ownerObject, ownerId, versionNo, sheetKeys, actor);
         } catch (DuplicateKeyException e) {
             // The lock makes this unreachable through this class; the unique index is the backstop.
             throw refused("start", Reason.ALREADY_STARTED);
@@ -104,8 +105,8 @@ class DefaultFillLifecycle implements FillLifecycle {
         if ("RETIRED".equals(pinned.row().status())) {
             throw refused("submit", Reason.VERSION_RETIRED);
         }
-        FillStructure structure = FillStructure.of(json.readTree(pinned.grid()));
-        FillDoc doc = validator.read(found.cells());
+        FillStructures structure = FillStructures.of(json.readTree(pinned.grid()));
+        FillCells doc = validator.read(found.cells());
         // What is stored passed the check when it was saved; the cells are judged again as complete, not as clean.
         List<FillValidator.Problem> missing = validator.completeness(structure, doc);
         if (!missing.isEmpty()) {
@@ -126,20 +127,27 @@ class DefaultFillLifecycle implements FillLifecycle {
      * The place of the first required attachment cell that names no file that still exists, or null (SH5, ADR-0254):
      * a file that is gone does not satisfy a required cell, whatever the cell still says.
      */
-    private String requiredFileGone(FillStructure structure, FillDoc doc, UUID fillId) {
-        List<String> named = FillValidator.attachmentIds(doc);
+    private String requiredFileGone(FillStructures structures, FillCells cells, UUID fillId) {
+        List<String> named = FillValidator.attachmentIds(cells);
         Set<String> present = new java.util.HashSet<>();
         if (!named.isEmpty()) {
             directory.existing(fillId, named.stream().map(UUID::fromString).toList())
                     .forEach(id -> present.add(id.toString()));
         }
-        for (int i = 0; i < doc.rows().size(); i++) {
-            FillDoc.Row row = doc.rows().get(i);
-            for (Map.Entry<String, Object> cell : row.cells().entrySet()) {
-                if (cell.getValue() instanceof List<?> files && files.stream().noneMatch(present::contains)
-                        && structure.effective(row.id(), cell.getKey()).required()) {
-                    return structure.isNamedRow(row.id()) ? "cells.rows." + row.id() + ".cells." + cell.getKey()
-                            : "cells.rows[" + i + "].cells." + cell.getKey();
+        for (FillStructure structure : structures.fillable()) {
+            FillDoc doc = cells.tab(structure.sheetKey());
+            if (doc == null) {
+                continue;
+            }
+            String prefix = structures.prefix(structure.sheetKey());
+            for (int i = 0; i < doc.rows().size(); i++) {
+                FillDoc.Row row = doc.rows().get(i);
+                for (Map.Entry<String, Object> cell : row.cells().entrySet()) {
+                    if (cell.getValue() instanceof List<?> files && files.stream().noneMatch(present::contains)
+                            && structure.effective(row.id(), cell.getKey()).required()) {
+                        return structure.isNamedRow(row.id()) ? prefix + ".rows." + row.id() + ".cells." + cell.getKey()
+                                : prefix + ".rows[" + i + "].cells." + cell.getKey();
+                    }
                 }
             }
         }
@@ -153,17 +161,23 @@ class DefaultFillLifecycle implements FillLifecycle {
         if (found.isEmpty()) {
             return false;
         }
-        FillStructure structure = structureOf(found.get().row());
-        if (structure == null) {
+        FillStructures structures = structureOf(found.get().row());
+        if (structures == null) {
             return false;
         }
         String id = fileId.toString();
-        for (FillDoc.Row row : validator.read(found.get().cells()).rows()) {
-            for (Map.Entry<String, Object> cell : row.cells().entrySet()) {
-                if (cell.getValue() instanceof List<?> files && files.contains(id)
-                        && files.stream().allMatch(id::equals)
-                        && structure.effective(row.id(), cell.getKey()).required()) {
-                    return true;
+        for (FillDoc doc : validator.read(found.get().cells()).tabs()) {
+            FillStructure structure = structures.of(doc.sheetKey());
+            if (structure == null) {
+                continue;
+            }
+            for (FillDoc.Row row : doc.rows()) {
+                for (Map.Entry<String, Object> cell : row.cells().entrySet()) {
+                    if (cell.getValue() instanceof List<?> files && files.contains(id)
+                            && files.stream().allMatch(id::equals)
+                            && structure.effective(row.id(), cell.getKey()).required()) {
+                        return true;
+                    }
                 }
             }
         }
@@ -178,36 +192,41 @@ class DefaultFillLifecycle implements FillLifecycle {
             return;
         }
         SheetFillStore.Row row = found.get().row();
-        FillStructure structure = structureOf(row);
-        if (structure == null) {
+        FillStructures structures = structureOf(row);
+        if (structures == null) {
             return;
         }
         String id = fileId.toString();
-        FillDoc doc = validator.read(found.get().cells());
-        List<FillDoc.Row> kept = new java.util.ArrayList<>();
+        FillCells before = validator.read(found.get().cells());
+        List<FillDoc> docs = new java.util.ArrayList<>();
         boolean changed = false;
-        for (FillDoc.Row one : doc.rows()) {
-            Map<String, Object> cells = new LinkedHashMap<>();
-            for (Map.Entry<String, Object> cell : one.cells().entrySet()) {
-                if (cell.getValue() instanceof List<?> files && files.contains(id)) {
-                    changed = true;
-                    List<String> rest = files.stream().map(String.class::cast).filter(file -> !id.equals(file))
-                            .toList();
-                    if (!rest.isEmpty()) {
-                        cells.put(cell.getKey(), rest);
+        for (FillDoc doc : before.tabs()) {
+            FillStructure structure = structures.of(doc.sheetKey());
+            List<FillDoc.Row> kept = new java.util.ArrayList<>();
+            for (FillDoc.Row one : doc.rows()) {
+                Map<String, Object> cells = new LinkedHashMap<>();
+                for (Map.Entry<String, Object> cell : one.cells().entrySet()) {
+                    if (cell.getValue() instanceof List<?> files && files.contains(id)) {
+                        changed = true;
+                        List<String> rest = files.stream().map(String.class::cast).filter(file -> !id.equals(file))
+                                .toList();
+                        if (!rest.isEmpty()) {
+                            cells.put(cell.getKey(), rest);
+                        }
+                    } else {
+                        cells.put(cell.getKey(), cell.getValue());
                     }
-                } else {
-                    cells.put(cell.getKey(), cell.getValue());
+                }
+                if (structure == null || !structure.isNamedRow(one.id()) || !cells.isEmpty()) {
+                    kept.add(new FillDoc.Row(one.id(), cells));
                 }
             }
-            if (!structure.isNamedRow(one.id()) || !cells.isEmpty()) {
-                kept.add(new FillDoc.Row(one.id(), cells));
-            }
+            docs.add(new FillDoc(doc.sheetKey(), kept));
         }
         if (!changed) {
             return;
         }
-        FillDoc next = new FillDoc(doc.sheetKey(), kept);
+        FillCells next = new FillCells(docs);
         String canonical = FillValidator.write(next);
         byte[] bytes = canonical.getBytes(java.nio.charset.StandardCharsets.UTF_8);
         FillValidator.Checked checked = new FillValidator.Checked(next, canonical, SheetGridWriter.sha256(bytes),
@@ -224,9 +243,9 @@ class DefaultFillLifecycle implements FillLifecycle {
         }
     }
 
-    private FillStructure structureOf(SheetFillStore.Row row) {
+    private FillStructures structureOf(SheetFillStore.Row row) {
         return versions.findGrid(row.ownerObject(), row.ownerId(), row.versionNo())
-                .map(pinned -> FillStructure.of(json.readTree(pinned.grid()))).orElse(null);
+                .map(pinned -> FillStructures.of(json.readTree(pinned.grid()))).orElse(null);
     }
 
     @Override
@@ -249,11 +268,14 @@ class DefaultFillLifecycle implements FillLifecycle {
         if (found.isEmpty()) {
             return Score.notCalculated();
         }
-        FillStructure structure = structureOf(found.get().row());
-        if (structure == null || structure.tab().score() == null) {
+        FillStructures structures = structureOf(found.get().row());
+        FillStructure marked = structures == null ? null : structures.scoreTab();
+        if (marked == null) {
             return Score.notMarked();
         }
-        return ScoreReading.of(structure, calculations.calculate(structure, validator.read(found.get().cells())));
+        Map<String, SheetCalculator.Outcome> answers = calculations.calculate(structures,
+                validator.read(found.get().cells()));
+        return ScoreReading.of(marked, answers == null ? null : answers.get(marked.sheetKey()));
     }
 
     @Override

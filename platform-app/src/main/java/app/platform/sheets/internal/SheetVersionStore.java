@@ -162,6 +162,61 @@ class SheetVersionStore {
             + "where tenant_id = :tenant and owner_object = :object and owner_id in (:owners) "
             + "and deleted_at is null group by owner_id";
 
+    // The tabs of a version (SH7, V100): a copy of facts of the grid, written in the transaction of the version.
+    private static final String INSERT_TAB = "insert into sheet_version_tab (tenant_id, owner_object, owner_id, "
+            + "version_no, sheet_key, tab_no, dimension, rows_mode, created_by, updated_by) values (:tenant, :object, "
+            + ":owner, :no, :key, :place, :dimension, :mode, :actor, :actor)";
+
+    private static final String COPY_TABS = "insert into sheet_version_tab (tenant_id, owner_object, owner_id, "
+            + "version_no, sheet_key, tab_no, dimension, rows_mode, created_by, updated_by) select tenant_id, "
+            + "owner_object, owner_id, :no, sheet_key, tab_no, dimension, rows_mode, :actor, :actor from "
+            + "sheet_version_tab where " + WHERE_OWNER + " and version_no = :base";
+
+    private static final String DELETE_TABS = "delete from sheet_version_tab where " + WHERE_OWNER
+            + " and version_no = :no";
+
+    private static final String SELECT_TABS = "select sheet_key, tab_no, dimension, rows_mode from sheet_version_tab "
+            + "where " + WHERE_OWNER + " and version_no = :no order by tab_no";
+
+    // Every key a version of the sheet ever stored (ED1): what the author's editor must not hand out again.
+    private static final String SELECT_USED_KEYS = "select distinct sheet_key from sheet_version_tab where "
+            + WHERE_OWNER + " order by sheet_key";
+
+    // The keys of a revision that was in use and that the latest revision in use no longer has (ED1, ADR-0305). A
+    // draft, a rejected or a withdrawn version has no revision number and takes no part.
+    private static final String SELECT_LEFT_OUT_KEYS = "select distinct t.sheet_key from sheet_version_tab t "
+            + "join sheet_version v on v.tenant_id = t.tenant_id and v.owner_object = t.owner_object "
+            + "and v.owner_id = t.owner_id and v.version_no = t.version_no and v.deleted_at is null "
+            + "where t.tenant_id = :tenant and t.owner_object = :object and t.owner_id = :owner "
+            + "and t.deleted_at is null and v.revision_no is not null and t.sheet_key not in ("
+            + "select l.sheet_key from sheet_version_tab l join sheet_version lv on lv.tenant_id = l.tenant_id "
+            + "and lv.owner_object = l.owner_object and lv.owner_id = l.owner_id and lv.version_no = l.version_no "
+            + "and lv.deleted_at is null where l.tenant_id = :tenant and l.owner_object = :object "
+            + "and l.owner_id = :owner and l.deleted_at is null and lv.revision_no = ("
+            + "select max(m.revision_no) from sheet_version m where m.tenant_id = :tenant "
+            + "and m.owner_object = :object and m.owner_id = :owner and m.deleted_at is null))";
+
+    /**
+     * The shape of one tab of a version, as the database keeps it.
+     *
+     * @param key the permanent key of the tab
+     * @param place the position in the list, from 1
+     * @param dimension 1 or 2
+     * @param rowsMode the rows mode name
+     */
+    record Tab(String key, int place, int dimension, String rowsMode) {
+
+        /** The tab as the validated document states it. */
+        static Tab of(int place, SheetDocument.Tab tab) {
+            return new Tab(tab.key(), place, tab.body().dimension(), tab.body().rowsMode().name());
+        }
+
+        /** The same key and the same shape (the place is the order of the list and is judged on its own). */
+        boolean sameShape(Tab other) {
+            return key.equals(other.key) && dimension == other.dimension && rowsMode.equals(other.rowsMode);
+        }
+    }
+
     private final JdbcClient jdbc;
     private final TenantContexts contexts;
 
@@ -286,35 +341,89 @@ class SheetVersionStore {
     }
 
     Row insert(String object, UUID owner, int versionNo, SheetGridValidator.Checked checked, UUID actor) {
-        return jdbc.sql(INSERT).param("tenant", tenant()).param("object", object).param("owner", owner)
+        Row row = jdbc.sql(INSERT).param("tenant", tenant()).param("object", object).param("owner", owner)
                 .param("no", versionNo).param("dimension", checked.grid().dimension())
                 .param("mode", checked.grid().rowsMode().name()).param("grid", checked.canonical())
                 .param("hash", checked.hash()).param("bytes", checked.bytes()).param("actor", actor)
                 .query(SheetVersionStore::map).single();
+        writeTabs(object, owner, versionNo, checked, actor);
+        return row;
     }
 
     /** The new draft made as a copy of another version, or empty when that version does not exist. */
     Optional<Row> insertCopy(String object, UUID owner, int versionNo, int base, UUID actor) {
-        return jdbc.sql(INSERT_COPY).param("tenant", tenant()).param("object", object).param("owner", owner)
-                .param("no", versionNo).param("base", base).param("actor", actor).query(SheetVersionStore::map)
-                .optional();
+        Optional<Row> row = jdbc.sql(INSERT_COPY).param("tenant", tenant()).param("object", object)
+                .param("owner", owner).param("no", versionNo).param("base", base).param("actor", actor)
+                .query(SheetVersionStore::map).optional();
+        row.ifPresent(made -> copyTabs(object, owner, versionNo, base, actor));
+        return row;
     }
 
     /** The new draft made as a copy of another version and held for an approval request. */
     Optional<Row> insertHeldCopy(String object, UUID owner, int versionNo, int base, UUID requestId, UUID actor) {
-        return jdbc.sql(INSERT_COPY_HELD).param("tenant", tenant()).param("object", object).param("owner", owner)
-                .param("no", versionNo).param("base", base).param("request", requestId).param("actor", actor)
-                .query(SheetVersionStore::map).optional();
+        Optional<Row> row = jdbc.sql(INSERT_COPY_HELD).param("tenant", tenant()).param("object", object)
+                .param("owner", owner).param("no", versionNo).param("base", base).param("request", requestId)
+                .param("actor", actor).query(SheetVersionStore::map).optional();
+        row.ifPresent(made -> copyTabs(object, owner, versionNo, base, actor));
+        return row;
     }
 
     /** The draft after the change, or empty when the version is not a draft or was changed since it was read. */
     Optional<Row> updateGrid(String object, UUID owner, int versionNo, long version,
             SheetGridValidator.Checked checked, UUID actor) {
-        return jdbc.sql(UPDATE_GRID).param("tenant", tenant()).param("object", object).param("owner", owner)
-                .param("no", versionNo).param("version", version).param("dimension", checked.grid().dimension())
-                .param("mode", checked.grid().rowsMode().name()).param("grid", checked.canonical())
-                .param("hash", checked.hash()).param("bytes", checked.bytes()).param("actor", actor)
-                .query(SheetVersionStore::map).optional();
+        Optional<Row> row = jdbc.sql(UPDATE_GRID).param("tenant", tenant()).param("object", object)
+                .param("owner", owner).param("no", versionNo).param("version", version)
+                .param("dimension", checked.grid().dimension()).param("mode", checked.grid().rowsMode().name())
+                .param("grid", checked.canonical()).param("hash", checked.hash()).param("bytes", checked.bytes())
+                .param("actor", actor).query(SheetVersionStore::map).optional();
+        if (row.isPresent()) {
+            // The tabs are replaced as a whole with the grid, in the same transaction (the database allows it only
+            // while the version is a draft).
+            jdbc.sql(DELETE_TABS).param("tenant", tenant()).param("object", object).param("owner", owner)
+                    .param("no", versionNo).update();
+            writeTabs(object, owner, versionNo, checked, actor);
+        }
+        return row;
+    }
+
+    /** The tabs of a version in the order of the list; empty for a version that has none stored. */
+    List<Tab> tabsOf(String object, UUID owner, int versionNo) {
+        return jdbc.sql(SELECT_TABS).param("tenant", tenant()).param("object", object).param("owner", owner)
+                .param("no", versionNo)
+                .query((rs, row) -> new Tab(rs.getString("sheet_key"), rs.getInt("tab_no"), rs.getInt("dimension"),
+                        rs.getString("rows_mode")))
+                .list();
+    }
+
+    /** Every tab key any version of the sheet has stored, in order: the author's editor never hands one out again. */
+    List<String> usedKeys(String object, UUID owner) {
+        return jdbc.sql(SELECT_USED_KEYS).param("tenant", tenant()).param("object", object).param("owner", owner)
+                .query((rs, row) -> rs.getString("sheet_key")).list();
+    }
+
+    /**
+     * The keys of tabs that a revision in use had and the latest revision in use no longer has (ED1, ADR-0305). A key
+     * is the identity of a tab in the report and in every fill-in pinned to an older revision, so it may not come back
+     * for a different tab.
+     */
+    List<String> leftOutKeys(String object, UUID owner) {
+        return jdbc.sql(SELECT_LEFT_OUT_KEYS).param("tenant", tenant()).param("object", object).param("owner", owner)
+                .query((rs, row) -> rs.getString("sheet_key")).list();
+    }
+
+    private void writeTabs(String object, UUID owner, int versionNo, SheetGridValidator.Checked checked, UUID actor) {
+        List<SheetDocument.Tab> sheets = checked.document().sheets();
+        for (int i = 0; i < sheets.size(); i++) {
+            Tab tab = Tab.of(i + 1, sheets.get(i));
+            jdbc.sql(INSERT_TAB).param("tenant", tenant()).param("object", object).param("owner", owner)
+                    .param("no", versionNo).param("key", tab.key()).param("place", tab.place())
+                    .param("dimension", tab.dimension()).param("mode", tab.rowsMode()).param("actor", actor).update();
+        }
+    }
+
+    private void copyTabs(String object, UUID owner, int versionNo, int base, UUID actor) {
+        jdbc.sql(COPY_TABS).param("tenant", tenant()).param("object", object).param("owner", owner)
+                .param("no", versionNo).param("base", base).param("actor", actor).update();
     }
 
     /**

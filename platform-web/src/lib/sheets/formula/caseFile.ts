@@ -111,6 +111,11 @@ export function same(expected: string, got: Value): boolean {
   return want === got;
 }
 
+/** A grid that also reaches other sheets of the template by their key (SH7, ADR-0264). */
+export function withSheets(own: Grid, others: Record<string, Grid>): Grid {
+  return { ...own, sheet: (key: string) => others[key] ?? null };
+}
+
 /** A grid over the cells of a case. */
 export function gridOf(cells: Map<string, Value>, bodyRows: string[] = []): Grid {
   const index = (id: string): number => Number(id.slice(1));

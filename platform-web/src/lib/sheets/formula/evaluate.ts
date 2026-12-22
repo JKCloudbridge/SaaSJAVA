@@ -60,28 +60,36 @@ export function evaluate(tree: Node, ownRow: string, grid: Grid, bounds: Bounds)
     if (isCells(v)) return v.cells.length === 1 ? (v.cells[0] ?? null) : E.VALUE;
     return v;
   };
-  const growing = (column: string): Raw => {
-    const body = grid.bodyRows();
+  /** The cells a reference reads: the formula's own sheet, or another sheet of the template (SH7); null when none. */
+  const gridOf = (ref: Extract<Node, { t: "ref" }>): Grid | null =>
+    ref.sheet === undefined ? grid : (grid.sheet?.(ref.sheet) ?? null);
+  /** The row a reference means: its own, else the formula's row (only on the formula's own sheet). */
+  const rowOfRef = (ref: Extract<Node, { t: "ref" }>): string | null => ref.row ?? (ref.sheet === undefined ? ownRow : null);
+  const growing = (cells: Grid, column: string): Raw => {
+    const body = cells.bodyRows();
     if (body.length === 0) return { cells: [] };
     const first = body[0] as string;
     const last = body[body.length - 1] as string;
-    const cells = grid.range(column, first, column, last);
-    tick(cells.length);
-    return { cells };
+    const found = cells.range(column, first, column, last);
+    tick(found.length);
+    return { cells: found };
   };
   const rangeOf = (node: Extract<Node, { t: "range" }>): Raw => {
-    const body = grid.bodyRows();
+    const there = gridOf(node.from);
+    if (there === null) return E.REF;
+    const body = there.bodyRows();
     const open = node.from.growing || node.to.growing;
     const rowOf = (end: typeof node.from, isStart: boolean): string | null => {
       if (end.growing) return body.length === 0 ? null : (body[isStart ? 0 : body.length - 1] as string);
-      return end.row ?? ownRow;
+      return rowOfRef(end);
     };
     const first = rowOf(node.from, true);
     const last = rowOf(node.to, false);
     if (open && (first === null || last === null)) return { cells: [] };
-    const cells = grid.range(node.from.column, first ?? ownRow, node.to.column, last ?? ownRow);
-    tick(cells.length);
-    return { cells };
+    if (first === null || last === null) return E.REF;
+    const found = there.range(node.from.column, first, node.to.column, last);
+    tick(found.length);
+    return { cells: found };
   };
 
   const ev = (node: Node): Raw => {
@@ -95,8 +103,13 @@ export function evaluate(tree: Node, ownRow: string, grid: Grid, bounds: Bounds)
         return node.value;
       case "group":
         return ev(node.inner);
-      case "ref":
-        return node.growing ? growing(node.column) : grid.cell(node.column, node.row ?? ownRow);
+      case "ref": {
+        const there = gridOf(node);
+        if (there === null) return E.REF;
+        if (node.growing) return growing(there, node.column);
+        const row = rowOfRef(node);
+        return row === null ? E.REF : there.cell(node.column, row);
+      }
       case "range":
         return rangeOf(node);
       case "neg":

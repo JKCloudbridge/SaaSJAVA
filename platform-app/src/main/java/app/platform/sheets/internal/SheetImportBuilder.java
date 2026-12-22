@@ -77,16 +77,61 @@ final class SheetImportBuilder {
      * @param firstBodyRow the row of the file, from zero, that became the first row of the sheet, or -1 when the
      *         sheet names no rows (the filler adds them); a place of the file is on the sheet's row
      *         {@code row - firstBodyRow + 1} and in the same column, because the table always starts at column A
+     * @param tabs each sheet of the document, in order (SH7); for a document of several sheets the totals above add
+     *         them up and the rest describe the first
      */
     record Report(int columns, int rows, int mergedAreas, List<ImportNote.Entry> notes, boolean firstRowLabels,
             boolean firstRowIsTitle, List<RawSheet.Worksheet> worksheets, int worksheet,
-            List<RawSheet.Place> embeddedFilePlaces, List<RawSheet.Place> unplacedBoxPlaces, int firstBodyRow) {
+            List<RawSheet.Place> embeddedFilePlaces, List<RawSheet.Place> unplacedBoxPlaces, int firstBodyRow,
+            List<TabReport> tabs) {
 
         /** The sheet's row number (from one) of a place of the file, or null when the place is not a row of it. */
         Integer sheetRow(RawSheet.Place place, int sheetRows) {
+            return sheetRow(place, firstBodyRow, sheetRows);
+        }
+
+        /** The sheet's row number (from one) of a place of the file, given where the sheet's rows start in the file. */
+        static Integer sheetRow(RawSheet.Place place, int firstBodyRow, int sheetRows) {
             int row = firstBodyRow < 0 ? -1 : place.row() - firstBodyRow + 1;
             return row >= 1 && row <= sheetRows ? row : null;
         }
+    }
+
+    /**
+     * What the person is told about one sheet of a document made from a workbook (SH7).
+     *
+     * @param key the key the sheet was given
+     * @param title the title it was given, or null when the worksheet's name could not be used
+     * @param worksheet the number of the worksheet among the visible ones, from zero
+     * @param dimension 2 when the sheet names its rows, 1 when the filler adds them
+     * @param columns the columns of the sheet
+     * @param rows the named rows of the sheet (0 when the filler adds the rows)
+     * @param mergedAreas the merged areas that came in
+     * @param firstRowLabels whether the first row names the columns in this sheet
+     * @param firstRowIsTitle whether the first row of its table is a title
+     * @param embeddedFilePlaces the cells where an embedded file stood that did not become an attachment cell
+     * @param unplacedBoxPlaces the cells where a check box stood that could not be made part of a cell
+     * @param firstBodyRow where the sheet's rows start in the worksheet, from zero, or -1
+     */
+    record TabReport(String key, String title, int worksheet, int dimension, int columns, int rows, int mergedAreas,
+            boolean firstRowLabels, boolean firstRowIsTitle, List<RawSheet.Place> embeddedFilePlaces,
+            List<RawSheet.Place> unplacedBoxPlaces, int firstBodyRow) {
+
+        @Override
+        public String toString() {
+            return "TabReport[redacted]";
+        }
+    }
+
+    /**
+     * One worksheet that is to become a sheet of the document (SH7).
+     *
+     * @param raw what the reader found
+     * @param key the key of the sheet
+     * @param dimension the shape of the sheet: 2 when the sheet names its rows, 1 when the filler adds them
+     * @param rowsMode the rows mode that goes with the dimension
+     */
+    record Source(RawSheet raw, String key, int dimension, RowsMode rowsMode) {
     }
 
     /**
@@ -101,6 +146,33 @@ final class SheetImportBuilder {
         @Override
         public String toString() {
             return "Built[redacted]";
+        }
+    }
+
+    /**
+     * The shape of a sheet: 2 when the sheet names its rows, 1 when the filler adds them, with the rows mode that goes
+     * with it (SH7: each sheet of a template has its own, kept by its key).
+     */
+    record Shape(int dimension, RowsMode rowsMode) {
+
+        /** The shape a new sheet is made in unless the person chooses otherwise: the sheet names its rows. */
+        static final Shape NAMED = new Shape(2, RowsMode.FIXED);
+
+        /** The shape where the filler adds all the rows. */
+        static final Shape ADDED = new Shape(1, RowsMode.REPEATABLE);
+    }
+
+    /**
+     * The document made from every worksheet of a workbook and its report (SH7).
+     *
+     * @param document the document of format version 2, not yet checked by the validator
+     * @param report what the person is told
+     */
+    record BuiltBook(SheetDocument document, Report report) {
+
+        @Override
+        public String toString() {
+            return "BuiltBook[redacted]";
         }
     }
 
@@ -126,62 +198,158 @@ final class SheetImportBuilder {
     }
 
     Built build(RawSheet raw, Options options) {
+        Frame frame = frame(raw, options.dimension(), options.rowsMode(), options.firstRowLabels());
+        FormulaImport.Result formulas = FormulaImport.convert(raw, frame.dimension2, frame.bodyStart, frame.maxRow,
+                frame.columns, frame.rowIds, frame.covered, formulaLimits);
+        return complete(frame, formulas, SHEET_KEY);
+    }
+
+    /**
+     * The document and its report for a workbook of several worksheets (SH7, ADR-0264). Every worksheet is laid out
+     * first, so that a formula of one can name a cell of another by identifier; then the formulas of all are read
+     * together and the sheets are made.
+     *
+     * @param sources the worksheets in the order of the tabs, at least one
+     * @param firstRowLabels whether the first row of each table names its columns; null lets the server decide for each
+     */
+    BuiltBook buildAll(List<Source> sources, Boolean firstRowLabels) {
+        List<Frame> frames = new ArrayList<>();
+        for (Source source : sources) {
+            frames.add(frame(source.raw(), source.dimension(), source.rowsMode(), firstRowLabels));
+        }
+        List<FormulaImport.Unit> units = new ArrayList<>();
+        for (int i = 0; i < frames.size(); i++) {
+            Frame frame = frames.get(i);
+            units.add(new FormulaImport.Unit(frame.raw, frame.dimension2, frame.bodyStart, frame.maxRow, frame.columns,
+                    frame.rowIds, frame.covered, sources.get(i).key(), sources.get(i).raw().fileName));
+        }
+        List<FormulaImport.Result> formulas = FormulaImport.convertAll(units, formulaLimits);
+        List<Built> built = new ArrayList<>();
+        for (int i = 0; i < frames.size(); i++) {
+            built.add(complete(frames.get(i), formulas.get(i), sources.get(i).key()));
+        }
+        // A title that another sheet's key spells would make two sheets of one name: the sheet is shown by its key.
+        Set<String> keys = new HashSet<>();
+        sources.forEach(source -> keys.add(source.key().toLowerCase(java.util.Locale.ROOT)));
+        List<Tab> tabs = new ArrayList<>();
+        for (int i = 0; i < built.size(); i++) {
+            Tab tab = built.get(i).document().sheets().get(0);
+            String title = tab.title();
+            boolean clash = title != null && keys.contains(title.toLowerCase(java.util.Locale.ROOT))
+                    && !title.equalsIgnoreCase(tab.key());
+            tabs.add(clash ? tab.withTitle(null) : tab);
+        }
+        ImportNote.Counts notes = new ImportNote.Counts();
+        List<TabReport> reports = new ArrayList<>();
+        int columns = 0;
+        int rows = 0;
+        int merged = 0;
+        for (int i = 0; i < built.size(); i++) {
+            Report one = built.get(i).report();
+            notes.addAll(sources.get(i).raw().notes);
+            columns += one.columns();
+            rows += one.rows();
+            merged += one.mergedAreas();
+            reports.add(new TabReport(tabs.get(i).key(), tabs.get(i).title(), sources.get(i).raw().worksheet,
+                    sources.get(i).dimension(), one.columns(), one.rows(), one.mergedAreas(), one.firstRowLabels(),
+                    one.firstRowIsTitle(), one.embeddedFilePlaces(), one.unplacedBoxPlaces(), one.firstBodyRow()));
+        }
+        Report first = built.get(0).report();
+        Report report = new Report(columns, rows, merged, notes.entries(), first.firstRowLabels(),
+                first.firstRowIsTitle(), first.worksheets(), -1, first.embeddedFilePlaces(),
+                first.unplacedBoxPlaces(), first.firstBodyRow(), reports);
+        return new BuiltBook(new SheetDocument(tabs), report);
+    }
+
+    /**
+     * What the sheet needs to know of its worksheet before its formulas are read: the table, the columns and the
+     * rows. Mutable only while the build runs.
+     */
+    private static final class Frame {
+        RawSheet raw;
+        Options options;
+        RawSheet.Extent extent;
+        boolean title;
+        boolean labels;
+        boolean dimension2;
+        int bodyStart;
+        int minRow;
+        int maxRow;
+        int maxColumn;
+        int bodyCount;
+        List<Column> columns;
+        List<String> rowIds = new ArrayList<>();
+        List<Line> lines = new ArrayList<>();
+        List<Merge> merges = new ArrayList<>();
+        Set<Long> covered = new HashSet<>();
+        List<RawSheet.Area> accepted = List.of();
+    }
+
+    private Frame frame(RawSheet raw, int dimension, RowsMode rowsMode, Boolean firstRowLabels) {
         if (raw.holdsNothing()) {
             throw new ImportRefusal("empty_file", "The file holds no text, so there is nothing to make a sheet "
                     + "from.");
         }
+        Frame f = new Frame();
+        f.raw = raw;
+        f.options = new Options(firstRowLabels, dimension, rowsMode);
         // The table is every cell with text or a border (FA14, ADR-0250): a bordered blank cell extends it, a blank
         // cell with no border does not.
-        RawSheet.Extent extent = raw.extent(true);
-        int minRow = extent.top();
-        int maxRow = extent.bottom();
-        int maxColumn = extent.right();
-        int columnCount = maxColumn + 1;
+        f.extent = raw.extent(true);
+        f.minRow = f.extent.top();
+        f.maxRow = f.extent.bottom();
+        f.maxColumn = f.extent.right();
+        int columnCount = f.maxColumn + 1;
         if (columnCount > limits.maxColumns()) {
             throw tooManyColumns(columnCount, limits.maxColumns());
         }
-        boolean title = isTitle(raw, extent);
-        boolean labels = options.firstRowLabels() == null ? !title : options.firstRowLabels();
-        boolean dimension2 = options.dimension() == 2;
-        int bodyStart = labels ? minRow + 1 : minRow;
-        int bodyCount = Math.max(0, maxRow - bodyStart + 1);
-        if (dimension2 && bodyCount > limits.maxRows()) {
-            throw new ImportRefusal("too_many_rows", "The file has " + bodyCount + " rows"
-                    + (labels ? " below the first" : "") + "; a sheet may have at most " + limits.maxRows() + ".");
+        f.title = isTitle(raw, f.extent);
+        f.labels = firstRowLabels == null ? !f.title : firstRowLabels;
+        f.dimension2 = dimension == 2;
+        f.bodyStart = f.labels ? f.minRow + 1 : f.minRow;
+        f.bodyCount = Math.max(0, f.maxRow - f.bodyStart + 1);
+        if (f.dimension2 && f.bodyCount > limits.maxRows()) {
+            throw new ImportRefusal("too_many_rows", "The file has " + f.bodyCount + " rows"
+                    + (f.labels ? " below the first" : "") + "; a sheet may have at most " + limits.maxRows() + ".");
         }
-        checkTexts(raw, labels, minRow, bodyStart, dimension2, limits.maxFixedTextChars());
+        checkTexts(raw, f.labels, f.minRow, f.bodyStart, f.dimension2, limits.maxFixedTextChars());
 
         ImportNote.Counts notes = raw.notes;
-        List<Column> columns = columns(raw, labels, minRow, columnCount);
-        List<String> rowIds = new ArrayList<>();
-        List<Line> lines = new ArrayList<>();
-        if (dimension2) {
-            for (int i = 0; i < bodyCount; i++) {
+        f.columns = columns(raw, f.labels, f.minRow, columnCount);
+        if (f.dimension2) {
+            for (int i = 0; i < f.bodyCount; i++) {
                 String id = BlankGrids.identifier("r");
-                rowIds.add(id);
-                lines.add(new Line(id, null, height(raw, bodyStart + i)));
+                f.rowIds.add(id);
+                f.lines.add(new Line(id, null, height(raw, f.bodyStart + i)));
             }
         } else {
             int dropped = 0;
             for (Integer row : raw.rows.keySet()) {
-                if (row >= bodyStart) {
+                if (row >= f.bodyStart) {
                     dropped++;
                 }
             }
             notes.add(ImportNote.ROWS_NOT_KEPT, dropped);
         }
-        List<Merge> merges = new ArrayList<>();
-        Set<Long> covered = new HashSet<>();
-        List<RawSheet.Area> accepted = List.of();
-        if (dimension2) {
-            accepted = merges(raw, bodyStart, maxRow, maxColumn, columns, rowIds, merges, covered, notes);
+        if (f.dimension2) {
+            f.accepted = merges(raw, f.bodyStart, f.maxRow, f.maxColumn, f.columns, f.rowIds, f.merges, f.covered,
+                    notes);
         } else {
             notes.add(ImportNote.MERGES_LEFT_OUT, raw.merges.size());
         }
+        return f;
+    }
+
+    private Built complete(Frame f, FormulaImport.Result formulas, String key) {
+        RawSheet raw = f.raw;
+        ImportNote.Counts notes = raw.notes;
+        boolean dimension2 = f.dimension2;
+        int bodyStart = f.bodyStart;
+        List<Column> columns = f.columns;
+        List<String> rowIds = f.rowIds;
+        Set<Long> covered = f.covered;
         Map<String, Cell> cells = new LinkedHashMap<>();
         Set<Long> captions = captionCells(raw);
-        FormulaImport.Result formulas = FormulaImport.convert(raw, dimension2, bodyStart, maxRow, columns, rowIds,
-                covered, formulaLimits);
         if (dimension2) {
             for (Map.Entry<Integer, TreeMap<Integer, RawSheet.Cell>> row : raw.rows.tailMap(bodyStart).entrySet()) {
                 for (Map.Entry<Integer, RawSheet.Cell> cell : row.getValue().entrySet()) {
@@ -208,23 +376,25 @@ final class SheetImportBuilder {
             }
         }
         if (dimension2) {
-            notes.add(ImportNote.BORDERED_BLANKS, blankBorderedCells(raw, bodyStart, accepted));
-            if (title && !labels) {
+            notes.add(ImportNote.BORDERED_BLANKS, blankBorderedCells(raw, bodyStart, f.accepted));
+            if (f.title && !f.labels) {
                 notes.add(ImportNote.TITLE_ROW);
             }
         }
-        SheetGrid grid = new SheetGrid(options.dimension(), options.rowsMode(), columns, List.of(), lines, cells,
-                merges);
+        SheetGrid grid = new SheetGrid(f.options.dimension(), f.options.rowsMode(), columns, List.of(), f.lines,
+                cells, f.merges);
         List<RawSheet.Place> unplaced = new ArrayList<>();
         List<RawSheet.Place> filesNotPlaced = new ArrayList<>();
-        Context context = new Context(raw, bodyStart, maxRow, maxColumn, rowIds, columns, cells, dimension2,
-                formulas, accepted, unplaced, new HashSet<>(), filesNotPlaced);
+        Context context = new Context(raw, f.bodyStart, f.maxRow, f.maxColumn, rowIds, columns, cells, dimension2,
+                formulas, f.accepted, unplaced, new HashSet<>(), filesNotPlaced, key);
         SheetDocument document = new SheetDocument(List.of(sheet(context, grid)));
         // A cell that became a Yes/No cell with a reason no longer holds its text: the body is the document's.
         grid = document.sheets().get(0).body();
-        return new Built(grid, document, new Report(columns.size(), lines.size(), merges.size(), notes.entries(),
-                labels, title, raw.worksheets, raw.worksheet, firstPlaces(filesNotPlaced), firstPlaces(unplaced),
-                dimension2 ? bodyStart : -1));
+        return new Built(grid, document, new Report(columns.size(), f.lines.size(), f.merges.size(), notes.entries(),
+                f.labels, f.title, raw.worksheets, raw.worksheet, firstPlaces(filesNotPlaced), firstPlaces(unplaced),
+                dimension2 ? bodyStart : -1, List.of(new TabReport(key, raw.title, Math.max(0, raw.worksheet),
+                        f.options.dimension(), columns.size(), f.lines.size(), f.merges.size(), f.labels, f.title,
+                        firstPlaces(filesNotPlaced), firstPlaces(unplaced), dimension2 ? bodyStart : -1))));
     }
 
     private static List<RawSheet.Place> firstPlaces(List<RawSheet.Place> places) {
@@ -443,11 +613,12 @@ final class SheetImportBuilder {
      * @param unplaced where a check box stood that could not be made part of a cell, filled by the build
      * @param prompted the cell keys whose text became the prompt of a Yes/No cell with a reason, filled by the build
      * @param filesNotPlaced where an embedded file stood that did not become an attachment cell, filled by the build
+     * @param sheetKey the key the sheet is given in the document
      */
     private record Context(RawSheet raw, int bodyStart, int maxRow, int maxColumn, List<String> rowIds,
             List<Column> columns, Map<String, Cell> cells, boolean named, FormulaImport.Result formulas,
             List<RawSheet.Area> areas, List<RawSheet.Place> unplaced, Set<String> prompted,
-            List<RawSheet.Place> filesNotPlaced) {
+            List<RawSheet.Place> filesNotPlaced, String sheetKey) {
 
         String key(int row, int column) {
             return rowIds.get(row - bodyStart) + ":" + columns.get(column).id();
@@ -501,8 +672,9 @@ final class SheetImportBuilder {
         Freeze freeze = freeze(context, grid);
         Print print = raw.print == null ? null : new Print(raw.print.paper(), raw.print.orientation(),
                 raw.print.fitToWidth(), raw.print.repeatHeaderRows());
-        return new Tab(SHEET_KEY, raw.title, true, freeze, print, inputs, withoutPrompts(grid, context.prompted()),
-                looks, links, conditions).withFormulas(context.formulas().cells(), context.formulas().columns());
+        return new Tab(context.sheetKey(), raw.title, true, freeze, print, inputs,
+                withoutPrompts(grid, context.prompted()), looks, links, conditions)
+                .withFormulas(context.formulas().cells(), context.formulas().columns());
     }
 
     /** The body with the cells whose text became a prompt left empty: the prompt lives in the stated input cell. */

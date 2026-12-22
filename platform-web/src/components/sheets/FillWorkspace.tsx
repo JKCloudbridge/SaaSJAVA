@@ -7,25 +7,34 @@ import {
   getFill,
   useFill,
   useFillCalculation,
+  useFillTabs,
+  useOtherFillAnswers,
   type FillOwner,
   type FillSummary,
   type FillView,
 } from "@/lib/sheets/fillApi";
 import {
   answersByCell,
-  fromApiFill,
+  displayDoc,
   hasFormulas,
   isInputCell,
   previewAnswers,
-  problemsByCell,
-  reapplyFill,
   toApiFill,
 } from "@/lib/sheets/fillModel";
+import {
+  emptyFill,
+  initialFillSet,
+  problemsByCellOfTab,
+  reapplyFillSet,
+  tabsWithProblems,
+  type FillSet,
+} from "@/lib/sheets/fillSet";
+import { chooseTab, fillTags, tabLabel, versionTags, type StripTab } from "@/lib/sheets/tabStrip";
+import { tabDocs } from "@/lib/sheets/tabs";
 import { specOf } from "@/lib/sheets/formula/edit";
 import { fillStatusTag, fillStatusWords, versionWords } from "@/lib/sheets/fillTags";
-import type { FillDoc } from "@/lib/sheets/fillTypes";
 import { problemsFromFields } from "@/lib/sheets/hints";
-import type { GridDoc, Problem } from "@/lib/sheets/types";
+import type { Problem } from "@/lib/sheets/types";
 import { promptOf } from "@/lib/sheets/look/display";
 import { ChoiceDialog } from "./ChoiceField";
 import { AttachmentDialog } from "./AttachmentDialog";
@@ -36,7 +45,9 @@ import { SheetGrid } from "./SheetGrid";
 import { FillRefusal } from "./FillRefusal";
 import { FillViewPage } from "./FillViewPage";
 import type { EditAs } from "@/lib/sheets/fillModel";
-import { useFillEditor } from "./useFillEditor";
+import { useFillSetEditor, type FillTabSpec } from "./useFillEditor";
+import type { PrintTab } from "./SheetPrintView";
+import { SheetTabStrip, stripTabId } from "./SheetTabStrip";
 import { useNarrowScreen } from "./useNarrowScreen";
 import { FillToolbar } from "./FillToolbar";
 import { useFillAutosave } from "./useFillAutosave";
@@ -88,6 +99,13 @@ export interface FillWorkspaceProps {
    * page's tabs. Without it the strip is drawn above the sheet; `null` draws it nowhere (the sheet's tab is not open).
    */
   toolbarSlot?: HTMLElement | null;
+  /**
+   * The key of the tab that is open, when the page keeps it in the address (`?sheet=<key>`, SH7) so that a link opens it and
+   * Back returns to the one before. Left out, the workspace keeps the choice itself. An unknown key opens the first tab.
+   */
+  sheet?: string;
+  /** Told when the person chooses another tab; the page writes it in the address. */
+  onSheet?(key: string): void;
 }
 
 /**
@@ -112,6 +130,8 @@ export function FillWorkspace({
   registerBeforeDecision,
   footer,
   toolbarSlot,
+  sheet,
+  onSheet,
 }: FillWorkspaceProps) {
   const owner = useMemo<FillOwner>(() => ({ object: given.object, id: given.id }), [given.object, given.id]);
   const [dirty, setDirty] = useState(false);
@@ -168,6 +188,8 @@ export function FillWorkspace({
       registerBeforeDecision={registerBeforeDecision}
       footer={footer}
       toolbarSlot={toolbarSlot}
+      sheet={sheet}
+      onSheet={onSheet}
       onReload={() => setRefresh((n) => n + 1)}
     />
   );
@@ -187,9 +209,13 @@ function FillPane({
   registerBeforeDecision,
   footer,
   toolbarSlot,
+  sheet,
+  onSheet,
 }: {
   footer: FillWorkspaceProps["footer"];
   toolbarSlot: FillWorkspaceProps["toolbarSlot"];
+  sheet: FillWorkspaceProps["sheet"];
+  onSheet: FillWorkspaceProps["onSheet"];
   owner: FillOwner;
   label: string;
   view: FillView;
@@ -202,9 +228,22 @@ function FillPane({
   registerLeave: FillWorkspaceProps["registerLeave"];
   registerBeforeDecision: FillWorkspaceProps["registerBeforeDecision"];
 }) {
-  const grid = useMemo<GridDoc>(() => fromApi(view.grid), [view.grid]);
-  const initial = useMemo<FillDoc>(() => fromApiFill(view.cells), [view.cells]);
-  const editor = useFillEditor(grid, initial, view.limits, view.editAs as EditAs);
+  // Every tab of the template the fill-in is pinned to (SH7): the open one is edited, the others are kept as they are.
+  const tabList = useMemo(() => tabDocs(fromApi(view.grid)), [view.grid]);
+  const specs = useMemo<FillTabSpec[]>(
+    () => tabList.map((one) => ({ key: one.key, grid: one.doc, fillable: one.fillable })),
+    [tabList],
+  );
+  const initial = useMemo<FillSet>(() => initialFillSet(view.cells, specs), [view.cells, specs]);
+  const [ownSheet, setOwnSheet] = useState<string | undefined>(undefined);
+  const current = chooseTab(
+    specs.map((one) => one.key),
+    sheet ?? ownSheet,
+  );
+  const chooseSheet = (key: string) => (onSheet ? onSheet(key) : setOwnSheet(key));
+  const editor = useFillSetEditor(specs, initial, view.limits, view.editAs as EditAs, current);
+  const grid = editor.grid;
+  const several = specs.length > 1;
   const narrow = useNarrowScreen();
   const [tab, setTab] = useState<"form" | "grid">(narrow ? "form" : "grid");
   const [summary, setSummary] = useState(view.fill);
@@ -214,12 +253,18 @@ function FillPane({
   const [viewing, setViewing] = useState(false);
   // The cell whose own popup is open in the grid (SH5.1): a Yes/No cell with a reason, or an attachment cell.
   const [popup, setPopup] = useState<{ rowId: string; columnId: string; kind: "choice" | "files" } | null>(null);
-  const [refused, setRefused] = useState<{ sent: FillDoc; problems: Problem[]; message: string; stale: boolean } | null>(
+  const [refused, setRefused] = useState<{ sent: FillSet; problems: Problem[]; message: string; stale: boolean } | null>(
     null,
   );
   const tabs = useId();
 
   const readOnly = !view.canEdit;
+  // What the server says about each tab (SH7): the counts on the strip, and whether this tab may be typed in now.
+  const serverTabs = useFillTabs(owner, summary.version, specs.length > 1);
+  const tabNow = serverTabs?.find((one) => one.key === editor.tabKey);
+  const openSpec = specs.find((one) => one.key === editor.tabKey);
+  // A tab that takes no fill-in, or holds nothing for the person's class, is read only here even when the fill-in is not.
+  const readOnlyHere = readOnly || tabNow?.editable === false || openSpec?.fillable === false;
   const tag = fillStatusTag(summary.status);
   const sheetWords = versionWords(summary.versionNo, view.fill.versionStatus);
   const { dirty } = editor;
@@ -245,12 +290,20 @@ function FillPane({
   const refusedWords = useRef("");
   const showing = refused;
   const targets = useMemo(
-    () => (showing ? problemsByCell(grid, showing.sent, showing.problems) : null),
-    [grid, showing],
+    () => (showing ? problemsByCellOfTab(editor.grids, showing.sent, showing.problems, editor.tabKey) : null),
+    [editor.grids, editor.tabKey, showing],
+  );
+  const placeTabs = useMemo(
+    () => tabList.map((one) => ({ key: one.key, name: one.name, grid: one.doc })),
+    [tabList],
+  );
+  const refusedTabs = useMemo(
+    () => (showing ? tabsWithProblems(showing.sent, showing.problems) : new Set<string>()),
+    [showing],
   );
 
   const autosave = useFillAutosave({
-    owner, grid, fill: editor.fill, initial, version: summary.version, dirty,
+    owner, grids: editor.grids, fill: editor.set, initial, version: summary.version, dirty,
     enabled: !readOnly && !summary.archivedAt && (summary.status === "DRAFT" || summary.status === "RETURNED"),
     accepted: (sent, result) => {
       setSummary(result);
@@ -270,11 +323,21 @@ function FillPane({
   const { saving, saved } = autosave;
   // The server's answers of the formulas (SH5): asked for again after every save. The row an answer belongs to is read
   // from the cells as they were saved, because that is the document the server calculated.
-  const { answer: calculation, pending } = useFillCalculation(owner, summary.version, hasFormulas(grid));
+  const { answer: calculation, pending } = useFillCalculation(
+    owner,
+    summary.version,
+    hasFormulas(grid),
+    several ? editor.tabKey : undefined,
+  );
   const answers = useMemo(
     () =>
       calculation
-        ? answersByCell(calculation, toApiFill(grid, autosave.baseline.current).rows.map((row) => row.id))
+        ? answersByCell(
+            calculation,
+            toApiFill(grid, autosave.baseline.current.fills[editor.tabKey] ?? emptyFill(editor.tabKey)).rows.map(
+              (row) => row.id,
+            ),
+          )
         : null,
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the baseline is a ref read once when an answer arrives
     [calculation, grid],
@@ -283,9 +346,20 @@ function FillPane({
   // the browser's own answers are drawn (SH5.1). They come from the cells as they are and the server's table of functions,
   // and they are only a preview: the server calculates again at every save and its answers replace them.
   const spec = useMemo(() => specOf(editor.limits.formulas), [editor.limits.formulas]);
+  // The other tabs are given to the preview so that a formula that reads one of them is calculated, as the server does.
   const preview = useMemo(
-    () => (dirty || pending ? previewAnswers(grid, editor.fill, spec) : null),
-    [dirty, pending, grid, editor.fill, spec],
+    () =>
+      dirty || pending
+        ? previewAnswers(
+            grid,
+            editor.fill,
+            spec,
+            specs
+              .filter((one) => one.key !== editor.tabKey)
+              .map((one) => ({ key: one.key, grid: one.grid, fill: editor.set.fills[one.key] ?? emptyFill(one.key) })),
+          )
+        : null,
+    [dirty, pending, grid, editor.fill, editor.set, editor.tabKey, specs, spec],
   );
   const shown = dirty || pending ? preview : answers;
   // Taking a file off changes the stored cells on the server, so the page reads the fill-in again afterwards; what was
@@ -293,10 +367,10 @@ function FillPane({
   const afterRemove = async () => {
     const answer = await getFill(owner);
     if (!answer.ok) {
-      setRefused((held) => held ?? { sent: editor.fill, problems: [], message: answer.failure.message, stale: false });
+      setRefused((held) => held ?? { sent: editor.set, problems: [], message: answer.failure.message, stale: false });
       return;
     }
-    const remote = fromApiFill(answer.data.cells);
+    const remote = initialFillSet(answer.data.cells, specs);
     autosave.rebase(remote, answer.data.fill.version);
     editor.reset(remote);
     setSummary(answer.data.fill);
@@ -330,8 +404,8 @@ function FillPane({
       setRefused((held) => held && { ...held, message: "This fill-in can no longer be edited. Your changes are kept here." });
       return;
     }
-    const remote = fromApiFill(answer.data.cells);
-    const reapplied = reapplyFill(autosave.baseline.current, editor.fill, remote, grid);
+    const remote = initialFillSet(answer.data.cells, specs);
+    const reapplied = reapplyFillSet(editor.grids, autosave.baseline.current, editor.set, remote);
     autosave.rebase(remote, answer.data.fill.version);
     editor.reset(remote);
     editor.reapply(reapplied);
@@ -460,8 +534,62 @@ function FillPane({
 
   // The notice of a refused save: under the strip on the Sheet tab, and on the View page while that is open (SH_6).
   const refusalNotice = showing ? (
-    <FillRefusal grid={grid} refusal={showing} onReload={onReload} onReloadAndReapply={() => void reloadAndReapply()} />
+    <FillRefusal tabs={placeTabs} refusal={showing} onReload={onReload} onReloadAndReapply={() => void reloadAndReapply()} />
   ) : null;
+
+  // The tabs under the sheet (SH7), with what the server says about each; a template of one tab has none.
+  const stripTabs: StripTab[] = tabList.map((one) => {
+    const server = serverTabs?.find((found) => found.key === one.key);
+    return {
+      key: one.key,
+      name: server ? tabLabel(server) : one.name,
+      tags: server
+        ? fillTags(server, refusedTabs.has(one.key))
+        : versionTags({ key: one.key, fillable: one.fillable, reviewer: false }),
+    };
+  });
+  const asTabs = several && !narrow;
+  const panelId = `${tabs}-sheet`;
+  const stripFor = (id: string) =>
+    several ? (
+      <SheetTabStrip
+        tabs={stripTabs}
+        current={editor.tabKey}
+        onChange={chooseSheet}
+        label="Sheets of the template"
+        prefix={tabs}
+        panelId={id}
+        narrow={narrow}
+      />
+    ) : null;
+  // The print view draws every tab (SH7): the open one as it is shown, the others with the server's answers of the saved
+  // fill-in, asked for only while the print view is open.
+  const [printing, setPrinting] = useState(false);
+  const otherKeys = useMemo(
+    () => specs.filter((one) => one.key !== editor.tabKey).map((one) => one.key),
+    [specs, editor.tabKey],
+  );
+  const otherAnswers = useOtherFillAnswers(owner, summary.version, otherKeys, printing && several);
+  const printTabs = useMemo<PrintTab[] | undefined>(() => {
+    if (!several) {
+      return undefined;
+    }
+    return specs.map((one) => {
+      const fill = editor.set.fills[one.key] ?? emptyFill(one.key);
+      const name = stripTabs.find((found) => found.key === one.key)?.name ?? one.key;
+      if (one.key === editor.tabKey) {
+        return { key: one.key, name, doc: editor.doc, answers: shown ?? undefined };
+      }
+      const calculation = otherAnswers[one.key];
+      return {
+        key: one.key,
+        name,
+        doc: displayDoc(one.grid, fill),
+        answers: calculation ? answersByCell(calculation, toApiFill(one.grid, fill).rows.map((row) => row.id)) : undefined,
+      };
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the strip's names are made from the same inputs
+  }, [several, specs, editor.set, editor.tabKey, editor.doc, shown, otherAnswers, serverTabs]);
 
   // The cell that is filled through its own popup is opened from the Sheet tab and from the View page alike.
   const openPopup = (rowId: string, columnId: string): boolean => {
@@ -544,11 +672,22 @@ function FillPane({
 
       {/* The View page is a modal over the tab: the tab stays mounted (nothing typed is lost) but is out of reach. */}
       <div inert={viewing}>
+      {narrow || tab === "form" ? stripFor(panelId) : null}
+      <div
+        role={asTabs ? "tabpanel" : undefined}
+        id={several ? panelId : undefined}
+        aria-labelledby={asTabs ? stripTabId(tabs, editor.tabKey) : undefined}
+      >
+      {tabNow?.note ? (
+        <p className="hint" role="note" data-testid="fill-tab-note">
+          {tabNow.note}
+        </p>
+      ) : null}
       {tab === "form" ? (
         <div role="tabpanel" id={`${tabs}-form`} aria-labelledby={`${tabs}-form-tab`}>
           <FillForm
             editor={editor}
-            readOnly={readOnly}
+            readOnly={readOnlyHere}
             problems={targets?.cells ?? new Map()}
             answers={shown}
             footer={stamp}
@@ -568,11 +707,11 @@ function FillPane({
                 {narrowNote}
               </p>
             ) : null}
-            <FillToolbar editor={editor} readOnly={readOnly || narrow} />
+            <FillToolbar editor={editor} readOnly={readOnlyHere || narrow} />
             <SheetGrid
               liveInput
               editor={editor}
-              readOnly={readOnly || narrow}
+              readOnly={readOnlyHere || narrow}
               canEditCell={editor.canEditCell}
               formulaAnswers={shown?.text}
               formulaKinds={shown?.kinds}
@@ -581,13 +720,15 @@ function FillPane({
               openCell={openPopup}
             />
             <p className="hint">
-              {readOnly
+              {readOnlyHere
                 ? "Arrow keys move; Ctrl+C copies."
                 : "Arrow keys move, type or press Enter to fill a cell, Delete clears it. Cells with fixed text from the sheet cannot be typed into. Ctrl+Z undoes."}
             </p>
           </div>
         </div>
       )}
+      </div>
+      {!narrow && tab === "grid" ? stripFor(panelId) : null}
       </div>
       {viewing ? null : popups}
       {viewing ? (
@@ -596,7 +737,7 @@ function FillPane({
           label={label}
           stamp={stamp}
           answers={shown}
-          readOnly={readOnly || narrow}
+          readOnly={readOnlyHere || narrow}
           reviewer={view.editAs === "REVIEWER"}
           dirty={dirty}
           saving={saving}
@@ -607,6 +748,9 @@ function FillPane({
           onSave={save}
           onBack={() => setViewing(false)}
           openCell={openPopup}
+          strip={stripFor(`${tabs}-view`)}
+          printTabs={printTabs}
+          onPrinting={setPrinting}
         />
       ) : null}
     </div>

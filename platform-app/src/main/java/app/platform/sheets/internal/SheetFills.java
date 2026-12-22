@@ -10,6 +10,8 @@ import app.platformapi.ErrorCode;
 import app.platformapi.SheetCalculationView;
 import app.platformapi.SheetFillLimitsView;
 import app.platformapi.SheetFillSummaryView;
+import app.platformapi.SheetFillTabView;
+import app.platformapi.SheetFillTabsView;
 import app.platformapi.SheetFillView;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -85,9 +87,54 @@ class SheetFills {
         this.directory = directory;
     }
 
+    /** What the caller may do with a fill-in and what it holds, read once for the view and for the tabs. */
+    private record Loaded(SheetFillStore.Row row, SheetVersionStore.WithGrid pinned, String cells, FillStructures shape,
+            boolean canEdit, boolean correction, String editAs) {
+    }
+
     /** One fill-in with the version of the sheet it is pinned to and its cells. */
     @Transactional(readOnly = true)
     SheetFillView get(String fillObject, UUID fillId) {
+        Loaded loaded = load(fillObject, fillId);
+        return new SheetFillView(summary(loaded.row(), loaded.pinned().row().status(), submitter(loaded.row())),
+                json.readValue(loaded.pinned().grid(), DOCUMENT), json.readValue(loaded.cells(), DOCUMENT),
+                loaded.canEdit(), loaded.correction(), limits(), loaded.editAs());
+    }
+
+    /**
+     * What the server says about each tab of a fill-in (SH7): the title, whether the tab takes a fill-in, how many
+     * required values it still lacks, whether the reviewer types in it, and whether the caller may type in it now, with
+     * the reason when the reason is the tab's own. Who may read it is the rule of {@link #get}; the counts follow the
+     * cells as they are stored, so they are asked for again after every save.
+     */
+    @Transactional(readOnly = true)
+    SheetFillTabsView tabs(String fillObject, UUID fillId) {
+        Loaded loaded = load(fillObject, fillId);
+        Map<String, Integer> missing = validator.requiredEmptyCounts(loaded.shape(), validator.read(loaded.cells()));
+        List<SheetFillTabView> out = new ArrayList<>();
+        for (SheetDocument.Tab tab : SheetDocumentReader.read(json.readTree(loaded.pinned().grid())).sheets()) {
+            FillStructure structure = loaded.shape().of(tab.key());
+            boolean reviewer = structure != null && FillClassRules.hasReviewerCells(structure);
+            boolean editable = loaded.canEdit() && structure != null;
+            String note = null;
+            if (structure == null) {
+                note = "This sheet is for information. Nothing in it is filled in.";
+            } else if (loaded.canEdit() && "REVIEWER".equals(loaded.editAs()) && !reviewer) {
+                editable = false;
+                note = "Nothing on this sheet is meant for the reviewer.";
+            } else if (loaded.canEdit() && "FILLER".equals(loaded.editAs())
+                    && !FillClassRules.hasFillerCells(structure)) {
+                editable = false;
+                note = "Only the reviewer fills in this sheet.";
+            }
+            int lacking = structure == null ? 0 : missing.getOrDefault(tab.key(), 0).intValue();
+            out.add(new SheetFillTabView(tab.key(), tab.title(), structure != null, lacking, reviewer, editable,
+                    note));
+        }
+        return new SheetFillTabsView(out);
+    }
+
+    private Loaded load(String fillObject, UUID fillId) {
         Optional<FillOwners.Reach> reach = owners.reachIfReadable(fillObject, fillId);
         FillOwners.Caller caller = owners.caller(fillObject);
         SheetFillStore.WithCells found = store.findCells(fillObject, fillId)
@@ -104,7 +151,7 @@ class SheetFills {
         boolean canEdit = false;
         boolean correction = false;
         String editAs = null;
-        FillStructure shape = FillStructure.of(json.readTree(pinned.grid()));
+        FillStructures shape = FillStructures.of(json.readTree(pinned.grid()));
         // The cells of an archived fill-in are read back from the object store and are read-only (ADR-0193).
         String cells = row.archived() ? archive.read(row) : found.cells();
         if (reach.isPresent() && reach.get().canChange() && !row.archived()) {
@@ -117,22 +164,23 @@ class SheetFills {
                 editAs = "CORRECTOR";
             }
         }
-        if (!canEdit && asked && !row.archived() && FillClassRules.hasReviewerCells(shape)) {
+        if (!canEdit && asked && !row.archived() && shape.hasReviewerCells()) {
             // The person asked to review fills the cells of the reviewer's class while the review is pending (SH5).
             canEdit = true;
             editAs = "REVIEWER";
         }
-        return new SheetFillView(summary(row, pinned.row().status(), submitter(row)),
-                json.readValue(pinned.grid(), DOCUMENT),
-                json.readValue(cells, DOCUMENT), canEdit, correction, limits(), editAs);
+        return new Loaded(row, pinned, cells, shape, canEdit, correction, editAs);
     }
 
     /**
-     * The answers of the formulas of a fill-in, calculated now from the version it is pinned to and its cells (SH5).
+     * The answers of the formulas of one sheet of a fill-in, calculated now from the version it is pinned to and its
+     * cells (SH5); the sheets are calculated together, so a formula that reads another sheet has its answer (SH7).
      * Who may read it is the rule of {@link #get}; nothing is stored.
+     *
+     * @param sheet the key of the sheet whose answers are wanted, or null for the first sheet that is filled in
      */
     @Transactional(readOnly = true)
-    SheetCalculationView calculation(String fillObject, UUID fillId) {
+    SheetCalculationView calculation(String fillObject, UUID fillId, String sheet) {
         Optional<FillOwners.Reach> reach = owners.reachIfReadable(fillObject, fillId);
         FillOwners.Caller caller = owners.caller(fillObject);
         SheetFillStore.WithCells found = store.findCells(fillObject, fillId)
@@ -145,9 +193,14 @@ class SheetFills {
         }
         SheetVersionStore.WithGrid pinned = versions.findGrid(row.ownerObject(), row.ownerId(), row.versionNo())
                 .orElseThrow(() -> ApiException.notFound(NO_FILL));
-        FillStructure structure = FillStructure.of(json.readTree(pinned.grid()));
+        FillStructures structures = FillStructures.of(json.readTree(pinned.grid()));
+        String key = sheet != null ? sheet
+                : structures.fillable().isEmpty() ? null : structures.fillable().get(0).sheetKey();
+        if (key == null || !structures.hasTab(key)) {
+            throw ApiException.notFound(NO_FILL);
+        }
         String cells = row.archived() ? archive.read(row) : found.cells();
-        return calculations.view(structure, validator.read(cells));
+        return calculations.view(structures, validator.read(cells), key);
     }
 
     /**
@@ -200,30 +253,29 @@ class SheetFills {
             throw new ApiException(ErrorCode.CONFLICT, "The sheet this fill-in was made for is retired, so the "
                     + "fill-in can no longer be changed.");
         }
-        FillStructure structure = FillStructure.of(json.readTree(pinned.grid()));
-        SheetGrid grid = structure.grid();
+        FillStructures structure = FillStructures.of(json.readTree(pinned.grid()));
         FillValidator.Result result = validator.check(raw, structure);
         if (!result.accepted()) {
             changes.refused("save", "invalid");
             throw ApiException.validation(places(result.problems()));
         }
         FillValidator.Checked checked = result.checked();
-        refuseUnknownFiles(fillId, checked.doc());
-        FillDoc stored = validator.read(store.findCells(fillObject, fillId).orElseThrow().cells());
+        refuseUnknownFiles(fillId, checked.cells(), structure);
+        FillCells stored = validator.read(store.findCells(fillObject, fillId).orElseThrow().cells());
         // Who writes which cells (SH5): what differs from the stored cells must be of the writer's own class. A
         // person who holds an open task and changes only the reviewer's cells makes the reviewer's counted edit; a
         // person who may override the lock may correct any input cell, as before.
         boolean review = false;
         if (!correction) {
-            refuseOtherClass(FillClassRules.violations(structure, stored, checked.doc(),
+            refuseOtherClass(FillClassRules.violations(structure, stored, checked.cells(),
                     SheetDocument.InputClass.FILLER));
-        } else if (asked && FillClassRules.violations(structure, stored, checked.doc(),
+        } else if (asked && FillClassRules.violations(structure, stored, checked.cells(),
                 SheetDocument.InputClass.REVIEWER).isEmpty()) {
             review = true;
         }
         if (correction && !review && !mayCorrect) {
             if (asked) {
-                refuseOtherClass(FillClassRules.violations(structure, stored, checked.doc(),
+                refuseOtherClass(FillClassRules.violations(structure, stored, checked.cells(),
                         SheetDocument.InputClass.REVIEWER));
             }
             changes.refused("save", "sent");
@@ -232,7 +284,7 @@ class SheetFills {
         }
         if (correction) {
             // A fill-in that was sent must stay a complete one: an edit cannot take a required value away.
-            List<FillValidator.Problem> incomplete = validator.completeness(structure, checked.doc());
+            List<FillValidator.Problem> incomplete = validator.completeness(structure, checked.cells());
             if (!incomplete.isEmpty()) {
                 changes.refused("save", "incomplete");
                 throw ApiException.validation(places(incomplete));
@@ -256,10 +308,11 @@ class SheetFills {
             }
             throw new ApiException(ErrorCode.CONCURRENT_MODIFICATION);
         }
-        if (!FillValues.reportableColumns(grid).isEmpty()) {
+        if (structure.fillable().stream().anyMatch(one -> !FillValues.reportableColumns(one.grid()).isEmpty())) {
             // In the transaction of the save: the copy a report reads is never ahead of or behind the cells (ADR-0193).
+            // Every sheet is copied in one replacement, so the copy is never a mixture of two saves.
             valueStore.replace(fillObject, fillId, current.ownerObject(), current.ownerId(), current.versionNo(),
-                    FillValues.of(grid, checked.doc(), reportableAnswers(structure, checked.doc())), actor);
+                    reportableValues(structure, checked.cells()), actor);
         }
         if (review) {
             changes.reviewEdited(actor, fillObject, fillId, saved.version(), checked);
@@ -282,15 +335,15 @@ class SheetFills {
     }
 
     /** A cell may name only a file that is on this fill-in's header: asked of the file directory, never trusted. */
-    private void refuseUnknownFiles(UUID fillId, FillDoc doc) {
-        List<String> named = FillValidator.attachmentIds(doc);
+    private void refuseUnknownFiles(UUID fillId, FillCells cells, FillStructures structures) {
+        List<String> named = FillValidator.attachmentIds(cells);
         if (named.isEmpty()) {
             return;
         }
         java.util.Set<String> present = new java.util.HashSet<>();
         directory.existing(fillId, named.stream().map(UUID::fromString).toList())
                 .forEach(id -> present.add(id.toString()));
-        List<FillValidator.Problem> unknown = FillValidator.unknownFiles(doc, present);
+        List<FillValidator.Problem> unknown = FillValidator.unknownFiles(cells, structures, present);
         if (!unknown.isEmpty()) {
             changes.refused("save", "file_unknown");
             throw ApiException.validation(places(unknown));
@@ -310,10 +363,22 @@ class SheetFills {
 
     // ---- helpers ----
 
-    /** The answers of the calculated columns of the sheet, for the report copy; none for a sheet without. */
-    private Map<String, List<SheetCalculator.Answer>> reportableAnswers(FillStructure structure, FillDoc doc) {
-        SheetCalculator.Outcome outcome = calculations.calculate(structure, doc);
-        return outcome == null ? Map.of() : outcome.columns();
+    /**
+     * The reportable values of every sheet, in the order of the sheets: the typed cells, and the answers of the
+     * calculated columns (the sheets are calculated together, once).
+     */
+    private List<FillValues.Value> reportableValues(FillStructures structures, FillCells cells) {
+        Map<String, SheetCalculator.Outcome> answers = calculations.calculate(structures, cells);
+        List<FillValues.Value> values = new ArrayList<>();
+        for (FillStructure structure : structures.fillable()) {
+            FillDoc doc = cells.tab(structure.sheetKey());
+            if (doc == null) {
+                continue;
+            }
+            SheetCalculator.Outcome outcome = answers == null ? null : answers.get(structure.sheetKey());
+            values.addAll(FillValues.of(structure.grid(), doc, outcome == null ? Map.of() : outcome.columns()));
+        }
+        return values;
     }
 
     private static boolean retired(SheetVersionStore.WithGrid pinned) {

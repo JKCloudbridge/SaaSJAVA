@@ -219,7 +219,7 @@ class SheetFormatTwoGoldenTest {
     private static FillValidator.Checked fill(String document, SheetGridValidator.Checked sheet) {
         Tab tab = sheet.document().sheets().get(0);
         FillValidator.Result result = FillFormatThreeTest.VALIDATOR.check(document.getBytes(StandardCharsets.UTF_8),
-                new FillStructure(tab.body(), tab));
+                new FillStructures(new SheetDocument(java.util.List.of(tab))));
         assertThat(result.problems()).as("a fill-in of the golden file is accepted").isEmpty();
         return result.checked();
     }

@@ -28,6 +28,7 @@ final class FillValues {
      * One reportable value. Exactly the member of its kind is set. Everything in it is text of the organization, so it
      * prints as a marker.
      *
+     * @param sheetKey the tab of the sheet the value belongs to (SH7); a row and a column are named inside a tab
      * @param rowId the row of the fill-in
      * @param columnId the column of the pinned version
      * @param kind which of the four members below holds the value
@@ -36,8 +37,8 @@ final class FillValues {
      * @param date the value of a date column
      * @param flag the value of a yes or no column
      */
-    record Value(String rowId, String columnId, Kind kind, String text, BigDecimal number, LocalDate date,
-            Boolean flag) {
+    record Value(String sheetKey, String rowId, String columnId, Kind kind, String text, BigDecimal number,
+            LocalDate date, Boolean flag) {
 
         @Override
         public String toString() {
@@ -78,10 +79,11 @@ final class FillValues {
                 List<SheetCalculator.Answer> answers = columnAnswers.get(column.id());
                 Value value;
                 if (answers != null) {
-                    value = i < answers.size() ? answered(row.id(), column.id(), answers.get(i)) : null;
+                    value = i < answers.size() ? answered(doc.sheetKey(), row.id(), column.id(), answers.get(i)) : null;
                 } else {
                     Object cell = row.cells().get(column.id());
-                    value = cell == null || cell instanceof List<?> ? null : value(row.id(), column, cell);
+                    value = cell == null || cell instanceof List<?> ? null
+                            : value(doc.sheetKey(), row.id(), column, cell);
                 }
                 if (value != null) {
                     values.add(value);
@@ -91,14 +93,14 @@ final class FillValues {
         return values;
     }
 
-    private static Value answered(String rowId, String columnId, SheetCalculator.Answer answer) {
+    private static Value answered(String sheetKey, String rowId, String columnId, SheetCalculator.Answer answer) {
         try {
             return switch (answer.kind()) {
-                case NUMBER -> new Value(rowId, columnId, Kind.NUMBER, null, new BigDecimal(answer.value()), null,
-                        null);
+                case NUMBER -> new Value(sheetKey, rowId, columnId, Kind.NUMBER, null,
+                        new BigDecimal(answer.value()), null, null);
                 case TEXT -> answer.value().isEmpty() ? null
-                        : new Value(rowId, columnId, Kind.TEXT, answer.value(), null, null, null);
-                case BOOLEAN -> new Value(rowId, columnId, Kind.BOOLEAN, null, null, null,
+                        : new Value(sheetKey, rowId, columnId, Kind.TEXT, answer.value(), null, null, null);
+                case BOOLEAN -> new Value(sheetKey, rowId, columnId, Kind.BOOLEAN, null, null, null,
                         "TRUE".equals(answer.value()));
                 case ERROR -> null;
             };
@@ -107,20 +109,23 @@ final class FillValues {
         }
     }
 
-    private static Value value(String rowId, Column column, Object cell) {
+    private static Value value(String sheetKey, String rowId, Column column, Object cell) {
         try {
             return switch (column.type()) {
                 case TEXT, PICKLIST -> cell instanceof String text && !text.isEmpty()
-                        ? new Value(rowId, column.id(), Kind.TEXT, text, null, null, null) : null;
+                        ? new Value(sheetKey, rowId, column.id(), Kind.TEXT, text, null, null, null) : null;
                 case NUMBER -> cell instanceof String text
-                        ? new Value(rowId, column.id(), Kind.NUMBER, null, new BigDecimal(text), null, null) : null;
+                        ? new Value(sheetKey, rowId, column.id(), Kind.NUMBER, null, new BigDecimal(text), null, null)
+                        : null;
                 case DATE -> cell instanceof String text
-                        ? new Value(rowId, column.id(), Kind.DATE, null, null, LocalDate.parse(text), null) : null;
+                        ? new Value(sheetKey, rowId, column.id(), Kind.DATE, null, null, LocalDate.parse(text), null)
+                        : null;
                 case BOOLEAN -> cell instanceof Boolean flag
-                        ? new Value(rowId, column.id(), Kind.BOOLEAN, null, null, null, flag)
+                        ? new Value(sheetKey, rowId, column.id(), Kind.BOOLEAN, null, null, null, flag)
                         // the answer of a Yes/No cell with a reason; the reason is free text and never reported
                         : cell instanceof FillDoc.Choice choice && choice.answer() != null
-                        ? new Value(rowId, column.id(), Kind.BOOLEAN, null, null, null, choice.answer()) : null;
+                        ? new Value(sheetKey, rowId, column.id(), Kind.BOOLEAN, null, null, null, choice.answer())
+                        : null;
                 default -> null;
             };
         } catch (NumberFormatException | java.time.DateTimeException e) {

@@ -59,6 +59,19 @@ public final class FormulaTranslator {
     }
 
     /**
+     * Another sheet of the same template as the translators see it (SH7, ADR-0264).
+     *
+     * @param key the permanent key of the sheet, which a stored formula names
+     * @param name the name the author types for it: its title, or its key when it has none
+     * @param layout the columns and rows of that sheet
+     */
+    public record Other(String key, String name, Layout layout) {
+    }
+
+    private record Prefix(String name, int end) {
+    }
+
+    /**
      * Spreadsheet text to the stored form.
      *
      * @param excel the formula as a spreadsheet writes it, without the equals sign
@@ -68,6 +81,23 @@ public final class FormulaTranslator {
      * @throws FormulaRefused when a reference cannot be named by identifiers, or a character is not allowed
      */
     public static String toIds(String excel, int row, Layout layout) {
+        return toIds(excel, row, layout, List.of());
+    }
+
+    /**
+     * Spreadsheet text to the stored form, where a reference may also name another sheet of the template the way a
+     * spreadsheet program writes it: the name, an exclamation mark, then the cell ({@code Data!B4},
+     * {@code 'Supplier data'!B4:C9}). The name is matched ignoring case; one that no sheet has is refused
+     * ({@code unknown_sheet}) and so is a reference with no row ({@code row_outside_sheet}).
+     *
+     * @param excel the formula as a spreadsheet writes it, without the equals sign
+     * @param row the 1-based position of the cell that holds the formula
+     * @param layout the formula's own sheet
+     * @param others the other sheets of the template, by name
+     * @return the stored form
+     * @throws FormulaRefused when a reference cannot be named by identifiers, or a character is not allowed
+     */
+    public static String toIds(String excel, int row, Layout layout, List<Other> others) {
         if (excel.length() > FormulaLimits.DEFAULTS.maxChars()) {
             throw new FormulaRefused("too_long");
         }
@@ -79,6 +109,11 @@ public final class FormulaTranslator {
                 int end = endOfText(excel, i);
                 out.append(excel, i, end);
                 i = end;
+                continue;
+            }
+            Prefix prefix = others.isEmpty() ? null : prefixAt(excel, i);
+            if (prefix != null) {
+                i = otherReference(excel, prefix, others, out);
                 continue;
             }
             if ("@{[!'".indexOf(c) >= 0) {
@@ -170,6 +205,90 @@ public final class FormulaTranslator {
             i++;
         }
         return out.toString();
+    }
+
+    /** The name of a sheet and the exclamation mark after it, quoted or plain, that start at the position; or null. */
+    private static Prefix prefixAt(String s, int i) {
+        char c = s.charAt(i);
+        if (c == '\'') {
+            StringBuilder name = new StringBuilder();
+            int k = i + 1;
+            while (k < s.length()) {
+                if (s.charAt(k) == '\'') {
+                    if (k + 1 < s.length() && s.charAt(k + 1) == '\'') {
+                        name.append('\'');
+                        k += 2;
+                        continue;
+                    }
+                    break;
+                }
+                name.append(s.charAt(k++));
+            }
+            if (k + 1 < s.length() && s.charAt(k) == '\'' && s.charAt(k + 1) == '!' && name.length() > 0) {
+                return new Prefix(name.toString(), k + 2);
+            }
+            return null;
+        }
+        if ((letter(c) || c == '_') && wordStart(s, i)) {
+            int k = i;
+            while (k < s.length() && wordChar(s.charAt(k))) {
+                k++;
+            }
+            if (k < s.length() && s.charAt(k) == '!') {
+                return new Prefix(s.substring(i, k), k + 1);
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Writes the reference (or the range) that follows the name of another sheet, in that sheet's identifiers, and
+     * returns the position after it. A range names the sheet once; the whole body of a column of a sheet where the
+     * filler adds the rows is the one growing token.
+     */
+    private static int otherReference(String excel, Prefix prefix, List<Other> others, StringBuilder out) {
+        Other target = null;
+        for (Other one : others) {
+            if (one.name().equalsIgnoreCase(prefix.name())) {
+                target = one;
+                break;
+            }
+        }
+        if (target == null) {
+            throw new FormulaRefused("unknown_sheet");
+        }
+        Found found = prefix.end() < excel.length() ? referenceAt(excel, prefix.end()) : null;
+        if (found == null) {
+            throw new FormulaRefused("bad_reference_token");
+        }
+        Layout there = target.layout();
+        if (found.end() < excel.length() && excel.charAt(found.end()) == ':') {
+            Found second = referenceAt(excel, found.end() + 1);
+            if (second != null) {
+                if (growingRange(found, second, there)) {
+                    out.append("@{").append(there.columnIds().get(found.column())).append(",*,,")
+                            .append(target.key()).append('}');
+                } else {
+                    out.append(otherToken(found, there, target.key())).append(':')
+                            .append(otherToken(second, there, target.key()));
+                }
+                return second.end();
+            }
+        }
+        out.append(otherToken(found, there, target.key()));
+        return found.end();
+    }
+
+    /** One reference to another sheet: its row is always named, so a position that has no identifier is refused. */
+    private static String otherToken(Found found, Layout there, String key) {
+        if (found.column() >= there.columnIds().size()) {
+            throw new FormulaRefused("column_outside_sheet");
+        }
+        if (found.row() < 1 || found.row() > there.rowIds().size() || there.rowIds().get(found.row() - 1).isEmpty()) {
+            throw new FormulaRefused("row_outside_sheet");
+        }
+        return "@{" + there.columnIds().get(found.column()) + ',' + there.rowIds().get(found.row() - 1) + ','
+                + (found.absoluteColumn() ? "c" : "") + (found.absoluteRow() ? "r" : "") + ',' + key + '}';
     }
 
     private static boolean growingRange(Found a, Found b, Layout layout) {
@@ -298,14 +417,21 @@ public final class FormulaTranslator {
      * @throws FormulaRefused when a token names a column or row that does not exist
      */
     public static String toExcel(String stored, int row, Layout layout) {
-        Map<String, Integer> columns = new HashMap<>();
-        for (int i = 0; i < layout.columnIds().size(); i++) {
-            columns.put(layout.columnIds().get(i), i);
-        }
-        Map<String, Integer> rows = new HashMap<>();
-        for (int i = 0; i < layout.rowIds().size(); i++) {
-            rows.put(layout.rowIds().get(i), i);
-        }
+        return toExcel(stored, row, layout, List.of());
+    }
+
+    /**
+     * The stored form drawn as spreadsheet text at a row, a reference to another sheet drawn with that sheet's name in
+     * single quotes and an exclamation mark, as a spreadsheet program writes it (SH7, ADR-0264).
+     *
+     * @param stored the stored form
+     * @param row the 1-based position of the cell the text is drawn at
+     * @param layout the formula's own sheet
+     * @param others the other sheets of the template
+     * @return the text, without the equals sign
+     * @throws FormulaRefused when a token names a sheet, column or row that does not exist
+     */
+    public static String toExcel(String stored, int row, Layout layout, List<Other> others) {
         StringBuilder out = new StringBuilder();
         int i = 0;
         while (i < stored.length()) {
@@ -326,6 +452,30 @@ public final class FormulaTranslator {
                 throw new FormulaRefused("bad_reference_token");
             }
             Node.Ref ref = FormulaParser.reference(stored.substring(i + 2, close));
+            Layout use = layout;
+            String name = null;
+            if (ref.sheet() != null) {
+                Other found = null;
+                for (Other one : others) {
+                    if (one.key().equals(ref.sheet())) {
+                        found = one;
+                        break;
+                    }
+                }
+                if (found == null) {
+                    throw new FormulaRefused("unknown_sheet");
+                }
+                use = found.layout();
+                name = found.name();
+            }
+            Map<String, Integer> columns = new HashMap<>();
+            for (int k = 0; k < use.columnIds().size(); k++) {
+                columns.put(use.columnIds().get(k), k);
+            }
+            Map<String, Integer> rows = new HashMap<>();
+            for (int k = 0; k < use.rowIds().size(); k++) {
+                rows.put(use.rowIds().get(k), k);
+            }
             Integer column = columns.get(ref.column());
             if (column == null) {
                 throw new FormulaRefused("unknown_column");
@@ -333,20 +483,24 @@ public final class FormulaTranslator {
             String letters = letters(column);
             char after = close + 1 < stored.length() ? stored.charAt(close + 1) : ' ';
             char before = out.length() > 0 ? out.charAt(out.length() - 1) : ' ';
+            if (name != null && before != ':') {
+                // The second end of a range shares the name written before the first.
+                out.append('\'').append(name.replace("'", "''")).append("'!");
+            }
             if (ref.growing()) {
-                if (!layout.growing()) {
+                if (!use.growing()) {
                     throw new FormulaRefused("growing_not_allowed");
                 }
-                if (layout.bodyRows() < 1) {
+                if (use.bodyRows() < 1) {
                     throw new FormulaRefused("no_body_rows");
                 }
                 if (after == ':') {
-                    out.append(letters).append(layout.firstBody());
+                    out.append(letters).append(use.firstBody());
                 } else if (before == ':') {
-                    out.append(letters).append(layout.lastBody());
+                    out.append(letters).append(use.lastBody());
                 } else {
-                    out.append(letters).append(layout.firstBody()).append(':').append(letters)
-                            .append(layout.lastBody());
+                    out.append(letters).append(use.firstBody()).append(':').append(letters)
+                            .append(use.lastBody());
                 }
             } else {
                 int position = row;

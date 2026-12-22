@@ -1579,3 +1579,31 @@ Short form for administrators; the decision is ADR-0265 and the contributor view
 
 **The demo groups** (`scripts/demo-setup.mjs`): Corporate QMS and Level 4 hold Publisher anywhere; Plant QMS and Level 3 hold Publisher. The script only adds; a group made
 by an earlier run that still holds Publisher keeps it, which changes nothing.
+
+## 56. Several sheets (tabs) in one template (SH7)
+
+A template can hold **up to eight tabs**, as a workbook does. Decision: ADR-0264.
+
+**Making them.** Until the author editor (SH6) a template gets its tabs from an upload. **Upload a spreadsheet** on the Sheet tab: with a workbook, the box **Worksheets to make the sheets from** says **Every visible worksheet** (the default) or **Only** one worksheet. Each visible worksheet that holds something becomes a tab, in the order of the file, named like the worksheet. Hidden worksheets and empty ones are skipped and counted in the report; if a formula or a list of a visible worksheet reads a hidden worksheet the report says how many (the formula keeps its last value, a list is not kept). More than eight visible worksheets is refused with the numbers: hide some or take one. For each tab the report says whether the sheet names its rows or the person who fills it in adds them; tick **The person who fills it in adds the rows** to change a new tab (a tab the template already has keeps its shape for good).
+
+**Looking at them.** Under the grid the tabs are drawn as in a spreadsheet program. Click one, or use the arrow keys, Home and End and press Enter. The open tab is in the address (`...&sheet=t2`): copy it to link to a tab, and the browser's Back returns to the tab before. A tab marked **info** is for information (nothing in it is filled in); **reviewer** means the reviewer types in a cell of it; in a fill-in **n to fill in** is the number of required cells still empty on that tab, counted by the server from what is saved. On a phone the tabs are a list at the top.
+
+**Formulas across tabs.** In a cell type `=` and the name of the other tab, an exclamation mark and the cell, the way a spreadsheet program writes it: `='Supplier data'!B4` or `=SUM('Supplier data'!B4:B9)`. It is kept by the tab's permanent key and the cell's identifiers, so renaming a tab or moving a row changes nothing stored. A tab that does not exist, a cell that is not there, a circle of formulas across tabs, or a tab that a formula still reads and that is being removed, are refused in the server's words.
+
+**Fill-ins.** A fill-in is one document over every tab that takes a fill-in; the cells of all of them are saved together. Submit asks for the required cells of every tab. A refusal names the tab first. A report column belongs to a tab; **at most 20 reportable columns in the whole template**. The score is one marked cell in the template, on any tab that takes a fill-in.
+
+**File and print.** Download is one workbook with one worksheet for each tab, each with its own frozen rows, page set-up and the footer; a formula across tabs is a formula in the file. The print view starts on the open tab and offers any tab or **All sheets** (each on a page of its own; the browser's dialog gives one paper and one orientation to the whole job).
+
+**Not yet:** a label or a series on a sheet (L1), a cell of another template (X1). A tab an upload makes always takes a fill-in; mark it as information by hand (section 57).
+
+## 57. Adding, renaming, moving and removing a tab by hand (ED1)
+
+Decision: ADR-0305. On the Sheet tab of a draft you may change, press **Tabs**. A window lists the sheets of the template in the order the template stores them.
+
+- **Add a sheet.** Type a name (1 to 31 characters, none of `: \ / ? * [ ] < >`, no apostrophe at the start or the end, and not the name of another sheet whatever the capital letters), choose how it is filled in (**a fixed form**: the sheet names its rows; **rows the filler adds**), press **Add sheet**. The new sheet is blank, goes at the end and opens. Its shape cannot change once a revision has the sheet. A template holds up to eight sheets.
+- **Rename.** **Rename** changes the name only. Formulas that read the sheet, report columns and the places of change requests follow because they know the sheet by a key that never changes.
+- **Move.** **Earlier** and **Later** change the order. The order is part of the revision.
+- **Information only.** Tick it for a sheet that holds instructions or a summary: people filling in the template do not see it as something to fill in, it takes no entry in a fill-in and Submit asks nothing of it. Saving is refused, in words, while the sheet has input cells you stated one by one, a score cell or a reportable column; take those off first. Blank cells are not a problem.
+- **Remove.** **Remove** asks first and says what is lost. It is refused for the last sheet, for a sheet that holds the score cell, for a sheet with a reportable column and for a sheet that a formula of another sheet reads (change that formula first). A removed sheet stays in the revisions that already have it, and **a sheet an earlier revision left out cannot come back**: add a new one instead.
+- **Frozen panes.** For the open sheet: how many rows (header rows first) and columns stay in view while the rest scrolls.
+- Everything in the window is part of the draft: it is kept when you press **Save**. The cell look, the print set-up and the conditional colours of a sheet come from an upload and are kept as they were; an author cannot set them yet.

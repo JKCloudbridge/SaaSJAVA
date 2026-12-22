@@ -35,7 +35,7 @@
 
     <!-- Security overrides of versions managed by Spring Boot 4.1.1 (found by the container scan on 2026-10-01).
          Remove each override as soon as the Spring Boot BOM ships the same or a newer version. -->
-    <tomcat.version>11.0.26</tomcat.version>
+    <tomcat.version>11.0.29</tomcat.version>
     <jackson-bom.version>3.1.7</jackson-bom.version>
     <!-- Sprint 1: the OpenAPI generator brings the previous Jackson line (2.x). The scan of the built jar found three
          fixable HIGH issues in 2.21.5 (databind: unbounded numeric parsing, two deserializer flaws), fixed in 2.21.7. -->

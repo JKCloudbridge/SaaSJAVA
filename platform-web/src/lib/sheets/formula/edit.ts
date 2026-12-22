@@ -2,7 +2,7 @@ import type { FormulaLimitsWire, GridCell, GridDoc, OpResult, SheetExtras } from
 import { evaluate, show } from "./evaluate";
 import { parse } from "./parse";
 import { print } from "./print";
-import { toExcel, toIds, type Layout } from "./translate";
+import { toExcel, toIds, type Layout, type Other } from "./translate";
 import { FormulaRefused, wordsOf, XlError, type FormulaSpec, type Grid, type Value } from "./types";
 
 /**
@@ -36,6 +36,36 @@ export function layoutOf(doc: GridDoc, bodyRows: number): Layout {
     growing: doc.dimension === 1,
     bodyRows,
   };
+}
+
+/**
+ * The other sheets of the template as the translators need them (SH7, ADR-0264): the key a stored formula names, the name an
+ * author types for it (its title, else its key) and its columns and rows, read from what the editor keeps of them. So an
+ * author types `=Data!B4` the way a spreadsheet program writes it and the formula is stored by identifier, and what is stored
+ * is drawn back with the name the tab has now.
+ */
+export function othersOf(doc: GridDoc): Other[] {
+  const ids = (list: unknown): string[] =>
+    Array.isArray(list)
+      ? list.flatMap((item) => (typeof (item as { id?: unknown })?.id === "string" ? [(item as { id: string }).id] : []))
+      : [];
+  const out: Other[] = [];
+  for (const raw of doc.sheet?.otherSheets ?? []) {
+    const one = (typeof raw === "object" && raw !== null ? raw : {}) as Record<string, unknown>;
+    if (typeof one.key !== "string") continue;
+    const growing = one.dimension === 1;
+    out.push({
+      key: one.key,
+      name: typeof one.title === "string" && one.title.trim() !== "" ? one.title : one.key,
+      layout: {
+        columnIds: ids(one.columns),
+        rowIds: [...ids(one.headerRows), ...(growing ? [] : ids(one.rows))],
+        growing,
+        bodyRows: 1,
+      },
+    });
+  }
+  return out;
 }
 
 /** What a person writes for a number: a sign, digits, an optional fraction (the server reads the same). */
@@ -78,7 +108,7 @@ export function barText(doc: GridDoc, rowId: string, columnId: string): string {
   if (stored === undefined) return "";
   try {
     const layout = layoutOf(doc, 1);
-    return `=${toExcel(stored, positionOf(layout, rowId), layout)}`;
+    return `=${toExcel(stored, positionOf(layout, rowId), layout, othersOf(doc))}`;
   } catch {
     return "";
   }
@@ -90,7 +120,7 @@ export function columnBarText(doc: GridDoc, columnId: string): string {
   if (stored === undefined) return "";
   try {
     const layout = layoutOf(doc, 1);
-    return `=${toExcel(stored, layout.rowIds.length + 1, layout)}`;
+    return `=${toExcel(stored, layout.rowIds.length + 1, layout, othersOf(doc))}`;
   } catch {
     return "";
   }
@@ -99,11 +129,14 @@ export function columnBarText(doc: GridDoc, columnId: string): string {
 /** What a typed formula comes to: its canonical stored form, or why not (in the words of the server). */
 export type Typed = { ok: true; stored: string } | { ok: false; error: string };
 
-/** Checks a formula typed in spreadsheet text (with or without the equals sign) at a row. */
-export function check(typed: string, row: number, layout: Layout, spec: FormulaSpec): Typed {
+/**
+ * Checks a formula typed in spreadsheet text (with or without the equals sign) at a row. `others` are the other sheets of
+ * the template (SH7): a reference may name one of them, `Data!B4`, and is stored by the key of the sheet.
+ */
+export function check(typed: string, row: number, layout: Layout, spec: FormulaSpec, others: readonly Other[] = []): Typed {
   const body = typed.startsWith("=") ? typed.slice(1) : typed;
   try {
-    return { ok: true, stored: print(parse(toIds(body, row, layout), spec)) };
+    return { ok: true, stored: print(parse(toIds(body, row, layout, others), spec)) };
   } catch (e) {
     if (e instanceof FormulaRefused) return { ok: false, error: wordsOf(e.reason) };
     throw e;
@@ -123,7 +156,7 @@ export function setCellFormula(doc: GridDoc, rowId: string, columnId: string, ty
   if (position === 0) {
     return { ok: false, error: "A formula belongs to a row of the sheet, not to a row the filler adds." };
   }
-  const result = check(typed, position, layout, spec);
+  const result = check(typed, position, layout, spec, othersOf(doc));
   if (!result.ok) return { ok: false, error: result.error };
   const key = `${rowId}:${columnId}`;
   const cells = { ...doc.cells };
@@ -172,7 +205,7 @@ export function setColumnFormula(doc: GridDoc, columnId: string, typed: string, 
     return { ok: false, error: "A column can hold a formula only in a sheet where the filler adds all the rows." };
   }
   const layout = layoutOf(doc, 1);
-  const result = check(typed, layout.rowIds.length + 1, layout, spec);
+  const result = check(typed, layout.rowIds.length + 1, layout, spec, othersOf(doc));
   if (!result.ok) return { ok: false, error: result.error };
   return { ok: true, doc: { ...doc, sheet: { ...extras, columnFormulas: { ...extras.columnFormulas, [columnId]: result.stored } } } };
 }
@@ -231,15 +264,28 @@ export interface FilledValues {
   rows: readonly Readonly<Record<string, Value>>[];
 }
 
+/** Another sheet of the template, as a formula that reads it needs it (SH7, ADR-0264). */
+export interface OtherSheet {
+  /** The permanent key of the sheet, the one a formula that reads it names. */
+  key: string;
+  doc: GridDoc;
+  /** What a person typed into it, when its answers are those of a fill-in; absent for the author's preview. */
+  filled?: FilledValues;
+}
+
 /**
- * The answers of every formula of the sheet. With no `filled` every input cell is empty and a sheet where the filler adds
- * the rows is drawn for one row (the author's preview); with the values of a fill-in the sheet is calculated for them, one
- * row for each row the filler added, as the server calculates a fill-in.
+ * One sheet made ready to be asked: its grid, which a formula reads, and a way to get the answer of each of its formulas.
+ * `sheetOf` gives the grid of another sheet of the template by its key (null when there is none), so that a formula may
+ * read it. Null when the sheet has no extras to calculate from.
  */
-export function answerSet(doc: GridDoc, spec: FormulaSpec | null, filled?: FilledValues): AnswerSet {
-  const out: AnswerSet = { cells: {}, columns: {}, kinds: { cells: {}, columns: {} } };
+function openSheet(
+  doc: GridDoc,
+  spec: FormulaSpec,
+  filled: FilledValues | undefined,
+  sheetOf: (key: string) => Grid | null,
+): { grid: Grid; answers(): AnswerSet } | null {
   const extras = extrasOf(doc);
-  if (extras === null || spec === null) return out;
+  if (extras === null) return null;
   const bounds = { maxSteps: spec.maxSteps, maxTextChars: spec.maxTextChars };
   const columnIds = new Set(doc.columns.map((column) => column.id));
   const order = [...doc.headerRows, ...(doc.dimension === 2 ? doc.rows : [])].map((line) => line.id);
@@ -303,7 +349,12 @@ export function answerSet(doc: GridDoc, spec: FormulaSpec | null, filled?: Fille
     bodyRows() {
       return growing;
     },
+    sheet(key) {
+      return sheetOf(key);
+    },
   };
+  const answers = (): AnswerSet => {
+  const out: AnswerSet = { cells: {}, columns: {}, kinds: { cells: {}, columns: {} } };
   for (const [key, extra] of Object.entries(extras.cells)) {
     if (extra.formula !== undefined) {
       const value = calculate(`c:${key}`, key.slice(0, key.indexOf(":")), extra.formula);
@@ -326,4 +377,36 @@ export function answerSet(doc: GridDoc, spec: FormulaSpec | null, filled?: Fille
     }
   }
   return out;
+  };
+  return { grid, answers };
+}
+
+/**
+ * The answers of every formula of the sheet. With no `filled` every input cell is empty and a sheet where the filler adds
+ * the rows is drawn for one row (the author's preview); with the values of a fill-in the sheet is calculated for them, one
+ * row for each row the filler added, as the server calculates a fill-in. `others` are the other sheets of the template
+ * (SH7): a formula may read a cell of one of them by its key, and what it reads is calculated the same way, once.
+ */
+export function answerSet(
+  doc: GridDoc,
+  spec: FormulaSpec | null,
+  filled?: FilledValues,
+  others: readonly OtherSheet[] = [],
+): AnswerSet {
+  const empty: AnswerSet = { cells: {}, columns: {}, kinds: { cells: {}, columns: {} } };
+  if (spec === null) return empty;
+  const opened = new Map<string, { grid: Grid; answers(): AnswerSet } | null>();
+  const sheetOf = (key: string): Grid | null => {
+    if (!opened.has(key)) {
+      const other = others.find((one) => one.key === key);
+      // A sheet is opened once, and marked before it is asked, so a reference that comes back to it finds it.
+      opened.set(key, null);
+      opened.set(key, other ? openSheet(other.doc, spec, other.filled, sheetOf) : null);
+    }
+    return opened.get(key)?.grid ?? null;
+  };
+  const main = openSheet(doc, spec, filled, sheetOf);
+  if (main === null) return empty;
+  opened.set(extrasOf(doc)?.key ?? "main", main);
+  return main.answers();
 }

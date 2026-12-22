@@ -65,7 +65,7 @@ class SheetImportFormatTwoIT extends SheetSupport {
     }
 
     @Test
-    void theReportListsTheVisibleWorksheetsAndTheChoiceIsCarriedOut() {
+    void everyVisibleWorksheetBecomesATabUnlessOneIsChosen() {
         Setting setting = setting();
         String owner = template(setting.admin());
         TestBrowser author = as(setting.organization(), author(setting, owner));
@@ -75,16 +75,38 @@ class SheetImportFormatTwoIT extends SheetSupport {
         assertThat(preview.status()).as(preview.text()).isEqualTo(200);
         assertThat(JsonPath.<List<String>>read(preview.text(), "$.data.report.worksheets[*].title"))
                 .containsExactly("One", "Data");
-        assertThat(JsonPath.<Integer>read(preview.text(), "$.data.report.worksheet")).isEqualTo(0);
+        assertThat(JsonPath.<List<String>>read(preview.text(), "$.data.report.tabs[*].key"))
+                .containsExactly("main", "t2");
+        assertThat(JsonPath.<List<String>>read(preview.text(), "$.data.report.tabs[*].title"))
+                .containsExactly("One", "Data");
         assertThat(JsonPath.<List<String>>read(preview.text(), "$.data.report.notes[*].code"))
-                .contains("other_sheets", "hidden_sheets");
+                .contains("hidden_sheets").doesNotContain("other_sheets");
         assertThat(countRows(setting.organization(), owner)).isZero();
+
+        BytesResponse everything = upload(author, owner, twoWorksheets(), "?format=xlsx");
+
+        assertThat(everything.status()).as(everything.text()).isEqualTo(201);
+        var both = read(author, owner, 1);
+        assertThat(JsonPath.<List<String>>read(both.body(), "$.data.grid.sheets[*].key"))
+                .containsExactly("main", "t2");
+        assertThat(JsonPath.<List<String>>read(both.body(), "$.data.grid.sheets[*].title"))
+                .containsExactly("One", "Data");
+        assertThat(JsonPath.<List<String>>read(both.body(), "$.data.prints.*.paper")).hasSize(2);
+        assertThat(JsonPath.<Integer>read(both.body(), "$.data.print.pageWidthMm")).isPositive();
+    }
+
+    @Test
+    void oneWorksheetCanBeChosenAndThenItIsTheOnlySheet() {
+        Setting setting = setting();
+        String owner = template(setting.admin());
+        TestBrowser author = as(setting.organization(), author(setting, owner));
 
         BytesResponse made = upload(author, owner, twoWorksheets(), "?format=xlsx&worksheet=1");
 
         assertThat(made.status()).as(made.text()).isEqualTo(201);
         assertThat(JsonPath.<Integer>read(made.text(), "$.data.report.worksheet")).isEqualTo(1);
         var opened = read(author, owner, 1);
+        assertThat(JsonPath.<List<String>>read(opened.body(), "$.data.grid.sheets[*].key")).containsExactly("main");
         assertThat(JsonPath.<String>read(opened.body(), "$.data.grid.sheets[0].title")).isEqualTo("Data");
         assertThat(JsonPath.<List<String>>read(opened.body(), "$.data.grid.sheets[0].columns[*].label"))
                 .containsExactly("Item", "Result");

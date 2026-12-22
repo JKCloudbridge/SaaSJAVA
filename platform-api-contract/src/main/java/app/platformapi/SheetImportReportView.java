@@ -22,11 +22,15 @@ import java.util.List;
  * @param embeddedFilePlaces the cells where an embedded file stood in the worksheet, at most a hundred (SH1B)
  * @param unplacedBoxPlaces the cells of the worksheet where a check box stood that could not be made part of a cell,
  *         at most a hundred, for the author to set by hand. Absent from an older server (SH5.1, ADR-0263)
+ * @param tabs each sheet of the document, in order, with what was found in its worksheet. When a workbook gave several
+ *         sheets the totals above add them up and the rest describe the first; the lists of places of every sheet are
+ *         here. Absent from an older server (SH7)
  */
 public record SheetImportReportView(@NotNull Integer columns, @NotNull Integer rows,
         @NotNull Integer mergedAreas, @NotNull List<SheetImportNoteView> notes, Boolean firstRowLabels,
         Boolean firstRowIsTitle, List<SheetImportWorksheetView> worksheets, Integer worksheet,
-        List<SheetImportPlaceView> embeddedFilePlaces, List<SheetImportPlaceView> unplacedBoxPlaces) {
+        List<SheetImportPlaceView> embeddedFilePlaces, List<SheetImportPlaceView> unplacedBoxPlaces,
+        List<SheetImportTabView> tabs) {
 
     /** Copies the lists, so that they cannot be changed from outside. */
     public SheetImportReportView {
@@ -34,5 +38,6 @@ public record SheetImportReportView(@NotNull Integer columns, @NotNull Integer r
         worksheets = worksheets == null ? null : List.copyOf(worksheets);
         embeddedFilePlaces = embeddedFilePlaces == null ? null : List.copyOf(embeddedFilePlaces);
         unplacedBoxPlaces = unplacedBoxPlaces == null ? null : List.copyOf(unplacedBoxPlaces);
+        tabs = tabs == null ? null : List.copyOf(tabs);
     }
 }

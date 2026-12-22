@@ -21,7 +21,8 @@ import org.junit.jupiter.params.provider.EnumSource;
  * What the database itself holds for the versions of a sheet, whatever the application does (V064, ADR-0174 sections
  * 2 and 7, ADR-0186): one draft, one version in review and one active version per sheet; a number never reused; the
  * grid of a version that left draft never changes except for the counted edit of an approver; a status moves only along
- * the lifecycle; the shape of a sheet is the shape of its first version; and no version is ever deleted. Each rule is
+ * the lifecycle; and no version is ever deleted. The shape of each tab, which this guard compared with the first
+ * version until V100, is kept per tab key in {@code sheet_version_tab} (SheetVersionTabGuardIT). Each rule is
  * tried with direct statements, as the application role and as the owner, because a revoked grant would not hold
  * (the manual migration M001 grants delete again on every run), and the application is not the only thing that could
  * write.
@@ -483,19 +484,17 @@ class SheetVersionGuardIT {
 
     @ParameterizedTest
     @EnumSource(Role.class)
-    void everyVersionKeepsTheShapeOfTheFirst(Role role) throws SQLException {
+    void theVersionRowNoLongerComparesItsFirstTabWithTheFirstVersion(Role role) throws SQLException {
+        // Since V100 the shape is judged per tab key in sheet_version_tab: a later Revision may put another tab first
+        // or leave the first one out, so the copy of the first tab's shape on the version row is free to differ.
         TenantId tenant = newTenant();
         UUID owner = UUID.randomUUID();
         state(role, tenant, owner, 1, "REJECTED");
 
-        assertRefused(tryInsert(role, tenant, owner, 2, "DRAFT", 1, "REPEATABLE"), CHECK_VIOLATION,
-                "a version of another dimension");
-        assertRefused(tryInsert(role, tenant, owner, 2, "DRAFT", 2, "FIXED_AND_REPEATABLE"), CHECK_VIOLATION,
-                "a version of another rows mode");
-        assertThat(tryInsert(role, tenant, owner, 2, "DRAFT", 2, "FIXED")).isNull();
-        assertRefused(attempt(role, tenant, "update sheet_version set dimension = 1, rows_mode = 'REPEATABLE', "
-                + "version = version + 1, updated_by = ? where owner_id = ? and version_no = 2", ACTOR, owner),
-                CHECK_VIOLATION, "a draft after the first changing the shape");
+        assertThat(tryInsert(role, tenant, owner, 2, "DRAFT", 1, "REPEATABLE")).isNull();
+        assertThat(attempt(role, tenant, "update sheet_version set dimension = 2, rows_mode = 'FIXED', "
+                + "version = version + 1, updated_by = ? where owner_id = ? and version_no = 2", ACTOR, owner))
+                .isNull();
     }
 
     @ParameterizedTest
@@ -509,8 +508,6 @@ class SheetVersionGuardIT {
                 + "version = version + 1, updated_by = ? where owner_id = ?", ACTOR, owner)).isNull();
         assertThat(stateOf(tenant, owner, 1, "dimension")).isEqualTo("1");
         walk(role, tenant, owner, 1, "IN_REVIEW", "REJECTED");
-        assertRefused(tryInsert(role, tenant, owner, 2, "DRAFT", 2, "FIXED"), CHECK_VIOLATION,
-                "a second version in the old shape once the first has left draft");
         assertThat(tryInsert(role, tenant, owner, 2, "DRAFT", 1, "REPEATABLE")).isNull();
     }
 

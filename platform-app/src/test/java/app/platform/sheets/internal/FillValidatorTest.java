@@ -23,8 +23,8 @@ class FillValidatorTest {
 
     // ---- helpers ----
 
-    private static FillStructure structure(Map<String, Object> grid) {
-        return FillStructure.of(GridDocs.JSON.readTree(TwoDocs.jsonOf(grid)));
+    private static FillStructures structure(Map<String, Object> grid) {
+        return FillStructures.of(GridDocs.JSON.readTree(TwoDocs.jsonOf(grid)));
     }
 
     private static String doc(String... rows) {
@@ -98,7 +98,7 @@ class FillValidatorTest {
         FillValidator.Result result = check(named(), doc());
 
         assertThat(result.accepted()).isTrue();
-        assertThat(result.checked().canonical()).isEqualTo(FillValidator.empty("main"));
+        assertThat(result.checked().canonical()).isEqualTo(FillValidator.empty(List.of("main")));
         assertThat(result.checked().canonical())
                 .isEqualTo("{\"formatVersion\":3,\"sheets\":[{\"key\":\"main\",\"rows\":[]}]}");
         assertThat(result.checked().hash()).hasSize(32);
@@ -109,7 +109,7 @@ class FillValidatorTest {
         FillValidator.Result result = check(named(), doc(row("r1", "\"c1\":\"Valve\",\"c2\":\"12.50\"")));
 
         assertThat(result.problems()).isEmpty();
-        assertThat(result.checked().doc().rows()).hasSize(1);
+        assertThat(result.checked().cells().tabs().get(0).rows()).hasSize(1);
         assertThat(result.checked().canonical()).isEqualTo(
                 "{\"formatVersion\":3,\"sheets\":[{\"key\":\"main\",\"rows\":[{\"cells\":{\"c1\":\"Valve\","
                         + "\"c2\":\"12.50\"},\"id\":\"r1\"}]}]}");
@@ -121,9 +121,11 @@ class FillValidatorTest {
         FillValidator.Result both = check(namedAndRepeatable(), doc(row("r1", "\"c1\":\"x\""), row("add1", "")));
 
         assertThat(one.problems()).isEmpty();
-        assertThat(one.checked().doc().rows()).extracting(FillDoc.Row::id).containsExactly("add1", "add2");
+        assertThat(one.checked().cells().tabs().get(0).rows()).extracting(FillDoc.Row::id)
+                .containsExactly("add1", "add2");
         assertThat(both.problems()).isEmpty();
-        assertThat(both.checked().doc().rows()).extracting(FillDoc.Row::id).containsExactly("r1", "add1");
+        assertThat(both.checked().cells().tabs().get(0).rows()).extracting(FillDoc.Row::id)
+                .containsExactly("r1", "add1");
     }
 
     // ---- input cells only ----
@@ -357,7 +359,8 @@ class FillValidatorTest {
         FillValidator.Result result = check(grid, doc(row("zz", "\"c1\":\"added\""), row("r2", "\"c1\":\"b\""),
                 row("aa", "\"c1\":\"added too\""), row("r1", "\"c1\":\"a\"")));
 
-        assertThat(result.checked().doc().rows()).extracting(FillDoc.Row::id).containsExactly("r1", "r2", "zz", "aa");
+        assertThat(result.checked().cells().tabs().get(0).rows()).extracting(FillDoc.Row::id)
+                .containsExactly("r1", "r2", "zz", "aa");
     }
 
     @Test
@@ -378,7 +381,7 @@ class FillValidatorTest {
         FillValidator.Result result = check(namedAndRepeatable(), doc(row("r1", "\"c1\":\"x\",\"c2\":\"2\""),
                 row("add", "\"c1\":\"y\"")));
 
-        FillDoc back = VALIDATOR.read(result.checked().canonical());
+        FillCells back = VALIDATOR.read(result.checked().canonical());
 
         assertThat(FillValidator.write(back)).isEqualTo(result.checked().canonical());
     }
@@ -390,9 +393,9 @@ class FillValidatorTest {
         Map<String, Object> grid = GridDocs.minimal();
         GridDocs.list(grid, "columns").get(1).put("required", true);
         GridDocs.list(grid, "rows").add(GridDocs.map("id", "r2", "label", "Second"));
-        FillStructure structure = structure(grid);
-        FillDoc doc = VALIDATOR.check(doc(row("r1", "\"c1\":\"x\",\"c2\":\"1\"")).getBytes(StandardCharsets.UTF_8),
-                structure).checked().doc();
+        FillStructures structure = structure(grid);
+        FillCells doc = VALIDATOR.check(doc(row("r1", "\"c1\":\"x\",\"c2\":\"1\"")).getBytes(StandardCharsets.UTF_8),
+                structure).checked().cells();
 
         List<FillValidator.Problem> problems = VALIDATOR.completeness(structure, doc);
 
@@ -405,16 +408,17 @@ class FillValidatorTest {
         Map<String, Object> grid = GridDocs.minimal();
         GridDocs.list(grid, "columns").get(0).put("required", true);
         GridDocs.cells(grid).put("r1:c1", GridDocs.map("value", "Fixed"));
-        FillStructure structure = structure(grid);
+        FillStructures structure = structure(grid);
 
-        assertThat(VALIDATOR.completeness(structure, new FillDoc("main", List.of()))).isEmpty();
+        assertThat(VALIDATOR.completeness(structure, new FillCells(List.of(new FillDoc("main", List.of()))))).isEmpty();
     }
 
     @Test
     void aSheetWhoseFillerAddsTheRowsNeedsAtLeastOne() {
-        FillStructure structure = structure(repeatable());
+        FillStructures structure = structure(repeatable());
 
-        List<FillValidator.Problem> problems = VALIDATOR.completeness(structure, new FillDoc("main", List.of()));
+        List<FillValidator.Problem> problems = VALIDATOR.completeness(structure,
+                new FillCells(List.of(new FillDoc("main", List.of()))));
 
         assertThat(problems).extracting(FillValidator.Problem::code).containsExactly("no_rows");
     }
@@ -426,11 +430,12 @@ class FillValidatorTest {
         Map<String, Object> done = GridDocs.column("b", "Done", "boolean");
         done.put("required", true);
         GridDocs.list(grid, "columns").add(done);
-        FillStructure structure = structure(grid);
+        FillStructures structure = structure(grid);
 
-        FillDoc answered = VALIDATOR.check(doc(row("a", "\"b\":false")).getBytes(StandardCharsets.UTF_8), structure)
-                .checked().doc();
-        FillDoc blank = VALIDATOR.check(doc(row("a", "")).getBytes(StandardCharsets.UTF_8), structure).checked().doc();
+        FillCells answered = VALIDATOR.check(doc(row("a", "\"b\":false")).getBytes(StandardCharsets.UTF_8), structure)
+                .checked().cells();
+        FillCells blank = VALIDATOR.check(doc(row("a", "")).getBytes(StandardCharsets.UTF_8), structure).checked()
+                .cells();
 
         assertThat(VALIDATOR.completeness(structure, answered)).isEmpty();
         assertThat(VALIDATOR.completeness(structure, blank)).extracting(FillValidator.Problem::place)

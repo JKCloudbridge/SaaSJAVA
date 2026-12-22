@@ -25,21 +25,22 @@ import tools.jackson.databind.json.JsonMapper;
  *   <li>Size, as the bytes that arrived, before anything is parsed; then nesting, read from the raw bytes.</li>
  *   <li>JSON, with a repeated key refused.</li>
  *   <li>The retired fill formats 1 and 2, refused with their own code (RV1, ADR-0304); then the shape of fill format 3:
- *       the format number, one sheet named by its key, a list of rows, each with an identifier and its cells, a value
- *       that is text, yes or no, a list of files, a Yes/No answer with a reason, or nothing.</li>
- *   <li>The sheet: the key of the sheet the fill-in is pinned to, and a sheet that takes fill-ins.</li>
- *   <li>Limits that are settings: the rows, the length of a text.</li>
+ *       the format number, a list of sheets each named by its key, a list of rows in each, each with an identifier and
+ *       its cells, a value that is text, yes or no, a list of files, a Yes/No answer with a reason, or nothing.</li>
+ *   <li>The sheets (SH7, ADR-0264): the fill-in holds one entry for each tab of the Revision it is pinned to that
+ *       takes a fill-in, once, in the order of the Revision, and none for any other.</li>
+ *   <li>Limits that are settings: the rows of each sheet, the length of a text.</li>
  *   <li>Text: no markup and no control characters.</li>
- *   <li>Rows: an identifier used once; a row of the sheet or a row the filler added, and the filler may add rows only
- *       where the sheet allows it.</li>
+ *   <li>Rows, in each sheet: an identifier used once; a row of the sheet or a row the filler added, and the filler may
+ *       add rows only where the sheet allows it.</li>
  *   <li>Cells: the column exists in the version the fill-in is pinned to, the cell is an input cell, and the value fits
  *       the type of the column.</li>
  * </ol>
  *
  * <p>An accepted document is returned in its <em>canonical</em> form: nothing is stored for a cell with no value and
- * the rows of the sheet that hold no value are left out (the document is sparse), the rows of the sheet come first in
- * the sheet's order and then the rows the filler added in the order given, and every object's keys are in order, so the
- * same fill-in always has the same text and the same hash.
+ * the rows of the sheet that hold no value are left out (the document is sparse), the sheets are in the order of the
+ * Revision, the rows of a sheet come first in the sheet's order and then the rows the filler added in the order given,
+ * and every object's keys are in order, so the same fill-in always has the same text and the same hash.
  *
  * <p>Whether the fill-in is <em>complete</em> (every required value there) is a separate question, asked when it is
  * sent for review ({@link #completeness}); a draft may be saved half done. A problem names a place made of positions
@@ -50,12 +51,17 @@ final class FillValidator {
 
     private static final Pattern ID = Pattern.compile("[A-Za-z0-9_-]{1,40}");
     private static final int MOST_PROBLEMS = 20;
+    /** The most sheets a template holds (SH7): a fill-in names at most as many. */
+    private static final int MOST_SHEETS = 8;
     private static final String ROOT = "cells";
     private static final JsonMapper WRITER = JsonMapper.builder().build();
 
-    /** The canonical text of a fill-in of the sheet with this key that holds nothing: what a new fill-in starts as. */
-    static String empty(String sheetKey) {
-        return write(new FillDoc(sheetKey, List.of()));
+    /**
+     * The canonical text of a fill-in that holds nothing: what a new fill-in starts as, one empty entry for each tab of
+     * its Revision that takes a fill-in.
+     */
+    static String empty(List<String> sheetKeys) {
+        return write(new FillCells(sheetKeys.stream().map(key -> new FillDoc(key, List.<FillDoc.Row>of())).toList()));
     }
 
     /**
@@ -71,12 +77,12 @@ final class FillValidator {
     /**
      * An accepted document.
      *
-     * @param doc the normalised model
+     * @param cells the normalised model: the cells of each sheet that is filled in
      * @param canonical the canonical JSON text
      * @param hash the SHA-256 of the canonical text as UTF-8
      * @param bytes the length of the canonical text as UTF-8
      */
-    record Checked(FillDoc doc, String canonical, byte[] hash, int bytes) {
+    record Checked(FillCells cells, String canonical, byte[] hash, int bytes) {
 
         @Override
         public String toString() {
@@ -101,6 +107,10 @@ final class FillValidator {
     private record RawRow(String id, Map<String, Object> cells) {
     }
 
+    /** The cells of one sheet as they arrived: its key (null when it was not a valid key) and its rows. */
+    private record RawTab(String key, List<RawRow> rows) {
+    }
+
     private final FillProperties properties;
     private final int maxCellChars;
     private final JsonMapper json = JsonMapper.builder().enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION).build();
@@ -111,7 +121,7 @@ final class FillValidator {
     }
 
     /** Checks the bytes of a cells document as they arrived, against the sheet version the fill-in is pinned to. */
-    Result check(byte[] raw, FillStructure structure) {
+    Result check(byte[] raw, FillStructures structures) {
         if (raw.length > properties.maxBytes()) {
             return rejected(new Problem("too_large", ROOT, "The fill-in is larger than the allowed size of "
                     + properties.maxBytes() + " bytes."));
@@ -137,24 +147,24 @@ final class FillValidator {
             return rejected(new Problem("fill_format_retired", ROOT + ".formatVersion", SheetFormats.FILL_RETIRED));
         }
         List<Problem> shape = new ArrayList<>();
-        String[] sheetKey = new String[1];
-        List<RawRow> rows = shape(document, shape, sheetKey);
+        List<RawTab> tabs = shape(document, shape);
         if (!shape.isEmpty()) {
             return capped(shape);
         }
-        List<Problem> sheet = sheetProblems(sheetKey[0], structure);
+        List<Problem> sheet = sheetProblems(tabs, structures);
         if (!sheet.isEmpty()) {
             return capped(sheet);
         }
-        List<Supplier<List<Problem>>> stages = List.of(() -> limitProblems(rows), () -> textProblems(rows),
-                () -> rowProblems(rows, structure), () -> cellProblems(rows, structure));
+        List<Supplier<List<Problem>>> stages = List.of(() -> limitProblems(tabs, structures),
+                () -> textProblems(tabs, structures), () -> rowProblems(tabs, structures),
+                () -> cellProblems(tabs, structures));
         for (Supplier<List<Problem>> next : stages) {
             List<Problem> stage = next.get();
             if (!stage.isEmpty()) {
                 return capped(stage);
             }
         }
-        FillDoc normal = normalize(rows, structure, sheetKey[0]);
+        FillCells normal = normalize(tabs, structures);
         String canonical = write(normal);
         byte[] bytes = canonical.getBytes(StandardCharsets.UTF_8);
         if (bytes.length > properties.maxBytes()) {
@@ -168,48 +178,55 @@ final class FillValidator {
      * Reads a document this class wrote earlier. It trusts the shape: what is stored passed {@link #check} when it was
      * saved, so a mistake here is an internal one and fails loudly.
      */
-    FillDoc read(String stored) {
+    FillCells read(String stored) {
         JsonNode root = WRITER.readTree(stored);
-        JsonNode body = root.path("sheets").path(0);
-        List<FillDoc.Row> rows = new ArrayList<>();
-        for (JsonNode row : body.path("rows")) {
-            Map<String, Object> cells = new LinkedHashMap<>();
-            for (Map.Entry<String, JsonNode> cell : row.path("cells").properties()) {
-                JsonNode value = cell.getValue();
-                if (value.isArray()) {
-                    List<String> files = new ArrayList<>();
-                    value.forEach(file -> files.add(file.asString()));
-                    cells.put(cell.getKey(), files);
-                } else if (value.isObject()) {
-                    cells.put(cell.getKey(), new FillDoc.Choice(
-                            value.has("answer") ? value.path("answer").asBoolean() : null,
-                            value.has("reason") ? value.path("reason").asString() : null));
-                } else {
-                    cells.put(cell.getKey(), value.isBoolean() ? (Object) value.asBoolean() : value.asString());
+        List<FillDoc> tabs = new ArrayList<>();
+        for (JsonNode body : root.path("sheets")) {
+            List<FillDoc.Row> rows = new ArrayList<>();
+            for (JsonNode row : body.path("rows")) {
+                Map<String, Object> cells = new LinkedHashMap<>();
+                for (Map.Entry<String, JsonNode> cell : row.path("cells").properties()) {
+                    JsonNode value = cell.getValue();
+                    if (value.isArray()) {
+                        List<String> files = new ArrayList<>();
+                        value.forEach(file -> files.add(file.asString()));
+                        cells.put(cell.getKey(), files);
+                    } else if (value.isObject()) {
+                        cells.put(cell.getKey(), new FillDoc.Choice(
+                                value.has("answer") ? value.path("answer").asBoolean() : null,
+                                value.has("reason") ? value.path("reason").asString() : null));
+                    } else {
+                        cells.put(cell.getKey(), value.isBoolean() ? (Object) value.asBoolean() : value.asString());
+                    }
                 }
+                rows.add(new FillDoc.Row(row.path("id").asString(), cells));
             }
-            rows.add(new FillDoc.Row(row.path("id").asString(), cells));
+            tabs.add(new FillDoc(body.path("key").asString(), rows));
         }
-        return new FillDoc(body.path("key").asString(), rows);
+        return new FillCells(tabs);
     }
 
     /** The canonical text of a document: fill format 3, every object's keys in order. */
-    static String write(FillDoc doc) {
+    static String write(FillCells cells) {
         Map<String, Object> root = new TreeMap<>();
         root.put("formatVersion", FillDoc.FORMAT_THREE);
-        List<Object> rows = new ArrayList<>();
-        for (FillDoc.Row row : doc.rows()) {
-            Map<String, Object> one = new TreeMap<>();
-            one.put("id", row.id());
-            Map<String, Object> cells = new TreeMap<>();
-            row.cells().forEach((column, value) -> cells.put(column, written(value)));
-            one.put("cells", cells);
-            rows.add(one);
+        List<Object> sheets = new ArrayList<>();
+        for (FillDoc doc : cells.tabs()) {
+            List<Object> rows = new ArrayList<>();
+            for (FillDoc.Row row : doc.rows()) {
+                Map<String, Object> one = new TreeMap<>();
+                one.put("id", row.id());
+                Map<String, Object> values = new TreeMap<>();
+                row.cells().forEach((column, value) -> values.put(column, written(value)));
+                one.put("cells", values);
+                rows.add(one);
+            }
+            Map<String, Object> sheet = new TreeMap<>();
+            sheet.put("key", doc.sheetKey());
+            sheet.put("rows", rows);
+            sheets.add(sheet);
         }
-        Map<String, Object> sheet = new TreeMap<>();
-        sheet.put("key", doc.sheetKey());
-        sheet.put("rows", rows);
-        root.put("sheets", List.of(sheet));
+        root.put("sheets", sheets);
         return WRITER.writeValueAsString(root);
     }
 
@@ -232,18 +249,30 @@ final class FillValidator {
     }
 
     /**
-     * What is still to fill in before the fill-in can be sent for review: a sheet whose filler adds the rows needs at
-     * least one, and every required column needs a value in every row, the rows of the sheet that hold nothing
-     * included. A cell the sheet fixes is never asked for. At most twenty problems.
+     * What is still to fill in before the fill-in can be sent for review: in each sheet that is filled in, a sheet
+     * whose filler adds the rows needs at least one, and every required column needs a value in every row, the rows of
+     * the sheet that hold nothing included. A cell the sheet fixes is never asked for. A sheet that is not filled in
+     * is never asked about. At most twenty problems, the sheets in the order of the Revision.
      */
-    List<Problem> completeness(FillStructure structure, FillDoc doc) {
+    List<Problem> completeness(FillStructures structures, FillCells cells) {
         List<Problem> out = new ArrayList<>();
-        if (structure.fillerAddsAllRows() && doc.rows().isEmpty()) {
-            out.add(new Problem("no_rows", ROOT + ".rows",
-                    "A sheet whose filler adds the rows needs at least one row."));
-            return out;
+        for (FillStructure structure : structures.fillable()) {
+            FillDoc doc = cells.tab(structure.sheetKey());
+            if (doc == null) {
+                doc = new FillDoc(structure.sheetKey(), List.of());
+            }
+            String prefix = structures.prefix(structure.sheetKey());
+            if (structure.fillerAddsAllRows() && doc.rows().isEmpty()) {
+                out.add(new Problem("no_rows", prefix + ".rows",
+                        "A sheet whose filler adds the rows needs at least one row."));
+            } else {
+                out.addAll(completenessThree(structure, doc, prefix));
+            }
+            if (out.size() >= MOST_PROBLEMS) {
+                break;
+            }
         }
-        return completenessThree(structure, doc);
+        return out.size() > MOST_PROBLEMS ? out.subList(0, MOST_PROBLEMS) : out;
     }
 
     /**
@@ -251,7 +280,30 @@ final class FillValidator {
      * fixed cell are never asked for. An attachment cell is complete with at least one file named; that the file still
      * exists is the lifecycle's question, asked with the files of the header.
      */
-    private List<Problem> completenessThree(FillStructure structure, FillDoc doc) {
+    private List<Problem> completenessThree(FillStructure structure, FillDoc doc, String prefix) {
+        List<Problem> all = missingValues(structure, doc, prefix);
+        return all.size() > MOST_PROBLEMS ? all.subList(0, MOST_PROBLEMS) : all;
+    }
+
+    /**
+     * How many required values each tab that takes a fill-in still lacks (SH7), by the key of the tab, in the order of
+     * the Revision: the same question {@link #completeness} asks, counted in full. A sheet where the filler adds the
+     * rows and that has no row yet lacks one thing, a row. Only a number leaves: no place and no key of a cell.
+     */
+    Map<String, Integer> requiredEmptyCounts(FillStructures structures, FillCells cells) {
+        Map<String, Integer> out = new LinkedHashMap<>();
+        for (FillStructure structure : structures.fillable()) {
+            FillDoc doc = cells.tab(structure.sheetKey());
+            if (doc == null) {
+                doc = new FillDoc(structure.sheetKey(), List.of());
+            }
+            out.put(structure.sheetKey(), structure.fillerAddsAllRows() && doc.rows().isEmpty() ? 1
+                    : missingValues(structure, doc, "cells").size());
+        }
+        return out;
+    }
+
+    private List<Problem> missingValues(FillStructure structure, FillDoc doc, String prefix) {
         List<Problem> out = new ArrayList<>();
         Map<String, FillDoc.Row> byId = new LinkedHashMap<>();
         doc.rows().forEach(row -> byId.put(row.id(), row));
@@ -260,7 +312,7 @@ final class FillValidator {
             for (Column column : structure.columns()) {
                 if (structure.isInput(rowId, column.id()) && asked(structure.effective(rowId, column.id()))
                         && (row == null || !answered(row.cells().get(column.id())))) {
-                    out.add(missing(ROOT + ".rows." + rowId + ".cells." + column.id()));
+                    out.add(missing(prefix + ".rows." + rowId + ".cells." + column.id()));
                 }
             }
         }
@@ -272,20 +324,22 @@ final class FillValidator {
             for (Column column : structure.columns()) {
                 if (structure.isInput(row.id(), column.id()) && asked(structure.effective(row.id(), column.id()))
                         && !answered(row.cells().get(column.id()))) {
-                    out.add(missing(ROOT + ".rows[" + i + "].cells." + column.id()));
+                    out.add(missing(prefix + ".rows[" + i + "].cells." + column.id()));
                 }
             }
         }
-        return out.size() > MOST_PROBLEMS ? out.subList(0, MOST_PROBLEMS) : out;
+        return out;
     }
 
-    /** Every file identifier the cells of a fill-in name, in the order of the cells. */
-    static List<String> attachmentIds(FillDoc doc) {
+    /** Every file identifier the cells of a fill-in name, in the order of the sheets and of the cells. */
+    static List<String> attachmentIds(FillCells cells) {
         List<String> ids = new ArrayList<>();
-        for (FillDoc.Row row : doc.rows()) {
-            for (Object value : row.cells().values()) {
-                if (value instanceof List<?> files) {
-                    files.forEach(file -> ids.add((String) file));
+        for (FillDoc doc : cells.tabs()) {
+            for (FillDoc.Row row : doc.rows()) {
+                for (Object value : row.cells().values()) {
+                    if (value instanceof List<?> files) {
+                        files.forEach(file -> ids.add((String) file));
+                    }
                 }
             }
         }
@@ -296,13 +350,16 @@ final class FillValidator {
      * The attachment cells that name a file that is not on the header any more or never was (SH5, ADR-0254): a cell
      * names only a file of its own fill-in. The words never repeat an identifier.
      */
-    static List<Problem> unknownFiles(FillDoc doc, java.util.Set<String> existing) {
+    static List<Problem> unknownFiles(FillCells cells, FillStructures structures, java.util.Set<String> existing) {
         List<Problem> out = new ArrayList<>();
-        for (int i = 0; i < doc.rows().size(); i++) {
-            for (Map.Entry<String, Object> cell : doc.rows().get(i).cells().entrySet()) {
-                if (cell.getValue() instanceof List<?> files && !existing.containsAll(files)) {
-                    out.add(new Problem("file_unknown", cellPlace(i, cell.getKey()),
-                            "A file named here is not on this fill-in."));
+        for (FillDoc doc : cells.tabs()) {
+            String prefix = structures.prefix(doc.sheetKey());
+            for (int i = 0; i < doc.rows().size(); i++) {
+                for (Map.Entry<String, Object> cell : doc.rows().get(i).cells().entrySet()) {
+                    if (cell.getValue() instanceof List<?> files && !existing.containsAll(files)) {
+                        out.add(new Problem("file_unknown", cellPlace(prefix, i, cell.getKey()),
+                                "A file named here is not on this fill-in."));
+                    }
                 }
             }
         }
@@ -328,9 +385,9 @@ final class FillValidator {
 
     // ---- shape ----
 
-    /** Reads the rows of a document, saying every place whose shape is wrong. */
-    private List<RawRow> shape(JsonNode root, List<Problem> out, String[] sheetKey) {
-        List<RawRow> rows = new ArrayList<>();
+    /** Reads the sheets of a document, saying every place whose shape is wrong. */
+    private List<RawTab> shape(JsonNode root, List<Problem> out) {
+        List<RawTab> rows = new ArrayList<>();
         if (!root.isObject()) {
             out.add(new Problem("shape", ROOT, "This has the wrong kind of value."));
             return rows;
@@ -345,7 +402,7 @@ final class FillValidator {
             out.add(new Problem("format", ROOT + ".formatVersion", "The format of the fill-in is not supported."));
             return rows;
         }
-        return shapeOfSheets(root.path("sheets"), out, sheetKey);
+        return shapeOfSheets(root.path("sheets"), out);
     }
 
     /** Whether a parsed document states one of the retired fill formats 1 and 2 (RV1, ADR-0304). */
@@ -354,58 +411,91 @@ final class FillValidator {
         return document.isObject() && format.isInt() && (format.asInt() == 1 || format.asInt() == 2);
     }
 
-    /** One entry in {@code sheets} for now, named by the key of the sheet; the rows are inside it. */
-    private List<RawRow> shapeOfSheets(JsonNode list, List<Problem> out, String[] sheetKey) {
-        List<RawRow> rows = new ArrayList<>();
+    /**
+     * The entries of {@code sheets}, one for each sheet that is filled in, each named by the key of the sheet with its
+     * rows inside. A problem of shape is told at {@code cells.rows[..]} when there is one entry, as it always was, and
+     * at {@code cells.sheets[<position>]} when there are several.
+     */
+    private List<RawTab> shapeOfSheets(JsonNode list, List<Problem> out) {
+        List<RawTab> tabs = new ArrayList<>();
         String place = ROOT + ".sheets";
         if (!list.isArray()) {
             out.add(new Problem("shape", place, "This is needed here and is missing."));
-            return rows;
+            return tabs;
         }
-        if (list.size() != 1) {
-            out.add(new Problem("sheet_count", place, "A fill-in holds the cells of exactly one sheet."));
-            return rows;
+        if (list.isEmpty() || list.size() > MOST_SHEETS) {
+            out.add(new Problem("sheet_count", place, "A fill-in holds the cells of at least one and at most "
+                    + MOST_SHEETS + " sheets."));
+            return tabs;
         }
-        JsonNode sheet = list.get(0);
-        if (!sheet.isObject()) {
-            out.add(new Problem("shape", place + "[0]", "This has the wrong kind of value."));
-            return rows;
-        }
-        for (Map.Entry<String, JsonNode> entry : sheet.properties()) {
-            if (!"key".equals(entry.getKey()) && !"rows".equals(entry.getKey())) {
-                out.add(new Problem("shape", place + "[0].…", "This is not allowed here."));
+        for (int s = 0; s < list.size(); s++) {
+            String at = place + "[" + s + "]";
+            String base = list.size() == 1 ? ROOT : at;
+            JsonNode sheet = list.get(s);
+            if (!sheet.isObject()) {
+                out.add(new Problem("shape", at, "This has the wrong kind of value."));
+                continue;
             }
+            for (Map.Entry<String, JsonNode> entry : sheet.properties()) {
+                if (!"key".equals(entry.getKey()) && !"rows".equals(entry.getKey())) {
+                    out.add(new Problem("shape", at + ".…", "This is not allowed here."));
+                }
+            }
+            JsonNode key = sheet.path("key");
+            String sheetKey = null;
+            if (!key.isString() || !ID.matcher(key.asString()).matches()) {
+                out.add(new Problem("shape", at + ".key", "An identifier has an invalid shape."));
+            } else {
+                sheetKey = key.asString();
+            }
+            JsonNode body = sheet.path("rows");
+            if (!body.isArray()) {
+                out.add(new Problem("shape", at + ".rows", "This is needed here and is missing."));
+                continue;
+            }
+            List<RawRow> rows = new ArrayList<>();
+            for (int i = 0; i < body.size(); i++) {
+                shapeOfRow(body.get(i), i, rows, out, base);
+            }
+            tabs.add(new RawTab(sheetKey, rows));
         }
-        JsonNode key = sheet.path("key");
-        if (!key.isString() || !ID.matcher(key.asString()).matches()) {
-            out.add(new Problem("shape", place + "[0].key", "An identifier has an invalid shape."));
-        } else {
-            sheetKey[0] = key.asString();
-        }
-        JsonNode body = sheet.path("rows");
-        if (!body.isArray()) {
-            out.add(new Problem("shape", place + "[0].rows", "This is needed here and is missing."));
-            return rows;
-        }
-        for (int i = 0; i < body.size(); i++) {
-            shapeOfRow(body.get(i), i, rows, out);
-        }
-        return rows;
+        return tabs;
     }
 
-    /** The sheet the fill-in is pinned to: only the sheet it has, and a tab that is not fillable takes none. */
-    private static List<Problem> sheetProblems(String key, FillStructure structure) {
+    /**
+     * The sheets of the fill-in against the Revision it is pinned to: each key names a sheet of it that takes a
+     * fill-in, none twice, and the fill-in holds every such sheet in the order of the Revision.
+     */
+    private static List<Problem> sheetProblems(List<RawTab> tabs, FillStructures structures) {
         List<Problem> out = new ArrayList<>();
-        if (!structure.sheetKey().equals(key)) {
-            out.add(new Problem("sheet_unknown", ROOT + ".sheets[0].key", "The sheet does not exist."));
-        } else if (!structure.fillable()) {
-            out.add(new Problem("sheet_not_fillable", ROOT + ".sheets[0]", "This sheet cannot be filled in."));
+        Set<String> seen = new HashSet<>();
+        List<String> given = new ArrayList<>();
+        for (int i = 0; i < tabs.size(); i++) {
+            String key = tabs.get(i).key();
+            String place = ROOT + ".sheets[" + i + "]";
+            if (!structures.hasTab(key)) {
+                out.add(new Problem("sheet_unknown", place + ".key", "The sheet does not exist."));
+            } else if (structures.of(key) == null) {
+                out.add(new Problem("sheet_not_fillable", place, "This sheet cannot be filled in."));
+            } else if (!seen.add(key)) {
+                out.add(new Problem("sheet_duplicate", place + ".key", "A sheet is given twice."));
+            } else {
+                given.add(key);
+            }
+        }
+        if (out.isEmpty() && !given.equals(structures.fillableKeys())) {
+            boolean missing = !given.containsAll(structures.fillableKeys());
+            out.add(missing
+                    ? new Problem("sheet_missing", ROOT + ".sheets", "A fill-in holds the cells of every sheet that "
+                            + "is filled in.")
+                    : new Problem("sheet_order", ROOT + ".sheets", "The sheets of a fill-in are in the order of the "
+                            + "revision."));
         }
         return out;
     }
 
-    private void shapeOfRow(JsonNode row, int index, List<RawRow> rows, List<Problem> out) {
-        String place = ROOT + ".rows[" + index + "]";
+    private void shapeOfRow(JsonNode row, int index, List<RawRow> rows, List<Problem> out, String base) {
+        String place = base + ".rows[" + index + "]";
         if (!row.isObject()) {
             out.add(new Problem("shape", place, "This has the wrong kind of value."));
             return;
@@ -490,31 +580,40 @@ final class FillValidator {
 
     // ---- limits and text ----
 
-    private List<Problem> limitProblems(List<RawRow> rows) {
+    /** The rows of each sheet are limited on their own (the bytes are limited for the whole fill-in). */
+    private List<Problem> limitProblems(List<RawTab> tabs, FillStructures structures) {
         List<Problem> out = new ArrayList<>();
-        if (rows.size() > properties.maxRows()) {
-            out.add(new Problem("too_many_rows", ROOT + ".rows", "There are more rows than the allowed "
-                    + properties.maxRows() + "."));
-        }
-        for (int i = 0; i < rows.size(); i++) {
-            for (Map.Entry<String, Object> cell : rows.get(i).cells().entrySet()) {
-                String text = textOf(cell.getValue());
-                if (text != null && text.length() > maxCellChars) {
-                    out.add(new Problem("text_too_long", cellPlace(i, cell.getKey()), "A text is longer than the "
-                            + "allowed " + maxCellChars + " characters."));
+        for (RawTab tab : tabs) {
+            String prefix = structures.prefix(tab.key());
+            List<RawRow> rows = tab.rows();
+            if (rows.size() > properties.maxRows()) {
+                out.add(new Problem("too_many_rows", prefix + ".rows", "There are more rows than the allowed "
+                        + properties.maxRows() + "."));
+            }
+            for (int i = 0; i < rows.size(); i++) {
+                for (Map.Entry<String, Object> cell : rows.get(i).cells().entrySet()) {
+                    String text = textOf(cell.getValue());
+                    if (text != null && text.length() > maxCellChars) {
+                        out.add(new Problem("text_too_long", cellPlace(prefix, i, cell.getKey()),
+                                "A text is longer than the allowed " + maxCellChars + " characters."));
+                    }
                 }
             }
         }
         return out;
     }
 
-    private List<Problem> textProblems(List<RawRow> rows) {
+    private List<Problem> textProblems(List<RawTab> tabs, FillStructures structures) {
         List<Problem> out = new ArrayList<>();
-        for (int i = 0; i < rows.size(); i++) {
-            for (Map.Entry<String, Object> cell : rows.get(i).cells().entrySet()) {
-                String text = textOf(cell.getValue());
-                if (text != null && CellValues.unsafe(text)) {
-                    out.add(new Problem("unsafe_text", cellPlace(i, cell.getKey()), CellValues.TEXT_UNSAFE));
+        for (RawTab tab : tabs) {
+            String prefix = structures.prefix(tab.key());
+            for (int i = 0; i < tab.rows().size(); i++) {
+                for (Map.Entry<String, Object> cell : tab.rows().get(i).cells().entrySet()) {
+                    String text = textOf(cell.getValue());
+                    if (text != null && CellValues.unsafe(text)) {
+                        out.add(new Problem("unsafe_text", cellPlace(prefix, i, cell.getKey()),
+                                CellValues.TEXT_UNSAFE));
+                    }
                 }
             }
         }
@@ -531,47 +630,56 @@ final class FillValidator {
 
     // ---- rows and cells ----
 
-    private List<Problem> rowProblems(List<RawRow> rows, FillStructure structure) {
+    /** A row identifier is unique inside its own sheet: two sheets may both have a row r1. */
+    private List<Problem> rowProblems(List<RawTab> tabs, FillStructures structures) {
         List<Problem> out = new ArrayList<>();
-        Set<String> seen = new HashSet<>();
-        for (int i = 0; i < rows.size(); i++) {
-            String id = rows.get(i).id();
-            String place = ROOT + ".rows[" + i + "]";
-            if (!seen.add(id)) {
-                out.add(new Problem("duplicate_row", place + ".id", "An identifier is used twice."));
-            } else if (!structure.isNamedRow(id)) {
-                if (structure.isReserved(id)) {
-                    out.add(new Problem("row_id_reserved", place + ".id",
-                            "An identifier belongs to a column or a header row of the sheet."));
-                } else if (!structure.addsRows()) {
-                    out.add(new Problem("rows_fixed", place,
-                            "The rows of this sheet are fixed: a row cannot be added."));
+        for (RawTab tab : tabs) {
+            FillStructure structure = structures.of(tab.key());
+            String prefix = structures.prefix(tab.key());
+            Set<String> seen = new HashSet<>();
+            for (int i = 0; i < tab.rows().size(); i++) {
+                String id = tab.rows().get(i).id();
+                String place = prefix + ".rows[" + i + "]";
+                if (!seen.add(id)) {
+                    out.add(new Problem("duplicate_row", place + ".id", "An identifier is used twice."));
+                } else if (!structure.isNamedRow(id)) {
+                    if (structure.isReserved(id)) {
+                        out.add(new Problem("row_id_reserved", place + ".id",
+                                "An identifier belongs to a column or a header row of the sheet."));
+                    } else if (!structure.addsRows()) {
+                        out.add(new Problem("rows_fixed", place,
+                                "The rows of this sheet are fixed: a row cannot be added."));
+                    }
                 }
             }
         }
         return out;
     }
 
-    private List<Problem> cellProblems(List<RawRow> rows, FillStructure structure) {
+    private List<Problem> cellProblems(List<RawTab> tabs, FillStructures structures) {
         List<Problem> out = new ArrayList<>();
-        for (int i = 0; i < rows.size(); i++) {
-            RawRow row = rows.get(i);
-            for (Map.Entry<String, Object> cell : row.cells().entrySet()) {
-                String place = cellPlace(i, cell.getKey());
-                Column column = structure.column(cell.getKey());
-                if (column == null) {
-                    // A key that is not a column of the sheet is whatever the sender typed, even when it looks like an
-                    // identifier, and is never repeated.
-                    out.add(new Problem("cell_unknown", ROOT + ".rows[" + i + "].cells.…",
-                            "A cell points at a column that does not exist."));
-                } else if (isEmpty(cell.getValue())) {
-                    continue; // nothing is stored for an empty cell
-                } else if (!structure.isInput(row.id(), column.id())) {
-                    out.add(new Problem("cell_not_input", place, "This cell cannot be typed into."));
-                } else {
-                    String bad = CellValues.problem(structure.effective(row.id(), column.id()), cell.getValue());
-                    if (bad != null) {
-                        out.add(new Problem("value_type", place, bad));
+        for (RawTab tab : tabs) {
+            FillStructure structure = structures.of(tab.key());
+            String prefix = structures.prefix(tab.key());
+            for (int i = 0; i < tab.rows().size(); i++) {
+                RawRow row = tab.rows().get(i);
+                for (Map.Entry<String, Object> cell : row.cells().entrySet()) {
+                    String place = cellPlace(prefix, i, cell.getKey());
+                    Column column = structure.column(cell.getKey());
+                    if (column == null) {
+                        // A key that is not a column of the sheet is whatever the sender typed, even when it looks
+                        // like an identifier, and is never repeated.
+                        out.add(new Problem("cell_unknown", prefix + ".rows[" + i + "].cells.…",
+                                "A cell points at a column that does not exist."));
+                    } else if (isEmpty(cell.getValue())) {
+                        continue; // nothing is stored for an empty cell
+                    } else if (!structure.isInput(row.id(), column.id())) {
+                        out.add(new Problem("cell_not_input", place, "This cell cannot be typed into."));
+                    } else {
+                        String bad = CellValues.problem(structure.effective(row.id(), column.id()), cell.getValue());
+                        if (bad != null) {
+                            out.add(new Problem("value_type", place, bad));
+                        }
                     }
                 }
             }
@@ -586,6 +694,20 @@ final class FillValidator {
     }
 
     // ---- canonical form ----
+
+    private static FillCells normalize(List<RawTab> tabs, FillStructures structures) {
+        List<FillDoc> docs = new ArrayList<>();
+        // The sheets are in the order of the Revision, whatever the order they arrived in (the check has said they
+        // are all there).
+        for (FillStructure structure : structures.fillable()) {
+            for (RawTab tab : tabs) {
+                if (structure.sheetKey().equals(tab.key())) {
+                    docs.add(normalize(tab.rows(), structure, tab.key()));
+                }
+            }
+        }
+        return new FillCells(docs);
+    }
 
     private static FillDoc normalize(List<RawRow> rows, FillStructure structure, String sheetKey) {
         Map<String, FillDoc.Row> named = new LinkedHashMap<>();
@@ -623,7 +745,7 @@ final class FillValidator {
         return new Result(null, problems.size() > MOST_PROBLEMS ? problems.subList(0, MOST_PROBLEMS) : problems);
     }
 
-    private static String cellPlace(int row, String column) {
-        return ROOT + ".rows[" + row + "].cells." + column;
+    private static String cellPlace(String prefix, int row, String column) {
+        return prefix + ".rows[" + row + "].cells." + column;
     }
 }
