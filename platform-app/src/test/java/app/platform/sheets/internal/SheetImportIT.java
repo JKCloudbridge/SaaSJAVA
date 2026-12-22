@@ -154,7 +154,7 @@ class SheetImportIT extends SheetSupport {
                 .containsExactly("Column 1", "Column 2", "Column 3");
         assertThat(JsonPath.<List<Object>>read(opened.body(), "$.data.grid.sheets[0].rows")).hasSize(SampleForms.ROWS);
         assertThat(JsonPath.<List<Object>>read(opened.body(), "$.data.grid.sheets[0].merges")).hasSize(2);
-        assertThat(JsonPath.<List<Object>>read(opened.body(), "$.data.grid.sheets[0].cells[?(@.value)]"))
+        assertThat(JsonPath.<List<Object>>read(opened.body(), "$.data.grid.sheets[0].cells.*.value"))
                 .as("only the texts are values: the blank cells are for the filler").hasSize(SampleForms.TEXT_CELLS);
         assertThat(opened.body()).contains(SampleForms.TITLE);
         assertThat(countRows(setting.organization(), owner)).isEqualTo(1);

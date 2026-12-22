@@ -138,14 +138,15 @@ public abstract class ApplicationOfTheKindTests extends SolutionSupport {
         assertThat(saved.status()).as(saved.body()).isEqualTo(200);
     }
 
-    /** The grid of the version that was read, with a header band and one named row: more than a blank start. */
+    /** The grid of the version that was read, with a header band and one named row in its first sheet. */
     @SuppressWarnings("unchecked") // the grid is read back from our own answer
     private static String withContent(String versionBody) {
         Map<String, Object> document = JSON.readValue(JSON.writeValueAsString(JsonPath.read(versionBody,
                 "$.data.grid")), new TypeReference<Map<String, Object>>() {
         });
-        document.put("headerRows", new ArrayList<>(List.of(Map.of("id", "h1"))));
-        document.put("rows", new ArrayList<>(List.of(Map.of("id", "r1", "label", "First"))));
+        Map<String, Object> first = ((List<Map<String, Object>>) document.get("sheets")).get(0);
+        first.put("headerRows", new ArrayList<>(List.of(Map.of("id", "h1"))));
+        first.put("rows", new ArrayList<>(List.of(Map.of("id", "r1", "label", "First"))));
         return JSON.writeValueAsString(document);
     }
 

@@ -185,8 +185,9 @@ class SheetFormatTwoIT extends SheetSupport {
                 if (past) {
                     plain.execute("alter table sheet_version disable trigger sheet_version_format_guard");
                 }
-                try (PreparedStatement update = connection.prepareStatement("update sheet_version set grid = "
-                        + "cast(? as jsonb) where owner_id = ? and version_no = ?")) {
+                try (PreparedStatement update = connection.prepareStatement("update sheet_version set "
+                        + "version = version + 1, "
+                        + "grid = cast(? as jsonb) where owner_id = ? and version_no = ?")) {
                     update.setString(1, RETIRED);
                     update.setObject(2, UUID.fromString(owner));
                     update.setInt(3, number);

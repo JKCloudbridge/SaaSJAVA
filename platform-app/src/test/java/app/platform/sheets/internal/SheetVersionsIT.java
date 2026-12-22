@@ -166,7 +166,7 @@ class SheetVersionsIT extends SheetSupport {
         assertThat(refused.status()).as(refused.body()).isEqualTo(400);
         assertThat(JsonPath.<String>read(refused.body(), "$.error.code")).isEqualTo("VALIDATION_ERROR");
         assertThat(JsonPath.<Map<String, ?>>read(refused.body(), "$.error.fields")).containsOnlyKeys(
-                "grid.columns[0].label", "grid.columns[10].label");
+                "grid.sheets[0].columns[0].label", "grid.sheets[0].columns[10].label");
         assertThat(refused.body()).as("what was typed does not come back").doesNotContain("HOSTILEMARK");
         assertThat(JsonPath.<String>read(read(setting.admin(), owner, 1).body(), "$.data.version.gridHash"))
                 .as("nothing was stored").isEqualTo(before);
