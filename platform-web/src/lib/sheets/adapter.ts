@@ -174,7 +174,11 @@ function fromTwo(source: Record<string, unknown>): GridDoc {
   if (Object.keys(asRecord(first.inputs)).length > 0) sheet.inputs = asRecord(first.inputs);
   const conditions = asList(first.conditions).map(asRecord).filter((one) => Object.keys(one).length > 0);
   if (conditions.length > 0) sheet.conditions = conditions;
-  if (sheets.length > 1) sheet.otherSheets = sheets.slice(1);
+  if (sheets.length > 1) {
+    sheet.otherSheets = sheets.slice(1);
+    const keys = sheets.map((one) => text(asRecord(one).key));
+    if (keys.every((key): key is string => key !== undefined)) sheet.order = keys;
+  }
   return { ...fromBody(first), sheet };
 }
 
@@ -302,7 +306,21 @@ function toTwo(body: GridDoc, sheet: SheetExtras): TwoDocument {
     cells,
     merges: body.merges,
   });
-  return { formatVersion: 2, sheets: [out, ...(sheet.otherSheets ?? []).map(asRecord)] };
+  return { formatVersion: 2, sheets: inOrder([out, ...(sheet.otherSheets ?? []).map(asRecord)], sheet.order) };
+}
+
+/**
+ * The sheets of a document in the order the document stores them (SH7). The editor holds the sheet it works on first,
+ * whichever it is; `order` is the stored order of the keys. A sheet the order does not name keeps its place after the ones it
+ * names, so nothing is ever dropped.
+ */
+function inOrder(sheets: Record<string, unknown>[], order: readonly string[] | undefined): Record<string, unknown>[] {
+  if (!order || order.length < 2) return sheets;
+  const at = (one: Record<string, unknown>) => {
+    const found = order.indexOf(typeof one.key === "string" ? one.key : "");
+    return found < 0 ? order.length : found;
+  };
+  return sheets.map((one, index) => ({ one, index })).sort((a, b) => at(a.one) - at(b.one) || a.index - b.index).map((x) => x.one);
 }
 
 function sortedValue(value: unknown): unknown {

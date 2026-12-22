@@ -16,9 +16,13 @@ enum ImportNote {
             "left out (a picture of that kind is never opened)"),
     CHARTS(true, "chart", "charts", "left out"),
     OTHER_SHEETS(true, "other worksheet", "other worksheets",
-            "left out (a template holds one sheet: choose the worksheet, and upload each of the others into its own "
-                    + "template)"),
+            "left out (only the worksheet that was chosen is taken; leave the choice empty to take every visible "
+                    + "worksheet)"),
     HIDDEN_SHEETS(true, "hidden worksheet", "hidden worksheets", "skipped"),
+    EMPTY_SHEETS(true, "visible worksheet that holds nothing", "visible worksheets that hold nothing", "skipped"),
+    HIDDEN_READS(true, "formula or list that reads a hidden worksheet", "formulas or lists that read a hidden "
+            + "worksheet", "not brought in as it was (the hidden worksheet is skipped: a formula keeps its last "
+            + "value and a list is not kept)"),
     EXTERNAL_LINKS(true, "link to another file", "links to other files", "left out (nothing is ever fetched)"),
     PIVOTS(true, "pivot table", "pivot tables", "left out"),
     COMMENT_PARTS(true, "worksheet with comments", "worksheets with comments", "read without the comments"),
@@ -118,6 +122,11 @@ enum ImportNote {
         /** Forgets the count of a note (a build that counts it again in another way). */
         void remove(ImportNote note) {
             counts.remove(note);
+        }
+
+        /** Adds every count of another running count to this one (the notes of the worksheets of one workbook). */
+        void addAll(Counts other) {
+            other.counts.forEach(this::add);
         }
 
         int of(ImportNote note) {

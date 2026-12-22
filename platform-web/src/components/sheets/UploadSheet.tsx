@@ -5,13 +5,18 @@ import { Modal } from "@/components/ui/Modal";
 import { importSpreadsheet, type ImportReport, type SheetOwner, type VersionSummary } from "@/lib/sheets/api";
 import {
   changedOnTheWay,
+  embeddedGroups,
   hasWorksheetChoice,
   kindOfFile,
   leftOut,
+  placeCount,
   placesWords,
-  unplacedBoxes,
   refusalBeforeSending,
   reportSummary,
+  severalTabs,
+  tabName,
+  tabWords,
+  unplacedGroups,
   worksheetWords,
   type FileKind,
 } from "@/lib/sheets/upload";
@@ -50,8 +55,8 @@ function toCheck(report: ImportReport): number {
   return (
     leftOut(report).length +
     changedOnTheWay(report).length +
-    (report.embeddedFilePlaces?.length ?? 0) +
-    unplacedBoxes(report).length
+    placeCount(embeddedGroups(report)) +
+    placeCount(unplacedGroups(report))
   );
 }
 
@@ -76,17 +81,26 @@ export function UploadSheet({
   const latest = useRef(0);
   const [file, setFile] = useState<{ blob: File; kind: FileKind } | null>(null);
   const [firstRowLabels, setFirstRowLabels] = useState(true);
+  // undefined takes every visible worksheet (SH7); a number takes that one only.
   const [worksheet, setWorksheet] = useState<number | undefined>(undefined);
+  // The worksheets whose sheet is made so that the person who fills it in adds the rows (a new sheet only).
+  const [addsRows, setAddsRows] = useState<number[]>([]);
   const [phase, setPhase] = useState<Phase>({ step: "reading" });
   // The report is read on request (SH_UI); a new file starts closed.
   const [moreOpen, setMoreOpen] = useState(false);
   const reportId = useId();
 
   /**
-   * `labels` undefined is the first look at a file, or a new worksheet: the server says whether the first row names the
-   * columns. `sheet` undefined lets the server choose the first worksheet that holds anything (SH1B).
+   * `labels` undefined is the first look at a file, or a new choice of worksheets: the server says whether the first row
+   * names the columns. `sheet` undefined takes every visible worksheet (SH7); a number takes that worksheet only (SH1B).
    */
-  const preview = async (blob: File, kind: FileKind, labels: boolean | undefined, sheet: number | undefined) => {
+  const preview = async (
+    blob: File,
+    kind: FileKind,
+    labels: boolean | undefined,
+    sheet: number | undefined,
+    adds: number[],
+  ) => {
     const ticket = ++latest.current;
     setPhase({ step: "reading" });
     const outcome = await importSpreadsheet(owner, blob, {
@@ -95,15 +109,13 @@ export function UploadSheet({
       preview: true,
       replace,
       worksheet: sheet,
+      fillerAddsRows: adds.length > 0 ? adds : undefined,
     });
     if (ticket !== latest.current) {
       return;
     }
     if (outcome.ok && labels === undefined) {
       setFirstRowLabels(outcome.data.report.firstRowLabels ?? true);
-    }
-    if (outcome.ok && sheet === undefined) {
-      setWorksheet(outcome.data.report.worksheet ?? undefined);
     }
     setPhase(
       outcome.ok
@@ -123,6 +135,7 @@ export function UploadSheet({
     const kind = kindOfFile(blob.name);
     setFirstRowLabels(true);
     setWorksheet(undefined);
+    setAddsRows([]);
     setMoreOpen(false);
     if (problem || kind === null) {
       setFile({ blob, kind: kind ?? "csv" });
@@ -130,16 +143,30 @@ export function UploadSheet({
       return;
     }
     setFile({ blob, kind });
-    void preview(blob, kind, undefined, undefined);
+    void preview(blob, kind, undefined, undefined, []);
   };
 
-  /** A different worksheet is a different table: the server decides again whether its first row names the columns. */
-  const chooseWorksheet = (index: number) => {
+  /**
+   * Every worksheet, or one: a different choice is different tables, so the server decides again whether the first row
+   * of each names the columns.
+   */
+  const chooseWorksheet = (index: number | undefined) => {
     if (!file) {
       return;
     }
     setWorksheet(index);
-    void preview(file.blob, file.kind, undefined, index);
+    setAddsRows([]);
+    void preview(file.blob, file.kind, undefined, index, []);
+  };
+
+  /** Who adds the rows of one sheet: the server makes the sheet again in the shape asked. */
+  const chooseShape = (index: number, adds: boolean) => {
+    if (!file) {
+      return;
+    }
+    const next = adds ? [...addsRows, index] : addsRows.filter((one) => one !== index);
+    setAddsRows(next);
+    void preview(file.blob, file.kind, firstRowLabels, worksheet, next);
   };
 
   const close = () => {
@@ -159,6 +186,7 @@ export function UploadSheet({
       preview: false,
       replace,
       worksheet,
+      fillerAddsRows: addsRows.length > 0 ? addsRows : undefined,
     });
     if (ticket !== latest.current) {
       return;
@@ -208,7 +236,7 @@ export function UploadSheet({
                 onChange={(event) => {
                   setFirstRowLabels(event.target.checked);
                   if (phase.step !== "failed" || refusalBeforeSending(file.blob, maxBytes) === null) {
-                    void preview(file.blob, file.kind, event.target.checked, worksheet);
+                    void preview(file.blob, file.kind, event.target.checked, worksheet, addsRows);
                   }
                 }}
               />
@@ -216,20 +244,44 @@ export function UploadSheet({
             </label>
             {report && hasWorksheetChoice(report) ? (
               <label className="field" data-testid="upload-worksheet">
-                <span>Worksheet to make the sheet from</span>
+                <span>Worksheets to make the sheets from</span>
                 <select
-                  value={worksheet ?? report.worksheet ?? 0}
+                  value={worksheet === undefined ? "all" : String(worksheet)}
                   disabled={busy}
-                  onChange={(event) => chooseWorksheet(Number(event.target.value))}
+                  onChange={(event) =>
+                    chooseWorksheet(event.target.value === "all" ? undefined : Number(event.target.value))
+                  }
                 >
+                  <option value="all">Every visible worksheet</option>
                   {(report.worksheets ?? []).map((one) => (
                     <option key={one.index} value={one.index}>
-                      {worksheetWords(one)}
+                      Only {worksheetWords(one)}
                     </option>
                   ))}
                 </select>
-                <span className="hint">A template holds one sheet. Upload each of the other worksheets into its own template.</span>
+                <span className="hint">
+                  Each worksheet becomes a tab of the template, in the order of the file. Hidden worksheets are skipped.
+                </span>
               </label>
+            ) : null}
+            {report && severalTabs(report) ? (
+              <ul className="stack" data-testid="upload-tabs">
+                {(report.tabs ?? []).map((tab) => (
+                  <li key={tab.key}>
+                    <span>{tabWords(tab)}</span>
+                    <label className="sheet-check">
+                      <input
+                        type="checkbox"
+                        checked={tab.dimension === 1}
+                        disabled={busy}
+                        aria-label={`The person who fills in ${tabName(tab)} adds the rows`}
+                        onChange={(event) => chooseShape(tab.worksheet, event.target.checked)}
+                      />
+                      <span>The person who fills it in adds the rows</span>
+                    </label>
+                  </li>
+                ))}
+              </ul>
             ) : null}
             {report?.firstRowIsTitle ? (
               <p className="hint" data-testid="upload-title-note">
@@ -272,7 +324,7 @@ export function UploadSheet({
                 <p role="status">
                   The file gives {reportSummary(report)}.{" "}
                   {firstVersion
-                    ? "This sheet will name its rows: the text in the file is the sheet's own text and the cells with no text are for the person who fills it in."
+                    ? "A sheet names its rows unless you choose that the person who fills it in adds them: the text in the file is the sheet's own text and the cells with no text are for the person who fills it in."
                     : "The text in the file is the sheet's own text and the cells with no text are for the person who fills it in."}
                 </p>
                 {leftOut(report).length > 0 ? (
@@ -299,18 +351,34 @@ export function UploadSheet({
                     </ul>
                   </div>
                 ) : null}
-                {(report.embeddedFilePlaces?.length ?? 0) > 0 ? (
-                  <p data-testid="upload-embedded-places">
-                    Embedded files stood in these cells and could not become attachment cells (the cell holds text or a formula,
-                    or is not on the sheet): {placesWords(report.embeddedFilePlaces ?? [])}.{" "}
-                    If one of them should take files, choose the cell and set its kind to Attachment with Input cell when you edit the sheet.
-                  </p>
+                {embeddedGroups(report).length > 0 ? (
+                  <div data-testid="upload-embedded-places">
+                    <p>
+                      Embedded files stood in these cells and could not become attachment cells (the cell holds text or a
+                      formula, or is not on the sheet). If one of them should take files, choose the cell and set its kind to
+                      Attachment with Input cell when you edit the sheet.
+                    </p>
+                    {embeddedGroups(report).map((group) => (
+                      <p key={group.name ?? "one"}>
+                        {group.name ? `${group.name}: ` : ""}
+                        {placesWords(group.places)}.
+                      </p>
+                    ))}
+                  </div>
                 ) : null}
-                {unplacedBoxes(report).length > 0 ? (
-                  <p data-testid="upload-unplaced-boxes">
-                    Check boxes stood in these cells of the worksheet and could not be made part of a cell:{" "}
-                    {placesWords(unplacedBoxes(report))}. Set those cells by hand with Input cell when you edit the sheet.
-                  </p>
+                {unplacedGroups(report).length > 0 ? (
+                  <div data-testid="upload-unplaced-boxes">
+                    <p>
+                      Check boxes stood in these cells of the worksheet and could not be made part of a cell. Set those cells by
+                      hand with Input cell when you edit the sheet.
+                    </p>
+                    {unplacedGroups(report).map((group) => (
+                      <p key={group.name ?? "one"}>
+                        {group.name ? `${group.name}: ` : ""}
+                        {placesWords(group.places)}.
+                      </p>
+                    ))}
+                  </div>
                 ) : null}
                 <p className="hint">Nothing is saved until you choose Save. The file itself is not kept.</p>
               </div>

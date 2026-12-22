@@ -71,6 +71,7 @@ class ChangeRequestStore {
      *
      * @param id its identifier
      * @param requestId the request
+     * @param sheetKey the tab the place is on, or null for the first tab
      * @param rowId the row it points at, or null
      * @param columnId the column it points at, or null
      * @param label the words that named the place when the comment was made (text of the organization)
@@ -78,11 +79,11 @@ class ChangeRequestStore {
      * @param createdAt when it was written
      * @param createdBy who wrote it
      */
-    record CommentRow(UUID id, UUID requestId, String rowId, String columnId, String label, String body,
-            Instant createdAt, UUID createdBy) {
+    record CommentRow(UUID id, UUID requestId, String sheetKey, String rowId, String columnId, String label,
+            String body, Instant createdAt, UUID createdBy) {
 
         ChangeAnchor anchor() {
-            return new ChangeAnchor(rowId, columnId);
+            return new ChangeAnchor(sheetKey, rowId, columnId);
         }
 
         /** Prints the identity only. */
@@ -96,8 +97,8 @@ class ChangeRequestStore {
             + "decided_at, decided_by, resulting_version, version, created_at, created_by, requester_department, "
             + "header_id, template_object";
 
-    private static final String COMMENT_COLUMNS = "id, request_id, row_id, column_id, anchor_label, body, created_at, "
-            + "created_by";
+    private static final String COMMENT_COLUMNS = "id, request_id, sheet_key, row_id, column_id, anchor_label, body, "
+            + "created_at, created_by";
 
     private static final String OF_TEMPLATE = "tenant_id = :tenant and template_id = :template and deleted_at is null";
 
@@ -268,12 +269,13 @@ class ChangeRequestStore {
 
     CommentRow insertComment(UUID requestId, UUID templateId, ChangeAnchor anchor, String label, String body,
             UUID actor) {
-        return jdbc.sql("insert into inspection_change_comment (tenant_id, request_id, template_id, row_id, "
-                        + "column_id, anchor_label, body, created_by, updated_by) values (:tenant, :request, "
-                        + ":template, cast(:row as text), cast(:column as text), cast(:label as text), :body, "
-                        + ":actor, :actor) returning " + COMMENT_COLUMNS)
+        return jdbc.sql("insert into inspection_change_comment (tenant_id, request_id, template_id, sheet_key, "
+                        + "row_id, column_id, anchor_label, body, created_by, updated_by) values (:tenant, "
+                        + ":request, :template, cast(:sheet as text), cast(:row as text), cast(:column as text), "
+                        + "cast(:label as text), :body, :actor, :actor) returning " + COMMENT_COLUMNS)
                 .param("tenant", tenant()).param("request", requestId).param("template", templateId)
-                .param("row", anchor.rowId()).param("column", anchor.columnId()).param("label", label)
+                .param("sheet", anchor.sheetKey()).param("row", anchor.rowId()).param("column", anchor.columnId())
+                .param("label", label)
                 .param("body", body).param("actor", actor).query(ChangeRequestStore::comment).single();
     }
 
@@ -360,8 +362,9 @@ class ChangeRequestStore {
 
     private static CommentRow comment(ResultSet rs, int row) throws SQLException {
         return new CommentRow(rs.getObject("id", UUID.class), rs.getObject("request_id", UUID.class),
-                rs.getString("row_id"), rs.getString("column_id"), rs.getString("anchor_label"), rs.getString("body"),
-                instant(rs, "created_at"), rs.getObject("created_by", UUID.class));
+                rs.getString("sheet_key"), rs.getString("row_id"), rs.getString("column_id"),
+                rs.getString("anchor_label"), rs.getString("body"), instant(rs, "created_at"),
+                rs.getObject("created_by", UUID.class));
     }
 
     private static Instant instant(ResultSet rs, String column) throws SQLException {

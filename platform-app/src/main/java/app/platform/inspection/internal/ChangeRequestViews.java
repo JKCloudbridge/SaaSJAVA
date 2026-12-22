@@ -26,6 +26,7 @@ public final class ChangeRequestViews {
      *
      * @param id its identifier
      * @param kind the place: {@code TEMPLATE}, {@code ROW}, {@code COLUMN} or {@code CELL}
+     * @param sheetKey the tab the place is on, or null for the first tab (SH7)
      * @param rowId the row it points at, or null
      * @param columnId the column it points at, or null
      * @param label the words that named the place when the comment was made
@@ -36,9 +37,9 @@ public final class ChangeRequestViews {
      * @param authorName who wrote it, or null for a person who has left
      * @param mine whether the caller wrote it
      */
-    public record ChangeCommentView(@NotNull UUID id, @NotNull String kind, String rowId, String columnId,
-            @NotNull String label, @NotNull Boolean inActiveVersion, @NotNull String text, @NotNull Instant createdAt,
-            String authorName, @NotNull Boolean mine) {
+    public record ChangeCommentView(@NotNull UUID id, @NotNull String kind, String sheetKey, String rowId,
+            String columnId, @NotNull String label, @NotNull Boolean inActiveVersion, @NotNull String text,
+            @NotNull Instant createdAt, String authorName, @NotNull Boolean mine) {
 
         /** Prints a marker only: the text in it is the organization's and never reaches a log. */
         @Override
@@ -193,12 +194,13 @@ public final class ChangeRequestViews {
     /**
      * A comment to make.
      *
+     * @param sheetKey the key of the tab the place is on, or null for the first tab (SH7)
      * @param rowId the row it points at, or null
      * @param columnId the column it points at, or null; both null means the template as a whole
      * @param text what to say
      */
-    public record NewChangeComment(@Size(max = 40) String rowId, @Size(max = 40) String columnId,
-            @NotNull @Size(max = 8000) String text) {
+    public record NewChangeComment(@Size(max = 40) String sheetKey, @Size(max = 40) String rowId,
+            @Size(max = 40) String columnId, @NotNull @Size(max = 8000) String text) {
 
         /** Prints a marker only: the text in it is the organization's and never reaches a log. */
         @Override

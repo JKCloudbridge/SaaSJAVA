@@ -65,6 +65,12 @@ export interface Ref {
   absoluteRow: boolean;
   /** The column over every body row, however many the filler adds. */
   growing: boolean;
+  /**
+   * The permanent key of another sheet (tab) of the same template this reference reads (SH7, ADR-0264); absent for a
+   * reference to the formula's own sheet. A reference to another sheet always names its row, or is the whole body of a
+   * column.
+   */
+  sheet?: string;
 }
 
 export type Node =
@@ -84,6 +90,8 @@ export interface Grid {
   cell(column: string, row: string): Value;
   range(fromColumn: string, fromRow: string, toColumn: string, toRow: string): Value[];
   bodyRows(): string[];
+  /** Another sheet of the same template by its key; null when there is none (a reference to it is #REF!). */
+  sheet?(key: string): Grid | null;
 }
 
 /** The fixed words for every reason a formula is refused. They repeat nothing that was typed. */
@@ -92,7 +100,9 @@ export const WORDS: Record<string, string> = {
   too_deep: "A formula is nested deeper than the allowed number of levels.",
   too_complex: "A formula has more parts than the allowed number.",
   character_not_allowed:
-    "A formula uses a character that is not allowed. Another sheet, another file, a name and joining text with & are not supported.",
+    "A formula uses a character that is not allowed. Another file, a name and joining text with & are not supported.",
+  unknown_sheet: "A formula points at a sheet that does not exist in this template.",
+  sheet_needs_row: "A formula that reads another sheet names a row of it, or the whole body of a column.",
   unclosed_text: "A formula has a text in quotes that is not closed.",
   bad_reference_token: "A formula holds a reference that is not written correctly.",
   unknown_column: "A formula points at a column that does not exist.",

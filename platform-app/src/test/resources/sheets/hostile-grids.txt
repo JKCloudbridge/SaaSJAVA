@@ -200,6 +200,10 @@ format_retired	raw	{"formatVersion":1,"dimension":2,"rowsMode":"FIXED","columns"
 format_retired	raw	{"formatVersion":1,"HOSTILEMARK":"<script>"}	a document that states the retired format version 1 and is not even its shape
 too_many_sheets	gen	two-sheets	two sheets while a template holds one
 duplicate_sheet_key	gen	same-key	two sheets with the same key (validator that allows two sheets)
+duplicate_sheet_title	gen	same-title	two sheets whose titles differ only in capital letters (a workbook takes them for one)
+score_twice	gen	two-scores	two sheets that both mark a score cell (a template has one score)
+score_info_sheet	merge	{"fillable":false,"score":"r1:c1"}	a score marked on an information sheet
+too_many_reportable	gen	reportable-across-tabs	22 reportable columns spread over two sheets (the limit is for the whole template)
 @@ ---- conditional colours (SH1B, ADR-0255) ----
 condition_unknown_cell	merge	{"conditions":[{"from":"r1:cZ","to":"r1:c2","operator":"GT","value":"1","fill":"#ff0000"}]}	a conditional colour that starts in a column that does not exist
 condition_unknown_cell	merge	{"conditions":[{"from":"r1:c1","to":"r9:c2","operator":"GT","value":"1","fill":"#ff0000"}]}	a conditional colour that ends in a row that does not exist
@@ -241,6 +245,8 @@ formula_too_deep	merge	{"cells":{"r1:c2":{"formula":"(((((((((((((((((((((((((((
 formula_too_deep	merge	{"cells":{"r1:c2":{"formula":"----------------------------------------1"}}}	forty minus signs in a row
 formula_growing_not_allowed	merge	{"cells":{"r1:c2":{"formula":"SUM(@{c2,*})"}}}	the whole body of a column in a sheet that names its rows
 formula_circular	merge	{"cells":{"r1:c2":{"formula":"@{c2}"}}}	a cell that is its own input
+formula_unknown_sheet	merge	{"cells":{"r1:c2":{"formula":"@{c1,r1,,gone}"}}}	a reference to a sheet the template does not have
+formula_bad_reference_token	merge	{"cells":{"r1:c2":{"formula":"@{c1,,,main}"}}}	a reference to another sheet that names no row
 formula_not_a_fixed_cell	merge	{"cells":{"r1:c2":{"formula":"1","value":"x"}}}	a formula on a cell that also holds a text
 formula_not_a_fixed_cell	merge	{"cells":{"r1:c2":{"formula":"1","kind":"input"}}}	a formula on a cell that says it is an input cell
 formula_column_not_allowed	merge	{"columns":[{"id":"c1","label":"Item","type":"text"},{"id":"c2","label":"Amount","type":"number","formula":"1"}]}	a calculated column in a sheet that names its rows

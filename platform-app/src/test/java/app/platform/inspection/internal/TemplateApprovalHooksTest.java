@@ -189,7 +189,7 @@ class TemplateApprovalHooksTest {
         }
 
         @Override
-        public Optional<Layout> layoutOf(String ownerObject, UUID ownerId, int versionNo) {
+        public Optional<Layout> layoutOf(String ownerObject, UUID ownerId, int versionNo, String sheetKey) {
             throw new UnsupportedOperationException();
         }
 

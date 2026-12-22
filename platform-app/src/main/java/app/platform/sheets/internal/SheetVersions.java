@@ -15,6 +15,7 @@ import app.platformapi.SheetCalculatedColumnView;
 import app.platformapi.SheetCalculationView;
 import app.platformapi.SheetLimitsView;
 import app.platformapi.SheetPrintView;
+import app.platformapi.SheetTabView;
 import app.platformapi.SheetVersionSummaryView;
 import app.platformapi.SheetVersionView;
 import app.platformapi.SheetVersionsView;
@@ -138,13 +139,21 @@ class SheetVersions {
      * one rule of {@link #readable}. Nothing is stored and nothing is logged.
      */
     @Transactional(readOnly = true)
-    SheetCalculationView calculation(String ownerObject, UUID ownerId, int versionNo) {
+    SheetCalculationView calculation(String ownerObject, UUID ownerId, int versionNo, String sheet) {
         SheetVersionStore.WithGrid found = readable(ownerObject, ownerId, versionNo);
         tools.jackson.databind.JsonNode stored = json.readTree(found.grid());
-        SheetDocument.Tab tab = SheetDocumentReader.read(stored).sheets().get(0);
+        SheetDocument document = SheetDocumentReader.read(stored);
+        // Every sheet is calculated together, from the sheet alone, so a formula that reads another sheet has its
+        // answer (SH7, ADR-0264); the sheet asked for is the first one unless a key names another.
+        SheetDocument.Tab tab = sheet == null ? document.sheets().get(0)
+                : document.sheets().stream().filter(one -> one.key().equals(sheet)).findFirst()
+                        .orElseThrow(() -> ApiException.notFound(NO_VERSION));
+        Map<String, SheetCalculator.Inputs> inputs = new LinkedHashMap<>();
+        document.sheets().forEach(one -> inputs.put(one.key(),
+                SheetCalculator.Inputs.emptyRows(one.body().dimension() == 1 ? 1 : 0)));
         int rows = tab.body().dimension() == 1 ? 1 : 0;
-        SheetCalculator.Outcome outcome = SheetCalculator.calculate(tab, SheetCalculator.Inputs.emptyRows(rows),
-                formulas.limits());
+        SheetCalculator.Outcome outcome = SheetCalculator.calculateAll(document.sheets(), inputs, formulas.limits())
+                .get(tab.key());
         List<SheetCalculatedCellView> cells = new ArrayList<>();
         outcome.cells().forEach((cell, answer) -> cells.add(new SheetCalculatedCellView(cell, view(answer))));
         List<SheetCalculatedColumnView> columns = new ArrayList<>();
@@ -163,9 +172,20 @@ class SheetVersions {
         SheetVersionStore.WithGrid found = readable(ownerObject, ownerId, versionNo);
         JsonNode stored = json.readTree(found.grid());
         app.platform.sheets.SheetPages.PrintSettings page = PrintRules.settings(stored);
-        return new SheetVersionView(summaryOf(found.row()), json.convertValue(stored, GRID),
-                new SheetPrintView(page.paper(), page.orientation(), page.pageWidthMm(), page.pageHeightMm(),
-                        page.marginLeft(), page.marginRight(), page.marginTop(), page.marginBottom()));
+        Map<String, SheetPrintView> prints = new LinkedHashMap<>();
+        PrintRules.settingsOfAll(stored).forEach((key, each) -> prints.put(key, printView(each)));
+        List<SheetTabView> tabs = new ArrayList<>();
+        for (SheetDocument.Tab tab : SheetDocumentReader.read(stored).sheets()) {
+            tabs.add(new SheetTabView(tab.key(), tab.title(), tab.fillable(), tab.inputs().values().stream()
+                    .anyMatch(input -> input.cls() == SheetDocument.InputClass.REVIEWER)));
+        }
+        return new SheetVersionView(summaryOf(found.row()), json.convertValue(stored, GRID), printView(page), prints,
+                tabs);
+    }
+
+    private static SheetPrintView printView(app.platform.sheets.SheetPages.PrintSettings page) {
+        return new SheetPrintView(page.paper(), page.orientation(), page.pageWidthMm(), page.pageHeightMm(),
+                page.marginLeft(), page.marginRight(), page.marginTop(), page.marginBottom());
     }
 
     /**
@@ -271,12 +291,10 @@ class SheetVersions {
             throw ApiException.validation(places(result.problems()));
         }
         SheetGridValidator.Checked checked = result.checked();
-        boolean sameShape = current.dimension() == checked.grid().dimension()
-                && current.rowsMode().equals(checked.grid().rowsMode().name());
-        if (!sameShape && (versionNo != 1 || inReview)) {
+        String shapeWords = shapeRefusal(reach, current, versionNo, inReview, checked);
+        if (shapeWords != null) {
             changes.refused("save", "shape");
-            throw ApiException.validation("grid.dimension", "The shape of a sheet is chosen with its first revision "
-                    + "and cannot change.");
+            throw ApiException.validation("grid.dimension", shapeWords);
         }
         if (inReview && SheetGridWriter.hex(checked.hash()).equals(current.gridHash())
                 && version == current.version()) {
@@ -316,6 +334,52 @@ class SheetVersions {
     }
 
     // ---- rules ----
+
+    /**
+     * The words of the rule a saved document breaks about the shape of its tabs, or null (SH7, ADR-0264). The shape of
+     * a tab (does the filler add its rows, or does it name them) is chosen with the first revision that has the tab:
+     * a later revision keeps the shape of a tab the first one had, may add a tab, and may leave one out. A revision in
+     * review is corrected cell by cell, so its list of tabs and their shapes cannot change at all. The database holds
+     * the same rules ({@code sheet_version_tab}); this says them in words before it has to refuse.
+     */
+    private String shapeRefusal(SheetOwners.Reach reach, SheetVersionStore.Row current, int versionNo,
+            boolean inReview, SheetGridValidator.Checked checked) {
+        List<SheetVersionStore.Tab> offered = new ArrayList<>();
+        List<SheetDocument.Tab> sheets = checked.document().sheets();
+        for (int i = 0; i < sheets.size(); i++) {
+            offered.add(SheetVersionStore.Tab.of(i + 1, sheets.get(i)));
+        }
+        List<SheetVersionStore.Tab> stored = store.tabsOf(reach.object(), reach.id(), versionNo);
+        if (inReview) {
+            boolean same = stored.size() == offered.size();
+            for (int i = 0; same && i < stored.size(); i++) {
+                same = stored.get(i).sameShape(offered.get(i));
+            }
+            // A version stored before the tabs were kept has none: it is judged by the shape it has always had.
+            if (stored.isEmpty()) {
+                same = current.dimension() == checked.grid().dimension()
+                        && current.rowsMode().equals(checked.grid().rowsMode().name());
+            }
+            return same ? null : "The sheets of a revision that is in review, and the shape of each, cannot change.";
+        }
+        if (versionNo == 1) {
+            return null;
+        }
+        SheetVersionStore.Row first = store.first(reach.object(), reach.id()).orElseThrow();
+        List<SheetVersionStore.Tab> firstTabs = store.tabsOf(reach.object(), reach.id(), first.versionNo());
+        for (SheetVersionStore.Tab tab : offered) {
+            for (SheetVersionStore.Tab before : firstTabs) {
+                if (before.key().equals(tab.key()) && !before.sameShape(tab)) {
+                    return "The shape of a sheet is chosen with the first revision that has it and cannot change.";
+                }
+            }
+        }
+        if (firstTabs.isEmpty() && (first.dimension() != checked.grid().dimension()
+                || !first.rowsMode().equals(checked.grid().rowsMode().name()))) {
+            return "The shape of a sheet is chosen with its first revision and cannot change.";
+        }
+        return null;
+    }
 
     /** The first version is blank and names its shape. */
     private SheetVersionStore.Row firstVersion(SheetOwners.Reach reach, NewSheetVersionRequest request, int number) {

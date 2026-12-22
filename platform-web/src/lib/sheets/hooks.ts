@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import type { ApiFailure } from "@/lib/api/errors";
 import {
   calculateVersion,
+  type Calculation,
   getVersion,
   listVersions,
   type SheetOwner,
@@ -96,48 +97,100 @@ export interface ServerAnswers {
   kinds: { cells: Record<string, string>; columns: Record<string, string> };
 }
 
+/** What the server's calculation of one tab says, as the grid and the print view read it. */
+function serverAnswersOf(data: Calculation): ServerAnswers {
+  const cells: Record<string, string> = {};
+  const kinds: ServerAnswers["kinds"] = { cells: {}, columns: {} };
+  for (const one of data.cells) {
+    cells[one.cell] = one.answer.value;
+    kinds.cells[one.cell] = one.answer.kind;
+  }
+  const columns: Record<string, string> = {};
+  for (const one of data.columns) {
+    columns[one.column] = one.rows[0]?.value ?? "";
+    kinds.columns[one.column] = one.rows[0]?.kind ?? "text";
+  }
+  return { cells, columns, kinds };
+}
+
 /**
  * The answers the server calculates for the formulas of a version (SH2), asked for again whenever the version saved
  * changes (`stamp`). Nothing is asked for a version that has no formulas to show (`wanted` false), and a failure shows
  * nothing: the browser's own answers are only a preview and the page never claims more than it has.
  */
-export function useServerAnswers(owner: SheetOwner, versionNo: number, stamp: number, wanted: boolean): ServerAnswers | null {
+export function useServerAnswers(
+  owner: SheetOwner,
+  versionNo: number,
+  stamp: number,
+  wanted: boolean,
+  sheet?: string,
+): ServerAnswers | null {
   const [loaded, setLoaded] = useState<{ key: string; answers: ServerAnswers | null } | null>(null);
-  const key = `${owner.object}|${owner.id}|${versionNo}|${stamp}`;
+  const key = `${owner.object}|${owner.id}|${versionNo}|${stamp}|${sheet ?? ""}`;
 
   useEffect(() => {
     if (!wanted || versionNo <= 0) {
       return;
     }
     let live = true;
-    void calculateVersion(owner, versionNo).then((outcome) => {
+    void calculateVersion(owner, versionNo, sheet).then((outcome) => {
       if (!live) {
         return;
       }
-      if (!outcome.ok) {
-        setLoaded({ key, answers: null });
-        return;
-      }
-      const cells: Record<string, string> = {};
-      const kinds: ServerAnswers["kinds"] = { cells: {}, columns: {} };
-      for (const one of outcome.data.cells) {
-        cells[one.cell] = one.answer.value;
-        kinds.cells[one.cell] = one.answer.kind;
-      }
-      const columns: Record<string, string> = {};
-      for (const one of outcome.data.columns) {
-        columns[one.column] = one.rows[0]?.value ?? "";
-        kinds.columns[one.column] = one.rows[0]?.kind ?? "text";
-      }
-      setLoaded({ key, answers: { cells, columns, kinds } });
+      setLoaded({ key, answers: outcome.ok ? serverAnswersOf(outcome.data) : null });
     });
     return () => {
       live = false;
     };
-  }, [key, owner, versionNo, wanted]);
+  }, [key, owner, versionNo, wanted, sheet]);
 
   return wanted && loaded?.key === key ? loaded.answers : null;
 }
+
+/**
+ * The answers of the formulas of the tabs after the first (SH7), by the key of the tab: the print view of all the tabs
+ * draws them. Asked for only while `wanted` (the print view is open), again whenever the version saved changes, and a
+ * tab whose answers could not be had is simply not in the answer, so it is drawn without them.
+ */
+export function useOtherTabAnswers(
+  owner: SheetOwner,
+  versionNo: number,
+  stamp: number,
+  keys: readonly string[],
+  wanted: boolean,
+): Record<string, ServerAnswers> {
+  const [loaded, setLoaded] = useState<{ key: string; answers: Record<string, ServerAnswers> } | null>(null);
+  const list = keys.join(",");
+  const key = `${owner.object}|${owner.id}|${versionNo}|${stamp}|${list}`;
+
+  useEffect(() => {
+    if (!wanted || versionNo <= 0 || list === "") {
+      return;
+    }
+    let live = true;
+    void Promise.all(list.split(",").map((one) => calculateVersion(owner, versionNo, one).then((outcome) => [one, outcome] as const))).then(
+      (all) => {
+        if (!live) {
+          return;
+        }
+        const answers: Record<string, ServerAnswers> = {};
+        for (const [one, outcome] of all) {
+          if (outcome.ok) {
+            answers[one] = serverAnswersOf(outcome.data);
+          }
+        }
+        setLoaded({ key, answers });
+      },
+    );
+    return () => {
+      live = false;
+    };
+  }, [key, list, owner, versionNo, wanted]);
+
+  return wanted && loaded?.key === key ? loaded.answers : NO_ANSWERS;
+}
+
+const NO_ANSWERS: Record<string, ServerAnswers> = {};
 
 /** The version a person should be shown first: the draft if there is one, else the active one, else the newest. */
 export function defaultVersion(versions: readonly VersionSummary[]): VersionSummary | undefined {

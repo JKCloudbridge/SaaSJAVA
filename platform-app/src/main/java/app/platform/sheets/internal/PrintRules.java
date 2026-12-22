@@ -62,7 +62,22 @@ final class PrintRules {
 
     /** The description of the page of the first sheet of a stored document: what the sheet states wins. */
     static PrintSettings settings(tools.jackson.databind.JsonNode stored) {
-        tools.jackson.databind.JsonNode sheet = stored.path("sheets").get(0);
+        return settingsOf(stored.path("sheets").get(0));
+    }
+
+    /**
+     * The description of the page of every sheet of a stored document, by the key of the sheet, in the order of the
+     * sheets (SH7): each sheet states its own paper, orientation and fit, so one tab can be landscape and another not.
+     */
+    static java.util.Map<String, PrintSettings> settingsOfAll(tools.jackson.databind.JsonNode stored) {
+        java.util.Map<String, PrintSettings> out = new java.util.LinkedHashMap<>();
+        for (tools.jackson.databind.JsonNode sheet : stored.path("sheets")) {
+            out.put(sheet.path("key").asString(), settingsOf(sheet));
+        }
+        return out;
+    }
+
+    private static PrintSettings settingsOf(tools.jackson.databind.JsonNode sheet) {
         tools.jackson.databind.JsonNode print = sheet.path("print");
         SheetDocument.Print stated = print.isObject() ? new SheetDocument.Print(print.path("paper").asString(),
                 print.path("orientation").asString(), print.path("fitToWidth").asBoolean(),

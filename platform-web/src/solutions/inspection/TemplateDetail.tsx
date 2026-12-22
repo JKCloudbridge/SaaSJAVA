@@ -15,6 +15,7 @@ import { RecordDetails } from "@/components/records/RecordDetails";
 import { RecordForm, type FormSlotAccess } from "@/components/records/RecordForm";
 import { useRecord } from "@/components/records/RecordFormPage";
 import { SheetWorkspace } from "@/components/sheets/SheetWorkspace";
+import { useSheetParam } from "@/components/sheets/useSheetParam";
 import { Modal } from "@/components/ui/Modal";
 import type { ActionMenuItem } from "@/components/ui/ActionMenu";
 import { useObjectForm } from "@/lib/records/hooks";
@@ -89,6 +90,8 @@ export function TemplateDetail({ id, onBack }: { id: string; onBack: () => void 
   const router = useRouter();
   const pathname = usePathname() ?? "";
   const params = useSearchParams();
+  // The open tab of the sheet is in the address too (SH7), so a link opens it and Back returns to the one before.
+  const { sheet, setSheet } = useSheetParam();
   const tab: TabId = TABS.find((entry) => entry.id === params?.get("tab"))?.id ?? "details";
 
   const [refresh, setRefresh] = useState(0);
@@ -488,6 +491,8 @@ export function TemplateDetail({ id, onBack }: { id: string; onBack: () => void 
         {tab === "sheet" ? (
           <>
             <SheetWorkspace
+              sheet={sheet}
+              onSheet={setSheet}
               owner={{ object: objects.template, id }}
               label={name}
               correctInReview={approval.mayOverride}

@@ -53,9 +53,18 @@ public sealed interface Node {
      * @param absoluteColumn whether the column was written with an absolute marker
      * @param absoluteRow whether the row was written with an absolute marker
      * @param growing whether this is the column over every body row, however many the filler adds
+     * @param sheet the permanent key of the other sheet (tab) of the same template this reference reads, or null for
+     *        the formula's own sheet (SH7, ADR-0264); a reference to another sheet always names its row, or is the
+     *        whole body of a column
      */
-    record Ref(String column, String row, boolean absoluteColumn, boolean absoluteRow, boolean growing)
+    record Ref(String column, String row, boolean absoluteColumn, boolean absoluteRow, boolean growing, String sheet)
             implements Node {
+
+        /** A reference to a cell, or a column, of the formula's own sheet. */
+        public Ref(String column, String row, boolean absoluteColumn, boolean absoluteRow, boolean growing) {
+            this(column, row, absoluteColumn, absoluteRow, growing, null);
+        }
+
         @Override
         public String toString() {
             return "Ref[redacted]";

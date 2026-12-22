@@ -15,7 +15,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import tools.jackson.databind.JsonNode;
 
 /**
  * What a fill-in may be made of, read from the version of the sheet it is pinned to (FF1, ADR-0192): the columns it
@@ -56,12 +55,6 @@ final class FillStructure {
     private final Set<String> namedRowSet = new HashSet<>();
     private final Set<String> reserved = new HashSet<>();
     private final Set<String> notInput = new HashSet<>();
-
-    /** The structure of the sheet a stored version holds: its first tab (a template holds one tab for now). */
-    static FillStructure of(JsonNode stored) {
-        Tab first = SheetDocumentReader.read(stored).sheets().get(0);
-        return new FillStructure(first.body(), first);
-    }
 
     /** The tab of the sheet. */
     Tab tab() {

@@ -1,4 +1,4 @@
-import type { ImportNote, ImportPlace, ImportReport, ImportWorksheet } from "./api";
+import type { ImportNote, ImportPlace, ImportReport, ImportTab, ImportWorksheet } from "./api";
 
 /**
  * What the upload of a spreadsheet file needs that is not a request (UI3B, ADR-0195): the kind of file from its name, the
@@ -47,14 +47,62 @@ function count(n: number, one: string, many: string): string {
   return `${n} ${n === 1 ? one : many}`;
 }
 
-/** "12 columns, 80 rows, 3 merged areas": what the file gives, for the preview. */
+/** True when the file made a template of several sheets (tabs), one for each worksheet that came in (SH7). */
+export function severalTabs(report: ImportReport): boolean {
+  return (report.tabs?.length ?? 0) > 1;
+}
+
+/** "3 sheets: 12 columns, 80 rows, 3 merged areas": what the file gives, for the preview (the totals, for several). */
 export function reportSummary(report: ImportReport): string {
   const rows = report.rows === 0 ? "no named rows" : count(report.rows, "row", "rows");
   const parts = [count(report.columns, "column", "columns"), rows];
   if (report.mergedAreas > 0) {
     parts.push(count(report.mergedAreas, "merged area", "merged areas"));
   }
-  return parts.join(", ");
+  const text = parts.join(", ");
+  return severalTabs(report) ? `${count(report.tabs?.length ?? 0, "sheet", "sheets")}: ${text}` : text;
+}
+
+/** The title of a tab as a person reads it: the name of its worksheet, or its place among the worksheets. */
+export function tabName(tab: ImportTab): string {
+  return tab.title ?? `Worksheet ${tab.worksheet + 1}`;
+}
+
+/** "Data: 4 columns, 12 rows": one tab of what the file gives. */
+export function tabWords(tab: ImportTab): string {
+  const rows = tab.dimension === 1 ? "the person who fills it in adds the rows" : count(tab.rows, "row", "rows");
+  return `${tabName(tab)}: ${count(tab.columns, "column", "columns")}, ${rows}`;
+}
+
+/** Cells of the file, grouped by the sheet they belong to; the name is null when the file made one sheet. */
+export interface PlaceGroup {
+  name: string | null;
+  places: ImportPlace[];
+}
+
+function groupsOf(report: ImportReport, pick: (from: { embeddedFilePlaces?: ImportPlace[]; unplacedBoxPlaces?: ImportPlace[] }) => ImportPlace[] | undefined): PlaceGroup[] {
+  if (!severalTabs(report)) {
+    const places = pick(report) ?? [];
+    return places.length > 0 ? [{ name: null, places }] : [];
+  }
+  return (report.tabs ?? [])
+    .map((tab) => ({ name: tabName(tab), places: pick(tab) ?? [] }))
+    .filter((group) => group.places.length > 0);
+}
+
+/** The cells where an embedded file stood and could not become an attachment cell, by sheet. */
+export function embeddedGroups(report: ImportReport): PlaceGroup[] {
+  return groupsOf(report, (from) => from.embeddedFilePlaces);
+}
+
+/** The cells where a check box stood and could not be made part of a cell, by sheet. */
+export function unplacedGroups(report: ImportReport): PlaceGroup[] {
+  return groupsOf(report, (from) => from.unplacedBoxPlaces);
+}
+
+/** How many places a list of groups holds. */
+export function placeCount(groups: PlaceGroup[]): number {
+  return groups.reduce((sum, group) => sum + group.places.length, 0);
 }
 
 /** True when the workbook has more than one visible worksheet, so the person has a choice to make (SH1B). */

@@ -1,7 +1,7 @@
 import { isChoice, type FillChoice, type FillDisplayRow, type FillDoc, type FillLimits, type FillOp, type FillRow,
   type FillValue } from "./fillTypes";
 import { at, cellKey, cellKind, DEFAULT_ROW_HEIGHT, indexesOf, mergeRects, splitKey } from "./geometry";
-import { answerSet, plainNumber } from "./formula/edit";
+import { answerSet, plainNumber, type FilledValues } from "./formula/edit";
 import type { FormulaSpec, Value as FormulaValue } from "./formula/types";
 import { newId } from "./ids";
 import type { ColumnType, DisplayRow, GridCell, GridColumn, GridDoc, GridLine } from "./types";
@@ -752,10 +752,38 @@ function operandOf(grid: GridDoc, rowId: string, columnId: string, value: FillVa
  * server's (`spec`), and there is no rule here that the server does not have. Null when there is nothing to show: a sheet
  * with no formula, a sheet in the first format, or no table of functions from the server.
  */
-export function previewAnswers(grid: GridDoc, fill: FillDoc, spec: FormulaSpec | null): FillAnswers | null {
+export function previewAnswers(
+  grid: GridDoc,
+  fill: FillDoc,
+  spec: FormulaSpec | null,
+  others: readonly { key: string; grid: GridDoc; fill: FillDoc }[] = [],
+): FillAnswers | null {
   if (spec === null || !hasFormulas(grid)) {
     return null;
   }
+  const mine = valuesOf(grid, fill);
+  const set = answerSet(
+    grid,
+    spec,
+    mine.filled,
+    others.map((other) => ({ key: other.key, doc: other.grid, filled: valuesOf(other.grid, other.fill).filled })),
+  );
+  const text: Record<string, string> = { ...set.cells };
+  const kinds: Record<string, string> = { ...set.kinds.cells };
+  for (const [column, answers] of Object.entries(set.rows ?? {})) {
+    answers.forEach((answer, index) => {
+      const rowId = mine.rows[index]?.id;
+      if (rowId !== undefined) {
+        text[cellKey(rowId, column)] = answer.text;
+        kinds[cellKey(rowId, column)] = answer.kind;
+      }
+    });
+  }
+  return { text, kinds };
+}
+
+/** What a fill-in's cells are to a formula: the values of its input cells, by cell for a named sheet and by row otherwise. */
+function valuesOf(grid: GridDoc, fill: FillDoc): { filled: FilledValues; rows: FillRow[] } {
   const rows = toApiFill(grid, fill).rows;
   const byRow = grid.dimension === 1;
   const cells: Record<string, FormulaValue> = {};
@@ -771,19 +799,7 @@ export function previewAnswers(grid: GridDoc, fill: FillDoc, spec: FormulaSpec |
     }
     lines.push(mine);
   }
-  const set = answerSet(grid, spec, { cells: byRow ? {} : cells, rows: byRow ? lines : [] });
-  const text: Record<string, string> = { ...set.cells };
-  const kinds: Record<string, string> = { ...set.kinds.cells };
-  for (const [column, answers] of Object.entries(set.rows ?? {})) {
-    answers.forEach((answer, index) => {
-      const rowId = rows[index]?.id;
-      if (rowId !== undefined) {
-        text[cellKey(rowId, column)] = answer.text;
-        kinds[cellKey(rowId, column)] = answer.kind;
-      }
-    });
-  }
-  return { text, kinds };
+  return { filled: { cells: byRow ? {} : cells, rows: byRow ? lines : [] }, rows };
 }
 
 /** Whether the filler adds every row and there is none yet. */

@@ -25,24 +25,38 @@ function identifier(s: string): boolean {
   return true;
 }
 
-/** The inside of a reference token: COL, COL,ROW, COL,ROW,cr, COL,,c or COL,*. */
+/** The shape of the permanent key of a sheet: lower case letters and digits, hyphen and underscore, 1 to 40. */
+function sheetKey(s: string): boolean {
+  return /^[a-z0-9][a-z0-9_-]{0,39}$/.test(s);
+}
+
+/**
+ * The inside of a reference token: COL, COL,ROW, COL,ROW,cr, COL,,c or COL,*; and, for a cell or the whole body of a
+ * column of another sheet of the template, a fourth part, the key of that sheet (COL,ROW,cr,SHEET, COL,*,,SHEET).
+ */
 export function referenceToken(inside: string): Ref {
   const parts = inside.split(",");
   const first = parts[0] ?? "";
-  if (parts.length > 3 || !identifier(first)) throw new FormulaRefused("bad_reference_token");
+  if (parts.length > 4 || !identifier(first)) throw new FormulaRefused("bad_reference_token");
   const row = parts.length > 1 ? (parts[1] ?? "") : "";
   const flags = parts.length > 2 ? (parts[2] ?? "") : "";
+  const sheet = parts.length === 4 ? (parts[3] ?? "") : null;
+  if (sheet !== null && !sheetKey(sheet)) throw new FormulaRefused("bad_reference_token");
   if (parts.length === 2 && row === "") throw new FormulaRefused("bad_reference_token");
   if (row === "*") {
-    if (parts.length > 2) throw new FormulaRefused("bad_reference_token");
-    return { t: "ref", column: first, row: null, absoluteColumn: false, absoluteRow: false, growing: true };
+    if (parts.length === 3 || (parts.length === 4 && flags !== "")) throw new FormulaRefused("bad_reference_token");
+    const growing: Ref = { t: "ref", column: first, row: null, absoluteColumn: false, absoluteRow: false, growing: true };
+    return sheet === null ? growing : { ...growing, sheet };
   }
-  if (row !== "" && !identifier(row)) throw new FormulaRefused("bad_reference_token");
-  if (parts.length > 2 && !(flags === "c" || flags === "r" || flags === "cr")) throw new FormulaRefused("bad_reference_token");
+  if ((row !== "" && !identifier(row)) || (sheet !== null && row === "")) throw new FormulaRefused("bad_reference_token");
+  if (parts.length > 2 && !(flags === "c" || flags === "r" || flags === "cr" || (parts.length === 4 && flags === ""))) {
+    throw new FormulaRefused("bad_reference_token");
+  }
   const absoluteColumn = flags.includes("c");
   const absoluteRow = flags.includes("r");
   if (row === "" && absoluteRow) throw new FormulaRefused("bad_reference_token");
-  return { t: "ref", column: first, row: row === "" ? null : row, absoluteColumn, absoluteRow, growing: false };
+  const ref: Ref = { t: "ref", column: first, row: row === "" ? null : row, absoluteColumn, absoluteRow, growing: false };
+  return sheet === null ? ref : { ...ref, sheet };
 }
 
 /** The one spelling of a number: plain digits, no leading zero, no trailing zero after the point, no exponent. */
@@ -294,7 +308,9 @@ export function parse(stored: string, spec: FormulaSpec): Node {
       if (second === undefined || second.k !== "ref") throw new FormulaRefused("bad_range");
       at++;
       const to = second.ref;
-      if ((first.growing || to.growing) && first.column !== to.column) throw new FormulaRefused("bad_range");
+      if (((first.growing || to.growing) && first.column !== to.column) || (first.sheet ?? null) !== (to.sheet ?? null)) {
+        throw new FormulaRefused("bad_range");
+      }
       return made({ t: "range", from: first, to });
     }
     return made(first);

@@ -22,6 +22,7 @@ export type ImportReport = components["schemas"]["SheetImportReportView"];
 export type ImportNote = components["schemas"]["SheetImportNoteView"];
 export type ImportWorksheet = components["schemas"]["SheetImportWorksheetView"];
 export type ImportPlace = components["schemas"]["SheetImportPlaceView"];
+export type ImportTab = components["schemas"]["SheetImportTabView"];
 export type Calculation = components["schemas"]["SheetCalculationView"];
 
 /** The record a sheet belongs to. */
@@ -67,13 +68,14 @@ export function getVersion(owner: SheetOwner, versionNo: number): Promise<Outcom
 
 /**
  * The server's answers of the formulas of a version, calculated from the sheet alone (SH2, ADR-0252). Computed when asked
- * and not stored; an error is its code. The author's grid shows these while the document is the saved one.
+ * and not stored; an error is its code. The author's grid shows these while the document is the saved one. `sheet` is the
+ * key of the tab whose answers are wanted (SH7); left out, the first tab's. Every tab is calculated together either way.
  */
-export function calculateVersion(owner: SheetOwner, versionNo: number): Promise<Outcome<Calculation>> {
+export function calculateVersion(owner: SheetOwner, versionNo: number, sheet?: string): Promise<Outcome<Calculation>> {
   return unwrap(
     call(() =>
       api.GET("/api/v1/sheets/{ownerObject}/{ownerId}/versions/{versionNo}/calculation", {
-        params: { path: { ownerObject: owner.object, ownerId: owner.id, versionNo } },
+        params: { path: { ownerObject: owner.object, ownerId: owner.id, versionNo }, query: sheet ? { sheet } : {} },
       }),
     ),
   );
@@ -132,10 +134,16 @@ export interface ImportOptions {
    */
   replace?: boolean;
   /**
-   * The worksheet of a workbook to read, as its number among the visible worksheets counted from zero (SH1B). Left out,
-   * the server reads the first visible worksheet that holds anything and its answer says which.
+   * The one worksheet of a workbook to read, as its number among the visible worksheets counted from zero (SH1B). Left out,
+   * the server reads every visible worksheet that holds anything, each as a tab of the template (SH7), and its answer
+   * lists them.
    */
   worksheet?: number;
+  /**
+   * The worksheets, by the same number, whose sheet is made so that the person who fills it in adds the rows (SH7). Only a
+   * sheet that is new takes the choice: the server keeps the shape of a sheet the template already has.
+   */
+  fillerAddsRows?: number[];
 }
 
 /**
@@ -150,7 +158,8 @@ export function importSpreadsheet(owner: SheetOwner, file: Blob, options: Import
     (options.firstRowLabels === undefined ? "" : `&firstRowLabels=${options.firstRowLabels}`) +
     `&preview=${options.preview}` +
     (options.replace ? "&replace=true" : "") +
-    (options.worksheet === undefined ? "" : `&worksheet=${options.worksheet}`);
+    (options.worksheet === undefined ? "" : `&worksheet=${options.worksheet}`) +
+    (options.fillerAddsRows ?? []).map((index) => `&fillerAddsRows=${index}`).join("");
   return unwrap(
     call(async () => {
       const token = readCookie(FORGERY_COOKIE);

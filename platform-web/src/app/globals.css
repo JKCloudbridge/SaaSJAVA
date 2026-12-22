@@ -2913,6 +2913,10 @@ form + .detail-section {
 }
 
 .sheet-print-page .sheet-colour-accent { color: var(--color-print-accent); }
+.sheet-print-page + .sheet-print-page {
+  margin-top: var(--space-4);
+}
+
 .sheet-print-page .sheet-colour-success { color: var(--color-print-success); }
 .sheet-print-page .sheet-colour-danger { color: var(--color-print-danger); }
 
@@ -2947,6 +2951,89 @@ form + .detail-section {
   .sheet-print-table.sheet-print-fit col {
     width: var(--col-pct);
   }
+}
+
+/* The tabs of a template under the grid (SH7): the open one is raised and underlined in the accent, the rest are quiet. */
+.sheet-tabstrip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-1);
+  margin-top: var(--space-2);
+  border-top: var(--border-width) solid var(--color-border);
+  padding-top: var(--space-1);
+}
+
+.sheet-tabstrip-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-1-5) var(--space-3);
+  border: var(--border-width) solid transparent;
+  border-top: 0;
+  background: none;
+  color: var(--color-text-muted);
+  font: inherit;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.sheet-tabstrip-tab:hover {
+  color: var(--color-text);
+}
+
+.sheet-tabstrip-tab[aria-selected="true"],
+.sheet-tabstrip-tab[aria-current="true"] {
+  color: var(--color-text);
+  background: var(--color-surface-sunken);
+  border-color: var(--color-border);
+  border-bottom: 2px solid var(--color-accent);
+}
+
+.sheet-tabstrip-tag {
+  padding: var(--space-0-5) var(--space-2);
+  border-radius: var(--radius-pill);
+  background: var(--color-surface-sunken);
+  border: var(--border-width) solid var(--color-border);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+}
+
+.sheet-tabstrip-tag-warn {
+  background: var(--color-danger-surface);
+  border-color: transparent;
+  color: var(--color-danger);
+}
+
+.sheet-tabstrip-tag-info {
+  background: var(--color-accent-soft);
+  border-color: transparent;
+  color: var(--color-accent);
+}
+
+/* On a phone the tabs are a list at the top, one to a line. */
+.sheet-tabstrip-list {
+  display: block;
+  margin: 0 0 var(--space-2);
+  border-top: 0;
+  padding-top: 0;
+}
+
+.sheet-tabstrip-list ul {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sheet-tabstrip-list .sheet-tabstrip-tab {
+  width: 100%;
+  justify-content: space-between;
+  border: var(--border-width) solid var(--color-border);
 }
 
 /* The View page of a fill-in (SH_6): the form to read and fill in, over the page, below the popups (50) and the print

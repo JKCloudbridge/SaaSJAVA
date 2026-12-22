@@ -230,16 +230,22 @@ class DefaultSheetLifecycle implements SheetLifecycle {
 
     @Override
     @Transactional(readOnly = true)
-    public Optional<Layout> layoutOf(String ownerObject, UUID ownerId, int versionNo) {
-        return store.findGrid(ownerObject, ownerId, versionNo).map(found -> {
+    public Optional<Layout> layoutOf(String ownerObject, UUID ownerId, int versionNo, String sheetKey) {
+        return store.findGrid(ownerObject, ownerId, versionNo).flatMap(found -> {
             // The stored grid passed the schema when it was saved, so the reader may trust its shape.
-            SheetGrid grid = SheetGridReader.read(json.readTree(found.grid()));
+            List<SheetDocument.Tab> tabs = SheetDocumentReader.read(json.readTree(found.grid())).sheets();
+            SheetDocument.Tab tab = sheetKey == null ? tabs.get(0)
+                    : tabs.stream().filter(one -> one.key().equals(sheetKey)).findFirst().orElse(null);
+            if (tab == null) {
+                return Optional.empty();
+            }
+            SheetGrid grid = tab.body();
             Map<String, String> columns = new LinkedHashMap<>();
             grid.columns().forEach(column -> columns.put(column.id(), label(column.label())));
             Map<String, String> rows = new LinkedHashMap<>();
             grid.headerRows().forEach(line -> rows.put(line.id(), label(line.label())));
             grid.rows().forEach(line -> rows.put(line.id(), label(line.label())));
-            return new Layout(SheetStatus.valueOf(found.row().status()), columns, rows);
+            return Optional.of(new Layout(SheetStatus.valueOf(found.row().status()), columns, rows));
         });
     }
 

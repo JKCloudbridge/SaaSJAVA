@@ -31,11 +31,6 @@ final class SheetDocumentReader {
         return new SheetDocument(sheets);
     }
 
-    /** The body of the first sheet: what every reader that needs the grid and not the look reads. */
-    static SheetGrid firstBody(JsonNode root) {
-        return SheetGridReader.readBody(root.path("sheets").get(0));
-    }
-
     private static Tab tab(JsonNode node) {
         Map<String, SheetLook> looks = new LinkedHashMap<>();
         Map<String, String> links = new LinkedHashMap<>();

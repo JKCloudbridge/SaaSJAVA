@@ -51,6 +51,9 @@ final class WorkbookReader {
     private static final int MAX_FORMULA_CHARS = 4_000;
     private static final int MAX_FORMULA_DEPTH = 32;
     private static final int MAX_TITLE_CHARS = 31;
+    private static final int MAX_HIDDEN_NAMES = 200;
+    private static final int MAX_LIST_SOURCES = 500;
+    private static final int MAX_LIST_CHARS = 255;
     private static final String NS_MAIN = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
     private static final String NS_STRICT = "http://purl.oclc.org/ooxml/spreadsheetml/main";
     private static final DateTimeFormatter WITH_TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
@@ -117,6 +120,140 @@ final class WorkbookReader {
         return sheet;
     }
 
+    /**
+     * Every visible worksheet of the workbook that holds anything, in the order of the tabs (SH7, ADR-0264). The cells
+     * and rows of all of them count against the one limit of a workbook, so a file is bounded as a whole. The notes
+     * that belong to the workbook (hidden worksheets, pictures, charts) are on the first sheet only, so a sum of the
+     * sheets counts each once.
+     *
+     * @param file the bytes of the file, already bounded by the caller
+     * @param most the most worksheets a template may have: more visible worksheets than this is refused with the number
+     * @throws ImportRefusal when the workbook has more visible worksheets than a template may have, or holds nothing
+     */
+    List<RawSheet> readAll(byte[] file, int most) {
+        XlsxArchive.Parts parts = XlsxArchive.scan(file, settings);
+        byte[] workbookPart = parts.part("xl/workbook.xml");
+        if (workbookPart == null) {
+            throw ImportRefusal.notXlsx();
+        }
+        Book book = book(workbookPart, parts.part("xl/_rels/workbook.xml.rels"));
+        List<Entry> visible = book.visible();
+        if (visible.isEmpty()) {
+            throw new ImportRefusal("no_sheet", "The workbook has no sheet that can be read.");
+        }
+        if (visible.size() > most) {
+            throw new ImportRefusal("too_many_worksheets", "The workbook has " + visible.size() + " visible "
+                    + "worksheets; a template may have at most " + most + ". Hide the ones that are not needed, or "
+                    + "choose one worksheet to take.");
+        }
+        byte[] stringPart = parts.part("xl/sharedStrings.xml");
+        List<String> strings = stringPart == null ? List.of() : sharedStrings(stringPart);
+        byte[] stylePart = parts.part("xl/styles.xml");
+        StyleBook styles = stylePart == null ? StyleBook.none()
+                : StyleBook.read(stylePart, parts.part("xl/theme/theme1.xml"), settings);
+        List<RawSheet> read = new ArrayList<>();
+        int used = 0;
+        int empty = 0;
+        for (int i = 0; i < visible.size(); i++) {
+            RawSheet found = readSheet(parts, book, visible.get(i), strings, styles, used, true);
+            used = found.elementsRead;
+            found.worksheet = i;
+            found.fileName = visible.get(i).name();
+            found.title = titleOf(visible.get(i).name());
+            if (found.isEmpty()) {
+                empty++;
+            } else {
+                read.add(found);
+            }
+        }
+        if (read.isEmpty()) {
+            // Nothing in any worksheet: the first one is given back so that the caller says it in its own words.
+            RawSheet first = readSheet(parts, book, visible.get(0), strings, styles, 0, true);
+            first.worksheet = 0;
+            first.fileName = visible.get(0).name();
+            first.title = titleOf(visible.get(0).name());
+            read.add(first);
+            empty = 0;
+        }
+        RawSheet first = read.get(0);
+        finish(first, parts, book, visible, first.worksheet);
+        first.notes.remove(ImportNote.OTHER_SHEETS);
+        first.notes.add(ImportNote.EMPTY_SHEETS, empty);
+        first.notes.add(ImportNote.HIDDEN_READS, hiddenReads(read, book.hiddenNames()));
+        return read;
+    }
+
+    /**
+     * How many formulas and lists of the worksheets that are brought in read a worksheet that is hidden (SH7). A
+     * formula names a worksheet before an exclamation mark, plain or inside single quotes with a quote doubled; the
+     * names are compared without regard to capital letters. Only a count is kept: what the formula says is never
+     * looked at again, and a name is never logged.
+     */
+    static int hiddenReads(List<RawSheet> sheets, Set<String> hidden) {
+        if (hidden.isEmpty()) {
+            return 0;
+        }
+        int count = 0;
+        for (RawSheet sheet : sheets) {
+            for (TreeMap<Integer, RawSheet.Formula> row : sheet.formulas.values()) {
+                for (RawSheet.Formula formula : row.values()) {
+                    if (formula.text() != null && readsAny(formula.text(), hidden)) {
+                        count++;
+                    }
+                }
+            }
+            for (String list : sheet.listSources) {
+                if (readsAny(list, hidden)) {
+                    count++;
+                }
+            }
+        }
+        return count;
+    }
+
+    /** Whether a formula text names any of the worksheets (lower case), outside text constants. */
+    static boolean readsAny(String text, Set<String> names) {
+        boolean constant = false;
+        for (int i = 0; i < text.length(); i++) {
+            char c = text.charAt(i);
+            if (c == '"') {
+                constant = !constant;
+            } else if (c == '!' && !constant && names.contains(sheetBefore(text, i).toLowerCase(Locale.ROOT))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** The worksheet name written just before the exclamation mark at {@code bang}: quoted, or a plain run. */
+    private static String sheetBefore(String text, int bang) {
+        int end = bang;
+        if (end > 0 && text.charAt(end - 1) == '\'') {
+            StringBuilder name = new StringBuilder();
+            int i = end - 2;
+            while (i >= 0) {
+                char c = text.charAt(i);
+                if (c == '\'') {
+                    if (i > 0 && text.charAt(i - 1) == '\'') {
+                        name.append('\'');
+                        i -= 2;
+                        continue;
+                    }
+                    break;
+                }
+                name.append(c);
+                i--;
+            }
+            return name.reverse().toString();
+        }
+        int start = end;
+        while (start > 0 && (Character.isLetterOrDigit(text.charAt(start - 1)) || text.charAt(start - 1) == '_'
+                || text.charAt(start - 1) == '.')) {
+            start--;
+        }
+        return text.substring(start, end);
+    }
+
     /** The notes that belong to the workbook, and the list of worksheets the person can choose from. */
     private static void finish(RawSheet sheet, XlsxArchive.Parts parts, Book book, List<Entry> visible, int chosen) {
         List<RawSheet.Worksheet> list = new ArrayList<>();
@@ -157,13 +294,14 @@ final class WorkbookReader {
     }
 
     private record Book(List<Entry> visible, int hidden, int definedNames, boolean date1904,
-            Map<Integer, Boolean> printTitles) {
+            Map<Integer, Boolean> printTitles, Set<String> hiddenNames) {
     }
 
     private Book book(byte[] workbook, byte[] relationships) {
         Map<String, String> targets = relationships == null ? Map.of() : targets(relationships);
         List<Entry> visible = new ArrayList<>();
         int hidden = 0;
+        Set<String> hiddenNames = new HashSet<>();
         int names = 0;
         int position = 0;
         boolean date1904 = false;
@@ -187,6 +325,10 @@ final class WorkbookReader {
                         }
                     } else {
                         hidden++;
+                        String hiddenName = r.getAttributeValue(null, "name");
+                        if (hiddenName != null && hiddenNames.size() < MAX_HIDDEN_NAMES) {
+                            hiddenNames.add(hiddenName.toLowerCase(Locale.ROOT));
+                        }
                     }
                     position++;
                     if (position > 10_000) {
@@ -207,7 +349,7 @@ final class WorkbookReader {
         } finally {
             Xml.close(r);
         }
-        return new Book(visible, hidden, names, date1904, printTitles);
+        return new Book(visible, hidden, names, date1904, printTitles, hiddenNames);
     }
 
     /** The target of each relationship that points at a worksheet part inside the archive, by identifier. */
@@ -341,12 +483,21 @@ final class WorkbookReader {
 
     private RawSheet readSheet(XlsxArchive.Parts parts, Book book, Entry entry, List<String> strings,
             StyleBook styles) {
+        return readSheet(parts, book, entry, strings, styles, 0, false);
+    }
+
+    /**
+     * @param already the cells and rows the worksheets read before this one used, counted against the one limit
+     * @param whole whether the limit is the workbook's (every worksheet is read) and not one worksheet's
+     */
+    private RawSheet readSheet(XlsxArchive.Parts parts, Book book, Entry entry, List<String> strings,
+            StyleBook styles, int already, boolean whole) {
         byte[] part = parts.part(entry.part());
         if (part == null) {
             throw new ImportRefusal("no_sheet", "The workbook has no sheet that can be read.");
         }
         RawSheet sheet = new RawSheet();
-        new Pass(sheet, strings, styles, book.date1904()).run(part);
+        new Pass(sheet, strings, styles, book.date1904(), already, whole).run(part);
         ExtrasReader.read(parts, entry.part(), sheet, limits);
         if (Boolean.TRUE.equals(book.printTitles().get(entry.position()))) {
             RawSheet.Print print = sheet.print;
@@ -412,12 +563,18 @@ final class WorkbookReader {
         private int read;
         private int rulesRead;
         private Conditional rule;
+        private final boolean whole;
+        private boolean inList;
+        private boolean inListFormula;
+        private final StringBuilder listText = new StringBuilder();
 
-        Pass(RawSheet sheet, List<String> strings, StyleBook styles, boolean date1904) {
+        Pass(RawSheet sheet, List<String> strings, StyleBook styles, boolean date1904, int already, boolean whole) {
             this.sheet = sheet;
             this.strings = strings;
             this.styles = styles;
             this.date1904 = date1904;
+            this.read = already;
+            this.whole = whole;
         }
 
         void run(byte[] part) {
@@ -523,11 +680,19 @@ final class WorkbookReader {
                                     rule.formula.setLength(0);
                                 }
                             }
+                            case "dataValidation" -> inList = "list".equals(r.getAttributeValue(null, "type"));
+                            case "formula1" -> {
+                                inListFormula = inList;
+                                listText.setLength(0);
+                            }
                             default -> {
                             }
                         }
                     } else if (event == XMLStreamConstants.CHARACTERS) {
-                        if (cell.inValue) {
+                        if (inListFormula) {
+                            listText.append(r.getText(), 0, Math.min(MAX_LIST_CHARS - listText.length(),
+                                    r.getText().length()));
+                        } else if (cell.inValue) {
                             append(cell.value, r.getText());
                         } else if (cell.inInlineText) {
                             append(cell.inline, r.getText());
@@ -564,6 +729,13 @@ final class WorkbookReader {
                                     rule = null;
                                 }
                             }
+                            case "formula1" -> {
+                                if (inListFormula && sheet.listSources.size() < MAX_LIST_SOURCES) {
+                                    sheet.listSources.add(listText.toString());
+                                }
+                                inListFormula = false;
+                            }
+                            case "dataValidation" -> inList = false;
                             default -> {
                             }
                         }
@@ -575,12 +747,18 @@ final class WorkbookReader {
                 Xml.close(r);
             }
             sheet.notes.add(ImportNote.FONT_FALLBACK, fallbackFonts.size());
+            sheet.elementsRead = read;
         }
 
         private String sqrefOfBlock;
 
         private int counted(int count) {
             if (count + 1 > settings.maxCells()) {
+                if (whole) {
+                    throw ImportRefusal.tooLarge("cells", "The worksheets together hold more than "
+                            + settings.maxCells() + " cells and rows, which is more than can be read. Choose one "
+                            + "worksheet to take.");
+                }
                 throw ImportRefusal.tooLarge("cells", "The sheet holds more than " + settings.maxCells()
                         + " cells and rows, which is more than can be read.");
             }

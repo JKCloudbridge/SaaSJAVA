@@ -234,11 +234,13 @@ class SheetFillStore {
     }
 
     /**
-     * Starts the fill-in with the empty cells document of its sheet, in fill format 3 (RV1, ADR-0304); the database
-     * refuses a version that is not in use, and cells of any other format (V099).
+     * Starts the fill-in with the empty cells document of its sheet, in fill format 3 (RV1, ADR-0304), one empty entry
+     * for each of the sheets of the Revision that take a fill-in (SH7); the database refuses a version that is not in
+     * use, and cells of any other format (V099).
      */
-    void insert(String object, UUID fill, String ownerObject, UUID owner, int versionNo, String sheetKey, UUID actor) {
-        String empty = FillValidator.empty(sheetKey);
+    void insert(String object, UUID fill, String ownerObject, UUID owner, int versionNo, List<String> sheetKeys,
+            UUID actor) {
+        String empty = FillValidator.empty(sheetKeys);
         byte[] bytes = empty.getBytes(java.nio.charset.StandardCharsets.UTF_8);
         jdbc.sql(INSERT).param("tenant", tenant()).param("object", object).param("fill", fill)
                 .param("ownerObject", ownerObject).param("owner", owner).param("no", versionNo)
@@ -250,7 +252,7 @@ class SheetFillStore {
     Optional<Row> updateCells(String object, UUID fill, long version, FillValidator.Checked checked, UUID actor) {
         return jdbc.sql(UPDATE_CELLS).param("tenant", tenant()).param("object", object).param("fill", fill)
                 .param("version", version).param("cells", checked.canonical()).param("hash", checked.hash())
-                .param("bytes", checked.bytes()).param("rows", checked.doc().rows().size()).param("actor", actor)
+                .param("bytes", checked.bytes()).param("rows", checked.cells().rowCount()).param("actor", actor)
                 .query(SheetFillStore::map).optional();
     }
 
@@ -266,7 +268,7 @@ class SheetFillStore {
         Optional<Row> changed = jdbc.sql(UPDATE_CELLS_CORRECTED).param("tenant", tenant()).param("object", object)
                 .param("fill", fill).param("version", version).param("cells", checked.canonical())
                 .param("hash", checked.hash()).param("bytes", checked.bytes())
-                .param("rows", checked.doc().rows().size()).param("actor", actor).query(SheetFillStore::map)
+                .param("rows", checked.cells().rowCount()).param("actor", actor).query(SheetFillStore::map)
                 .optional();
         // Switched off again at once. Not in a finally: if the statement failed, the transaction is already aborted and
         // the setting, which lasts only as long as the transaction, goes with it.
@@ -285,7 +287,7 @@ class SheetFillStore {
         Optional<Row> changed = jdbc.sql(UPDATE_CELLS_REVIEWED).param("tenant", tenant()).param("object", object)
                 .param("fill", fill).param("version", version).param("cells", checked.canonical())
                 .param("hash", checked.hash()).param("bytes", checked.bytes())
-                .param("rows", checked.doc().rows().size()).param("actor", actor).query(SheetFillStore::map)
+                .param("rows", checked.cells().rowCount()).param("actor", actor).query(SheetFillStore::map)
                 .optional();
         jdbc.sql("select set_config('platform.fill_review_edit', 'off', true)").query().listOfRows();
         return changed;

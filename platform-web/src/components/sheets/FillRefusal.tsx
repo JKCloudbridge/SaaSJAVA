@@ -1,12 +1,12 @@
 "use client";
 
-import { explainFillPlace } from "@/lib/sheets/fillModel";
-import type { FillDoc } from "@/lib/sheets/fillTypes";
-import type { GridDoc, Problem } from "@/lib/sheets/types";
+import { explainSetPlace, type FillSet, type PlaceTab } from "@/lib/sheets/fillSet";
+import type { Problem } from "@/lib/sheets/types";
 
 /** What the server said when it refused a save of the cells: the words, the places that are wrong, and the way out of a clash. */
 export interface FillRefusalState {
-  sent: FillDoc;
+  /** The cells of every tab as they were sent, because a position in a place counts in the document the server received. */
+  sent: FillSet;
   problems: Problem[];
   message: string;
   /** The row version was out of date: offer to read the fill-in again. */
@@ -19,12 +19,13 @@ export interface FillRefusalState {
  * It decides nothing: the buttons call what the page gives it.
  */
 export function FillRefusal({
-  grid,
+  tabs,
   refusal,
   onReload,
   onReloadAndReapply,
 }: {
-  grid: GridDoc;
+  /** The tabs the places can be about, with their names: a place of a template of several tabs says its tab first. */
+  tabs: readonly PlaceTab[];
   refusal: FillRefusalState;
   onReload(): void;
   onReloadAndReapply(): void;
@@ -36,7 +37,7 @@ export function FillRefusal({
         <ul>
           {refusal.problems.map((problem, i) => (
             <li key={`${problem.place}-${i}`}>
-              <strong>{explainFillPlace(grid, refusal.sent, problem.place)}:</strong> {problem.message}
+              <strong>{explainSetPlace(tabs, refusal.sent, problem.place)}:</strong> {problem.message}
             </li>
           ))}
         </ul>

@@ -38,6 +38,9 @@ class SheetHostileCorpusTest {
     private static final SheetSchemas SCHEMAS = new SheetSchemas();
     /** The validator of the platform. */
     private static final SheetGridValidator VALIDATOR = new SheetGridValidator(LIMITS, SCHEMAS);
+    /** A template that may hold one sheet only, for the limit on the number of sheets (the product's is eight). */
+    private static final SheetGridValidator ONE_SHEET = new SheetGridValidator(limits(5_000, 8, 1_000, 4, 600, 1),
+            SCHEMAS);
     /** A template of two sheets, for the rules about several sheets. */
     private static final SheetGridValidator TWO_SHEETS = new SheetGridValidator(limits(5_000, 8, 1_000, 4, 600, 2),
             SCHEMAS);
@@ -66,6 +69,8 @@ class SheetHostileCorpusTest {
             "merge_single", "merge_overlap", "merge_covered", "too_many_reportable",
             // Format version 2 (SH1A, ADR-0251), and format version 1 retired (RV1, ADR-0304):
             "format_retired", "too_many_sheets", "duplicate_sheet_key", "title_invalid", "width_range",
+            // Several sheets in one template (SH7, ADR-0264):
+            "duplicate_sheet_title", "score_twice", "score_info_sheet",
             "height_range", "look_conflict", "link_invalid", "link_target", "freeze_range", "inputs_need_named_rows",
             "inputs_on_info_sheet", "input_unknown_cell", "input_not_an_input_cell", "input_picklist",
             "input_max_files", "input_preset", "input_prompt",
@@ -79,11 +84,12 @@ class SheetHostileCorpusTest {
             "formula_empty_argument", "formula_number_range", "formula_unsafe_text", "formula_empty_formula",
             "formula_too_deep", "formula_growing_not_allowed", "formula_circular", "formula_not_a_fixed_cell",
             "formula_column_not_allowed", "formula_too_long", "formula_too_complex", "formula_too_many_formulas",
-            "formula_chain_too_deep"));
+            "formula_chain_too_deep", "formula_unknown_sheet"));
 
     /** The validator a line is judged by: the platform's, except where the line is about a setting. */
     private static SheetGridValidator validatorFor(Construct construct) {
         return switch (construct.expected()) {
+            case "too_many_sheets" -> ONE_SHEET;
             case "duplicate_sheet_key" -> TWO_SHEETS;
             case "width_range", "height_range" -> NARROWED;
             case "formula_too_long", "formula_too_complex", "formula_too_many_formulas", "formula_chain_too_deep" ->
@@ -215,6 +221,12 @@ class SheetHostileCorpusTest {
                     + "x".repeat(1001 - "HOSTILEMARK".length()), "kind", "input"));
             case "two-sheets" -> twoSheets("second");
             case "same-key" -> twoSheets("main");
+            case "same-title" -> twoSheetsWith(first -> first.put("title", "Data"),
+                    second -> second.put("title", "DATA"));
+            case "two-scores" -> twoSheetsWith(first -> first.put("score", "r1:c1"),
+                    second -> second.put("score", "r1:c1"));
+            case "reportable-across-tabs" -> twoSheetsWith(first -> reportableColumns(first, 11),
+                    second -> reportableColumns(second, 11));
             default -> throw new IllegalArgumentException("The corpus names a generator the test does not have");
         };
     }
@@ -233,6 +245,29 @@ class SheetHostileCorpusTest {
         second.put("key", secondKey);
         TwoDocs.sheets(doc).add(second);
         return TwoDocs.bytes(doc);
+    }
+
+    /** Two sheets (the smallest one twice, the second under the key "second"), each changed by its own function. */
+    private static byte[] twoSheetsWith(java.util.function.Consumer<java.util.Map<String, Object>> first,
+            java.util.function.Consumer<java.util.Map<String, Object>> second) {
+        var doc = TwoDocs.minimal();
+        java.util.Map<String, Object> other = GridDocs.map();
+        other.putAll(TwoDocs.sheet(TwoDocs.minimal()));
+        other.put("key", "second");
+        TwoDocs.sheets(doc).add(other);
+        first.accept(TwoDocs.sheets(doc).get(0));
+        second.accept(TwoDocs.sheets(doc).get(1));
+        return TwoDocs.bytes(doc);
+    }
+
+    /** Makes the sheet's columns reportable and adds more, so that the sheet has this many. */
+    @SuppressWarnings("unchecked")
+    private static void reportableColumns(java.util.Map<String, Object> sheet, int count) {
+        List<java.util.Map<String, Object>> columns = (List<java.util.Map<String, Object>>) sheet.get("columns");
+        columns.forEach(column -> column.put("reportable", true));
+        for (int i = columns.size(); i < count; i++) {
+            columns.add(GridDocs.map("id", "x" + i, "label", "A", "type", "text", "reportable", true));
+        }
     }
 
     private static byte[] withCell(String text) {

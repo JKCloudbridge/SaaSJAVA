@@ -21,6 +21,7 @@ not_xlsx	xlsx	broken-sheet-xml	a workbook whose sheet is not well formed XML
 not_xlsx	xlsx	empty-archive-bytes	four bytes that start like a zip and end there
 old_format	xlsx	ole-header	an older binary workbook, or one protected by a password
 no_sheet	xlsx	no-sheet-part	a workbook whose first sheet points at a part that is not there
+too_many_worksheets	xlsx	nine-worksheets	a workbook with more visible worksheets than a template holds (read as a whole, SH7)
 not_csv	csv	zip-named-csv	a workbook sent as a text file
 not_csv	csv	binary-named-csv	a file with a zero byte in it
 not_csv	csv	unclosed-quote	a quoted value that never ends

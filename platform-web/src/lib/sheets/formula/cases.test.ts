@@ -1,9 +1,19 @@
 import { describe, expect, it } from "vitest";
-import { flatLayout, gridOf, growingLayout, inputs, same, section, specFromCases, wireFromCases } from "./caseFile";
+import {
+  flatLayout,
+  gridOf,
+  growingLayout,
+  inputs,
+  same,
+  section,
+  specFromCases,
+  wireFromCases,
+  withSheets,
+} from "./caseFile";
 import { evaluate, show } from "./evaluate";
 import { parse } from "./parse";
 import { canonical, print } from "./print";
-import { toExcel, toIds } from "./translate";
+import { toExcel, toIds, type Other } from "./translate";
 import { DEFAULT_BOUNDS, E, FormulaRefused, WORDS, XlError, type Value } from "./types";
 
 /**
@@ -94,6 +104,56 @@ describe("the shared case file", () => {
       expect(toExcel(stored ?? "", Number(row), growingLayout(Number(later))), `drawn later, line ${line.number}`).toBe(drawnLater);
       expect(toIds(drawnLater ?? "", Number(row), growingLayout(Number(later))), `back, line ${line.number}`).toBe(stored);
     }
+  });
+
+  it("gives the documented value on every case that reads another sheet and draws it back the same", () => {
+    const others: Other[] = [{ key: "other", name: "Other", layout: flat }];
+    const wrong: string[] = [];
+    const lines = section("tabs");
+    for (const line of lines) {
+      const [name, formula, own, other, expected] = line.fields;
+      const stored = toIds(formula ?? "", 1, flat, others);
+      const tree = parse(stored, spec);
+      const world = withSheets(gridOf(inputs(own ?? "")), { other: gridOf(inputs(other ?? "")) });
+      const got = evaluate(tree, "r1", world, bounds);
+      if (!same(expected ?? "", got)) wrong.push(`line ${line.number} ${name}: expected ${expected} got ${show(got)}`);
+      expect(toIds(toExcel(stored, 1, flat, others), 1, flat, others), `line ${line.number}`).toBe(stored);
+    }
+    expect(lines.length).toBeGreaterThan(15);
+    expect(wrong).toEqual([]);
+  });
+
+  it("refuses every case that names another sheet wrongly, with its reason", () => {
+    const others: Other[] = [{ key: "other", name: "Other", layout: flat }];
+    const wrong: string[] = [];
+    const lines = section("tabrefuse");
+    for (const line of lines) {
+      const [name, formula, reason] = line.fields;
+      try {
+        parse(toIds(formula ?? "", 1, flat, others), spec);
+        wrong.push(`line ${line.number} ${name}: accepted`);
+      } catch (e) {
+        if (!(e instanceof FormulaRefused)) throw e;
+        if (e.reason !== reason) wrong.push(`line ${line.number} ${name}: ${e.reason} not ${reason}`);
+        expect(WORDS[e.reason]).toBeTruthy();
+      }
+    }
+    expect(lines.length).toBeGreaterThan(5);
+    expect(wrong).toEqual([]);
+  });
+
+  it("has the one canonical form of every case that reads another sheet", () => {
+    const others: Other[] = [{ key: "other", name: "Other", layout: flat }];
+    const lines = section("tabcanonical");
+    expect(lines.length).toBeGreaterThan(5);
+    for (const line of lines) {
+      expect(canonical(toIds(line.fields[0] ?? "", 1, flat, others), spec), `line ${line.number}`).toBe(line.fields[1]);
+    }
+  });
+
+  it("is a reference error when the sheet is not there", () => {
+    const tree = parse("@{c1,r1,,gone}", spec);
+    expect(evaluate(tree, "r1", gridOf(new Map()), bounds)).toEqual(E.REF);
   });
 
   it("lists the same forty functions and nine formats as the server's table", () => {

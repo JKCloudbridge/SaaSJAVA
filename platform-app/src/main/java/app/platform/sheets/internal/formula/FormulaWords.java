@@ -15,8 +15,11 @@ public final class FormulaWords {
         WORDS.put("too_long", "A formula is longer than the allowed length.");
         WORDS.put("too_deep", "A formula is nested deeper than the allowed number of levels.");
         WORDS.put("too_complex", "A formula has more parts than the allowed number.");
-        WORDS.put("character_not_allowed", "A formula uses a character that is not allowed. Another sheet, another "
-                + "file, a name and joining text with & are not supported.");
+        WORDS.put("character_not_allowed", "A formula uses a character that is not allowed. Another file, a name and "
+                + "joining text with & are not supported.");
+        WORDS.put("unknown_sheet", "A formula points at a sheet that does not exist in this template.");
+        WORDS.put("sheet_needs_row", "A formula that reads another sheet names a row of it, or the whole body of a "
+                + "column.");
         WORDS.put("unclosed_text", "A formula has a text in quotes that is not closed.");
         WORDS.put("bad_reference_token", "A formula holds a reference that is not written correctly.");
         WORDS.put("unknown_column", "A formula points at a column that does not exist.");

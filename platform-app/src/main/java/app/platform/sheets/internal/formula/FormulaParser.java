@@ -204,25 +204,32 @@ public final class FormulaParser {
     /** The inside of a reference token: COL, COL,ROW, COL,ROW,cr, COL,,c or COL,*. */
     static Ref reference(String inside) {
         String[] parts = inside.split(",", -1);
-        if (parts.length > 3 || !identifier(parts[0])) {
+        if (parts.length > 4 || !identifier(parts[0])) {
             throw new FormulaRefused("bad_reference_token");
         }
         String column = parts[0];
         String row = parts.length > 1 ? parts[1] : "";
         String flags = parts.length > 2 ? parts[2] : "";
+        // The fourth part is the key of another sheet of the template (SH7, ADR-0264). It needs a row or the whole
+        // body of the column, and the flags before it may be empty.
+        String sheet = parts.length == 4 ? parts[3] : null;
+        if (sheet != null && !sheetKey(sheet)) {
+            throw new FormulaRefused("bad_reference_token");
+        }
         if (parts.length == 2 && row.isEmpty()) {
             throw new FormulaRefused("bad_reference_token");
         }
         if (row.equals("*")) {
-            if (parts.length > 2) {
+            if (parts.length == 3 || parts.length == 4 && !flags.isEmpty()) {
                 throw new FormulaRefused("bad_reference_token");
             }
-            return new Ref(column, null, false, false, true);
+            return new Ref(column, null, false, false, true, sheet);
         }
-        if (!row.isEmpty() && !identifier(row)) {
+        if (!row.isEmpty() && !identifier(row) || sheet != null && row.isEmpty()) {
             throw new FormulaRefused("bad_reference_token");
         }
-        if (parts.length > 2 && !(flags.equals("c") || flags.equals("r") || flags.equals("cr"))) {
+        if (parts.length > 2 && !(flags.equals("c") || flags.equals("r") || flags.equals("cr")
+                || parts.length == 4 && flags.isEmpty())) {
             throw new FormulaRefused("bad_reference_token");
         }
         boolean absoluteColumn = flags.contains("c");
@@ -230,7 +237,22 @@ public final class FormulaParser {
         if (row.isEmpty() && absoluteRow) {
             throw new FormulaRefused("bad_reference_token");
         }
-        return new Ref(column, row.isEmpty() ? null : row, absoluteColumn, absoluteRow, false);
+        return new Ref(column, row.isEmpty() ? null : row, absoluteColumn, absoluteRow, false, sheet);
+    }
+
+    /** The shape of the permanent key of a sheet: lower case letters and digits, hyphen and underscore, 1 to 40. */
+    static boolean sheetKey(String s) {
+        if (s.isEmpty() || s.length() > 40) {
+            return false;
+        }
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            boolean lower = c >= 'a' && c <= 'z' || digit(c);
+            if (!(lower || i > 0 && (c == '_' || c == '-'))) {
+                return false;
+            }
+        }
+        return true;
     }
 
     // ---- the grammar ----
@@ -366,7 +388,8 @@ public final class FormulaParser {
             }
             at++;
             Ref to = second.ref();
-            if ((first.growing() || to.growing()) && !first.column().equals(to.column())) {
+            if ((first.growing() || to.growing()) && !first.column().equals(to.column())
+                    || !java.util.Objects.equals(first.sheet(), to.sheet())) {
                 throw new FormulaRefused("bad_range");
             }
             return made(new Range(first, to));

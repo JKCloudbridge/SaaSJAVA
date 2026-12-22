@@ -8,9 +8,15 @@
 # [refuse]     name | formula (spreadsheet style, at K1) | the stable reason it is refused with (by the translator or the gate)
 # [canonical]  typed (spreadsheet style, at K1) | the one canonical stored form: the text, translated, parsed and printed
 # [growing]    name | body rows now | row of the formula | spreadsheet style | stored | drawn now | body rows later | drawn later
+# [tabs]       name | formula (spreadsheet style, at K1 of the first sheet, which may name the sheet "Other") | inputs of the first
+#              sheet | inputs of the sheet "Other" | expected   (SH7, ADR-0264: a reference to another sheet of the template)
+# [tabrefuse]  name | formula (as [tabs]) | the stable reason it is refused with
+# [tabcanonical] typed (as [tabs]) | the one canonical stored form, in which the other sheet is named by its key "other"
 #
 # The layout of [eval], [refuse] and [canonical]: thirty columns c1..c30 (A..AD) and sixty rows r1..r60, the formula in K1.
 # The layout of [growing]: one header row h1, thirty columns, the filler adds all the rows after the header.
+# The layout of [tabs], [tabrefuse] and [tabcanonical]: two sheets, the first with the key "main" and the second with the key
+# "other" and the name "Other", each laid out as [eval] (thirty columns c1..c30, sixty rows r1..r60).
 
 [eval]
 # ---- arithmetic
@@ -483,3 +489,46 @@ TRIM | 1 | 1
 "0.00%"
 "#,##0"
 "#,##0.00"
+
+[tabs]
+# ---- one cell of another sheet
+reads a cell | Other!A1 | | A1=5 | 5
+reads a cell and adds one of its own | Other!A1+A1 | A1=2 | A1=5 | 7
+the name in single quotes | 'Other'!A1*2 | | A1=4 | 8
+the name in any case | OTHER!A1 | | A1=3 | 3
+the cell in lower case | other!a1 | | A1=3 | 3
+a blank cell of the other sheet | Other!B1 | | | 0
+a text of the other sheet | Other!A1 | | A1="x" | "x"
+an error of the other sheet | Other!A1 | | A1=#N/A | #N/A
+an absolute reference | Other!$A$1 | | A1=9 | 9
+the same cell on the two sheets | A1+Other!A1 | A1=1 | A1=10 | 11
+inside IF | IF(Other!A1>1,"big","small") | | A1=2 | "big"
+a text of the other sheet in a text function | UPPER(Other!A1) | | A1="ab" | "AB"
+# ---- a range of another sheet
+sum of a range | SUM(Other!A1:A3) | | A1=1; A2=2; A3=3 | 6
+a range of two columns | SUM(Other!A1:B2) | | A1=1; B1=2; A2=3; B2=4 | 10
+the two sheets together | SUM(A1:A2)+SUM(Other!A1:A2) | A1=1; A2=1 | A1=10; A2=20 | 32
+count only numbers | COUNT(Other!A1:A4) | | A1=1; A2="x"; A3=3 | 2
+average of a range | AVERAGE(Other!A1:A2) | | A1=2; A2=4 | 3
+a range with an error | SUM(Other!A1:A2) | | A1=1; A2=#DIV/0! | #DIV/0!
+conditional count | COUNTIF(Other!A1:A4,">1") | | A1=1; A2=2; A3=3 | 2
+
+[tabrefuse]
+no such sheet | Missing!A1 | unknown_sheet
+no such sheet in quotes | 'Missing'!A1 | unknown_sheet
+a row past the sheet | Other!A61 | row_outside_sheet
+a column past the sheet | Other!AE1 | column_outside_sheet
+another file | [Book]Other!A1 | character_not_allowed
+a name that is not closed | 'Other!A1 | character_not_allowed
+an empty name | ''!A1 | character_not_allowed
+a name with nothing after it | Other! | bad_reference_token
+
+[tabcanonical]
+Other!A1 | @{c1,r1,,other}
+'Other'!B2+A1 | @{c2,r2,,other}+@{c1}
+other!a1 | @{c1,r1,,other}
+SUM(Other!A1:A3) | SUM(@{c1,r1,,other}:@{c1,r3,,other})
+Other!$A$1 | @{c1,r1,cr,other}
+Other!A$1 | @{c1,r1,r,other}
+IF(Other!A1>1,"x",0) | IF(@{c1,r1,,other}>1,"x",0)
+SUM(Other!A1:B2)+SUM(A1:B2) | SUM(@{c1,r1,,other}:@{c2,r2,,other})+SUM(@{c1}:@{c2,r2})

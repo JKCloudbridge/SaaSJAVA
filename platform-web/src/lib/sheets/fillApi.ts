@@ -3,8 +3,7 @@ import { api } from "@/lib/api/client";
 import type { ApiFailure } from "@/lib/api/errors";
 import type { components } from "@/lib/api/generated/schema";
 import { call, type Outcome } from "@/lib/records/call";
-import { toWire } from "./fillModel";
-import type { FillDoc } from "./fillTypes";
+import { toWireSet, type FillSet } from "./fillSet";
 import type { GridDoc } from "./types";
 
 /**
@@ -17,6 +16,8 @@ import type { GridDoc } from "./types";
 export type FillView = components["schemas"]["SheetFillView"];
 export type FillSummary = components["schemas"]["SheetFillSummaryView"];
 export type FillCalculation = components["schemas"]["SheetCalculationView"];
+export type FillTabs = components["schemas"]["SheetFillTabsView"];
+export type FillTab = components["schemas"]["SheetFillTabView"];
 
 /** The record a fill-in belongs to. */
 export interface FillOwner {
@@ -53,28 +54,46 @@ export function getFill(owner: FillOwner): Promise<Outcome<FillView>> {
  * The answers of the formulas of a fill-in, calculated by the server from the sheet version it is pinned to and its cells
  * (SH5, ADR-0252). Nothing calculated is stored, so asking again after a save gives the answers of what was saved.
  */
-export function getFillCalculation(owner: FillOwner): Promise<Outcome<FillCalculation>> {
+export function getFillCalculation(owner: FillOwner, sheet?: string): Promise<Outcome<FillCalculation>> {
   return unwrap(
     call(() =>
       api.GET("/api/v1/sheet-fills/{fillObject}/{fillId}/calculation", {
+        params: { path: { fillObject: owner.object, fillId: owner.id }, query: sheet ? { sheet } : {} },
+      }),
+    ),
+  );
+}
+
+/**
+ * What the server says about each tab of a fill-in (SH7): its title, whether it takes a fill-in, how many required values it
+ * still lacks, whether the reviewer types in it, and whether the caller may type in it now. The counts follow the cells as
+ * they are stored, so they are asked for again after every save.
+ */
+export function getFillTabs(owner: FillOwner): Promise<Outcome<FillTabs>> {
+  return unwrap(
+    call(() =>
+      api.GET("/api/v1/sheet-fills/{fillObject}/{fillId}/tabs", {
         params: { path: { fillObject: owner.object, fillId: owner.id } },
       }),
     ),
   );
 }
 
-/** Saves the cells of a fill-in. `version` is the row version that was read; a fill-in changed since is a conflict. */
+/**
+ * Saves the cells of a fill-in: every tab that takes a fill-in, in one document. `version` is the row version that was
+ * read; a fill-in changed since is a conflict.
+ */
 export function saveFillCells(
   owner: FillOwner,
   version: number,
-  grid: GridDoc,
-  fill: FillDoc,
+  grids: Readonly<Record<string, GridDoc>>,
+  fill: FillSet,
 ): Promise<Outcome<FillSummary>> {
   return unwrap(
     call(() =>
       api.PUT("/api/v1/sheet-fills/{fillObject}/{fillId}/cells", {
         params: { path: { fillObject: owner.object, fillId: owner.id }, query: { version } },
-        body: toWire(grid, fill) as never,
+        body: toWireSet(grids, fill) as never,
       }),
     ),
   );
@@ -90,15 +109,16 @@ export function useFillCalculation(
   owner: FillOwner,
   stamp: number,
   wanted: boolean,
+  sheet?: string,
 ): { answer: FillCalculation | null; pending: boolean } {
   const [loaded, setLoaded] = useState<{ key: string; answer: FillCalculation | null } | null>(null);
-  const key = `${owner.object}|${owner.id}|${stamp}`;
+  const key = `${owner.object}|${owner.id}|${stamp}|${sheet ?? ""}`;
   useEffect(() => {
     if (!wanted) {
       return;
     }
     let live = true;
-    void getFillCalculation(owner).then((outcome) => {
+    void getFillCalculation(owner, sheet).then((outcome) => {
       if (live) {
         setLoaded({ key, answer: outcome.ok ? outcome.data : null });
       }
@@ -106,9 +126,76 @@ export function useFillCalculation(
     return () => {
       live = false;
     };
-  }, [key, owner, wanted]);
+  }, [key, owner, wanted, sheet]);
   const answered = wanted && loaded?.key === key;
   return { answer: answered ? (loaded?.answer ?? null) : null, pending: wanted && !answered };
+}
+
+/**
+ * The server's answers of the formulas of the tabs of a fill-in other than the one that is open (SH7), by the key of the tab:
+ * the print view of all the tabs draws them. Asked for only while `wanted` (the print view is open), again whenever the saved
+ * fill-in changes, and a tab whose answers could not be had is simply not in the answer, so it is drawn without them.
+ */
+export function useOtherFillAnswers(
+  owner: FillOwner,
+  stamp: number,
+  keys: readonly string[],
+  wanted: boolean,
+): Record<string, FillCalculation> {
+  const [loaded, setLoaded] = useState<{ key: string; answers: Record<string, FillCalculation> } | null>(null);
+  const list = keys.join(",");
+  const key = `${owner.object}|${owner.id}|${stamp}|${list}`;
+  useEffect(() => {
+    if (!wanted || list === "") {
+      return;
+    }
+    let live = true;
+    void Promise.all(list.split(",").map((one) => getFillCalculation(owner, one).then((outcome) => [one, outcome] as const))).then(
+      (all) => {
+        if (!live) {
+          return;
+        }
+        const answers: Record<string, FillCalculation> = {};
+        for (const [one, outcome] of all) {
+          if (outcome.ok) {
+            answers[one] = outcome.data;
+          }
+        }
+        setLoaded({ key, answers });
+      },
+    );
+    return () => {
+      live = false;
+    };
+  }, [key, list, owner, wanted]);
+  return wanted && loaded?.key === key ? loaded.answers : NO_ANSWERS;
+}
+
+const NO_ANSWERS: Record<string, FillCalculation> = {};
+
+/**
+ * What the server says about each tab of a fill-in, asked for again whenever the saved fill-in changes (`stamp`). Nothing is
+ * asked for a template of one tab (`wanted` false: it has no strip). A failure shows nothing: the strip is then drawn from the
+ * template's own tabs without counts, and the page never claims more than it has.
+ */
+export function useFillTabs(owner: FillOwner, stamp: number, wanted: boolean): FillTab[] | null {
+  const [loaded, setLoaded] = useState<{ key: string; tabs: FillTab[] | null } | null>(null);
+  const key = `${owner.object}|${owner.id}|${stamp}`;
+  useEffect(() => {
+    if (!wanted) {
+      return;
+    }
+    let live = true;
+    void getFillTabs(owner).then((outcome) => {
+      if (live) {
+        setLoaded({ key, tabs: outcome.ok ? outcome.data.tabs : null });
+      }
+    });
+    return () => {
+      live = false;
+    };
+  }, [key, owner, wanted]);
+  return wanted && loaded?.key === key ? loaded.tabs : null;
 }
 
 /** What a fill-in came to, with a way to ask again. */

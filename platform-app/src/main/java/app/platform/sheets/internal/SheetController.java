@@ -10,6 +10,7 @@ import app.platformapi.SheetImportNoteView;
 import app.platformapi.SheetImportPlaceView;
 import app.platformapi.SheetImportReportView;
 import app.platformapi.SheetImportResultView;
+import app.platformapi.SheetImportTabView;
 import app.platformapi.SheetImportWorksheetView;
 import app.platformapi.SheetVersionSummaryView;
 import app.platformapi.SheetVersionView;
@@ -22,7 +23,9 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -101,10 +104,17 @@ class SheetController {
             summary = "Make a new draft version from an uploaded spreadsheet file",
             description = "The body is the file itself (an .xlsx workbook or a UTF-8 text file with comma, semicolon "
                     + "or tab separated values) and nothing else; format says which. The file is read on the server "
-                    + "and kept nowhere. One worksheet of a workbook is read: worksheet is its number among the "
-                    + "visible worksheets counted from zero, and when it is left out the first visible worksheet that "
-                    + "holds anything is read (hidden worksheets are skipped and counted; the report lists the "
-                    + "visible ones by title so a person can choose). Text becomes fixed text of the sheet, a cell "
+                    + "and kept nowhere. Every visible worksheet of a workbook that holds anything becomes a sheet "
+                    + "(tab) of the template, in the order of the tabs, up to the most a template may have: the "
+                    + "first has the key main, the others t2, t3 and so on, and the title of each is the name of "
+                    + "its worksheet. Hidden worksheets and visible worksheets that hold nothing are skipped and "
+                    + "counted, and the report says how many formulas and lists read a hidden worksheet. A formula "
+                    + "that reads another worksheet that came in becomes a formula across the two sheets. "
+                    + "worksheet takes one worksheet only, by its number among the visible worksheets counted from "
+                    + "zero (the report lists them by title so a person can choose); a text file is always one "
+                    + "sheet. fillerAddsRows lists the worksheets, by the same number, whose sheet is made so that "
+                    + "the person who fills it in adds the rows; a sheet the template already has keeps its shape. "
+                    + "Text becomes fixed text of the sheet, a cell "
                     + "with no text is left to be typed into, and column widths, row heights, bold, italic, "
                     + "underline, alignment and merged areas come with it, and so does the look of the file: fonts "
                     + "mapped to a closed list, sizes, text and fill colours, borders, number formats, wrapping, "
@@ -115,7 +125,7 @@ class SheetController {
                     + "can be named (in a sheet where the filler adds the rows, a formula in the first row that "
                     + "points only at cells of its own row becomes the formula of its column); any other formula "
                     + "comes in as its last value and is counted in the report. Dates come in as text written "
-                    + "year-month-day. Images, charts, other worksheets, embedded files, "
+                    + "year-month-day. Images, charts, the other worksheets when one was chosen, embedded files, "
                     + "shapes and links to other files are left out and counted in the report, which says what was "
                     + "left out in plain words and where embedded files stood. "
                     + "firstRowLabels makes the first row of the table the names of the columns; when it is left "
@@ -144,16 +154,26 @@ class SheetController {
             @RequestParam(required = false) Boolean firstRowLabels,
             @RequestParam(defaultValue = "false") boolean preview,
             @RequestParam(defaultValue = "false") boolean replace,
-            @RequestParam(required = false) Integer worksheet, HttpServletRequest request) {
+            @RequestParam(required = false) Integer worksheet,
+            @RequestParam(required = false) List<Integer> fillerAddsRows, HttpServletRequest request) {
         SpreadsheetImporter.Format kind = SpreadsheetImporter.Format.of(format)
                 .orElseThrow(() -> ApiException.validation("format", "Choose xlsx or csv."));
         // Before the body is read: who may change the sheet, and whether a draft can be started at all.
         SheetImports.Plan plan = imports.plan(ownerObject, ownerId, replace);
         byte[] file = readBounded(request, importer.maxFileBytes(), true);
+        Set<Integer> growing = fillerAddsRows == null ? Set.of() : new HashSet<>(fillerAddsRows);
         SpreadsheetImporter.Imported imported;
         try {
-            imported = importer.read(file, kind, new SheetImportBuilder.Options(firstRowLabels, plan.dimension(),
-                    plan.rowsMode(), worksheet));
+            if (kind == SpreadsheetImporter.Format.XLSX && worksheet == null) {
+                // No worksheet chosen: every visible worksheet becomes a sheet of the template (SH7).
+                imported = importer.readAll(file, plan.kept(), growing, firstRowLabels);
+            } else {
+                boolean added = plan.kept().get("main") == null && growing.contains(worksheet == null ? 0 : worksheet);
+                SheetImportBuilder.Shape shape = added ? SheetImportBuilder.Shape.ADDED
+                        : new SheetImportBuilder.Shape(plan.dimension(), plan.rowsMode());
+                imported = importer.read(file, kind, new SheetImportBuilder.Options(firstRowLabels,
+                        shape.dimension(), shape.rowsMode(), worksheet));
+            }
         } catch (ImportRefusal e) {
             imports.refused(e.code());
             throw refusal(e);
@@ -167,6 +187,8 @@ class SheetController {
     }
 
     private static SheetImportReportView view(SheetImportBuilder.Report report) {
+        // The places of the document's first sheet are told against that sheet's own rows (SH7).
+        int firstRows = report.tabs().isEmpty() ? report.rows() : report.tabs().get(0).rows();
         return new SheetImportReportView(report.columns(), report.rows(), report.mergedAreas(),
                 report.notes().stream().map(entry -> new SheetImportNoteView(entry.note().code(), entry.count(),
                         entry.note().leftOut(), entry.note().words(entry.count()))).toList(),
@@ -174,12 +196,18 @@ class SheetController {
                 report.worksheets().stream().map(one -> new SheetImportWorksheetView(one.index(), one.title(),
                         one.rows(), one.columns())).toList(),
                 report.worksheet() < 0 ? null : report.worksheet(),
-                places(report, report.embeddedFilePlaces()), places(report, report.unplacedBoxPlaces()));
+                places(report.firstBodyRow(), firstRows, report.embeddedFilePlaces()),
+                places(report.firstBodyRow(), firstRows, report.unplacedBoxPlaces()),
+                report.tabs().stream().map(tab -> new SheetImportTabView(tab.key(), tab.title(), tab.worksheet(),
+                        tab.dimension(), tab.columns(), tab.rows(), tab.mergedAreas(), tab.firstRowLabels(),
+                        tab.firstRowIsTitle(), places(tab.firstBodyRow(), tab.rows(), tab.embeddedFilePlaces()),
+                        places(tab.firstBodyRow(), tab.rows(), tab.unplacedBoxPlaces()))).toList());
     }
 
-    private static List<SheetImportPlaceView> places(SheetImportBuilder.Report report, List<RawSheet.Place> places) {
+    private static List<SheetImportPlaceView> places(int firstBodyRow, int sheetRows, List<RawSheet.Place> places) {
         return places.stream().map(place -> new SheetImportPlaceView(place.row() + 1,
-                SheetImportBuilder.letters(place.column()), report.sheetRow(place, report.rows()))).toList();
+                SheetImportBuilder.letters(place.column()),
+                SheetImportBuilder.Report.sheetRow(place, firstBodyRow, sheetRows))).toList();
     }
 
     private static ApiException refusal(ImportRefusal e) {
@@ -212,12 +240,14 @@ class SheetController {
                     + "is empty, and a sheet where the filler adds all the rows is calculated for one row. The answer "
                     + "of each formula is its kind (number, text, boolean or error) and its value as text; an error "
                     + "is its code, such as #DIV/0!, and is never hidden. Answers are computed when asked and are "
-                    + "not stored. Who may read it is the rule of getSheetVersion: NOT_FOUND for a version the "
-                    + "caller may not see. " + UNKNOWN)
+                    + "not stored. The sheets of the template are calculated together, so a formula that reads "
+                    + "another sheet has its answer; the sheet parameter names the sheet whose answers are wanted "
+                    + "(the first one when it is left out). Who may read it is the rule of getSheetVersion: "
+                    + "NOT_FOUND for a version the caller may not see. " + UNKNOWN)
     ResponseEntity<ApiResponse<SheetCalculationView>> calculate(@PathVariable String ownerObject,
-            @PathVariable UUID ownerId, @PathVariable int versionNo) {
+            @PathVariable UUID ownerId, @PathVariable int versionNo, @RequestParam(required = false) String sheet) {
         return ResponseEntity.ok().header(HttpHeaders.CACHE_CONTROL, "no-store")
-                .body(ApiResponse.of(versions.calculation(ownerObject, ownerId, versionNo)));
+                .body(ApiResponse.of(versions.calculation(ownerObject, ownerId, versionNo, sheet)));
     }
 
     @PutMapping(value = VERSIONS + "/{versionNo}/grid", consumes = MediaType.APPLICATION_JSON_VALUE)

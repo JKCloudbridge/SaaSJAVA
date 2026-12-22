@@ -1034,6 +1034,22 @@ public final class TenantScopedTables {
                             + "'FIXED', cast('{\"formatVersion\":2}' as jsonb), ?, 2, ?, ?)",
                     tenant, UUID.randomUUID(), new byte[32], ActorId.SYSTEM.value(), ActorId.SYSTEM.value()));
 
+    /** The tabs of a version of a sheet (SH7). Each probe row first makes a draft version of a sheet of its own. */
+    public static final TenantScopedTable SHEET_VERSION_TAB = new TenantScopedTable("sheet_version_tab",
+            (connection, tenant) -> {
+                UUID owner = UUID.randomUUID();
+                TenantFixtures.update(connection,
+                        "insert into sheet_version (tenant_id, owner_object, owner_id, version_no, dimension, "
+                                + "rows_mode, grid, grid_hash, grid_bytes, created_by, updated_by) values (?, "
+                                + "'Probe', ?, 1, 2, 'FIXED', cast('{\"formatVersion\":2}' as jsonb), ?, 2, ?, ?)",
+                        tenant, owner, new byte[32], ActorId.SYSTEM.value(), ActorId.SYSTEM.value());
+                TenantFixtures.update(connection,
+                        "insert into sheet_version_tab (tenant_id, owner_object, owner_id, version_no, sheet_key, "
+                                + "tab_no, dimension, rows_mode, created_by, updated_by) values (?, 'Probe', ?, 1, "
+                                + "'main', 1, 2, 'FIXED', ?, ?)",
+                        tenant, owner, ActorId.SYSTEM.value(), ActorId.SYSTEM.value());
+            });
+
     /**
      * The cells of a fill-in (FF1). A fill-in is started only on a version in use, so each probe row first makes the
      * first version of a sheet of its own and takes it through the lifecycle to the one in use.
@@ -1195,7 +1211,7 @@ public final class TenantScopedTables {
             INTEGRATION_DELIVERY, INTEGRATION_ATTEMPT, INTEGRATION_FLOW_STATE, INTEGRATION_POLL, INTEGRATION_FILE,
             INTEGRATION_INBOUND_SEEN, SECRET_ENTRY, SECRET_VERSION, SECRET_USAGE, IDEMPOTENCY_RECORD,
             OAUTH_CLIENT, OAUTH_CLIENT_SECRET, OAUTH_CLIENT_REDIRECT, OAUTH_CONSENT,
-            SHEET_VERSION, SHEET_FILL,
+            SHEET_VERSION, SHEET_VERSION_TAB, SHEET_FILL,
             SHEET_FILL_VALUE,
             INSPECTION_PUBLICATION, INSPECTION_CHANGE_REQUEST, INSPECTION_CHANGE_COMMENT,
             INSPECTION_AUDIENCE_SUGGESTION, INSPECTION_TEMPLATE_OPTION, INSPECTION_CHANGE_REGISTER,

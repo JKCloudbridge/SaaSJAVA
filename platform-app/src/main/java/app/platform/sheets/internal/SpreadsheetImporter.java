@@ -2,8 +2,12 @@ package app.platform.sheets.internal;
 
 import app.platform.sheets.internal.formula.FormulaLimits;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.Semaphore;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
@@ -111,6 +115,55 @@ final class SpreadsheetImporter {
             if (!result.accepted()) {
                 // The words of a problem are fixed and repeat nothing; the place names generated identifiers and is
                 // left out.
+                throw new ImportRefusal("grid_invalid", "The sheet made from this file is not accepted: "
+                        + result.problems().get(0).message());
+            }
+            return new Imported(result.checked(), built.report());
+        } finally {
+            places.release();
+        }
+    }
+
+    /**
+     * Reads every visible worksheet of a workbook into one document of several sheets (SH7, ADR-0264). The first
+     * worksheet that holds anything is the sheet {@code main}, the others {@code t2}, {@code t3} and so on, in the
+     * order of the tabs; a visible worksheet that holds nothing and every hidden one are skipped and counted. A sheet
+     * that the template already has keeps its shape; a new one is made as named rows unless the person chose that
+     * the filler adds them.
+     *
+     * @param kept the shape of each sheet the template's first version has, by key
+     * @param growing the worksheets, by their number among the visible ones, whose filler adds the rows
+     * @param firstRowLabels whether the first row of each table names its columns, or null to let the server decide
+     * @throws ImportRefusal when the file cannot become a template; the words are safe to show
+     */
+    Imported readAll(byte[] file, Map<String, SheetImportBuilder.Shape> kept, Set<Integer> growing,
+            Boolean firstRowLabels) {
+        if (file.length > settings.maxFileBytes()) {
+            throw tooLarge(settings.maxFileBytes());
+        }
+        if (file.length == 0) {
+            throw new ImportRefusal("empty_file", "The file is empty.");
+        }
+        if (!places.tryAcquire()) {
+            throw new ImportRefusal(ImportRefusal.Kind.BUSY, "busy", "Other files are being read right now. Try "
+                    + "again in a moment.");
+        }
+        try {
+            List<RawSheet> raws = new WorkbookReader(settings, limits).readAll(file, limits.maxSheets());
+            List<SheetImportBuilder.Source> sources = new ArrayList<>();
+            for (int i = 0; i < raws.size(); i++) {
+                RawSheet raw = raws.get(i);
+                raw.dropFooter();
+                String key = i == 0 ? "main" : "t" + (i + 1);
+                SheetImportBuilder.Shape shape = kept.getOrDefault(key, growing.contains(raw.worksheet)
+                        ? SheetImportBuilder.Shape.ADDED : SheetImportBuilder.Shape.NAMED);
+                sources.add(new SheetImportBuilder.Source(raw, key, shape.dimension(), shape.rowsMode()));
+            }
+            SheetImportBuilder.BuiltBook built = new SheetImportBuilder(limits, formulaLimits).buildAll(sources,
+                    firstRowLabels);
+            SheetGridValidator.Result result = validator.check(SheetDocumentWriter.write(built.document())
+                    .getBytes(StandardCharsets.UTF_8));
+            if (!result.accepted()) {
                 throw new ImportRefusal("grid_invalid", "The sheet made from this file is not accepted: "
                         + result.problems().get(0).message());
             }

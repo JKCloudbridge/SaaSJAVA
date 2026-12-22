@@ -39,7 +39,7 @@ record SheetProperties(@DefaultValue Limits limits, @DefaultValue("4096") int sm
      * @param maxColumnWidth the widest column, in pixels (1,000)
      * @param minRowHeight the shortest row, in pixels (4)
      * @param maxRowHeight the tallest row, in pixels (600)
-     * @param maxSheets the sheets of one template (1; a later release raises it)
+     * @param maxSheets the sheets (tabs) of one template (8; range 1 to 8, SH7)
      * @param maxFilesPerCell the files of one attachment cell (5)
      * @param maxLinkChars the characters of the address of a link (2,000)
      */
@@ -50,7 +50,7 @@ record SheetProperties(@DefaultValue Limits limits, @DefaultValue("4096") int sm
             @DefaultValue("12") int maxDepth, @DefaultValue("1000") int maxVersionsPerOwner,
             @DefaultValue("5000") int maxFixedTextChars, @DefaultValue("8") int minColumnWidth,
             @DefaultValue("1000") int maxColumnWidth, @DefaultValue("4") int minRowHeight,
-            @DefaultValue("600") int maxRowHeight, @DefaultValue("1") int maxSheets,
+            @DefaultValue("600") int maxRowHeight, @DefaultValue("8") int maxSheets,
             @DefaultValue("5") int maxFilesPerCell, @DefaultValue("2000") int maxLinkChars) {
 
         Limits {
@@ -83,7 +83,7 @@ record SheetProperties(@DefaultValue Limits limits, @DefaultValue("4096") int sm
 
         /** The caps of the product, for tests and callers that need no setting. */
         static Limits standard() {
-            return new Limits(1_000_000, 500, 100, 10, 1_000, 200, 100, 2_000, 12, 1_000, 5_000, 8, 1_000, 4, 600, 1,
+            return new Limits(1_000_000, 500, 100, 10, 1_000, 200, 100, 2_000, 12, 1_000, 5_000, 8, 1_000, 4, 600, 8,
                     5, 2_000);
         }
 

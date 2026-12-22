@@ -4,8 +4,10 @@ import app.platform.sheets.SheetExports;
 import app.platform.sheets.internal.WorkbookWriter.Page;
 import app.platform.sheets.internal.formula.FormulaLimits;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -49,13 +51,19 @@ class DefaultSheetExports implements SheetExports {
 
     /** The worksheets of a stored document, each with the answers of its formulas. */
     static List<Page> pagesOf(JsonNode stored, String footerRight, FormulaLimits limits) {
+        List<SheetDocument.Tab> tabs = SheetDocumentReader.read(stored).sheets();
+        // Every tab is calculated in one pass, so a formula that reads another tab is given its real answer (SH7).
+        Map<String, SheetCalculator.Inputs> inputs = new HashMap<>();
+        for (SheetDocument.Tab tab : tabs) {
+            inputs.put(tab.key(), tab.body().dimension() == 1
+                    ? SheetCalculator.Inputs.emptyRows(WorkbookWriter.SAMPLE_ROWS) : SheetCalculator.Inputs.none());
+        }
+        boolean any = tabs.stream().anyMatch(tab -> !tab.formulas().isEmpty() || !tab.columnFormulas().isEmpty());
+        Map<String, SheetCalculator.Outcome> answers = any ? SheetCalculator.calculateAll(tabs, inputs, limits)
+                : Map.of();
         List<Page> pages = new ArrayList<>();
-        for (SheetDocument.Tab tab : SheetDocumentReader.read(stored).sheets()) {
-            SheetCalculator.Outcome answers = tab.formulas().isEmpty() && tab.columnFormulas().isEmpty() ? null
-                    : SheetCalculator.calculate(tab, tab.body().dimension() == 1
-                            ? SheetCalculator.Inputs.emptyRows(WorkbookWriter.SAMPLE_ROWS)
-                            : SheetCalculator.Inputs.none(), limits);
-            pages.add(new Page(tab.title(), tab.body(), tab, answers, footerRight, false));
+        for (SheetDocument.Tab tab : tabs) {
+            pages.add(new Page(tab.title(), tab.body(), tab, answers.get(tab.key()), footerRight, false));
         }
         return pages;
     }

@@ -98,8 +98,7 @@ final class SheetDocumentValidator {
         String canonical = SheetDocumentWriter.write(normal);
         byte[] bytes = canonical.getBytes(StandardCharsets.UTF_8);
         if (bytes.length > limits.maxBytes()) {
-            return new Result(null, List.of(new Problem("too_large", "grid", "The grid is larger than the allowed "
-                    + "size of " + limits.maxBytes() + " bytes.")));
+            return new Result(null, List.of(tooLarge(normal)));
         }
         return new Result(new Checked(normal.sheets().get(0).body(), canonical, SheetGridWriter.sha256(bytes),
                 bytes.length, normal), List.of());
@@ -107,6 +106,11 @@ final class SheetDocumentValidator {
 
     // ---- the sheets ----
 
+    /**
+     * The sheets of the template (SH7, ADR-0264): how many, their keys, their titles, and what must be one of a
+     * template. The name a person types to reach a tab from a formula is its title (its key when it has none), so two
+     * tabs may not share a name, whatever the case: the program a workbook is written for takes them for one.
+     */
     private List<Problem> sheetProblems(SheetDocument document) {
         List<Problem> out = new ArrayList<>();
         if (document.sheets().size() > limits.maxSheets()) {
@@ -114,6 +118,8 @@ final class SheetDocumentValidator {
                     + limits.maxSheets() + "."));
         }
         Set<String> keys = new HashSet<>();
+        Set<String> names = new HashSet<>();
+        boolean scored = false;
         for (int i = 0; i < document.sheets().size(); i++) {
             Tab tab = document.sheets().get(i);
             String place = place(i);
@@ -130,8 +136,46 @@ final class SheetDocumentValidator {
                             + "contain : \\ / ? * [ ] and cannot start or end with an apostrophe."));
                 }
             }
+            if (!names.add((title == null ? tab.key() : title).toLowerCase(java.util.Locale.ROOT))) {
+                out.add(new Problem("duplicate_sheet_title", place + ".title", "Two sheets have the same name. A "
+                        + "name is the same whatever its capital letters."));
+            }
+            if (tab.score() != null) {
+                if (scored) {
+                    out.add(new Problem("score_twice", place + ".score", "A template has one score: only one sheet "
+                            + "may mark a cell as the score."));
+                } else if (!tab.fillable()) {
+                    out.add(new Problem("score_info_sheet", place + ".score", "The score belongs to a sheet that is "
+                            + "filled in, not to an information sheet."));
+                }
+                scored = true;
+            }
         }
         return out;
+    }
+
+    /**
+     * The document is over the size of a template. A template of one sheet says what it always said; a template of
+     * several says which sheet is the largest, by its place in the list (the tab itself is text of the organization),
+     * so the author knows where to cut.
+     */
+    private Problem tooLarge(SheetDocument document) {
+        String words = "The grid is larger than the allowed size of " + limits.maxBytes() + " bytes.";
+        if (document.sheets().size() < 2) {
+            return new Problem("too_large", "grid", words);
+        }
+        int largest = 0;
+        int most = -1;
+        for (int i = 0; i < document.sheets().size(); i++) {
+            int size = SheetDocumentWriter.write(new SheetDocument(List.of(document.sheets().get(i))))
+                    .getBytes(StandardCharsets.UTF_8).length;
+            if (size > most) {
+                most = size;
+                largest = i;
+            }
+        }
+        return new Problem("too_large", place(largest), words + " Sheet " + (largest + 1) + " is the largest, with "
+                + most + " bytes.");
     }
 
     private List<Problem> bodyProblems(SheetDocument document) {
@@ -176,6 +220,14 @@ final class SheetDocumentValidator {
                             inputWords()));
                 }
             }
+        }
+        // The limit of reportable columns is one for the whole template (SH7): a report copies these values for every
+        // fill-in, so eight tabs may not each bring their own twenty. One sheet is judged by the shared body rules.
+        long reportable = document.sheets().stream().flatMap(tab -> tab.body().columns().stream())
+                .filter(Column::reportable).count();
+        if (document.sheets().size() > 1 && reportable > SheetGridValidator.MAX_REPORTABLE) {
+            out.add(new Problem("too_many_reportable", "grid.sheets", "More columns are reportable in the whole "
+                    + "template than the allowed " + SheetGridValidator.MAX_REPORTABLE + "."));
         }
         return out;
     }
@@ -253,11 +305,12 @@ final class SheetDocumentValidator {
     // ---- formulas ----
 
     private List<Problem> formulaProblems(SheetDocument document) {
-        List<Problem> out = new ArrayList<>();
+        List<String> places = new ArrayList<>();
         for (int i = 0; i < document.sheets().size(); i++) {
-            out.addAll(formulas.check(document.sheets().get(i), place(i)));
+            places.add(place(i));
         }
-        return out;
+        // All the sheets together: a formula may read another sheet of the template (SH7, ADR-0264).
+        return formulas.checkAll(document.sheets(), places);
     }
 
     // ---- the sheet: panes and stated input cells ----

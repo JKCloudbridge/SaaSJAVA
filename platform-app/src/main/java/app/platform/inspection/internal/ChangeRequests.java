@@ -228,7 +228,8 @@ class ChangeRequests {
         }
         List<ChangeAnchor> anchors = new ArrayList<>();
         for (int i = 0; i < asked.size(); i++) {
-            anchors.add(checkedComment("comments[" + i + "]", asked.get(i), layout, problems));
+            anchors.add(checkedComment("comments[" + i + "]", asked.get(i), layout, problems, set, templateId,
+                    request.versionNo()));
         }
         if (!problems.isEmpty()) {
             refuse("create", "invalid");
@@ -327,7 +328,7 @@ class ChangeRequests {
         }
         Map<String, List<String>> problems = new LinkedHashMap<>();
         Layout layout = sheets.layoutOf(set.template(), templateId, row.versionNo()).orElseThrow();
-        ChangeAnchor anchor = checkedComment("", comment, layout, problems);
+        ChangeAnchor anchor = checkedComment("", comment, layout, problems, set, templateId, row.versionNo());
         if (!problems.isEmpty()) {
             refuse("comment", "invalid");
             throw ApiException.validation(problems);
@@ -406,16 +407,23 @@ class ChangeRequests {
 
     /** Checks one comment: its text and its place. The place is the whole template when none is named. */
     private ChangeAnchor checkedComment(String place, NewChangeComment comment, Layout layout,
-            Map<String, List<String>> problems) {
+            Map<String, List<String>> problems, RecordSet set, UUID templateId, Integer versionNo) {
         String at = place.isEmpty() ? "" : place + ".";
         ChangeText.problem("comment", comment.text(), properties.maxCommentChars(), true)
                 .ifPresent(words -> problems.put(at + "text", List.of(words)));
-        ChangeAnchor anchor = new ChangeAnchor(comment.rowId(), comment.columnId());
+        ChangeAnchor anchor = new ChangeAnchor(comment.sheetKey(), comment.rowId(), comment.columnId());
         Optional<String> shape = anchor.shapeProblem();
         if (shape.isPresent()) {
             problems.put(at + "place", List.of(shape.get()));
-        } else if (!anchor.presentIn(layout) && !problems.containsKey("versionNo")) {
-            problems.put(at + "place", List.of("That row or column is not in the revision you read."));
+        } else if (!problems.containsKey("versionNo")) {
+            // A place on another tab is judged against that tab of the version that was read (SH7, ADR-0264).
+            Optional<Layout> there = anchor.sheetKey() == null ? Optional.of(layout)
+                    : sheets.layoutOf(set.template(), templateId, versionNo, anchor.sheetKey());
+            if (there.isEmpty()) {
+                problems.put(at + "place", List.of("That sheet is not in the revision you read."));
+            } else if (!anchor.presentIn(there.get())) {
+                problems.put(at + "place", List.of("That row or column is not in the revision you read."));
+            }
         }
         return anchor;
     }
@@ -443,8 +451,7 @@ class ChangeRequests {
         private final String templateName;
         private final String templateNumber;
         private final Optional<SheetLifecycle.HeldDraft> held;
-        private Optional<Layout> active;
-        private boolean activeRead;
+        private final Map<String, Optional<Layout>> actives = new HashMap<>();
 
         private Frame(Reach reach, List<RequestRow> rows) {
             this.reach = reach;
@@ -464,15 +471,14 @@ class ChangeRequests {
             this.names = nameOf(people);
         }
 
-        /** The places of the version in use, read the first time a comment asks. */
-        private Optional<Layout> active() {
-            if (!activeRead) {
-                active = summary.active() > 0
-                        ? sheets.layoutOf(reach.set().template(), reach.templateId(), summary.active())
-                        : Optional.empty();
-                activeRead = true;
-            }
-            return active;
+        /**
+         * The places of one tab of the version in use (the first tab when none is named), read the first time a
+         * comment asks.
+         */
+        private Optional<Layout> active(String sheetKey) {
+            return actives.computeIfAbsent(sheetKey == null ? "" : sheetKey, key -> summary.active() > 0
+                    ? sheets.layoutOf(reach.set().template(), reach.templateId(), summary.active(), sheetKey)
+                    : Optional.empty());
         }
 
         private Optional<SheetStatus> statusOf(int versionNo) {
@@ -495,15 +501,16 @@ class ChangeRequests {
         for (CommentRow comment : written) {
             ChangeAnchor anchor = comment.anchor();
             boolean inActive = anchor.kind() == ChangeAnchor.Kind.TEMPLATE
-                    || frame.active().map(anchor::presentIn).orElse(false);
+                    || frame.active(anchor.sheetKey()).map(anchor::presentIn).orElse(false);
             if (anchor.kind() != ChangeAnchor.Kind.TEMPLATE) {
                 total++;
                 if (inActive) {
                     there++;
                 }
             }
-            comments.add(new ChangeCommentView(comment.id(), anchor.kind().name(), comment.rowId(),
-                    comment.columnId(), comment.label() == null ? "" : comment.label(), inActive, comment.body(),
+            comments.add(new ChangeCommentView(comment.id(), anchor.kind().name(), comment.sheetKey(),
+                    comment.rowId(), comment.columnId(), comment.label() == null ? "" : comment.label(), inActive,
+                    comment.body(),
                     comment.createdAt(), frame.names.get(comment.createdBy()),
                     comment.createdBy().equals(frame.reach.userId())));
         }

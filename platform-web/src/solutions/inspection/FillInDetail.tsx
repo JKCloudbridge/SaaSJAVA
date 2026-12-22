@@ -16,6 +16,7 @@ import { useApprovalHistory } from "@/lib/approvals/history";
 import { RecordFiles } from "@/components/records/RecordFiles";
 import { useRecord } from "@/components/records/RecordFormPage";
 import { FillWorkspace } from "@/components/sheets/FillWorkspace";
+import { useSheetParam } from "@/components/sheets/useSheetParam";
 import { DetailGrid, DetailItem, DetailPage, DetailSection } from "@/components/ui/lists/DetailPage";
 import { Tag } from "@/components/ui/lists/Tag";
 import { fillStatusTag } from "@/lib/sheets/fillTags";
@@ -67,6 +68,8 @@ export function FillInDetail({ id, onBack }: { id: string; onBack: () => void })
   const router = useRouter();
   const pathname = usePathname() ?? "";
   const params = useSearchParams();
+  // The open tab of the sheet is in the address too (SH7), so a link opens it and Back returns to the one before.
+  const { sheet, setSheet } = useSheetParam();
   // The open tab is in the address (as the template's), so a link or a notice can open the sheet; no tab means Details.
   const tab: TabId = TABS.find((entry) => entry.id === params?.get("tab"))?.id ?? "details";
   // The sheet is drawn the first time its tab is opened and then kept (hidden on the other tab), so cells typed and not
@@ -253,6 +256,8 @@ export function FillInDetail({ id, onBack }: { id: string; onBack: () => void })
           hidden={header ? tab !== "sheet" : false}
         >
           <FillWorkspace
+            sheet={sheet}
+            onSheet={setSheet}
             owner={{ object: objects.fill, id }}
             label={name}
             refreshToken={refresh}

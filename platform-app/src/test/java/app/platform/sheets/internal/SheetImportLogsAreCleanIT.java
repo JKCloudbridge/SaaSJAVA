@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import app.platform.testsupport.PlatformIntegrationTest;
 import app.platform.testsupport.TestHttp.BytesResponse;
+import com.jayway.jsonpath.JsonPath;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -181,6 +182,61 @@ class SheetImportLogsAreCleanIT extends SheetSupport {
                         .doesNotContain(text);
             }
             assertThat(listed.body()).as("the list of versions carries no name").doesNotContain(text);
+        }
+    }
+
+    /**
+     * SH7: a workbook read as a whole. The names of its worksheets, of a hidden worksheet that a formula or a list
+     * reads, and the text of every cell are the organization's own text: only the report to the person who uploads
+     * carries the names of the sheets that came in, and a hidden worksheet's name and text never come out at all.
+     */
+    @Test
+    void everyWorksheetReadAsAWholeLogsNoNameAndAHiddenOneIsNeverNamed() throws IOException {
+        Setting setting = setting();
+        String owner = template(setting.admin());
+        String second = typed("second-sheet");
+        String hidden = typed("hidden-sheet");
+        String secret = typed("hidden-cell");
+        String cell = typed("second-cell");
+
+        byte[] file = new XlsxFile()
+                .row(1, XlsxFile.text("A1", "Item"), XlsxFile.text("B1", "Total"))
+                .row(2, XlsxFile.text("A2", "x"), XlsxFile.formula("B2", "'" + hidden + "'!A1+1", "2"),
+                        XlsxFile.formula("C2", "'" + second + "'!B2*2", "4"))
+                .afterMerges("<dataValidations count=\"1\"><dataValidation type=\"list\" sqref=\"A2\">"
+                        + "<formula1>'" + hidden + "'!$A$1:$A$3</formula1></dataValidation></dataValidations>")
+                .extraSheet(second, null, XlsxFile.sheetXml("<row r=\"1\">" + XlsxFile.text("A1", cell)
+                        + XlsxFile.text("B1", "Qty") + "</row><row r=\"2\">" + XlsxFile.text("A2", "y")
+                        + XlsxFile.number("B2", "5", XlsxFile.PLAIN) + "</row>"))
+                .extraSheet(hidden, "hidden", XlsxFile.sheetXml("<row r=\"1\">" + XlsxFile.text("A1", secret)
+                        + "</row>"))
+                .bytes();
+
+        BytesResponse preview = setting.admin().bytes("POST", versions(owner) + "/import?format=xlsx&preview=true",
+                file, "Content-Type", "application/octet-stream");
+        BytesResponse made = setting.admin().bytes("POST", versions(owner) + "/import?format=xlsx", file,
+                "Content-Type", "application/octet-stream");
+        var listed = setting.admin().get(versions(owner));
+        var opened = setting.admin().get(versions(owner) + "/1");
+        String trail = setting.admin().get("/api/v1/audit-events?limit=200").body();
+
+        String log = Files.readString(Path.of(LOG_FILE));
+        assertThat(preview.status()).as(preview.text()).isEqualTo(200);
+        assertThat(made.status()).as(made.text()).isEqualTo(201);
+        assertThat(JsonPath.<List<String>>read(made.text(), "$.data.report.tabs[*].key"))
+                .containsExactly("main", "t2");
+        assertThat(JsonPath.<List<String>>read(made.text(), "$.data.report.notes[*].code"))
+                .contains("hidden_sheets", "hidden_reads");
+        assertThat(preview.text()).as("the sheets that came in are named to the person who uploads").contains(second);
+        for (String text : List.of(second, hidden, secret, cell)) {
+            assertThat(log).as("typed text is not logged: " + text).doesNotContain(text);
+            assertThat(trail).as("typed text is not in the audit trail: " + text).doesNotContain(text);
+            assertThat(listed.body()).as("the list of versions carries no name").doesNotContain(text);
+        }
+        for (String text : List.of(hidden, secret)) {
+            assertThat(made.text()).as("a hidden worksheet is never named in the answer: " + text)
+                    .doesNotContain(text);
+            assertThat(opened.body()).as("nor stored in the sheet: " + text).doesNotContain(text);
         }
     }
 }

@@ -8,7 +8,13 @@ import {
   limitWords,
   placesWords,
   refusalBeforeSending,
+  embeddedGroups,
+  placeCount,
   reportSummary,
+  severalTabs,
+  tabName,
+  tabWords,
+  unplacedGroups,
   worksheetWords,
 } from "./upload";
 
@@ -128,5 +134,60 @@ describe("the choice of a worksheet", () => {
         { row: 1, column: "D", sheetRow: undefined },
       ]),
     ).toBe("B12 in the file (B10 on the sheet), C5, D1");
+  });
+});
+
+// SH7: a workbook gives one sheet for each worksheet that came in.
+describe("what a workbook of several worksheets gives", () => {
+  const tab = (key: string, title: string | undefined, worksheet: number, dimension: number, places = {}) => ({
+    key,
+    title,
+    worksheet,
+    dimension,
+    columns: 4,
+    rows: dimension === 1 ? 0 : 12,
+    mergedAreas: 0,
+    firstRowLabels: true,
+    firstRowIsTitle: false,
+    embeddedFilePlaces: [],
+    unplacedBoxPlaces: [],
+    ...places,
+  });
+  const CHECKLIST = tab("main", "Checklist", 0, 2, { embeddedFilePlaces: [{ row: 5, column: "B" }] });
+  const UNTITLED = tab("t2", undefined, 1, 1, { unplacedBoxPlaces: [{ row: 9, column: "C", sheetRow: 9 }] });
+  const TWO: ImportReport = { columns: 8, rows: 12, mergedAreas: 0, notes: [], tabs: [CHECKLIST, UNTITLED] };
+
+  it("says there are several sheets only when the file made more than one", () => {
+    expect(severalTabs(TWO)).toBe(true);
+    expect(severalTabs({ ...TWO, tabs: [CHECKLIST] })).toBe(false);
+    expect(severalTabs({ columns: 1, rows: 1, mergedAreas: 0, notes: [] })).toBe(false);
+  });
+
+  it("puts the number of sheets before the totals", () => {
+    expect(reportSummary(TWO)).toBe("2 sheets: 8 columns, 12 rows");
+    expect(reportSummary({ ...TWO, tabs: [CHECKLIST] })).toBe("8 columns, 12 rows");
+  });
+
+  it("names a tab by its worksheet, or by its place when the worksheet's name cannot be a title", () => {
+    expect(tabName(CHECKLIST)).toBe("Checklist");
+    expect(tabName(UNTITLED)).toBe("Worksheet 2");
+  });
+
+  it("says in a line what a tab gives, and that the filler adds the rows when that is how it was made", () => {
+    expect(tabWords(CHECKLIST)).toBe("Checklist: 4 columns, 12 rows");
+    expect(tabWords(UNTITLED)).toBe("Worksheet 2: 4 columns, the person who fills it in adds the rows");
+  });
+
+  it("groups the places that could not be placed by the sheet they belong to", () => {
+    expect(embeddedGroups(TWO)).toEqual([{ name: "Checklist", places: [{ row: 5, column: "B" }] }]);
+    expect(unplacedGroups(TWO)).toEqual([{ name: "Worksheet 2", places: [{ row: 9, column: "C", sheetRow: 9 }] }]);
+    expect(placeCount(embeddedGroups(TWO)) + placeCount(unplacedGroups(TWO))).toBe(2);
+  });
+
+  it("groups the places of a file that made one sheet without a name, and reads an older server that sends no tabs", () => {
+    const one: ImportReport = { columns: 1, rows: 1, mergedAreas: 0, notes: [], embeddedFilePlaces: [{ row: 2, column: "A" }] };
+
+    expect(embeddedGroups(one)).toEqual([{ name: null, places: [{ row: 2, column: "A" }] }]);
+    expect(unplacedGroups(one)).toEqual([]);
   });
 });

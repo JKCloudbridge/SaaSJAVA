@@ -37,8 +37,8 @@ class FillPropertyTest {
         return grid;
     }
 
-    private static FillStructure structure() {
-        return FillStructure.of(GridDocs.JSON.readTree(TwoDocs.jsonOf(grid())));
+    private static FillStructures structure() {
+        return FillStructures.of(GridDocs.JSON.readTree(TwoDocs.jsonOf(grid())));
     }
 
     /** A fill-in of up to forty rows; each cell is empty or holds a value that fits its column. */

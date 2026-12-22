@@ -202,9 +202,19 @@ final class WorkbookWriter {
         // The workbook is only held in memory and written once; there is no package on disk to close.
         XSSFWorkbook workbook = new XSSFWorkbook();
         Build build = new Build(workbook, System.nanoTime() + settings.maxMillis() * 1_000_000L);
-        Set<String> names = new HashSet<>();
+        Set<String> taken = new HashSet<>();
+        List<String> names = new ArrayList<>();
         for (int i = 0; i < pages.size(); i++) {
-            build.sheet(pages.get(i), SheetNames.of(pages.get(i).title(), i, names));
+            names.add(SheetNames.of(pages.get(i).title(), i, taken));
+        }
+        // Every worksheet is named before any is written, so a formula that reads another tab can say its name (SH7).
+        List<FormulaTranslator.Other> tabs = new ArrayList<>();
+        for (int i = 0; i < pages.size(); i++) {
+            tabs.add(new FormulaTranslator.Other(pages.get(i).tab().key(), names.get(i), layoutOf(pages.get(i))));
+        }
+        build.tabs = tabs;
+        for (int i = 0; i < pages.size(); i++) {
+            build.sheet(pages.get(i), names.get(i));
         }
         if (description != null) {
             workbook.getProperties().getCoreProperties().setDescription(clean(description));
@@ -267,6 +277,18 @@ final class WorkbookWriter {
     private record RowSpec(String id, boolean header, int height) {
     }
 
+    /** Where a page's rows and columns are in the file: the one description both the page and its readers use. */
+    private static FormulaTranslator.Layout layoutOf(Page page) {
+        SheetGrid grid = page.grid();
+        List<String> ids = new ArrayList<>();
+        if (!page.plain()) {
+            ids.add("");
+        }
+        rowsOf(grid).stream().filter(row -> row.id() != null).forEach(row -> ids.add(row.id()));
+        return new FormulaTranslator.Layout(grid.columns().stream().map(Column::id).toList(), ids,
+                grid.dimension() == 1, SAMPLE_ROWS);
+    }
+
     private static List<RowSpec> rowsOf(SheetGrid grid) {
         List<RowSpec> rows = new ArrayList<>();
         for (Line line : grid.headerRows()) {
@@ -307,6 +329,8 @@ final class WorkbookWriter {
         private final XSSFDataFormat formats;
         private final Map<FontKey, XSSFFont> fonts = new HashMap<>();
         private final Map<StyleKey, XSSFCellStyle> styles = new HashMap<>();
+        /** Every worksheet of the file by its key, its name and its layout (SH7); set before any is written. */
+        private List<FormulaTranslator.Other> tabs = List.of();
         private int formulas;
         private int formulasAsAnswers;
         private int listsLeftOut;
@@ -423,6 +447,7 @@ final class WorkbookWriter {
         private final Set<Long> covered = new HashSet<>();
         private final Map<Long, int[]> areaOf = new HashMap<>();
         private FormulaTranslator.Layout layout;
+        private List<FormulaTranslator.Other> others = List.of();
         /** Cells that take a drop-down list: the list, then the rows of each column. */
         private final Map<List<String>, Map<Integer, List<Integer>>> lists = new LinkedHashMap<>();
 
@@ -445,13 +470,8 @@ final class WorkbookWriter {
             for (int i = 0; i < grid.columns().size(); i++) {
                 columnAt.put(grid.columns().get(i).id(), i);
             }
-            List<String> ids = new ArrayList<>();
-            if (!page.plain()) {
-                ids.add("");
-            }
-            rows.stream().filter(row -> row.id() != null).forEach(row -> ids.add(row.id()));
-            layout = new FormulaTranslator.Layout(grid.columns().stream().map(Column::id).toList(), ids,
-                    grid.dimension() == 1, SAMPLE_ROWS);
+            layout = layoutOf(page);
+            others = build.tabs.stream().filter(other -> !other.key().equals(tab.key())).toList();
             merges();
             columnsAndPane();
             if (!page.plain()) {
@@ -623,7 +643,7 @@ final class WorkbookWriter {
             cell.setCellStyle(build.style(style));
             String text;
             try {
-                text = FormulaTranslator.toExcel(stored, r + 1, layout);
+                text = FormulaTranslator.toExcel(stored, r + 1, layout, others);
                 cell.setCellFormula(text);
             } catch (RuntimeException e) {
                 // A formula our printer cannot draw here, or the library does not know, is written as its answer.

@@ -30,7 +30,7 @@ class FillValuesTest {
                 column.put("reportable", true);
             }
         }
-        return SheetGridReader.read(JSON.readTree(TwoDocs.jsonOf(doc)));
+        return SheetDocumentReader.read(JSON.readTree(TwoDocs.jsonOf(doc))).sheets().get(0).body();
     }
 
     @SafeVarargs

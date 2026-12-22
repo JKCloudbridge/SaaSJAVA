@@ -28,16 +28,31 @@ final class FillClassRules {
     }
 
     /**
-     * The places of the cells that changed although they are not of the writer's class, at most twenty, in the order
-     * of the new document and then the removed cells. Empty when the change is the writer's own.
+     * The places of the cells that changed in any sheet although they are not of the writer's class, at most twenty,
+     * sheet by sheet in the order of the Revision. Empty when the change is the writer's own.
      *
-     * @param structure the pinned sheet
+     * @param structures the pinned sheet
      * @param before the stored cells
      * @param after the checked new cells
      * @param writer the class the person writes as
-     * @return the places, as {@code cells.rows[<index>].cells.<column>}; a removed cell is placed by its row's id
+     * @return the places, as {@code cells.rows[<index>].cells.<column>} (with the sheet's key after {@code cells} when
+     *         the fill-in has several sheets); a removed cell is placed by its row's id
      */
-    static List<String> violations(FillStructure structure, FillDoc before, FillDoc after, InputClass writer) {
+    static List<String> violations(FillStructures structures, FillCells before, FillCells after, InputClass writer) {
+        List<String> out = new ArrayList<>();
+        for (FillStructure structure : structures.fillable()) {
+            FillDoc was = before.tab(structure.sheetKey());
+            FillDoc now = after.tab(structure.sheetKey());
+            out.addAll(violations(structure, structures.prefix(structure.sheetKey()),
+                    was == null ? new FillDoc(structure.sheetKey(), List.of()) : was,
+                    now == null ? new FillDoc(structure.sheetKey(), List.of()) : now, writer));
+        }
+        return out.size() > 20 ? out.subList(0, 20) : out;
+    }
+
+    /** The same for the cells of one sheet. */
+    static List<String> violations(FillStructure structure, String prefix, FillDoc before, FillDoc after,
+            InputClass writer) {
         Map<String, Map<String, Object>> old = cellsByRow(before);
         List<String> out = new ArrayList<>();
         Set<String> seen = new HashSet<>();
@@ -48,12 +63,12 @@ final class FillClassRules {
             for (Map.Entry<String, Object> cell : row.cells().entrySet()) {
                 if (!Objects.equals(was.get(cell.getKey()), cell.getValue())
                         && notOwn(structure, row.id(), cell.getKey(), writer)) {
-                    out.add("cells.rows[" + i + "].cells." + cell.getKey());
+                    out.add(prefix + ".rows[" + i + "].cells." + cell.getKey());
                 }
             }
             for (String column : was.keySet()) {
                 if (!row.cells().containsKey(column) && notOwn(structure, row.id(), column, writer)) {
-                    out.add("cells.rows[" + i + "].cells." + column);
+                    out.add(prefix + ".rows[" + i + "].cells." + column);
                 }
             }
         }
@@ -63,7 +78,7 @@ final class FillClassRules {
             }
             for (String column : row.getValue().keySet()) {
                 if (notOwn(structure, row.getKey(), column, writer)) {
-                    out.add("cells.rows." + row.getKey() + ".cells." + column);
+                    out.add(prefix + ".rows." + row.getKey() + ".cells." + column);
                 }
             }
         }
@@ -74,6 +89,30 @@ final class FillClassRules {
     static boolean hasReviewerCells(FillStructure structure) {
         return structure.tab().inputs().values().stream()
                 .anyMatch(input -> input.cls() == InputClass.REVIEWER);
+    }
+
+    /**
+     * Whether the sheet has a cell of the filler's class that a person types into, so that there is something for the
+     * person who fills the form in to do on it (SH7). A cell states its class itself, and a cell that states none is
+     * the filler's.
+     */
+    static boolean hasFillerCells(FillStructure structure) {
+        for (SheetGrid.Column column : structure.columns()) {
+            if (structure.fillerAddsAllRows()) {
+                if (structure.isInput("", column.id())
+                        && structure.effective("", column.id()).cls() != InputClass.REVIEWER) {
+                    return true;
+                }
+                continue;
+            }
+            for (String rowId : structure.namedRows()) {
+                if (structure.isInput(rowId, column.id())
+                        && structure.effective(rowId, column.id()).cls() != InputClass.REVIEWER) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     private static boolean notOwn(FillStructure structure, String rowId, String column, InputClass writer) {

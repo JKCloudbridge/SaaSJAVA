@@ -48,8 +48,21 @@ final class FormulaChecks {
         this.limits = limits;
     }
 
-    /** One formula of the sheet: where it is, and what it parsed to. */
-    private record One(String node, String place, String ownRow, Node tree) {
+    /**
+     * One sheet as the checks see it: its formulas and the identifiers of its columns and rows. A formula may read
+     * another sheet of the template (SH7, ADR-0264), so every check is made over all of them.
+     */
+    private record Ctx(Tab tab, String place, Map<String, Integer> columns, Map<String, Integer> rows,
+            List<String> order) {
+    }
+
+    /** One formula of the template: where it is, and what it parsed to. */
+    private record One(Ctx sheet, String node, String place, String ownRow, Node tree) {
+
+        /** The formula in the graph of the whole template: the key of its sheet and its own name. */
+        String id() {
+            return sheet.tab().key() + "|" + node;
+        }
     }
 
     /**
@@ -59,14 +72,31 @@ final class FormulaChecks {
      *        problem of the sheet as a whole
      * @param place where, in the words of the validator
      * @param reason the stable reason
+     * @param sheet the position of the sheet in the list that was checked, from 0
      */
-    record Offence(String node, String place, String reason) {
+    record Offence(String node, String place, String reason, int sheet) {
+
+        /** A formula of the first sheet. */
+        Offence(String node, String place, String reason) {
+            this(node, place, reason, 0);
+        }
     }
 
-    /** The problems of the formulas of a sheet, empty when they are all right. */
+    /** The problems of the formulas of a sheet that reads no other sheet, empty when they are all right. */
     List<Problem> check(Tab tab, String sheetPlace) {
+        return checkAll(List.of(tab), List.of(sheetPlace));
+    }
+
+    /**
+     * The problems of the formulas of every sheet of a template, empty when they are all right: a formula may read
+     * another sheet by its key, the sheet must exist, and no cycle may run through the sheets.
+     *
+     * @param tabs the sheets in order
+     * @param places the place of each sheet in the words of the validator
+     */
+    List<Problem> checkAll(List<Tab> tabs, List<String> places) {
         List<Problem> out = new ArrayList<>();
-        for (Offence offence : find(tab, sheetPlace)) {
+        for (Offence offence : findAll(tabs, places)) {
             out.add(problem(offence.reason(), offence.place()));
         }
         return out;
@@ -74,67 +104,88 @@ final class FormulaChecks {
 
     /** The formulas of a sheet that are not accepted, each with its reason; empty when they are all right. */
     List<Offence> find(Tab tab, String sheetPlace) {
+        return findAll(List.of(tab), List.of(sheetPlace));
+    }
+
+    /** The formulas of every sheet that are not accepted, each with its reason; empty when they are all right. */
+    List<Offence> findAll(List<Tab> tabs, List<String> places) {
         List<Offence> out = new ArrayList<>();
-        if (tab.formulas().isEmpty() && tab.columnFormulas().isEmpty()) {
+        if (tabs.stream().allMatch(tab -> tab.formulas().isEmpty() && tab.columnFormulas().isEmpty())) {
             return out;
         }
+        Map<String, Ctx> all = new LinkedHashMap<>();
+        for (int t = 0; t < tabs.size(); t++) {
+            all.put(tabs.get(t).key(), context(tabs.get(t), places.get(t)));
+        }
+        List<One> ones = new ArrayList<>();
+        for (int t = 0; t < tabs.size(); t++) {
+            Ctx sheet = all.get(tabs.get(t).key());
+            Tab tab = sheet.tab();
+            SheetGrid body = tab.body();
+            if (tab.formulas().size() + tab.columnFormulas().size() > limits.maxFormulas()) {
+                out.add(new Offence(null, sheet.place() + ".cells", "too_many_formulas", t));
+                continue;
+            }
+            for (Map.Entry<String, String> entry : new TreeMap<>(tab.formulas()).entrySet()) {
+                String place = sheet.place() + ".cells." + entry.getKey() + ".formula";
+                Cell cell = body.cells().get(entry.getKey());
+                if (cell == null || cell.value() != null || cell.kind() == SheetGrid.Kind.INPUT
+                        || tab.inputs().containsKey(entry.getKey())) {
+                    out.add(new Offence("c:" + entry.getKey(), place, "not_a_fixed_cell", t));
+                    continue;
+                }
+                String ownRow = entry.getKey().substring(0, entry.getKey().indexOf(':'));
+                one(entry.getValue(), "c:" + entry.getKey(), place, ownRow, sheet, all, t, out, ones);
+            }
+            for (int c = 0; c < body.columns().size(); c++) {
+                String id = body.columns().get(c).id();
+                String formula = tab.columnFormulas().get(id);
+                if (formula == null) {
+                    continue;
+                }
+                String place = sheet.place() + ".columns[" + c + "].formula";
+                if (body.dimension() != 1) {
+                    out.add(new Offence("k:" + id, place, "column_not_allowed", t));
+                    continue;
+                }
+                one(formula, "k:" + id, place, BODY, sheet, all, t, out, ones);
+            }
+        }
+        if (!out.isEmpty()) {
+            return out;
+        }
+        cycles(ones, all, tabs, out);
+        return out;
+    }
+
+    private static Ctx context(Tab tab, String place) {
         SheetGrid body = tab.body();
-        if (tab.formulas().size() + tab.columnFormulas().size() > limits.maxFormulas()) {
-            out.add(new Offence(null, sheetPlace + ".cells", "too_many_formulas"));
-            return out;
-        }
         Map<String, Integer> columns = new HashMap<>();
         for (int c = 0; c < body.columns().size(); c++) {
             columns.put(body.columns().get(c).id(), c);
         }
         Map<String, Integer> rows = new HashMap<>();
+        List<String> order = new ArrayList<>();
         int position = 0;
         for (SheetGrid.Line line : body.headerRows()) {
             rows.put(line.id(), position++);
+            order.add(line.id());
         }
         for (SheetGrid.Line line : body.rows()) {
             rows.put(line.id(), position++);
+            order.add(line.id());
         }
-        List<One> ones = new ArrayList<>();
-        for (Map.Entry<String, String> entry : new TreeMap<>(tab.formulas()).entrySet()) {
-            String place = sheetPlace + ".cells." + entry.getKey() + ".formula";
-            Cell cell = body.cells().get(entry.getKey());
-            if (cell == null || cell.value() != null || cell.kind() == SheetGrid.Kind.INPUT
-                    || tab.inputs().containsKey(entry.getKey())) {
-                out.add(new Offence("c:" + entry.getKey(), place, "not_a_fixed_cell"));
-                continue;
-            }
-            String ownRow = entry.getKey().substring(0, entry.getKey().indexOf(':'));
-            one(entry.getValue(), "c:" + entry.getKey(), place, ownRow, body, columns, rows, out, ones);
-        }
-        for (int c = 0; c < body.columns().size(); c++) {
-            String id = body.columns().get(c).id();
-            String formula = tab.columnFormulas().get(id);
-            if (formula == null) {
-                continue;
-            }
-            String place = sheetPlace + ".columns[" + c + "].formula";
-            if (body.dimension() != 1) {
-                out.add(new Offence("k:" + id, place, "column_not_allowed"));
-                continue;
-            }
-            one(formula, "k:" + id, place, BODY, body, columns, rows, out, ones);
-        }
-        if (!out.isEmpty()) {
-            return out;
-        }
-        cycles(ones, tab, body, columns, rows, out);
-        return out;
+        return new Ctx(tab, place, columns, rows, order);
     }
 
-    private void one(String stored, String node, String place, String ownRow, SheetGrid body,
-            Map<String, Integer> columns, Map<String, Integer> rows, List<Offence> out, List<One> ones) {
+    private void one(String stored, String node, String place, String ownRow, Ctx sheet, Map<String, Ctx> all, int t,
+            List<Offence> out, List<One> ones) {
         try {
             Node tree = FormulaParser.parse(stored, limits);
-            references(tree, ownRow.equals(BODY), body.dimension() == 1, columns, rows);
-            ones.add(new One(node, place, ownRow, tree));
+            references(tree, ownRow.equals(BODY), sheet, all);
+            ones.add(new One(sheet, node, place, ownRow, tree));
         } catch (FormulaRefused refused) {
-            out.add(new Offence(node, place, refused.reason()));
+            out.add(new Offence(node, place, refused.reason(), t));
         }
     }
 
@@ -144,13 +195,12 @@ final class FormulaChecks {
 
     // ---- the parts of one formula ----
 
-    private void references(Node node, boolean inBody, boolean growingSheet, Map<String, Integer> columns,
-            Map<String, Integer> rows) {
+    private void references(Node node, boolean inBody, Ctx sheet, Map<String, Ctx> all) {
         switch (node) {
-            case Ref r -> reference(r, growingSheet, columns, rows);
+            case Ref r -> reference(r, sheet, all);
             case Range r -> {
-                reference(r.from(), growingSheet, columns, rows);
-                reference(r.to(), growingSheet, columns, rows);
+                reference(r.from(), sheet, all);
+                reference(r.to(), sheet, all);
                 boolean open = r.from().growing() || r.to().growing();
                 boolean ownEnd = r.from().row() == null && !r.from().growing()
                         || r.to().row() == null && !r.to().growing();
@@ -164,16 +214,16 @@ final class FormulaChecks {
                     throw new FormulaRefused("unsafe_text");
                 }
             }
-            case Negate n -> references(n.operand(), inBody, growingSheet, columns, rows);
-            case Percent p -> references(p.operand(), inBody, growingSheet, columns, rows);
-            case Group g -> references(g.inner(), inBody, growingSheet, columns, rows);
+            case Negate n -> references(n.operand(), inBody, sheet, all);
+            case Percent p -> references(p.operand(), inBody, sheet, all);
+            case Group g -> references(g.inner(), inBody, sheet, all);
             case Binary b -> {
-                references(b.left(), inBody, growingSheet, columns, rows);
-                references(b.right(), inBody, growingSheet, columns, rows);
+                references(b.left(), inBody, sheet, all);
+                references(b.right(), inBody, sheet, all);
             }
             case Call c -> {
                 for (Node argument : c.arguments()) {
-                    references(argument, inBody, growingSheet, columns, rows);
+                    references(argument, inBody, sheet, all);
                 }
             }
             default -> {
@@ -181,94 +231,106 @@ final class FormulaChecks {
         }
     }
 
-    private static void reference(Ref r, boolean growingSheet, Map<String, Integer> columns,
-            Map<String, Integer> rows) {
-        if (!columns.containsKey(r.column())) {
+    /** A reference names a column and a row that exist, on its own sheet or on the sheet it names. */
+    private static void reference(Ref r, Ctx own, Map<String, Ctx> all) {
+        Ctx there = own;
+        if (r.sheet() != null) {
+            there = all.get(r.sheet());
+            if (there == null) {
+                throw new FormulaRefused("unknown_sheet");
+            }
+            if (r.row() == null && !r.growing()) {
+                throw new FormulaRefused("sheet_needs_row");
+            }
+        }
+        if (!there.columns().containsKey(r.column())) {
             throw new FormulaRefused("unknown_column");
         }
         if (r.growing()) {
-            if (!growingSheet) {
+            if (there.tab().body().dimension() != 1) {
                 throw new FormulaRefused("growing_not_allowed");
             }
-        } else if (r.row() != null && !rows.containsKey(r.row())) {
+        } else if (r.row() != null && !there.rows().containsKey(r.row())) {
             throw new FormulaRefused("unknown_row");
         }
     }
 
     // ---- who depends on whom ----
 
-    private void cycles(List<One> ones, Tab tab, SheetGrid body, Map<String, Integer> columns,
-            Map<String, Integer> rows, List<Offence> out) {
-        List<String> order = new ArrayList<>();
-        body.headerRows().forEach(line -> order.add(line.id()));
-        body.rows().forEach(line -> order.add(line.id()));
+    private void cycles(List<One> ones, Map<String, Ctx> all, List<Tab> tabs, List<Offence> out) {
         Map<String, Set<String>> edges = new LinkedHashMap<>();
         Map<String, One> byNode = new LinkedHashMap<>();
         for (One one : ones) {
-            byNode.put(one.node(), one);
+            byNode.put(one.id(), one);
         }
         for (One one : ones) {
             Set<String> to = new LinkedHashSet<>();
-            dependencies(one.tree(), one, tab, body, columns, rows, order, to);
-            edges.put(one.node(), to);
+            dependencies(one.tree(), one, all, to);
+            edges.put(one.id(), to);
         }
         Map<String, Integer> state = new HashMap<>();
         Map<String, Integer> depth = new HashMap<>();
         Set<String> reported = new HashSet<>();
         for (String start : edges.keySet()) {
             if (!state.containsKey(start)) {
-                walk(start, edges, state, depth, byNode, out, reported);
+                walk(start, edges, state, depth, byNode, tabs, out, reported);
             }
         }
     }
 
     /** Depth-first search; the chain is as deep as the longest path to a formula that depends on nothing. */
     private int walk(String node, Map<String, Set<String>> edges, Map<String, Integer> state,
-            Map<String, Integer> depth, Map<String, One> byNode, List<Offence> out, Set<String> reported) {
+            Map<String, Integer> depth, Map<String, One> byNode, List<Tab> tabs, List<Offence> out,
+            Set<String> reported) {
         state.put(node, 1);
         int deepest = 1;
         for (String next : edges.getOrDefault(node, Set.of())) {
             Integer seen = state.get(next);
             if (seen != null && seen == 1) {
                 if (reported.add(node)) {
-                    out.add(new Offence(node, byNode.get(node).place(), "circular"));
+                    out.add(offence(byNode.get(node), "circular", tabs));
                 }
                 continue;
             }
-            int below = seen == null ? walk(next, edges, state, depth, byNode, out, reported) : depth.get(next);
+            int below = seen == null ? walk(next, edges, state, depth, byNode, tabs, out, reported)
+                    : depth.get(next);
             deepest = Math.max(deepest, below + 1);
         }
         state.put(node, 2);
         depth.put(node, deepest);
         if (deepest > limits.maxChainDepth() && reported.add(node)) {
-            out.add(new Offence(node, byNode.get(node).place(), "chain_too_deep"));
+            out.add(offence(byNode.get(node), "chain_too_deep", tabs));
         }
         return deepest;
     }
 
-    private void dependencies(Node node, One one, Tab tab, SheetGrid body, Map<String, Integer> columns,
-            Map<String, Integer> rows, List<String> order, Set<String> to) {
+    private static Offence offence(One one, String reason, List<Tab> tabs) {
+        return new Offence(one.node(), one.place(), reason, tabs.indexOf(one.sheet().tab()));
+    }
+
+    private void dependencies(Node node, One one, Map<String, Ctx> all, Set<String> to) {
         switch (node) {
             case Ref r -> {
+                Ctx there = r.sheet() == null ? one.sheet() : all.get(r.sheet());
                 if (r.growing()) {
-                    column(r.column(), tab, to);
-                } else if (one.ownRow().equals(BODY) && r.row() == null) {
-                    column(r.column(), tab, to);
+                    column(r.column(), there.tab(), to);
+                } else if (r.sheet() == null && one.ownRow().equals(BODY) && r.row() == null) {
+                    column(r.column(), there.tab(), to);
                 } else {
-                    cell(r.row() == null ? one.ownRow() : r.row(), r.column(), tab, to);
+                    cell(r.row() == null ? one.ownRow() : r.row(), r.column(), there.tab(), to);
                 }
             }
-            case Range r -> range(r, one, tab, body, columns, rows, order, to);
-            case Negate n -> dependencies(n.operand(), one, tab, body, columns, rows, order, to);
-            case Percent p -> dependencies(p.operand(), one, tab, body, columns, rows, order, to);
-            case Group g -> dependencies(g.inner(), one, tab, body, columns, rows, order, to);
+            case Range r -> range(r, one, r.from().sheet() == null ? one.sheet() : all.get(r.from().sheet()), to);
+            case Negate n -> dependencies(n.operand(), one, all, to);
+            case Percent p -> dependencies(p.operand(), one, all, to);
+            case Group g -> dependencies(g.inner(), one, all, to);
             case Binary b -> {
-                dependencies(b.left(), one, tab, body, columns, rows, order, to);
-                dependencies(b.right(), one, tab, body, columns, rows, order, to);
+                dependencies(b.left(), one, all, to);
+                dependencies(b.right(), one, all, to);
             }
             case Call c -> {
                 for (Node argument : c.arguments()) {
-                    dependencies(argument, one, tab, body, columns, rows, order, to);
+                    dependencies(argument, one, all, to);
                 }
             }
             default -> {
@@ -278,24 +340,27 @@ final class FormulaChecks {
 
     private static void column(String id, Tab tab, Set<String> to) {
         if (tab.columnFormulas().containsKey(id)) {
-            to.add("k:" + id);
+            to.add(tab.key() + "|k:" + id);
         }
     }
 
     private static void cell(String row, String column, Tab tab, Set<String> to) {
         String key = row + ":" + column;
         if (tab.formulas().containsKey(key)) {
-            to.add("c:" + key);
+            to.add(tab.key() + "|c:" + key);
         }
     }
 
-    private void range(Range r, One one, Tab tab, SheetGrid body, Map<String, Integer> columns,
-            Map<String, Integer> rows, List<String> order, Set<String> to) {
-        int c0 = Math.min(columns.get(r.from().column()), columns.get(r.to().column()));
-        int c1 = Math.max(columns.get(r.from().column()), columns.get(r.to().column()));
+    /** The formulas a range reaches, on the sheet it is on ({@code there}), another one when it names it. */
+    private void range(Range r, One one, Ctx there, Set<String> to) {
+        Tab tab = there.tab();
+        SheetGrid body = tab.body();
+        boolean own = r.from().sheet() == null;
+        int c0 = Math.min(there.columns().get(r.from().column()), there.columns().get(r.to().column()));
+        int c1 = Math.max(there.columns().get(r.from().column()), there.columns().get(r.to().column()));
         boolean fromOpen = r.from().growing();
         boolean toOpen = r.to().growing();
-        boolean ownRange = one.ownRow().equals(BODY) && r.from().row() == null && r.to().row() == null;
+        boolean ownRange = own && one.ownRow().equals(BODY) && r.from().row() == null && r.to().row() == null;
         if (fromOpen || toOpen || ownRange) {
             for (int c = c0; c <= c1; c++) {
                 column(body.columns().get(c).id(), tab, to);
@@ -305,18 +370,18 @@ final class FormulaChecks {
             return;
         }
         // An open end runs from the row that has an identifier to the last one; the body rows are the column's.
-        int first = fromOpen ? rowPosition(r.to(), one, rows) : rowPosition(r.from(), one, rows);
-        int last = fromOpen || toOpen ? order.size() - 1 : rowPosition(r.to(), one, rows);
+        int first = fromOpen ? rowPosition(r.to(), one, there) : rowPosition(r.from(), one, there);
+        int last = fromOpen || toOpen ? there.order().size() - 1 : rowPosition(r.to(), one, there);
         for (int row = Math.min(first, last); row <= Math.max(first, last); row++) {
             for (int c = c0; c <= c1; c++) {
-                cell(order.get(row), body.columns().get(c).id(), tab, to);
+                cell(there.order().get(row), body.columns().get(c).id(), tab, to);
             }
         }
     }
 
-    private static int rowPosition(Ref end, One one, Map<String, Integer> rows) {
+    private static int rowPosition(Ref end, One one, Ctx there) {
         String id = end.row() == null ? one.ownRow() : end.row();
-        Integer position = rows.get(id);
+        Integer position = there.rows().get(id);
         return position == null ? 0 : position;
     }
 }

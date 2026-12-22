@@ -50,14 +50,18 @@ public interface FillReports {
     }
 
     /**
-     * A reportable column of a version, for a screen to offer.
+     * A reportable column of a version, for a screen to offer. A column is named by its tab and its identifier: two
+     * tabs of a template may both have a column c1 (SH7).
      *
+     * @param sheetKey the permanent key of the tab the column is on
+     * @param sheetTitle the title of that tab, or null when it has none
      * @param id the stable identifier of the column
      * @param label what the column is called
      * @param type {@code text}, {@code number}, {@code date}, {@code picklist} or {@code boolean}
      * @param values the listed values of a picklist column, empty for any other type
      */
-    record ReportColumn(String id, String label, String type, List<String> values) {
+    record ReportColumn(String sheetKey, String sheetTitle, String id, String label, String type,
+            List<String> values) {
 
         /** Copies the list. */
         public ReportColumn {
@@ -92,11 +96,12 @@ public interface FillReports {
      * The next batch of fill-ins of this version that hold a value meeting the condition in the column.
      *
      * @param fillObject the object of the header records, so a fill-in of another object is never found
+     * @param sheetKey the tab the column is on, or null for the first tab that has a reportable column with that id
      * @param after the last header record of the previous batch, or null for the first batch
      * @param limit how many at most (1 to 200)
      * @throws app.platformapi.ApiException {@code VALIDATION_ERROR} when the column is not a reportable column of that
      *         version, or the condition does not fit its type
      */
-    Batch find(String fillObject, String ownerObject, UUID ownerId, int versionNo, String columnId,
+    Batch find(String fillObject, String ownerObject, UUID ownerId, int versionNo, String sheetKey, String columnId,
             Condition condition, UUID after, int limit);
 }

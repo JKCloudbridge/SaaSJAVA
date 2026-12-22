@@ -26,15 +26,10 @@ final class SheetGridReader {
     }
 
     /**
-     * The body of the first sheet of a stored document (format version 2, RV1, ADR-0304): the columns, rows, cells and
-     * merges with their text, widths and heights, for every reader that needs the grid and not the look. A template
-     * holds one sheet for now; the release that raises that limit (SH7) must revisit each caller.
+     * The body of one sheet of a document: the columns, rows, cells and merges with their text, widths and heights.
+     * There is no reader of "the" sheet of a document: a template holds up to eight (SH7, ADR-0264), so every caller
+     * names the sheet it means.
      */
-    static SheetGrid read(JsonNode root) {
-        return SheetDocumentReader.firstBody(root);
-    }
-
-    /** The body of one sheet of a document. */
     static SheetGrid readBody(JsonNode root) {
         List<Column> columns = new ArrayList<>();
         for (JsonNode column : root.path("columns")) {

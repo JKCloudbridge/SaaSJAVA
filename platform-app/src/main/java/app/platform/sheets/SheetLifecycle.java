@@ -154,7 +154,17 @@ public interface SheetLifecycle {
      * (header rows included) with the label each had. Reads the grid of that one version and returns identifiers and
      * labels only. Empty when the sheet has no such version.
      */
-    Optional<Layout> layoutOf(String ownerObject, UUID ownerId, int versionNo);
+    default Optional<Layout> layoutOf(String ownerObject, UUID ownerId, int versionNo) {
+        return layoutOf(ownerObject, ownerId, versionNo, null);
+    }
+
+    /**
+     * The places of one tab of a version (SH7, ADR-0264): the same, for the tab with this permanent key.
+     *
+     * @param sheetKey the key of the tab, or null for the first tab
+     * @return the places; empty when the sheet has no such version or the version has no such tab
+     */
+    Optional<Layout> layoutOf(String ownerObject, UUID ownerId, int versionNo, String sheetKey);
 
     /**
      * The places of a version.

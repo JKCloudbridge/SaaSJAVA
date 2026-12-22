@@ -89,8 +89,14 @@ export interface SheetExtras {
   columnFormulas?: Record<string, string>;
   /** The key of the one formula cell marked as the score of a fill-in (MC2B), absent when the sheet has none. */
   score?: string;
-  /** The sheets after the first, untouched: a template holds one for now. */
+  /** The sheets after the first, untouched (SH7): the editor works on the first sheet; `focusTab` makes another the first. */
   otherSheets?: unknown[];
+  /**
+   * The keys of every sheet in the order the document stores them, set when there is more than one (SH7). The sheet the editor
+   * works on is always held first, whichever it is, so this is what puts the sheets back in their own order when the document
+   * is written: the order of the tabs is part of the document's hash.
+   */
+  order?: string[];
 }
 
 export interface GridDoc {

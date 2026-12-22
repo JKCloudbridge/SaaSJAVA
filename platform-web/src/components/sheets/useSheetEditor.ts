@@ -7,6 +7,7 @@ import {
   type AnswerSet,
   barText,
   check,
+  othersOf,
   clearCellFormula,
   clearColumnFormula,
   columnBarText,
@@ -43,6 +44,7 @@ import {
 import * as hist from "@/lib/sheets/history";
 import { setInputs, type InputSettings } from "@/lib/sheets/inputs";
 import { canMarkScore, isScore, setScore } from "@/lib/sheets/score";
+import { focusTab, otherTabDocs } from "@/lib/sheets/tabs";
 import type { Alignment, TextColour } from "@/lib/sheets/types";
 import type { CellKind, DisplayRow, FontSize, GridDoc, GridLine, OpResult, Rect, RowsMode, Selection, SheetLimits } from "@/lib/sheets/types";
 
@@ -67,6 +69,7 @@ type Action =
   | { type: "redo" }
   | { type: "say"; message: EditorMessage | null }
   | { type: "reset"; doc: GridDoc }
+  | { type: "focus"; key: string }
   | { type: "saved"; doc: GridDoc };
 
 const START: Selection = { ar: 0, ac: 0, fr: 0, fc: 0 };
@@ -107,6 +110,15 @@ function reduce(state: State, action: Action): State {
       return { ...state, message: action.message };
     case "reset":
       return { history: hist.start(action.doc), saved: action.doc, selection: START, message: null };
+    case "focus": {
+      // Another tab is the one worked on (SH7). The saved copy is turned the same way, so that choosing a tab never makes
+      // the document look changed; the undo history belongs to the tab it was made on and starts again.
+      const now = focusTab(state.history.present, action.key);
+      if (now === state.history.present) {
+        return state;
+      }
+      return { history: hist.start(now), saved: focusTab(state.saved, action.key), selection: START, message: null };
+    }
     case "saved":
       return { ...state, saved: action.doc };
   }
@@ -178,6 +190,10 @@ export interface SheetEditor {
   moveRow(id: string, delta: -1 | 1): void;
   updateRow(id: string, change: Partial<Pick<GridLine, "label" | "height">>): void;
   shape(dimension: 1 | 2, rowsMode?: RowsMode): void;
+  /** The key of the tab the editor works on (SH7); a template of one tab has the one. */
+  tabKey: string;
+  /** Works on another tab of the template; every tab is written back in its own place. An unknown key does nothing. */
+  focus(key: string): void;
   /** Starts again from a document just loaded: no history, nothing unsaved. */
   reset(doc: GridDoc): void;
   /** The document in the editor is what is stored now: nothing is unsaved. */
@@ -238,7 +254,13 @@ export function useSheetEditor(initial: GridDoc, limits: SheetLimits): SheetEdit
   const selected = useMemo(() => selectionState(doc, rows, rect), [doc, rows, rect]);
   const dirty = useMemo(() => !sameDocument(doc, state.saved), [doc, state.saved]);
   const spec = useMemo(() => specOf(limits.formulas), [limits.formulas]);
-  const previews = useMemo(() => answerSet(doc, spec), [doc, spec]);
+  // The other tabs are read for the formulas that name them (SH7): what is shown is what the server will calculate.
+  const otherSheets = doc.sheet.otherSheets;
+  const others = useMemo(
+    () => otherTabDocs(otherSheets).map((tab) => ({ key: tab.key, doc: tab.doc })),
+    [otherSheets],
+  );
+  const previews = useMemo(() => answerSet(doc, spec, undefined, others), [doc, spec, others]);
 
   const run = useCallback((op: (d: GridDoc) => OpResult, success?: string) => dispatch({ type: "run", op, success }), []);
 
@@ -282,7 +304,7 @@ export function useSheetEditor(initial: GridDoc, limits: SheetLimits): SheetEdit
       const layout = layoutOf(doc, 1);
       const position = layout.rowIds.indexOf(rowId) + 1;
       if (position === 0) return "A formula belongs to a row of the sheet, not to a row the filler adds.";
-      const result = check(text, position, layout, spec);
+      const result = check(text, position, layout, spec, othersOf(doc));
       return result.ok ? null : result.error;
     },
     setColumnFormula: (columnId, text) => {
@@ -339,6 +361,8 @@ export function useSheetEditor(initial: GridDoc, limits: SheetLimits): SheetEdit
     moveRow: (id, delta) => run((d) => moveRow(d, id, delta)),
     updateRow: (id, change) => run((d) => updateRow(d, id, change, limits)),
     shape: (dimension, rowsMode) => run((d) => setShape(d, dimension, rowsMode)),
+    tabKey: doc.sheet.key,
+    focus: (key) => dispatch({ type: "focus", key }),
     reset: (next) => dispatch({ type: "reset", doc: next }),
     markSaved: (next) => dispatch({ type: "saved", doc: next }),
   };

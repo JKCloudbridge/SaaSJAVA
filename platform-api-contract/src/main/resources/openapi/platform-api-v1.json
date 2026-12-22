@@ -14851,7 +14851,7 @@
     },
     "/api/v1/sheet-fills/{fillObject}/{fillId}/calculation" : {
       "get" : {
-        "description" : "Calculated now, by the server, from the sheet version the fill-in is pinned to and its cells; nothing calculated is stored, so every read is the answer of today's rules. A calculated column has one answer for each row of a sheet where the filler adds the rows. The browser's own calculation is only a preview while a person types. Readable by whoever may read the fill-in. NOT_FOUND for an object that has no fill-ins, for a fill-in that does not exist and for a header record the caller may not read (all three answer alike). A fill-in has no permission of its own: reading it needs the right to read the header record and changing it the right to update the header record. ",
+        "description" : "Calculated now, by the server, from the sheet version the fill-in is pinned to and its cells; nothing calculated is stored, so every read is the answer of today's rules. A calculated column has one answer for each row of a sheet where the filler adds the rows. The browser's own calculation is only a preview while a person types. The sheets of the template are calculated together, so a formula that reads another sheet has its answer; the sheet parameter names the sheet whose answers are wanted (the first one that is filled in when it is left out). Readable by whoever may read the fill-in. NOT_FOUND for an object that has no fill-ins, for a fill-in that does not exist and for a header record the caller may not read (all three answer alike). A fill-in has no permission of its own: reading it needs the right to read the header record and changing it the right to update the header record. ",
         "operationId" : "getSheetFillCalculation",
         "parameters" : [ {
           "in" : "path",
@@ -14867,6 +14867,13 @@
           "schema" : {
             "type" : "string",
             "format" : "uuid"
+          }
+        }, {
+          "in" : "query",
+          "name" : "sheet",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
           }
         } ],
         "responses" : {
@@ -14955,6 +14962,52 @@
           }
         },
         "summary" : "Save the cells of a fill-in",
+        "tags" : [ "Sheet fill-ins" ]
+      }
+    },
+    "/api/v1/sheet-fills/{fillObject}/{fillId}/tabs" : {
+      "get" : {
+        "description" : "Every tab of the sheet version the fill-in is pinned to, in its order: the key, the title, whether the tab takes a fill-in (an information tab does not), how many required values it still lacks (the ones Submit would ask for, counted from the cells as they are stored now), whether the reviewer types in it, and whether the caller may type in it now with the reason when the reason is the tab's own. The screen shows these on the tab strip and decides nothing; every save is decided again. Readable by whoever may read the fill-in. NOT_FOUND for an object that has no fill-ins, for a fill-in that does not exist and for a header record the caller may not read (all three answer alike). A fill-in has no permission of its own: reading it needs the right to read the header record and changing it the right to update the header record. ",
+        "operationId" : "getSheetFillTabs",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "fillObject",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "path",
+          "name" : "fillId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseSheetFillTabsView"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "default" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description" : "Error. The code says what went wrong; the message is safe to show."
+          }
+        },
+        "summary" : "What the server says about each tab of a fill-in",
         "tags" : [ "Sheet fill-ins" ]
       }
     },
@@ -15059,7 +15112,7 @@
     },
     "/api/v1/sheets/{ownerObject}/{ownerId}/versions/import" : {
       "post" : {
-        "description" : "The body is the file itself (an .xlsx workbook or a UTF-8 text file with comma, semicolon or tab separated values) and nothing else; format says which. The file is read on the server and kept nowhere. One worksheet of a workbook is read: worksheet is its number among the visible worksheets counted from zero, and when it is left out the first visible worksheet that holds anything is read (hidden worksheets are skipped and counted; the report lists the visible ones by title so a person can choose). Text becomes fixed text of the sheet, a cell with no text is left to be typed into, and column widths, row heights, bold, italic, underline, alignment and merged areas come with it, and so does the look of the file: fonts mapped to a closed list, sizes, text and fill colours, borders, number formats, wrapping, frozen panes, the page set-up, conditional colours that compare a value with a number, links to secure web addresses and check boxes turned into yes/no cells. The sheet is always made in format version 2; a text file has no look and becomes one sheet of its rows and columns. A formula comes in as a formula when its functions are supported and every cell it points at can be named (in a sheet where the filler adds the rows, a formula in the first row that points only at cells of its own row becomes the formula of its column); any other formula comes in as its last value and is counted in the report. Dates come in as text written year-month-day. Images, charts, other worksheets, embedded files, shapes and links to other files are left out and counted in the report, which says what was left out in plain words and where embedded files stood. firstRowLabels makes the first row of the table the names of the columns; when it is left out the server decides: no when that row is a title (one merged area across the whole width of the table), yes otherwise, and the report says which it applied. A cell with a border on any side is part of the table even when it holds no text, and becomes a cell to be filled in; a blank cell with no border does not extend the table. A sheet that has no version yet is made in the shape where the sheet names its rows; a sheet that has versions keeps its shape (where the filler adds the rows, only the names of the columns come in). preview=true answers with the report and saves nothing. The size is checked before anything is read, from the announced length and again on the bytes read: PAYLOAD_TOO_LARGE (also for a file that unpacks to more than is allowed). VALIDATION_ERROR for a file that is not what its format says, a workbook with macros, a limit of the sheet that the file goes over (it is named, with the row and column when a cell is the reason) or a text that holds markup; nothing is cut. CONFLICT names the number of the draft when one exists, or when the sheet has the most versions it can have. RATE_LIMITED when other files are being read at the same moment. FORBIDDEN for a caller who may read the record but not update it. replace=true puts the grid in the draft that is held for a change request, in place, instead of making a draft: only for the people asked to decide that request. Audited by the format, the sizes and the counts, never by what the file held. NOT_FOUND for an object that cannot own a sheet, for a record that does not exist and for a record the caller may not read (all three answer alike). A sheet has no permission of its own: reading it needs the right to read the record and changing it the right to update the record. ",
+        "description" : "The body is the file itself (an .xlsx workbook or a UTF-8 text file with comma, semicolon or tab separated values) and nothing else; format says which. The file is read on the server and kept nowhere. Every visible worksheet of a workbook that holds anything becomes a sheet (tab) of the template, in the order of the tabs, up to the most a template may have: the first has the key main, the others t2, t3 and so on, and the title of each is the name of its worksheet. Hidden worksheets and visible worksheets that hold nothing are skipped and counted, and the report says how many formulas and lists read a hidden worksheet. A formula that reads another worksheet that came in becomes a formula across the two sheets. worksheet takes one worksheet only, by its number among the visible worksheets counted from zero (the report lists them by title so a person can choose); a text file is always one sheet. fillerAddsRows lists the worksheets, by the same number, whose sheet is made so that the person who fills it in adds the rows; a sheet the template already has keeps its shape. Text becomes fixed text of the sheet, a cell with no text is left to be typed into, and column widths, row heights, bold, italic, underline, alignment and merged areas come with it, and so does the look of the file: fonts mapped to a closed list, sizes, text and fill colours, borders, number formats, wrapping, frozen panes, the page set-up, conditional colours that compare a value with a number, links to secure web addresses and check boxes turned into yes/no cells. The sheet is always made in format version 2; a text file has no look and becomes one sheet of its rows and columns. A formula comes in as a formula when its functions are supported and every cell it points at can be named (in a sheet where the filler adds the rows, a formula in the first row that points only at cells of its own row becomes the formula of its column); any other formula comes in as its last value and is counted in the report. Dates come in as text written year-month-day. Images, charts, the other worksheets when one was chosen, embedded files, shapes and links to other files are left out and counted in the report, which says what was left out in plain words and where embedded files stood. firstRowLabels makes the first row of the table the names of the columns; when it is left out the server decides: no when that row is a title (one merged area across the whole width of the table), yes otherwise, and the report says which it applied. A cell with a border on any side is part of the table even when it holds no text, and becomes a cell to be filled in; a blank cell with no border does not extend the table. A sheet that has no version yet is made in the shape where the sheet names its rows; a sheet that has versions keeps its shape (where the filler adds the rows, only the names of the columns come in). preview=true answers with the report and saves nothing. The size is checked before anything is read, from the announced length and again on the bytes read: PAYLOAD_TOO_LARGE (also for a file that unpacks to more than is allowed). VALIDATION_ERROR for a file that is not what its format says, a workbook with macros, a limit of the sheet that the file goes over (it is named, with the row and column when a cell is the reason) or a text that holds markup; nothing is cut. CONFLICT names the number of the draft when one exists, or when the sheet has the most versions it can have. RATE_LIMITED when other files are being read at the same moment. FORBIDDEN for a caller who may read the record but not update it. replace=true puts the grid in the draft that is held for a change request, in place, instead of making a draft: only for the people asked to decide that request. Audited by the format, the sizes and the counts, never by what the file held. NOT_FOUND for an object that cannot own a sheet, for a record that does not exist and for a record the caller may not read (all three answer alike). A sheet has no permission of its own: reading it needs the right to read the record and changing it the right to update the record. ",
         "operationId" : "importSheetVersion",
         "parameters" : [ {
           "in" : "path",
@@ -15113,6 +15166,17 @@
           "schema" : {
             "type" : "integer",
             "format" : "int32"
+          }
+        }, {
+          "in" : "query",
+          "name" : "fillerAddsRows",
+          "required" : false,
+          "schema" : {
+            "type" : "array",
+            "items" : {
+              "type" : "integer",
+              "format" : "int32"
+            }
           }
         } ],
         "requestBody" : {
@@ -15207,7 +15271,7 @@
     },
     "/api/v1/sheets/{ownerObject}/{ownerId}/versions/{versionNo}/calculation" : {
       "get" : {
-        "description" : "The server calculates every formula of the version from the sheet alone: every input cell is empty, and a sheet where the filler adds all the rows is calculated for one row. The answer of each formula is its kind (number, text, boolean or error) and its value as text; an error is its code, such as #DIV/0!, and is never hidden. Answers are computed when asked and are not stored. Who may read it is the rule of getSheetVersion: NOT_FOUND for a version the caller may not see. NOT_FOUND for an object that cannot own a sheet, for a record that does not exist and for a record the caller may not read (all three answer alike). A sheet has no permission of its own: reading it needs the right to read the record and changing it the right to update the record. ",
+        "description" : "The server calculates every formula of the version from the sheet alone: every input cell is empty, and a sheet where the filler adds all the rows is calculated for one row. The answer of each formula is its kind (number, text, boolean or error) and its value as text; an error is its code, such as #DIV/0!, and is never hidden. Answers are computed when asked and are not stored. The sheets of the template are calculated together, so a formula that reads another sheet has its answer; the sheet parameter names the sheet whose answers are wanted (the first one when it is left out). Who may read it is the rule of getSheetVersion: NOT_FOUND for a version the caller may not see. NOT_FOUND for an object that cannot own a sheet, for a record that does not exist and for a record the caller may not read (all three answer alike). A sheet has no permission of its own: reading it needs the right to read the record and changing it the right to update the record. ",
         "operationId" : "calculateSheetVersion",
         "parameters" : [ {
           "in" : "path",
@@ -15231,6 +15295,13 @@
           "schema" : {
             "type" : "integer",
             "format" : "int32"
+          }
+        }, {
+          "in" : "query",
+          "name" : "sheet",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
           }
         } ],
         "responses" : {
@@ -20364,6 +20435,15 @@
         },
         "required" : [ "data" ]
       },
+      "ApiResponseSheetFillTabsView" : {
+        "type" : "object",
+        "properties" : {
+          "data" : {
+            "$ref" : "#/components/schemas/SheetFillTabsView"
+          }
+        },
+        "required" : [ "data" ]
+      },
       "ApiResponseSheetFillView" : {
         "type" : "object",
         "properties" : {
@@ -22045,6 +22125,9 @@
             "type" : "boolean"
           },
           "rowId" : {
+            "type" : "string"
+          },
+          "sheetKey" : {
             "type" : "string"
           },
           "text" : {
@@ -24832,6 +24915,9 @@
           "operator" : {
             "type" : "string"
           },
+          "sheetKey" : {
+            "type" : "string"
+          },
           "size" : {
             "type" : "integer",
             "format" : "int32"
@@ -27298,6 +27384,11 @@
             "minLength" : 0
           },
           "rowId" : {
+            "type" : "string",
+            "maxLength" : 40,
+            "minLength" : 0
+          },
+          "sheetKey" : {
             "type" : "string",
             "maxLength" : 40,
             "minLength" : 0
@@ -29826,6 +29917,12 @@
           "label" : {
             "type" : "string"
           },
+          "sheetKey" : {
+            "type" : "string"
+          },
+          "sheetTitle" : {
+            "type" : "string"
+          },
           "type" : {
             "type" : "string"
           },
@@ -29836,7 +29933,7 @@
             }
           }
         },
-        "required" : [ "id", "label", "type", "values" ]
+        "required" : [ "id", "label", "sheetKey", "type", "values" ]
       },
       "ReportColumnsView" : {
         "type" : "object",
@@ -31076,6 +31173,46 @@
         },
         "required" : [ "cellsBytes", "cellsHash", "corrections", "createdAt", "fillId", "ownerId", "ownerObject", "rowCount", "status", "updatedAt", "version", "versionNo" ]
       },
+      "SheetFillTabView" : {
+        "type" : "object",
+        "properties" : {
+          "editable" : {
+            "type" : "boolean"
+          },
+          "fillable" : {
+            "type" : "boolean"
+          },
+          "key" : {
+            "type" : "string"
+          },
+          "note" : {
+            "type" : "string"
+          },
+          "requiredEmpty" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "reviewer" : {
+            "type" : "boolean"
+          },
+          "title" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "editable", "fillable", "key", "requiredEmpty", "reviewer" ]
+      },
+      "SheetFillTabsView" : {
+        "type" : "object",
+        "properties" : {
+          "tabs" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/SheetFillTabView"
+            }
+          }
+        },
+        "required" : [ "tabs" ]
+      },
       "SheetFillView" : {
         "type" : "object",
         "properties" : {
@@ -31260,6 +31397,12 @@
             "type" : "integer",
             "format" : "int32"
           },
+          "tabs" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/SheetImportTabView"
+            }
+          },
           "unplacedBoxPlaces" : {
             "type" : "array",
             "items" : {
@@ -31293,6 +31436,56 @@
           }
         },
         "required" : [ "report", "saved" ]
+      },
+      "SheetImportTabView" : {
+        "type" : "object",
+        "properties" : {
+          "columns" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "dimension" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "embeddedFilePlaces" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/SheetImportPlaceView"
+            }
+          },
+          "firstRowIsTitle" : {
+            "type" : "boolean"
+          },
+          "firstRowLabels" : {
+            "type" : "boolean"
+          },
+          "key" : {
+            "type" : "string"
+          },
+          "mergedAreas" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "rows" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "title" : {
+            "type" : "string"
+          },
+          "unplacedBoxPlaces" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/SheetImportPlaceView"
+            }
+          },
+          "worksheet" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        },
+        "required" : [ "columns", "dimension", "embeddedFilePlaces", "firstRowIsTitle", "firstRowLabels", "key", "mergedAreas", "rows", "unplacedBoxPlaces", "worksheet" ]
       },
       "SheetImportWorksheetView" : {
         "type" : "object",
@@ -31767,6 +31960,24 @@
         },
         "required" : [ "id" ]
       },
+      "SheetTabView" : {
+        "type" : "object",
+        "properties" : {
+          "fillable" : {
+            "type" : "boolean"
+          },
+          "key" : {
+            "type" : "string"
+          },
+          "reviewer" : {
+            "type" : "boolean"
+          },
+          "title" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "fillable", "key", "reviewer" ]
+      },
       "SheetVersionSummaryView" : {
         "type" : "object",
         "properties" : {
@@ -31836,6 +32047,18 @@
           },
           "print" : {
             "$ref" : "#/components/schemas/SheetPrintView"
+          },
+          "prints" : {
+            "type" : "object",
+            "additionalProperties" : {
+              "$ref" : "#/components/schemas/SheetPrintView"
+            }
+          },
+          "tabs" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/SheetTabView"
+            }
           },
           "version" : {
             "$ref" : "#/components/schemas/SheetVersionSummaryView"
