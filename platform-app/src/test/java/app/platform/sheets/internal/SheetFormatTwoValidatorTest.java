@@ -277,39 +277,23 @@ class SheetFormatTwoValidatorTest {
     }
 
     @Test
-    void anInformationSheetHasNoReportableColumnAndItsBlankCellsAreNotAnObjection() {
+    void anInformationSheetsBlankCellsAreNotAnObjection() {
         Map<String, Object> document = sheetsOf(2);
         TwoDocs.sheets(document).get(1).put("fillable", false);
+
         // Blank body cells are input cells by default; an information sheet is still allowed to have them.
-        assertThat(check(document).problems()).isEmpty();
-
-        GridDocs.list(TwoDocs.sheets(document).get(1), "columns").get(0).put("reportable", true);
-        Result refused = check(document);
-
-        assertThat(firstCode(refused)).isEqualTo("reportable_info_sheet");
-        assertThat(refused.problems().get(0).place()).isEqualTo("grid.sheets[1].columns[0].reportable");
-        // The same column on a sheet that is filled in is fine.
-        TwoDocs.sheets(document).get(1).put("fillable", true);
         assertThat(check(document).problems()).isEmpty();
     }
 
     @Test
-    void theLimitOfReportableColumnsIsForTheWholeTemplate() {
-        Map<String, Object> document = sheetsOf(2);
-        for (int sheet = 0; sheet < 2; sheet++) {
-            @SuppressWarnings("unchecked")
-            List<Map<String, Object>> columns = (List<Map<String, Object>>) TwoDocs.sheets(document).get(sheet)
-                    .get("columns");
-            columns.forEach(column -> column.put("reportable", true));
-            for (int i = columns.size(); i < 11; i++) {
-                columns.add(GridDocs.map("id", "x" + i, "label", "A", "type", "text", "reportable", true));
-            }
-        }
+    void theFlagThatMadeAColumnReportableIsGoneAndAnOldDraftThatStillHasItIsRefusedAsAShapeProblem() {
+        Map<String, Object> document = TwoDocs.minimal();
+        GridDocs.list(TwoDocs.sheet(document), "columns").get(0).put("reportable", true);
 
-        Result result = check(document);
+        Result refused = check(document);
 
-        assertThat(firstCode(result)).isEqualTo("too_many_reportable");
-        assertThat(result.problems().get(0).place()).isEqualTo("grid.sheets");
+        assertThat(firstCode(refused)).isEqualTo("shape");
+        assertThat(refused.problems().get(0).place()).isEqualTo("grid.sheets[0].columns[0].…");
     }
 
     @Test

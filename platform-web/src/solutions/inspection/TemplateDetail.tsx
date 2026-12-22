@@ -3,7 +3,7 @@
 import { ActionNotice } from "@/components/ui/ActionNotice";
 
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ApprovalCard,
   ApprovalDialogs,
@@ -25,11 +25,16 @@ import { DetailGrid, DetailItem, DetailPage, DetailSection, MissingDetail } from
 import { Tag } from "@/components/ui/lists/Tag";
 import {
   downloadTemplateSheet,
+  getTemplateContext,
+  getTemplateReporting,
   retireTemplate,
   unpublishTemplate,
   useLifecycle,
+  type TemplateContextView,
   type TemplateLifecycleView,
+  type TemplateReportingView,
 } from "./api";
+import { TemplateReporting } from "./TemplateReporting";
 import { AskForChange } from "./AskForChange";
 import { useChangeRequests } from "./changeRequests";
 import { ChangeRequestsList } from "./ChangeRequestsPage";
@@ -100,6 +105,29 @@ export function TemplateDetail({ id, onBack }: { id: string; onBack: () => void 
   const { state: lifecycle, reload } = useLifecycle(id, refresh);
   const { state: requests, reload: reloadRequests } = useChangeRequests(id, refresh);
   const plantState = usePlantState(id, refresh);
+  // What the template says about its fill-ins and its labels outside the Revision (L1, ADR-0306).
+  const [context, setContext] = useState<TemplateContextView | undefined>();
+  const [reporting, setReporting] = useState<TemplateReportingView | undefined>();
+  useEffect(() => {
+    let live = true;
+    void Promise.resolve().then(async () => {
+      const [found, details] = await Promise.all([getTemplateContext(id), getTemplateReporting(id)]);
+      if (!live) return;
+      if (found.ok) setContext(found.data);
+      if (details.ok) setReporting(details.data);
+    });
+    return () => {
+      live = false;
+    };
+  }, [id, refresh]);
+  const earlierLabels = useMemo(
+    () => (reporting?.labels ?? []).map((label) => ({ id: label.labelId, name: label.name, display: label.display })),
+    [reporting],
+  );
+  const labelUnits = useMemo(
+    () => Object.fromEntries((reporting?.labels ?? []).map((label) => [label.labelId, label.unit])),
+    [reporting],
+  );
   const plants = plantState.status === "ready" ? plantState.state : undefined;
   const [plantsOpen, setPlantsOpen] = useState(false);
   const [approval, setApproval] = useState<ApprovalState>({ locked: false, mayOverride: false, mayApprove: false });
@@ -481,6 +509,13 @@ export function TemplateDetail({ id, onBack }: { id: string; onBack: () => void 
                   ) : null}
                 </>
               ) : null}
+              <TemplateReporting
+                templateId={id}
+                context={context}
+                reporting={reporting}
+                onContext={setContext}
+                onReporting={setReporting}
+              />
             </div>
             {flowShown ? (
               <TemplateApprovals templateId={id} lifecycle={view} requests={requestsView} refresh={refresh} />
@@ -501,6 +536,9 @@ export function TemplateDetail({ id, onBack }: { id: string; onBack: () => void 
               listFirst
               focusVersion={focusVersion}
               onVersionsChanged={reload}
+              earlierLabels={earlierLabels}
+              labelUnits={labelUnits}
+              financialYearStart={context?.financialYearStartMonth}
               allowNewDraft={!view || (view.lifecycle.activeVersion === 0 && view.lifecycle.retiredVersion === 0)}
               toolbarSlot={toolbarSlot}
               footer={view ? footerFor : undefined}

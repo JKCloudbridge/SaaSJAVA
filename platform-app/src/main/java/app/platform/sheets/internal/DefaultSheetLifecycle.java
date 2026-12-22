@@ -249,6 +249,21 @@ class DefaultSheetLifecycle implements SheetLifecycle {
         });
     }
 
+    @Override
+    @Transactional(readOnly = true)
+    public List<LabelInfo> labelsOf(String ownerObject, UUID ownerId, int versionNo) {
+        return store.findGrid(ownerObject, ownerId, versionNo).map(found -> SheetDocumentReader
+                .read(json.readTree(found.grid())).labels().labels().stream()
+                .map(label -> new LabelInfo(label.id(), label.name(), label.display(), label.kind().name(),
+                        label.sheet())).toList()).orElse(List.of());
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Set<String> labelIdsEverUsed(String ownerObject, UUID ownerId) {
+        return store.labelIdsInUse(ownerObject, ownerId);
+    }
+
     private static String label(String text) {
         return text == null ? "" : text;
     }
@@ -275,7 +290,7 @@ class DefaultSheetLifecycle implements SheetLifecycle {
     /**
      * Whether the grid still is what a new sheet starts as: the placeholder columns and, for a sheet that names its
      * rows, the unnamed rows, and nothing else. A sheet with a header band, a named row, a cell, or a column the
-     * author changed (a label of their own, another type, a width, a default, a list, required, reportable) has been
+     * author changed (a label of their own, another type, a width, a default, a list, required) has been
      * worked on.
      */
     static boolean empty(SheetGrid grid) {
@@ -286,7 +301,7 @@ class DefaultSheetLifecycle implements SheetLifecycle {
 
     private static boolean untouched(SheetGrid.Column column) {
         return column.label().matches("Column [0-9]+") && column.type() == SheetGrid.ColumnType.TEXT
-                && !column.required() && !column.reportable() && column.defaultValue() == null
+                && !column.required() && column.defaultValue() == null
                 && column.picklist() == null && column.width() == null;
     }
 

@@ -77,12 +77,12 @@ class BlankGridsTest {
 
         List<Column> renamed = new java.util.ArrayList<>(blank.columns());
         Column first = renamed.get(0);
-        renamed.set(0, new Column(first.id(), "Finding", first.type(), false, null, null, null, false));
+        renamed.set(0, new Column(first.id(), "Finding", first.type(), false, null, null, null));
         assertThat(DefaultSheetLifecycle.empty(new SheetGrid(2, RowsMode.FIXED, renamed, blank.headerRows(),
                 blank.rows(), blank.cells(), blank.merges()))).as("a label of the author's own").isFalse();
 
         List<Column> widened = new java.util.ArrayList<>(blank.columns());
-        widened.set(0, new Column(first.id(), first.label(), first.type(), false, null, null, 200, false));
+        widened.set(0, new Column(first.id(), first.label(), first.type(), false, null, null, 200));
         assertThat(DefaultSheetLifecycle.empty(new SheetGrid(2, RowsMode.FIXED, widened, blank.headerRows(),
                 blank.rows(), blank.cells(), blank.merges()))).as("a width").isFalse();
 

@@ -5976,6 +5976,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/templates/{templateId}/action-plan-rule": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set the Action plan rule of a template
+         * @description Needs the right to change the template (FORBIDDEN otherwise). enabled false switches the rule off: no score and no result are written for the template. enabled true with a labelId uses that cell label of the revision in use as the score (VALIDATION_ERROR for any other); without one the sheet's score marker is used. limit is the template's own limit in percent points, left out for the application's. actionTemplateId names the Action plan form, a document of the same application the caller can read. Audited by identifiers and yes or no values, never by a label, a limit or a document. NOT_FOUND for a template the caller cannot see, for one that does not exist and on the platform host (all alike). A template is visible by the rules of every record: the object permission, the private default of a template, and the shares.
+         */
+        put: operations["setTemplateActionPlanRule"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/templates/{templateId}/change-requests": {
         parameters: {
             query?: never;
@@ -6164,6 +6184,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/templates/{templateId}/context": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The context of a template: what identifies one fill-in of it and its period
+         * @description dimension (NONE or PLANT) and grain (NONE, MONTH or YEAR) say how a fill-in of the template is identified and for which period; fromApplication says the template still has the default of its application; locked says the first fill-in was started, so the context never changes. canChange is true for a person who may change the template while it is not locked. NOT_FOUND for a template the caller cannot see, for one that does not exist and on the platform host (all alike). A template is visible by the rules of every record: the object permission, the private default of a template, and the shares.
+         */
+        get: operations["getTemplateContext"];
+        /**
+         * Set the context of a template
+         * @description Needs the right to change the template. FORBIDDEN, in fixed words, without it. CONFLICT once a fill-in exists on the template (the context is fixed for good). Audited by the template's identifier and the two words, never by a name. NOT_FOUND for a template the caller cannot see, for one that does not exist and on the platform host (all alike). A template is visible by the rules of every record: the object permission, the private default of a template, and the shares.
+         */
+        put: operations["setTemplateContext"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/templates/{templateId}/download": {
         parameters: {
             query?: never;
@@ -6218,6 +6262,26 @@ export interface paths {
          * @description Needs the right to create fill-ins (FORBIDDEN otherwise). The fill-in is pinned to the version in use at that moment for ever; the template and every other fill-in are untouched. The caller owns the new fill-in, and by the private default of the object nobody else sees it, apart from the people who may view every fill-in. CONFLICT for a retired template, when no version is in use and when the version moved while the request ran. Audited by the identifiers and the version number. For an application that asks for monthly fill-ins (MC2A) the body names the plant and the month (both may be left out: a person of one plant gets their plant, the month is this month); the caller must be plant head of a plant the document is published to, a month that has not begun is refused and one fill-in exists for a document, a plant and a month (CONFLICT otherwise). Any other application takes no body. NOT_FOUND for a template the caller cannot see, for one that does not exist and on the platform host (all alike). A template is visible by the rules of every record: the object permission, the private default of a template, and the shares.
          */
         post: operations["startFillIn"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/templates/{templateId}/labels/{labelId}/details": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set the reporting details of one label of a template
+         * @description Needs the right to change the template (FORBIDDEN otherwise). The label is one the template had in a revision that was in use (NOT_FOUND otherwise). Every part may be left out and a part left out is cleared. No new revision is made. Audited by the template's and the label's identifiers and the number of parts set, never by a value. NOT_FOUND for a template the caller cannot see, for one that does not exist and on the platform host (all alike). A template is visible by the rules of every record: the object permission, the private default of a template, and the shares.
+         */
+        put: operations["setTemplateLabelDetails"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -6366,6 +6430,26 @@ export interface paths {
          * @description Needs the ability to publish sheets. Makes the approved version (the latest one when versionNo is left out) the one in use, replacing the one that was, and shares the template, read only, with the group an administrator set up for each location and department asked for. A group published to and not asked for again is taken back. Every pair is checked before anything is shared and a pair that cannot be published to refuses the whole request: VALIDATION_ERROR with audiences[i] naming it (no group is set up, several are, the group was removed or has no members). CONFLICT for a retired template or when there is nothing approved to publish. Allowed while another version is in review. Audited by counts and version numbers, never by a name. NOT_FOUND for a template the caller cannot see, for one that does not exist and on the platform host (all alike). A template is visible by the rules of every record: the object permission, the private default of a template, and the shares.
          */
         post: operations["publishTemplate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/templates/{templateId}/reporting": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The labels of a template with their reporting details, and its Action plan rule
+         * @description The labels of the revision in use with what the template says about each for a report (unit, how to total, which way is better, a target label, two thresholds), and the Action plan rule: chosen is false for a template that keeps the sheet's score marker and the application's limit. The details and the rule belong to the template, not to a revision. canChange is true for a person who may change the template. NOT_FOUND for a template the caller cannot see, for one that does not exist and on the platform host (all alike). A template is visible by the rules of every record: the object permission, the private default of a template, and the shares.
+         */
+        get: operations["getTemplateReporting"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -6930,6 +7014,16 @@ export interface components {
             available: boolean;
             canChange: boolean;
             choices: components["schemas"]["ActionPlanChoice"][];
+        };
+        ActionPlanRuleView: {
+            /** Format: uuid */
+            actionTemplateId?: string;
+            /** Format: int32 */
+            applicationLimit?: number;
+            chosen: boolean;
+            enabled: boolean;
+            labelId?: string;
+            limit?: string;
         };
         ActionPlanStateView: {
             /** Format: uuid */
@@ -7580,11 +7674,17 @@ export interface components {
         ApiResponseTabView: {
             data: components["schemas"]["TabView"];
         };
+        ApiResponseTemplateContextView: {
+            data: components["schemas"]["TemplateContextView"];
+        };
         ApiResponseTemplateLifecycleView: {
             data: components["schemas"]["TemplateLifecycleView"];
         };
         ApiResponseTemplatePage: {
             data: components["schemas"]["TemplatePage"];
+        };
+        ApiResponseTemplateReportingView: {
+            data: components["schemas"]["TemplateReportingView"];
         };
         ApiResponseTenantSummary: {
             data: components["schemas"]["TenantSummary"];
@@ -8107,6 +8207,13 @@ export interface components {
             scheduled: boolean;
             summary: string;
         };
+        ChangeActionPlanRuleRequest: {
+            /** Format: uuid */
+            actionTemplateId?: string;
+            enabled: boolean;
+            labelId?: string;
+            limit?: string;
+        };
         ChangeCommentView: {
             authorName?: string;
             columnId?: string;
@@ -8121,6 +8228,18 @@ export interface components {
             rowId?: string;
             sheetKey?: string;
             text: string;
+        };
+        ChangeContextRequest: {
+            dimension: string;
+            grain: string;
+        };
+        ChangeLabelDetailRequest: {
+            better?: string;
+            targetLabelId?: string;
+            thresholdHigh?: string;
+            thresholdLow?: string;
+            totalBy?: string;
+            unit?: string;
         };
         ChangeOwnerRequest: {
             /** Format: uuid */
@@ -8943,6 +9062,9 @@ export interface components {
             activeVersion: number;
             canStart: boolean;
             currentPeriod?: string;
+            currentPeriodLabel?: string;
+            dimension: string;
+            grain: string;
             monthly: boolean;
             plants: components["schemas"]["FillInPlantChoice"][];
             reason?: string;
@@ -8979,6 +9101,7 @@ export interface components {
             filledBy?: string;
             name?: string;
             period?: string;
+            periodLabel?: string;
             plant?: string;
             plantLabel?: string;
             result?: string;
@@ -9312,6 +9435,19 @@ export interface components {
             profileId?: string;
             /** Format: uuid */
             roleId?: string;
+        };
+        LabelDetailView: {
+            better?: string;
+            display: string;
+            kind: string;
+            labelId: string;
+            name: string;
+            sheetKey: string;
+            targetLabelId?: string;
+            thresholdHigh?: string;
+            thresholdLow?: string;
+            totalBy?: string;
+            unit?: string;
         };
         LastTest: {
             /** Format: date-time */
@@ -11003,6 +11139,10 @@ export interface components {
              * @constant
              */
             formatVersion: 2;
+            /** @description Groups of labels, for example all the KPI rows of a sheet. Absent means none. */
+            labelSets?: components["schemas"]["SheetLabelSet"][];
+            /** @description The labels of the template (L1, ADR-0306): the names an author gives to the cells that matter, which are the template's measure set. Absent means none. A label may point into any sheet. */
+            labels?: components["schemas"]["SheetLabel"][];
             sheets: components["schemas"]["SheetTab"][];
         };
         SheetFillLimitsView: {
@@ -11187,6 +11327,57 @@ export interface components {
              */
             type?: "text" | "number" | "date" | "picklist" | "boolean" | "boolean_reason" | "attachment";
         };
+        /** @description A label: a name for one cell, for a series (a row or a column whose other axis is a period or a dimension) or for a list column (a column of a sheet where the filler adds rows). The place is always the permanent identifiers of the sheet's rows and columns. Which parts go with which kind, and everything that must be true of the place, is checked on save. */
+        SheetLabel: {
+            axis?: components["schemas"]["SheetLabelAxis"];
+            /** @description The column of a cell label or a list label, or the line of a series that runs along a column. */
+            column?: components["schemas"]["SheetId"];
+            /** @description The identifier of a label of an earlier Revision that this one continues, so that a chart over months stays one line when a label was deleted and made again. */
+            continues?: components["schemas"]["SheetLabelId"];
+            /** @description The text a person reads; free to change. The limit of this installation is lower (platform.sheets.limits.max-label-chars). */
+            display: string;
+            id: components["schemas"]["SheetLabelId"];
+            /**
+             * @description A cell is one value, a series a row or a column of values over a period or a dimension, a list a column the filler adds rows to.
+             * @enum {string}
+             */
+            kind: "cell" | "series" | "list";
+            /** @description The name a report and a formula use, unique in the template. */
+            name: string;
+            /** @description A series only: the columns (for a series along a row) or the rows (for a series along a column) that are its points, in order. */
+            points?: components["schemas"]["SheetId"][];
+            /** @description The row of a cell label, or the line of a series that runs along a row. */
+            row?: components["schemas"]["SheetId"];
+            /** @description The key of the sheet the label points into. */
+            sheet: string;
+            /** @description A series only: the line of its target series, over the same points. A row when the series runs along a row, a column when it runs along a column. */
+            target?: {
+                column?: components["schemas"]["SheetId"];
+                row?: components["schemas"]["SheetId"];
+            };
+        };
+        SheetLabelAxis: {
+            /** @description A period axis: the month of the period of each point, in the order of the points. Month 1 is the first month of the period, not a calendar month, so one template serves every year. */
+            months?: number[];
+            /** @description A dimension axis: the row (for a series along a row) or the column (for a series along a column) whose cells name the points. */
+            names?: components["schemas"]["SheetId"];
+            /**
+             * @description A period: each point is a month of the period of the fill-in. A dimension: each point has a name.
+             * @enum {string}
+             */
+            type: "period" | "dimension";
+        };
+        /** @description The permanent identifier of a label or a set, made when it is created. A report, a dashboard or a formula that points at a label stores this, never its name, so renaming a label breaks nothing. Never reused. */
+        SheetLabelId: string;
+        SheetLabelSet: {
+            /** @description The text a person reads. */
+            display: string;
+            id: components["schemas"]["SheetLabelId"];
+            /** @description The identifiers of the labels in the set. */
+            members: components["schemas"]["SheetLabelId"][];
+            /** @description The name of the set, unique among the sets of the template. */
+            name: string;
+        };
         SheetLimitsView: {
             formulas: components["schemas"]["SheetFormulaLimitsView"];
             /** Format: int32 */
@@ -11333,7 +11524,6 @@ export interface components {
             picklist?: {
                 values: string[];
             } | null;
-            reportable?: boolean;
             required?: boolean;
             /** @enum {string} */
             type: "text" | "number" | "date" | "picklist" | "boolean";
@@ -11537,6 +11727,16 @@ export interface components {
             /** Format: int32 */
             versionNo: number;
         };
+        TemplateContextView: {
+            canChange: boolean;
+            dimension: string;
+            /** Format: int32 */
+            financialYearStartMonth: number;
+            fromApplication: boolean;
+            grain: string;
+            locked: boolean;
+            reason?: string;
+        };
         TemplateCount: {
             /** Format: int64 */
             count: number;
@@ -11605,6 +11805,13 @@ export interface components {
             size?: number;
             sort?: components["schemas"]["QuerySortKey"][];
             state?: string;
+        };
+        TemplateReportingView: {
+            /** Format: int32 */
+            activeVersion: number;
+            canChange: boolean;
+            labels: components["schemas"]["LabelDetailView"][];
+            rule: components["schemas"]["ActionPlanRuleView"];
         };
         TemplateRow: {
             category?: string;
@@ -24234,6 +24441,44 @@ export interface operations {
             };
         };
     };
+    setTemplateActionPlanRule: {
+        parameters: {
+            query: {
+                /** @description The application whose records are meant (its API name). It chooses among the sets of records only and proves nothing: NOT_FOUND, in the same words, for an application that does not exist, one the organization does not have and the platform host. What the caller may do inside the set is decided by the same rights as ever. */
+                application: string;
+            };
+            header?: never;
+            path: {
+                templateId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChangeActionPlanRuleRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseTemplateReportingView"];
+                };
+            };
+            /** @description Error. The code says what went wrong; the message is safe to show. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
     listChangeRequests: {
         parameters: {
             query: {
@@ -24639,6 +24884,78 @@ export interface operations {
             };
         };
     };
+    getTemplateContext: {
+        parameters: {
+            query: {
+                /** @description The application whose records are meant (its API name). It chooses among the sets of records only and proves nothing: NOT_FOUND, in the same words, for an application that does not exist, one the organization does not have and the platform host. What the caller may do inside the set is decided by the same rights as ever. */
+                application: string;
+            };
+            header?: never;
+            path: {
+                templateId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseTemplateContextView"];
+                };
+            };
+            /** @description Error. The code says what went wrong; the message is safe to show. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
+    setTemplateContext: {
+        parameters: {
+            query: {
+                /** @description The application whose records are meant (its API name). It chooses among the sets of records only and proves nothing: NOT_FOUND, in the same words, for an application that does not exist, one the organization does not have and the platform host. What the caller may do inside the set is decided by the same rights as ever. */
+                application: string;
+            };
+            header?: never;
+            path: {
+                templateId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChangeContextRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseTemplateContextView"];
+                };
+            };
+            /** @description Error. The code says what went wrong; the message is safe to show. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
     downloadTemplateSheet: {
         parameters: {
             query: {
@@ -24733,6 +25050,45 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApiResponseFillInStartedView"];
+                };
+            };
+            /** @description Error. The code says what went wrong; the message is safe to show. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
+    setTemplateLabelDetails: {
+        parameters: {
+            query: {
+                /** @description The application whose records are meant (its API name). It chooses among the sets of records only and proves nothing: NOT_FOUND, in the same words, for an application that does not exist, one the organization does not have and the platform host. What the caller may do inside the set is decided by the same rights as ever. */
+                application: string;
+            };
+            header?: never;
+            path: {
+                templateId: string;
+                labelId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChangeLabelDetailRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseTemplateReportingView"];
                 };
             };
             /** @description Error. The code says what went wrong; the message is safe to show. */
@@ -25059,6 +25415,40 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApiResponseTemplateLifecycleView"];
+                };
+            };
+            /** @description Error. The code says what went wrong; the message is safe to show. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
+    getTemplateReporting: {
+        parameters: {
+            query: {
+                /** @description The application whose records are meant (its API name). It chooses among the sets of records only and proves nothing: NOT_FOUND, in the same words, for an application that does not exist, one the organization does not have and the platform host. What the caller may do inside the set is decided by the same rights as ever. */
+                application: string;
+            };
+            header?: never;
+            path: {
+                templateId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseTemplateReportingView"];
                 };
             };
             /** @description Error. The code says what went wrong; the message is safe to show. */

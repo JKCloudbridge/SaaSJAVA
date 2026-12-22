@@ -41,6 +41,7 @@ final class XlsxFile {
             + "<Override PartName=\"/xl/workbook.xml\" ContentType=\"application/vnd.openxmlformats-officedocument."
             + "spreadsheetml.sheet.main+xml\"/></Types>";
     private final StringBuilder workbookExtra = new StringBuilder();
+    private final StringBuilder definedNames = new StringBuilder();
     private final StringBuilder workbookRels = new StringBuilder();
     private String beforeData = "";
     private String afterMerges = "";
@@ -202,6 +203,13 @@ final class XlsxFile {
         return this;
     }
 
+    /** A defined name of the workbook: its name and what it points at, as the file writes them. */
+    XlsxFile definedName(String name, String text) {
+        definedNames.append("<definedName name=\"").append(escape(name)).append("\">").append(escape(text))
+                .append("</definedName>");
+        return this;
+    }
+
     XlsxFile date1904() {
         date1904 = true;
         return this;
@@ -218,7 +226,9 @@ final class XlsxFile {
         parts.put("[Content_Types].xml", contentTypes.getBytes(StandardCharsets.UTF_8));
         parts.put("xl/workbook.xml", ("<workbook xmlns=\"" + MAIN + "\" xmlns:r=\"" + DOC_RELS + "\">"
                 + (date1904 ? "<workbookPr date1904=\"1\"/>" : "") + "<sheets><sheet name=\"One\" sheetId=\"1\" "
-                + "r:id=\"rId1\"/>" + workbookExtra + "</sheets></workbook>").getBytes(StandardCharsets.UTF_8));
+                + "r:id=\"rId1\"/>" + workbookExtra + "</sheets>"
+                + (definedNames.length() == 0 ? "" : "<definedNames>" + definedNames + "</definedNames>")
+                + "</workbook>").getBytes(StandardCharsets.UTF_8));
         parts.put("xl/_rels/workbook.xml.rels", ("<Relationships xmlns=\"" + RELS + "\"><Relationship Id=\"rId1\" "
                 + "Type=\"worksheet\" Target=\"worksheets/sheet1.xml\"/>" + workbookRels
                         + "</Relationships>").getBytes(StandardCharsets.UTF_8));

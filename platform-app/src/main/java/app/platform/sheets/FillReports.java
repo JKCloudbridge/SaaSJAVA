@@ -4,11 +4,13 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * Finding fill-ins by a value in a reportable column (FF2, ADR-0193), for the module that owns the header records.
+ * Finding fill-ins by a value in a labelled list column (L1, ADR-0306; FF2, ADR-0193, before), for the module that
+ * owns the header records.
  *
- * <p>A column of a version is reportable when the author flagged it; every save of a fill-in copies its values into a
- * table of typed columns, and this reads that table, never a cells document (ADR-0083). The sheets module knows only
- * which fill-ins hold a value: <strong>who may see a fill-in is not decided here</strong>. The caller passes the ids it
+ * <p>A list column of a version is reportable when the author gave it a list label; every save of a fill-in copies
+ * its values into a table of typed columns, and this reads that table, never a cells document (ADR-0083). The
+ * sheets module knows only which fill-ins hold a value: <strong>who may see a fill-in is not decided
+ * here</strong>. The caller passes the ids it
  * gets through the record store's own query, so the visibility is the one of every list (ADR-0115) and there is no
  * second rule. The calls are made in the caller's transaction for the organization of the thread's tenant context and
  * are reachable from the cluster module only (an architecture test names it).
@@ -50,7 +52,7 @@ public interface FillReports {
     }
 
     /**
-     * A reportable column of a version, for a screen to offer. A column is named by its tab and its identifier: two
+     * A labelled list column of a version, for a screen to offer. A column is named by its tab and its identifier: two
      * tabs of a template may both have a column c1 (SH7).
      *
      * @param sheetKey the permanent key of the tab the column is on
@@ -85,7 +87,7 @@ public interface FillReports {
     }
 
     /**
-     * The reportable columns of a version that is in use or was. A version still being written or reviewed answers
+     * The labelled list columns of a version that is in use or was. A version still being written or reviewed answers
      * like one that does not exist, so a report can never show the structure of a draft.
      *
      * @return the columns in the order of the sheet; empty when the version flags none or is not one a reader sees
@@ -96,10 +98,10 @@ public interface FillReports {
      * The next batch of fill-ins of this version that hold a value meeting the condition in the column.
      *
      * @param fillObject the object of the header records, so a fill-in of another object is never found
-     * @param sheetKey the tab the column is on, or null for the first tab that has a reportable column with that id
+     * @param sheetKey the tab the column is on, or null for the first tab that has a labelled column with that id
      * @param after the last header record of the previous batch, or null for the first batch
      * @param limit how many at most (1 to 200)
-     * @throws app.platformapi.ApiException {@code VALIDATION_ERROR} when the column is not a reportable column of that
+     * @throws app.platformapi.ApiException {@code VALIDATION_ERROR} when the column is not a labelled column of that
      *         version, or the condition does not fit its type
      */
     Batch find(String fillObject, String ownerObject, UUID ownerId, int versionNo, String sheetKey, String columnId,

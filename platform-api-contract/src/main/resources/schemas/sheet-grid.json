@@ -79,6 +79,153 @@
           "items": {
             "$ref": "#/components/schemas/SheetTab"
           }
+        },
+        "labels": {
+          "type": "array",
+          "maxItems": 1000,
+          "items": {
+            "$ref": "#/components/schemas/SheetLabel"
+          },
+          "description": "The labels of the template (L1, ADR-0306): the names an author gives to the cells that matter, which are the template's measure set. Absent means none. A label may point into any sheet."
+        },
+        "labelSets": {
+          "type": "array",
+          "maxItems": 200,
+          "items": {
+            "$ref": "#/components/schemas/SheetLabelSet"
+          },
+          "description": "Groups of labels, for example all the KPI rows of a sheet. Absent means none."
+        }
+      }
+    },
+    "SheetLabelId": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9]{7,19}$",
+      "description": "The permanent identifier of a label or a set, made when it is created. A report, a dashboard or a formula that points at a label stores this, never its name, so renaming a label breaks nothing. Never reused."
+    },
+    "SheetLabel": {
+      "type": "object",
+      "description": "A label: a name for one cell, for a series (a row or a column whose other axis is a period or a dimension) or for a list column (a column of a sheet where the filler adds rows). The place is always the permanent identifiers of the sheet's rows and columns. Which parts go with which kind, and everything that must be true of the place, is checked on save.",
+      "additionalProperties": false,
+      "required": ["id", "name", "display", "kind", "sheet"],
+      "properties": {
+        "id": {
+          "$ref": "#/components/schemas/SheetLabelId"
+        },
+        "name": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]{0,39}$",
+          "description": "The name a report and a formula use, unique in the template."
+        },
+        "display": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000,
+          "description": "The text a person reads; free to change. The limit of this installation is lower (platform.sheets.limits.max-label-chars)."
+        },
+        "kind": {
+          "type": "string",
+          "enum": ["cell", "series", "list"],
+          "description": "A cell is one value, a series a row or a column of values over a period or a dimension, a list a column the filler adds rows to."
+        },
+        "sheet": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9_-]{0,39}$",
+          "description": "The key of the sheet the label points into."
+        },
+        "row": {
+          "$ref": "#/components/schemas/SheetId",
+          "description": "The row of a cell label, or the line of a series that runs along a row."
+        },
+        "column": {
+          "$ref": "#/components/schemas/SheetId",
+          "description": "The column of a cell label or a list label, or the line of a series that runs along a column."
+        },
+        "points": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 500,
+          "items": {
+            "$ref": "#/components/schemas/SheetId"
+          },
+          "description": "A series only: the columns (for a series along a row) or the rows (for a series along a column) that are its points, in order."
+        },
+        "axis": {
+          "$ref": "#/components/schemas/SheetLabelAxis"
+        },
+        "target": {
+          "type": "object",
+          "additionalProperties": false,
+          "minProperties": 1,
+          "maxProperties": 1,
+          "properties": {
+            "row": {
+              "$ref": "#/components/schemas/SheetId"
+            },
+            "column": {
+              "$ref": "#/components/schemas/SheetId"
+            }
+          },
+          "description": "A series only: the line of its target series, over the same points. A row when the series runs along a row, a column when it runs along a column."
+        },
+        "continues": {
+          "$ref": "#/components/schemas/SheetLabelId",
+          "description": "The identifier of a label of an earlier Revision that this one continues, so that a chart over months stays one line when a label was deleted and made again."
+        }
+      }
+    },
+    "SheetLabelAxis": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type"],
+      "properties": {
+        "type": {
+          "type": "string",
+          "enum": ["period", "dimension"],
+          "description": "A period: each point is a month of the period of the fill-in. A dimension: each point has a name."
+        },
+        "months": {
+          "type": "array",
+          "maxItems": 12,
+          "items": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 12
+          },
+          "description": "A period axis: the month of the period of each point, in the order of the points. Month 1 is the first month of the period, not a calendar month, so one template serves every year."
+        },
+        "names": {
+          "$ref": "#/components/schemas/SheetId",
+          "description": "A dimension axis: the row (for a series along a row) or the column (for a series along a column) whose cells name the points."
+        }
+      }
+    },
+    "SheetLabelSet": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "name", "display", "members"],
+      "properties": {
+        "id": {
+          "$ref": "#/components/schemas/SheetLabelId"
+        },
+        "name": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]{0,39}$",
+          "description": "The name of the set, unique among the sets of the template."
+        },
+        "display": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000,
+          "description": "The text a person reads."
+        },
+        "members": {
+          "type": "array",
+          "maxItems": 1000,
+          "items": {
+            "$ref": "#/components/schemas/SheetLabelId"
+          },
+          "description": "The identifiers of the labels in the set."
         }
       }
     },
@@ -230,9 +377,6 @@
           "enum": ["text", "number", "date", "picklist", "boolean"]
         },
         "required": {
-          "type": "boolean"
-        },
-        "reportable": {
           "type": "boolean"
         },
         "default": {

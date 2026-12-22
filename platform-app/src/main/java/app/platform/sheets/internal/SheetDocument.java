@@ -17,8 +17,10 @@ import java.util.Optional;
  * cells are kept beside the body by cell key, so a reader that needs only the grid reads the body alone.
  *
  * @param sheets the sheets in the order of the tabs; the order is part of the document's meaning
+ * @param labels the labels of the template and their sets (L1, ADR-0306); they sit beside the sheets because a label
+ *        may point into any sheet. A document with none is written exactly as it was before labels existed
  */
-record SheetDocument(List<Tab> sheets) {
+record SheetDocument(List<Tab> sheets, SheetLabels labels) {
 
     /** The format number of this document: the only format of a sheet since RV1 (ADR-0304). */
     static final int FORMAT_VERSION = 2;
@@ -28,6 +30,12 @@ record SheetDocument(List<Tab> sheets) {
 
     SheetDocument {
         sheets = List.copyOf(sheets);
+        labels = labels == null ? SheetLabels.NONE : labels;
+    }
+
+    /** A document with these sheets and no label. */
+    SheetDocument(List<Tab> sheets) {
+        this(sheets, SheetLabels.NONE);
     }
 
     /**

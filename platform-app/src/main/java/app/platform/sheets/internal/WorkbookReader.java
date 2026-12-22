@@ -60,6 +60,12 @@ final class WorkbookReader {
     private static final DateTimeFormatter WITH_SECONDS = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
     private static final Pattern NUMBER = Pattern.compile("-?[0-9]{1,15}(\\.[0-9]{1,10})?");
     private static final Pattern PRINT_ROWS = Pattern.compile("!\\$[0-9]+:\\$[0-9]+");
+    /** A defined name's text: a worksheet (plain, or quoted with a quote doubled), an exclamation mark, a reference. */
+    private static final Pattern NAME_PLACE = Pattern.compile("^(?:'((?:[^']|'')+)'|([^'!:]+))!(.+)$");
+    private static final Pattern CELL_REF = Pattern.compile("\\$?([A-Z]{1,3})\\$?([0-9]{1,7})");
+    private static final Pattern COLUMN_REF = Pattern.compile("\\$?([A-Z]{1,3}):\\$?([A-Z]{1,3})");
+    private static final Pattern ROW_REF = Pattern.compile("\\$?([0-9]{1,7}):\\$?([0-9]{1,7})");
+    private static final int MOST_NAMES = 5_000;
     private static final Set<Character> TITLE_FORBIDDEN = Set.of(':', '\\', '/', '?', '*', '[', ']');
 
     private final ImportProperties settings;
@@ -116,7 +122,7 @@ final class WorkbookReader {
                 }
             }
         }
-        finish(sheet, parts, book, visible, chosen);
+        finish(sheet, parts, book, visible, chosen, sheet.definedNames.size());
         return sheet;
     }
 
@@ -176,7 +182,7 @@ final class WorkbookReader {
             empty = 0;
         }
         RawSheet first = read.get(0);
-        finish(first, parts, book, visible, first.worksheet);
+        finish(first, parts, book, visible, first.worksheet, read.stream().mapToInt(one -> one.definedNames.size()).sum());
         first.notes.remove(ImportNote.OTHER_SHEETS);
         first.notes.add(ImportNote.EMPTY_SHEETS, empty);
         first.notes.add(ImportNote.HIDDEN_READS, hiddenReads(read, book.hiddenNames()));
@@ -255,7 +261,8 @@ final class WorkbookReader {
     }
 
     /** The notes that belong to the workbook, and the list of worksheets the person can choose from. */
-    private static void finish(RawSheet sheet, XlsxArchive.Parts parts, Book book, List<Entry> visible, int chosen) {
+    private static void finish(RawSheet sheet, XlsxArchive.Parts parts, Book book, List<Entry> visible, int chosen,
+            int taken) {
         List<RawSheet.Worksheet> list = new ArrayList<>();
         for (int i = 0; i < visible.size(); i++) {
             Entry entry = visible.get(i);
@@ -275,7 +282,7 @@ final class WorkbookReader {
         notes.add(ImportNote.EXTERNAL_LINKS, parts.externalLinks());
         notes.add(ImportNote.PIVOTS, parts.pivots());
         notes.add(ImportNote.COMMENT_PARTS, parts.comments());
-        notes.add(ImportNote.DEFINED_NAMES, book.definedNames());
+        notes.add(ImportNote.DEFINED_NAMES, book.definedNames() - taken);
     }
 
     /** The name of a tab if it can be used as the title of a sheet, otherwise null. */
@@ -294,7 +301,7 @@ final class WorkbookReader {
     }
 
     private record Book(List<Entry> visible, int hidden, int definedNames, boolean date1904,
-            Map<Integer, Boolean> printTitles, Set<String> hiddenNames) {
+            Map<Integer, Boolean> printTitles, Set<String> hiddenNames, List<NameRef> placed) {
     }
 
     private Book book(byte[] workbook, byte[] relationships) {
@@ -303,6 +310,7 @@ final class WorkbookReader {
         int hidden = 0;
         Set<String> hiddenNames = new HashSet<>();
         int names = 0;
+        List<NameRef> placed = new ArrayList<>();
         int position = 0;
         boolean date1904 = false;
         Map<Integer, Boolean> printTitles = new HashMap<>();
@@ -338,7 +346,14 @@ final class WorkbookReader {
                     names++;
                     String local = r.getAttributeValue(null, "localSheetId");
                     boolean titles = "_xlnm.Print_Titles".equals(r.getAttributeValue(null, "name"));
+                    String called = r.getAttributeValue(null, "name");
+                    boolean concealed = Xml.flag(r.getAttributeValue(null, "hidden"), false);
                     String text = r.getElementText();
+                    NameRef ref = concealed || local != null || called == null || called.startsWith("_xlnm.") ? null
+                            : nameRef(called, text);
+                    if (ref != null && placed.size() < MOST_NAMES) {
+                        placed.add(ref);
+                    }
                     if (titles && local != null && Xml.integer(local) != null) {
                         printTitles.merge(Xml.integer(local), PRINT_ROWS.matcher(text).find(), Boolean::logicalOr);
                     }
@@ -349,7 +364,44 @@ final class WorkbookReader {
         } finally {
             Xml.close(r);
         }
-        return new Book(visible, hidden, names, date1904, printTitles, hiddenNames);
+        return new Book(visible, hidden, names, date1904, printTitles, hiddenNames, placed);
+    }
+
+    /** A defined name that points at one cell, row or column of a worksheet, and the worksheet's name. */
+    private record NameRef(String sheet, RawSheet.DefinedName name) {
+    }
+
+    /**
+     * The place a defined name points at when it points at exactly one cell, one whole row or one whole column of a
+     * worksheet, otherwise null (a range, a formula, a constant, another file). The name is kept as it is spelled;
+     * whether it can be a label's name is judged by the builder.
+     */
+    static NameRef nameRef(String name, String text) {
+        if (name.isEmpty() || name.length() > 255 || text == null) {
+            return null;
+        }
+        java.util.regex.Matcher place = NAME_PLACE.matcher(text.strip());
+        if (!place.matches()) {
+            return null;
+        }
+        String sheet = place.group(1) != null ? place.group(1).replace("''", "'") : place.group(2);
+        String ref = place.group(3);
+        java.util.regex.Matcher cell = CELL_REF.matcher(ref);
+        if (cell.matches()) {
+            int[] at = reference(cell.group(1) + cell.group(2));
+            return at == null ? null : new NameRef(sheet, new RawSheet.DefinedName(name, RawSheet.DefinedName.Kind.CELL, at[0], at[1]));
+        }
+        java.util.regex.Matcher column = COLUMN_REF.matcher(ref);
+        if (column.matches() && column.group(1).equals(column.group(2))) {
+            int[] at = reference(column.group(1) + "1");
+            return at == null ? null : new NameRef(sheet, new RawSheet.DefinedName(name, RawSheet.DefinedName.Kind.COLUMN, -1, at[1]));
+        }
+        java.util.regex.Matcher row = ROW_REF.matcher(ref);
+        if (row.matches() && row.group(1).equals(row.group(2))) {
+            int[] at = reference("A" + row.group(1));
+            return at == null ? null : new NameRef(sheet, new RawSheet.DefinedName(name, RawSheet.DefinedName.Kind.ROW, at[0], -1));
+        }
+        return null;
     }
 
     /** The target of each relationship that points at a worksheet part inside the archive, by identifier. */
@@ -499,6 +551,11 @@ final class WorkbookReader {
         RawSheet sheet = new RawSheet();
         new Pass(sheet, strings, styles, book.date1904(), already, whole).run(part);
         ExtrasReader.read(parts, entry.part(), sheet, limits);
+        for (NameRef ref : book.placed()) {
+            if (ref.sheet().equalsIgnoreCase(entry.name())) {
+                sheet.definedNames.add(ref.name());
+            }
+        }
         if (Boolean.TRUE.equals(book.printTitles().get(entry.position()))) {
             RawSheet.Print print = sheet.print;
             sheet.print = print == null ? new RawSheet.Print("A4", "PORTRAIT", false, true)

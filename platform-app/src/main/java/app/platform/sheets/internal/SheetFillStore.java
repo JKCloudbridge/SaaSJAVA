@@ -1,5 +1,6 @@
 package app.platform.sheets.internal;
 
+import app.platform.sheets.FillContext;
 import app.platform.tenant.TenantContexts;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -7,6 +8,7 @@ import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -93,9 +95,10 @@ class SheetFillStore {
             + "and deleted_at is null";
 
     private static final String INSERT = "insert into sheet_fill (tenant_id, fill_object, fill_id, owner_object, "
-            + "owner_id, version_no, cells, cells_hash, cells_bytes, row_count, created_by, updated_by) values "
+            + "owner_id, version_no, cells, cells_hash, cells_bytes, row_count, context_dimension, context_period, "
+            + "period_start_month, created_by, updated_by) values "
             + "(:tenant, :object, :fill, :ownerObject, :owner, :no, cast(:cells as jsonb), :hash, :bytes, 0, "
-            + ":actor, :actor)";
+            + ":dimension, :period, :startMonth, :actor, :actor)";
 
     // The version in the where clause is the optimistic check: nothing changes when it is stale. The status in it
     // keeps a fill-in that has been sent from being written as the filler's own work, whatever the caller believed.
@@ -220,6 +223,32 @@ class SheetFillStore {
                 .query(SheetFillStore::map).list();
     }
 
+    /** Whether any fill-in was ever started on the sheet of this owner, whatever its status or version. */
+    boolean anyOf(String ownerObject, UUID owner) {
+        return jdbc.sql("select exists (select 1 from sheet_fill where tenant_id = :tenant and owner_object = :object "
+                        + "and owner_id = :owner)")
+                .param("tenant", tenant()).param("object", ownerObject).param("owner", owner)
+                .query(Boolean.class).single();
+    }
+
+    /** The context of each of these fill-ins that has one (a fill-in with neither dimension nor period is left out). */
+    Map<UUID, FillContext> contexts(String object, Collection<UUID> fills) {
+        if (fills.isEmpty()) {
+            return Map.of();
+        }
+        Map<UUID, FillContext> found = new java.util.LinkedHashMap<>();
+        jdbc.sql("select fill_id, context_dimension, context_period, period_start_month from sheet_fill "
+                        + "where tenant_id = :tenant and fill_object = :object and fill_id in (:fills) "
+                        + "and deleted_at is null and (context_dimension is not null or context_period is not null)")
+                .param("tenant", tenant()).param("object", object).param("fills", List.copyOf(fills))
+                .query((rs, row) -> {
+                    found.put(rs.getObject("fill_id", UUID.class), new FillContext(rs.getString("context_dimension"),
+                            rs.getString("context_period"), rs.getObject("period_start_month", Integer.class)));
+                    return null;
+                }).list();
+        return found;
+    }
+
     /** The fill-ins last sent in the half-open period, oldest first, at most the limit; no cells document is read. */
     List<Row> submittedBetween(String object, Instant from, Instant to, int limit) {
         return jdbc.sql(SUBMITTED_BETWEEN).param("tenant", tenant()).param("object", object)
@@ -234,18 +263,31 @@ class SheetFillStore {
     }
 
     /**
+     * The dimension and the period of a fill-in, as written when it started (L1, ADR-0306); {@link FillContext#NONE}
+     * when it has neither. The database never lets them change.
+     */
+    FillContext contextOf(String object, UUID fill) {
+        return jdbc.sql("select context_dimension, context_period, period_start_month from sheet_fill where "
+                        + WHERE_FILL).param("tenant", tenant()).param("object", object).param("fill", fill)
+                .query((rs, row) -> new FillContext(rs.getString("context_dimension"),
+                        rs.getString("context_period"), rs.getObject("period_start_month", Integer.class)))
+                .optional().orElse(FillContext.NONE);
+    }
+
+    /**
      * Starts the fill-in with the empty cells document of its sheet, in fill format 3 (RV1, ADR-0304), one empty entry
      * for each of the sheets of the Revision that take a fill-in (SH7); the database refuses a version that is not in
      * use, and cells of any other format (V099).
      */
     void insert(String object, UUID fill, String ownerObject, UUID owner, int versionNo, List<String> sheetKeys,
-            UUID actor) {
+            FillContext context, UUID actor) {
         String empty = FillValidator.empty(sheetKeys);
         byte[] bytes = empty.getBytes(java.nio.charset.StandardCharsets.UTF_8);
         jdbc.sql(INSERT).param("tenant", tenant()).param("object", object).param("fill", fill)
                 .param("ownerObject", ownerObject).param("owner", owner).param("no", versionNo)
                 .param("cells", empty).param("hash", SheetGridWriter.sha256(bytes))
-                .param("bytes", bytes.length).param("actor", actor).update();
+                .param("bytes", bytes.length).param("dimension", context.dimension()).param("period", context.period())
+                .param("startMonth", context.periodStartMonth()).param("actor", actor).update();
     }
 
     /** The fill-in after the filler's change, or empty when it is not a draft or was changed since it was read. */

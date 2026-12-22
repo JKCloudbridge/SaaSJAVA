@@ -202,6 +202,33 @@ final class RawSheet {
     final List<Place> embeddedAt = new ArrayList<>();
     /** The check boxes that could not be placed in a cell. */
     final List<Place> unplacedBoxes = new ArrayList<>();
+    /**
+     * The defined names of the workbook that point at one cell, one row or one column of this worksheet (L1, ADR-0306).
+     * A name and a place are the organization's text: nothing here is logged.
+     */
+    final List<DefinedName> definedNames = new ArrayList<>();
+
+    /**
+     * One defined name that points at one cell, one row or one column.
+     *
+     * @param name the name as the file spells it
+     * @param kind what it points at
+     * @param row the zero based row of a cell or a row, or -1 for a column
+     * @param column the zero based column of a cell or a column, or -1 for a row
+     */
+    record DefinedName(String name, Kind kind, int row, int column) {
+
+        /** What a defined name points at. */
+        enum Kind {
+            CELL, ROW, COLUMN
+        }
+
+        @Override
+        public String toString() {
+            return "DefinedName[redacted]";
+        }
+    }
+
     /** The visible worksheets of the workbook; empty for a text file. */
     List<Worksheet> worksheets = List.of();
     /** The worksheet this was read from, among the visible ones, or -1 for a text file. */

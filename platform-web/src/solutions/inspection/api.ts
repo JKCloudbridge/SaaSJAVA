@@ -204,3 +204,53 @@ export function useLifecycle(id: string, refresh: number): { state: LifecycleSta
     reload,
   };
 }
+
+// ---- the context, the reporting details of the labels and the Action plan rule (L1, ADR-0306) ----
+
+export type TemplateContextView = components["schemas"]["TemplateContextView"];
+export type TemplateReportingView = components["schemas"]["TemplateReportingView"];
+export type LabelDetailView = components["schemas"]["LabelDetailView"];
+export type ChangeLabelDetailBody = components["schemas"]["ChangeLabelDetailRequest"];
+export type ChangeActionPlanRuleBody = components["schemas"]["ChangeActionPlanRuleRequest"];
+
+/** What identifies one fill-in of the template and how its period is kept; the server says whether the caller may change it. */
+export function getTemplateContext(id: string): Promise<Outcome<TemplateContextView>> {
+  return unwrap(
+    call(() => api.GET("/api/v1/templates/{templateId}/context", { params: { path: { templateId: id }, query: scopeQuery() } })),
+  );
+}
+
+export function setTemplateContext(
+  id: string,
+  body: { dimension: "NONE" | "PLANT"; grain: "NONE" | "MONTH" | "YEAR" },
+): Promise<Outcome<TemplateContextView>> {
+  return unwrap(
+    call(() => api.PUT("/api/v1/templates/{templateId}/context", { params: { path: { templateId: id }, query: scopeQuery() }, body })),
+  );
+}
+
+/** The labels of the revision in use with their reporting details, and the Action plan rule. */
+export function getTemplateReporting(id: string): Promise<Outcome<TemplateReportingView>> {
+  return unwrap(
+    call(() => api.GET("/api/v1/templates/{templateId}/reporting", { params: { path: { templateId: id }, query: scopeQuery() } })),
+  );
+}
+
+export function setLabelDetails(id: string, labelId: string, body: ChangeLabelDetailBody): Promise<Outcome<TemplateReportingView>> {
+  return unwrap(
+    call(() =>
+      api.PUT("/api/v1/templates/{templateId}/labels/{labelId}/details", {
+        params: { path: { templateId: id, labelId }, query: scopeQuery() },
+        body,
+      }),
+    ),
+  );
+}
+
+export function setActionPlanRule(id: string, body: ChangeActionPlanRuleBody): Promise<Outcome<TemplateReportingView>> {
+  return unwrap(
+    call(() =>
+      api.PUT("/api/v1/templates/{templateId}/action-plan-rule", { params: { path: { templateId: id }, query: scopeQuery() }, body }),
+    ),
+  );
+}

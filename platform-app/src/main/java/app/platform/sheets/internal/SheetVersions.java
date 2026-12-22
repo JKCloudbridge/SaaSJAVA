@@ -298,6 +298,11 @@ class SheetVersions {
             changes.refused("save", "shape");
             throw ApiException.validation("grid.dimension", shapeWords);
         }
+        String continuesWords = continuesRefusal(checked.document().labels(), reach);
+        if (continuesWords != null) {
+            changes.refused("save", "continues");
+            throw ApiException.validation("grid.labels", continuesWords);
+        }
         if (inReview && SheetGridWriter.hex(checked.hash()).equals(current.gridHash())
                 && version == current.version()) {
             // Nothing to correct: the same grid is not a correction, and counting it would be a lie (the database
@@ -385,6 +390,28 @@ class SheetVersions {
         if (firstTabs.isEmpty() && (first.dimension() != checked.grid().dimension()
                 || !first.rowsMode().equals(checked.grid().rowsMode().name()))) {
             return "The shape of a sheet is chosen with its first revision and cannot change.";
+        }
+        return null;
+    }
+
+    /**
+     * The words of the refusal when a label continues one that no revision in use ever had, or null (L1, ADR-0306).
+     * The validator has already said that a label does not continue one that is still in the document and that no two
+     * continue the same; only the earlier revisions can say what was there. The words name no label.
+     */
+    private String continuesRefusal(SheetLabels labels, SheetOwners.Reach reach) {
+        if (labels.labels().stream().noneMatch(label -> label.continues() != null)) {
+            return null;
+        }
+        return continuesRefusal(labels, store.labelIdsInUse(reach.object(), reach.id()));
+    }
+
+    /** The same rule over the identifiers the earlier revisions had: pure, so it is tested without a database. */
+    static String continuesRefusal(SheetLabels labels, java.util.Set<String> before) {
+        for (SheetLabels.Label label : labels.labels()) {
+            if (label.continues() != null && !before.contains(label.continues())) {
+                return "A label can continue only a label of an earlier revision that was in use.";
+            }
         }
         return null;
     }

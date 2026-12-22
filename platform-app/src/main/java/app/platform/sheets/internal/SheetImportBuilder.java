@@ -177,6 +177,8 @@ final class SheetImportBuilder {
     }
 
     private static final int MOST_PLACES = 100;
+    /** The most labels the defined names of a workbook make (the template's own limit judges again on save). */
+    private static final int MOST_LABELS = 300;
     private static final int MOST_CONDITIONS = 50;
     private static final int MOST_FREEZE_ROWS = 50;
     private static final int MOST_FREEZE_COLUMNS = 20;
@@ -201,7 +203,7 @@ final class SheetImportBuilder {
         Frame frame = frame(raw, options.dimension(), options.rowsMode(), options.firstRowLabels());
         FormulaImport.Result formulas = FormulaImport.convert(raw, frame.dimension2, frame.bodyStart, frame.maxRow,
                 frame.columns, frame.rowIds, frame.covered, formulaLimits);
-        return complete(frame, formulas, SHEET_KEY);
+        return complete(frame, formulas, SHEET_KEY, new HashSet<>());
     }
 
     /**
@@ -225,8 +227,13 @@ final class SheetImportBuilder {
         }
         List<FormulaImport.Result> formulas = FormulaImport.convertAll(units, formulaLimits);
         List<Built> built = new ArrayList<>();
+        // The names of the labels are the template's, so two worksheets cannot both make one of the same name.
+        Set<String> labelNames = new HashSet<>();
+        List<SheetLabels.Label> labels = new ArrayList<>();
         for (int i = 0; i < frames.size(); i++) {
-            built.add(complete(frames.get(i), formulas.get(i), sources.get(i).key()));
+            Built one = complete(frames.get(i), formulas.get(i), sources.get(i).key(), labelNames);
+            built.add(one);
+            labels.addAll(one.document().labels().labels());
         }
         // A title that another sheet's key spells would make two sheets of one name: the sheet is shown by its key.
         Set<String> keys = new HashSet<>();
@@ -258,7 +265,8 @@ final class SheetImportBuilder {
         Report report = new Report(columns, rows, merged, notes.entries(), first.firstRowLabels(),
                 first.firstRowIsTitle(), first.worksheets(), -1, first.embeddedFilePlaces(),
                 first.unplacedBoxPlaces(), first.firstBodyRow(), reports);
-        return new BuiltBook(new SheetDocument(tabs), report);
+        return new BuiltBook(new SheetDocument(tabs, labels.isEmpty() ? SheetLabels.NONE
+                : new SheetLabels(labels, List.of())), report);
     }
 
     /**
@@ -340,7 +348,7 @@ final class SheetImportBuilder {
         return f;
     }
 
-    private Built complete(Frame f, FormulaImport.Result formulas, String key) {
+    private Built complete(Frame f, FormulaImport.Result formulas, String key, Set<String> labelNames) {
         RawSheet raw = f.raw;
         ImportNote.Counts notes = raw.notes;
         boolean dimension2 = f.dimension2;
@@ -387,7 +395,7 @@ final class SheetImportBuilder {
         List<RawSheet.Place> filesNotPlaced = new ArrayList<>();
         Context context = new Context(raw, f.bodyStart, f.maxRow, f.maxColumn, rowIds, columns, cells, dimension2,
                 formulas, f.accepted, unplaced, new HashSet<>(), filesNotPlaced, key);
-        SheetDocument document = new SheetDocument(List.of(sheet(context, grid)));
+        SheetDocument document = new SheetDocument(List.of(sheet(context, grid)), nameLabels(f, key, notes, labelNames, cells));
         // A cell that became a Yes/No cell with a reason no longer holds its text: the body is the document's.
         grid = document.sheets().get(0).body();
         return new Built(grid, document, new Report(columns.size(), f.lines.size(), f.merges.size(), notes.entries(),
@@ -395,6 +403,79 @@ final class SheetImportBuilder {
                 dimension2 ? bodyStart : -1, List.of(new TabReport(key, raw.title, Math.max(0, raw.worksheet),
                         f.options.dimension(), columns.size(), f.lines.size(), f.merges.size(), f.labels, f.title,
                         firstPlaces(filesNotPlaced), firstPlaces(unplaced), dimension2 ? bodyStart : -1))));
+    }
+
+    /**
+     * The labels the defined names of a worksheet make (L1, ADR-0306): a name that points at one cell of the table
+     * is a cell label, a name that points at a whole column of a sheet where the filler adds the rows is a list
+     * label. A row or a column of a sheet that names its rows would be a series, which needs its months or its
+     * names, so it is left out and counted. Every other name is counted by the reason it was not used, and
+     * nothing is made twice: a name or a cell another label has is left out. The server's validator judges what is
+     * made, as it judges every label; nothing a name says is written to a log.
+     *
+     * @param names the names of the labels made so far in the template, which this adds to
+     */
+    private SheetLabels nameLabels(Frame f, String key, ImportNote.Counts notes, Set<String> names,
+            Map<String, Cell> cells) {
+        List<SheetLabels.Label> made = new ArrayList<>();
+        Set<String> places = new HashSet<>();
+        for (RawSheet.DefinedName defined : f.raw.definedNames) {
+            String name = labelName(defined.name());
+            if (name == null) {
+                notes.add(ImportNote.NAMES_UNUSABLE);
+                continue;
+            }
+            SheetLabels.Label label;
+            String place;
+            if (defined.kind() == RawSheet.DefinedName.Kind.ROW
+                    || (defined.kind() == RawSheet.DefinedName.Kind.COLUMN && f.dimension2)) {
+                notes.add(ImportNote.NAMES_OF_LINES);
+                continue;
+            }
+            if (defined.kind() == RawSheet.DefinedName.Kind.CELL) {
+                int row = defined.row() - f.bodyStart;
+                if (!f.dimension2 || row < 0 || row >= f.rowIds.size() || defined.column() >= f.columns.size()) {
+                    notes.add(ImportNote.NAMES_OUTSIDE);
+                    continue;
+                }
+                String column = f.columns.get(defined.column()).id();
+                place = f.rowIds.get(row) + ":" + column;
+                Cell held = cells.get(place);
+                if (held != null && held.value() != null) {
+                    notes.add(ImportNote.NAMES_ON_TEXT);
+                    continue;
+                }
+                label = new SheetLabels.Label(BlankGrids.identifier("lbl"), name, defined.name(),
+                        SheetLabels.Kind.CELL, key, f.rowIds.get(row), column, null, null, null, null);
+            } else {
+                if (defined.column() >= f.columns.size()) {
+                    notes.add(ImportNote.NAMES_OUTSIDE);
+                    continue;
+                }
+                String column = f.columns.get(defined.column()).id();
+                place = "column:" + column;
+                label = new SheetLabels.Label(BlankGrids.identifier("lbl"), name, defined.name(),
+                        SheetLabels.Kind.LIST, key, null, column, null, null, null, null);
+            }
+            if (names.size() >= MOST_LABELS) {
+                notes.add(ImportNote.NAMES_OVER_LIMIT);
+                continue;
+            }
+            if (names.contains(name) || !places.add(place)) {
+                notes.add(ImportNote.NAMES_TAKEN);
+                continue;
+            }
+            names.add(name);
+            made.add(label);
+        }
+        notes.add(ImportNote.LABELS_MADE, made.size());
+        return made.isEmpty() ? SheetLabels.NONE : new SheetLabels(made, List.of());
+    }
+
+    /** A defined name as a label's name, or null when it cannot be one: lower case, digits and underscores. */
+    static String labelName(String defined) {
+        String name = defined.toLowerCase(java.util.Locale.ROOT).replace('.', '_');
+        return name.matches("[a-z][a-z0-9_]{0,39}") ? name : null;
     }
 
     private static List<RawSheet.Place> firstPlaces(List<RawSheet.Place> places) {
@@ -485,8 +566,7 @@ final class SheetImportBuilder {
         for (int c = 0; c < count; c++) {
             RawSheet.Cell label = labelRow == null ? null : labelRow.get(c);
             String text = label == null ? "Column " + (c + 1) : label.text().strip();
-            columns.add(new Column(BlankGrids.identifier("c"), text, ColumnType.TEXT, false, null, null, widths[c],
-                    false));
+            columns.add(new Column(BlankGrids.identifier("c"), text, ColumnType.TEXT, false, null, null, widths[c]));
         }
         return columns;
     }

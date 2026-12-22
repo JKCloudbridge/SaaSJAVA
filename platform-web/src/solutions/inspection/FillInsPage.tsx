@@ -199,7 +199,12 @@ export function FillInsList({ templateId: given, embedded = false }: { templateI
         ...(ready?.rows.some((row) => row.plant || row.period)
           ? [
               { key: "plant", header: "Plant", cell: (row: FillInRow) => row.plantLabel || row.plant || "—" },
-              { key: "period", header: "Month", cell: (row: FillInRow) => row.period || "—", sort: (row: FillInRow) => row.period ?? "" },
+              {
+                key: "period",
+                header: ready?.rows.some((row) => row.period?.startsWith("FY")) ? "Period" : "Month",
+                cell: (row: FillInRow) => row.periodLabel || row.period || "—",
+                sort: (row: FillInRow) => row.period ?? "",
+              },
             ]
           : []),
         { key: "rows", header: "Rows", cell: (row) => String(row.rowCount), kind: "muted" },

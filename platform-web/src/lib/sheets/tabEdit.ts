@@ -48,12 +48,18 @@ function wireOf(doc: GridDoc): Wire[] {
  * The document for these tabs, in this order, with the editor on the tab named. The order is remembered in `sheet.order`
  * and put back when the document is written, so the tab the editor holds first never moves another.
  */
-function docOf(wire: readonly Wire[], focus: string): GridDoc {
+function docOf(wire: readonly Wire[], focus: string, from: GridDoc): GridDoc {
   const target = wire.find((one) => keyOf(one) === focus) ?? wire[0];
   if (!target) {
     throw new Error("A document has at least one sheet");
   }
-  const focused = fromApi({ formatVersion: 2, sheets: [target, ...wire.filter((one) => one !== target)] });
+  // The labels belong to the whole document, not to a sheet: they are carried over as they were (L1, ADR-0306).
+  const focused = fromApi({
+    formatVersion: 2,
+    sheets: [target, ...wire.filter((one) => one !== target)],
+    labels: from.sheet.labels,
+    labelSets: from.sheet.labelSets,
+  });
   return wire.length > 1 ? { ...focused, sheet: { ...focused.sheet, order: wire.map(keyOf) } } : focused;
 }
 
@@ -160,7 +166,7 @@ export function addTab(
     return fail(problem);
   }
   const key = nextTabKey(doc, request.used);
-  return { ok: true, doc: docOf([...wire, blankTab(key, title, request.shape, limits)], doc.sheet.key), open: key };
+  return { ok: true, doc: docOf([...wire, blankTab(key, title, request.shape, limits)], doc.sheet.key, doc), open: key };
 }
 
 /** Changes the title of a tab. The key never changes, so no formula, report column or place of a request is touched. */
@@ -178,7 +184,7 @@ export function renameTab(doc: GridDoc, key: string, title: string): TabOutcome 
   if (problem) {
     return fail(problem);
   }
-  return { ok: true, doc: docOf(wire.map((one) => (one === target ? { ...one, title: text } : one)), doc.sheet.key), open: doc.sheet.key };
+  return { ok: true, doc: docOf(wire.map((one) => (one === target ? { ...one, title: text } : one)), doc.sheet.key, doc), open: doc.sheet.key };
 }
 
 /** Moves a tab one place earlier (-1) or later (1) in the order the template stores. The order is part of the hash. */
@@ -197,12 +203,12 @@ export function moveTab(doc: GridDoc, key: string, delta: -1 | 1): TabOutcome {
   if (one) {
     moved.splice(to, 0, one);
   }
-  return { ok: true, doc: docOf(moved, doc.sheet.key), open: doc.sheet.key };
+  return { ok: true, doc: docOf(moved, doc.sheet.key, doc), open: doc.sheet.key };
 }
 
 /**
  * Marks a tab as information only (nothing in it is filled in), or as filled in again. Whether the tab may be information
- * is the server's to say at save: it refuses stated input cells, a score cell and a reportable column.
+ * is the server's to say at save: it refuses stated input cells and a score cell.
  */
 export function setTabInformation(doc: GridDoc, key: string, information: boolean): TabOutcome {
   const wire = wireOf(doc);
@@ -216,7 +222,7 @@ export function setTabInformation(doc: GridDoc, key: string, information: boolea
   if (information) {
     changed.fillable = false;
   }
-  return { ok: true, doc: docOf(wire.map((one) => (one === target ? changed : one)), doc.sheet.key), open: doc.sheet.key };
+  return { ok: true, doc: docOf(wire.map((one) => (one === target ? changed : one)), doc.sheet.key, doc), open: doc.sheet.key };
 }
 
 /** Every `@{...}` reference of a stored formula names its tab in the fourth part. */
@@ -255,7 +261,7 @@ export function removalSummary(doc: GridDoc, key: string): string {
 
 /**
  * Takes a tab out of the draft. Refused, with the reason, for the last tab, for a tab that holds the score, for a tab with
- * a reportable column, and for a tab that a formula of another tab reads (the server refuses the last of these at save
+ * for a tab that labels point into, and for a tab that a formula of another tab reads (the server refuses the last of these at save
  * too, as `formula_unknown_sheet`). The tab stays in the revisions that already have it. When the open tab is the one removed, the one
  * after it (else the one before) is open afterwards.
  */
@@ -272,9 +278,8 @@ export function removeTab(doc: GridDoc, key: string): TabOutcome {
   if (typeof target.score === "string") {
     return fail("This sheet holds the score of the template. Take the mark off its cell first.");
   }
-  const columns = Array.isArray(target.columns) ? (target.columns as Wire[]) : [];
-  if (columns.some((column) => column.reportable === true)) {
-    return fail("Some columns of this sheet are reportable. Turn that off for each of them first.");
+  if ((doc.sheet.labels ?? []).some((label) => (label as Wire).sheet === key)) {
+    return fail("Labels point into this sheet. Delete those labels first.");
   }
   if (wire.some((one) => one !== target && formulasOf(one).some((formula) => readsSheet(formula, key)))) {
     return fail("A formula on another sheet reads this sheet. Change or remove that formula first.");
@@ -282,7 +287,7 @@ export function removeTab(doc: GridDoc, key: string): TabOutcome {
   const left = wire.filter((one) => one !== target);
   const next = left[Math.min(at, left.length - 1)];
   const open = doc.sheet.key === key ? keyOf(next ?? target) : doc.sheet.key;
-  return { ok: true, doc: docOf(left, open), open };
+  return { ok: true, doc: docOf(left, open, doc), open };
 }
 
 /**

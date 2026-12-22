@@ -6,7 +6,8 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
 /**
- * The claim of one fill-in for a document, a plant and a month (MC2A, ADR-0260): the rows of
+ * The claim of one fill-in for a document and its context, a plant and a period (MC2A, ADR-0260; generalised in L1,
+ * ADR-0306: the plant or the period may be empty, and a period is a month or a financial year): the rows of
  * {@code inspection_fill_period}, which no other class names (a test scans the sources). The application looks first
  * and says in words that the month is taken; the unique index of the table is the backstop for two requests that
  * look at the same moment, and its violation is turned into the same words by {@link FillIns}. Nothing a row holds
@@ -23,17 +24,20 @@ class FillPeriodStore {
         this.contexts = contexts;
     }
 
-    /** Whether a fill-in already exists for the document, the plant and the month. */
+    /**
+     * Whether a fill-in already exists for the document and its context: the plant and the period, either of which
+     * may be null for a context that has no plant or no period (L1, ADR-0306).
+     */
     boolean taken(UUID templateId, String plant, String period) {
         return jdbc.sql("select exists (select 1 from inspection_fill_period where tenant_id = :tenant "
-                        + "and template_id = :template and plant = :plant and period = :period "
-                        + "and deleted_at is null)")
+                        + "and template_id = :template and plant is not distinct from cast(:plant as text) "
+                        + "and period is not distinct from cast(:period as text) and deleted_at is null)")
                 .param("tenant", tenant()).param("template", templateId).param("plant", plant)
                 .param("period", period).query(Boolean.class).single();
     }
 
     /**
-     * Writes the claim in the transaction that makes the fill-in.
+     * Writes the claim in the transaction that makes the fill-in; the plant or the period may be null, not both.
      *
      * @throws org.springframework.dao.DuplicateKeyException when another fill-in holds the month (the caller turns it
      *         into its own words and the whole transaction is undone)

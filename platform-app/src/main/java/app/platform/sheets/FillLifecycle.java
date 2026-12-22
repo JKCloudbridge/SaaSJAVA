@@ -34,7 +34,20 @@ public interface FillLifecycle {
      * @param actor the person who starts it
      * @throws FillRefusal {@code NOT_IN_USE} when that version is not the one in use, {@code ALREADY_STARTED}
      */
-    void start(String fillObject, UUID fillId, String ownerObject, UUID ownerId, int versionNo, UUID actor);
+    default void start(String fillObject, UUID fillId, String ownerObject, UUID ownerId, int versionNo, UUID actor) {
+        start(fillObject, fillId, ownerObject, ownerId, versionNo, FillContext.NONE, actor);
+    }
+
+    /**
+     * Starts a fill-in with its context (L1, ADR-0306): the value of the one dimension that identifies it and the
+     * period it is for. Both are written once and the database never lets them change; every value kept for a report is
+     * copied with them.
+     *
+     * @param context the dimension and the period, or {@link FillContext#NONE}
+     * @see #start(String, UUID, String, UUID, int, UUID)
+     */
+    void start(String fillObject, UUID fillId, String ownerObject, UUID ownerId, int versionNo, FillContext context,
+            UUID actor);
 
     /**
      * The fill-in goes to review under the request: the cells are checked against the version it is pinned to
@@ -94,6 +107,16 @@ public interface FillLifecycle {
     Score scoreOf(String fillObject, UUID fillId);
 
     /**
+     * The score of a fill-in read from a cell label instead of the marker (L1, ADR-0306): the answer of the cell the
+     * label names, from the cells as they are now, with the same units and bounds as {@link #scoreOf}. A label that the
+     * pinned version does not have or that is not a cell label is "not marked"; an answer that is not a number a person
+     * can rely on is "not calculated".
+     *
+     * @param labelId the permanent identifier of a cell label
+     */
+    Score scoreOfLabel(String fillObject, UUID fillId, String labelId);
+
+    /**
      * What {@link #scoreOf} found.
      *
      * @param state whether the sheet marks a score, and whether it could be calculated
@@ -145,6 +168,18 @@ public interface FillLifecycle {
      * @return a summary for each header that has a fill-in, by header; one without is not in the map
      */
     Map<UUID, Summary> summaries(String fillObject, Collection<UUID> fillIds);
+
+    /**
+     * The context (dimension, period and the first month of the financial year) each of these fill-ins was started
+     * with, in one statement (L1, ADR-0306). A fill-in that has neither a dimension nor a period is not in the map.
+     */
+    Map<UUID, FillContext> contexts(String fillObject, Collection<UUID> fillIds);
+
+    /**
+     * Whether any fill-in was ever started on the sheet of this owner, whatever its status or version. The template
+     * cluster uses it to know that a template's context is fixed (L1, ADR-0306).
+     */
+    boolean anyStarted(String ownerObject, UUID ownerId);
 
     /**
      * The fill-ins of an object that were last sent in a period, oldest first, without reading a cells document

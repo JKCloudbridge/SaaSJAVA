@@ -59,9 +59,6 @@ function column(raw: unknown): GridColumn | null {
   if (source.required === true) {
     out.required = true;
   }
-  if (source.reportable === true) {
-    out.reportable = true;
-  }
   const given = scalar(source.default);
   if (given !== null && given !== "") {
     out.default = given;
@@ -174,6 +171,10 @@ function fromTwo(source: Record<string, unknown>): GridDoc {
   if (Object.keys(asRecord(first.inputs)).length > 0) sheet.inputs = asRecord(first.inputs);
   const conditions = asList(first.conditions).map(asRecord).filter((one) => Object.keys(one).length > 0);
   if (conditions.length > 0) sheet.conditions = conditions;
+  const labels = asList(source.labels);
+  if (labels.length > 0) sheet.labels = labels;
+  const labelSets = asList(source.labelSets);
+  if (labelSets.length > 0) sheet.labelSets = labelSets;
   if (sheets.length > 1) {
     sheet.otherSheets = sheets.slice(1);
     const keys = sheets.map((one) => text(asRecord(one).key));
@@ -231,6 +232,9 @@ export function toApi(doc: GridDoc): TwoDocument {
 export interface TwoDocument {
   formatVersion: 2;
   sheets: Record<string, unknown>[];
+  /** The labels and their sets (L1), parts of the whole document; absent when it has none. */
+  labels?: unknown[];
+  labelSets?: unknown[];
 }
 
 /**
@@ -306,7 +310,13 @@ function toTwo(body: GridDoc, sheet: SheetExtras): TwoDocument {
     cells,
     merges: body.merges,
   });
-  return { formatVersion: 2, sheets: inOrder([out, ...(sheet.otherSheets ?? []).map(asRecord)], sheet.order) };
+  const document: TwoDocument = {
+    formatVersion: 2,
+    sheets: inOrder([out, ...(sheet.otherSheets ?? []).map(asRecord)], sheet.order),
+  };
+  if (sheet.labels && sheet.labels.length > 0) document.labels = sheet.labels;
+  if (sheet.labelSets && sheet.labelSets.length > 0) document.labelSets = sheet.labelSets;
+  return document;
 }
 
 /**

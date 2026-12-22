@@ -1,5 +1,10 @@
 package app.platform.inspection.internal;
 
+import app.platform.inspection.internal.TemplateContextViews.ChangeContextRequest;
+import app.platform.inspection.internal.TemplateContextViews.TemplateContextView;
+import app.platform.inspection.internal.TemplateReportingViews.ChangeActionPlanRuleRequest;
+import app.platform.inspection.internal.TemplateReportingViews.ChangeLabelDetailRequest;
+import app.platform.inspection.internal.TemplateReportingViews.TemplateReportingView;
 import app.platform.inspection.internal.TemplateViews.AudienceOptionsView;
 import app.platform.inspection.internal.TemplateViews.PublishTemplateRequest;
 import app.platform.inspection.internal.TemplateViews.TemplateLifecycleView;
@@ -57,9 +62,14 @@ class TemplateController {
     private final TemplateDownloads downloads;
     private final TemplateNumbering numbering;
     private final RecordSets sets;
+    private final TemplateContexts templateContexts;
+    private final TemplateReporting reporting;
 
     TemplateController(TemplateList list, TemplatePublishing publishing, TemplateDownloads downloads,
-            TemplateNumbering numbering, RecordSets sets) {
+            TemplateNumbering numbering, RecordSets sets, TemplateContexts templateContexts,
+            TemplateReporting reporting) {
+        this.reporting = reporting;
+        this.templateContexts = templateContexts;
         this.sets = sets;
         this.numbering = numbering;
         this.list = list;
@@ -192,6 +202,79 @@ class TemplateController {
             @RequestParam @Parameter(description = APPLICATION) String application,
             @Valid @RequestBody SheetOptionsRequest request) {
         return ApiResponse.of(publishing.setOptions(sets.require(application), templateId, request));
+    }
+
+    @GetMapping(BASE + "/{templateId}/context")
+    @Operation(
+            operationId = "getTemplateContext",
+            summary = "The context of a template: what identifies one fill-in of it and its period",
+            description = "dimension (NONE or PLANT) and grain (NONE, MONTH or YEAR) say how a fill-in of the "
+                    + "template is identified and for which period; fromApplication says the template still has the "
+                    + "default of its application; locked says the first fill-in was started, so the context never "
+                    + "changes. canChange is true for a person who may change the template while it is not locked. "
+                    + SEES)
+    ApiResponse<TemplateContextView> context(@PathVariable UUID templateId,
+            @RequestParam @Parameter(description = APPLICATION) String application) {
+        return ApiResponse.of(templateContexts.view(sets.require(application), templateId));
+    }
+
+    @PutMapping(BASE + "/{templateId}/context")
+    @Operation(
+            operationId = "setTemplateContext",
+            summary = "Set the context of a template",
+            description = "Needs the right to change the template. FORBIDDEN, in fixed words, without it. CONFLICT "
+                    + "once a fill-in exists on the template (the context is fixed for good). Audited by the "
+                    + "template's identifier and the two words, never by a name. " + SEES)
+    ApiResponse<TemplateContextView> setContext(@PathVariable UUID templateId,
+            @RequestParam @Parameter(description = APPLICATION) String application,
+            @Valid @RequestBody ChangeContextRequest request) {
+        return ApiResponse.of(templateContexts.change(sets.require(application), templateId, request));
+    }
+
+    @GetMapping(BASE + "/{templateId}/reporting")
+    @Operation(
+            operationId = "getTemplateReporting",
+            summary = "The labels of a template with their reporting details, and its Action plan rule",
+            description = "The labels of the revision in use with what the template says about each for a report "
+                    + "(unit, how to total, which way is better, a target label, two thresholds), and the Action plan "
+                    + "rule: chosen is false for a template that keeps the sheet's score marker and the "
+                    + "application's limit. The details and the rule belong to the template, not to a revision. "
+                    + "canChange is true for a person who may change the template. " + SEES)
+    ApiResponse<TemplateReportingView> reporting(@PathVariable UUID templateId,
+            @RequestParam @Parameter(description = APPLICATION) String application) {
+        return ApiResponse.of(reporting.view(sets.require(application), templateId));
+    }
+
+    @PutMapping(BASE + "/{templateId}/labels/{labelId}/details")
+    @Operation(
+            operationId = "setTemplateLabelDetails",
+            summary = "Set the reporting details of one label of a template",
+            description = "Needs the right to change the template (FORBIDDEN otherwise). The label is one the template "
+                    + "had in a revision that was in use (NOT_FOUND otherwise). Every part may be left out and a "
+                    + "part left out is cleared. No new revision is made. Audited by the template's and the "
+                    + "label's identifiers and the number of parts set, never by a value. " + SEES)
+    ApiResponse<TemplateReportingView> setLabelDetails(@PathVariable UUID templateId,
+            @PathVariable @jakarta.validation.constraints.Pattern(regexp = "[a-z][a-z0-9]{7,19}") String labelId,
+            @RequestParam @Parameter(description = APPLICATION) String application,
+            @Valid @RequestBody ChangeLabelDetailRequest request) {
+        return ApiResponse.of(reporting.changeDetail(sets.require(application), templateId, labelId, request));
+    }
+
+    @PutMapping(BASE + "/{templateId}/action-plan-rule")
+    @Operation(
+            operationId = "setTemplateActionPlanRule",
+            summary = "Set the Action plan rule of a template",
+            description = "Needs the right to change the template (FORBIDDEN otherwise). enabled false switches the "
+                    + "rule off: no score and no result are written for the template. enabled true with a labelId "
+                    + "uses that cell label of the revision in use as the score (VALIDATION_ERROR for any other); "
+                    + "without one the sheet's score marker is used. limit is the template's own limit in percent "
+                    + "points, left out for the application's. actionTemplateId names the Action plan form, a "
+                    + "document of the same application the caller can read. Audited by identifiers and yes or no "
+                    + "values, never by a label, a limit or a document. " + SEES)
+    ApiResponse<TemplateReportingView> setActionPlanRule(@PathVariable UUID templateId,
+            @RequestParam @Parameter(description = APPLICATION) String application,
+            @Valid @RequestBody ChangeActionPlanRuleRequest request) {
+        return ApiResponse.of(reporting.changeRule(sets.require(application), templateId, request));
     }
 
     @GetMapping(BASE + "/{templateId}/download")

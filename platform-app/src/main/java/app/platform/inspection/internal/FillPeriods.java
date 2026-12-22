@@ -53,4 +53,14 @@ class FillPeriods {
     boolean inTheFuture(YearMonth month) {
         return month.isAfter(YearMonth.now(clock.withZone(ZoneOffset.UTC)));
     }
+
+    /** The financial year of the clock's month for an organization whose year starts in the month given (L1). */
+    String currentYear(int startMonth) {
+        return FinancialYears.key(FinancialYears.yearOf(YearMonth.now(clock.withZone(ZoneOffset.UTC)), startMonth));
+    }
+
+    /** Whether the financial year has not begun yet. */
+    boolean yearInTheFuture(int startYear, int startMonth) {
+        return FinancialYears.hasNotBegun(startYear, startMonth, YearMonth.now(clock.withZone(ZoneOffset.UTC)));
+    }
 }

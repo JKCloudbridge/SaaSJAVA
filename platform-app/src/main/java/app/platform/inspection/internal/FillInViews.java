@@ -29,9 +29,17 @@ public final class FillInViews {
      *        is in use
      * @param activeVersion the version a fill-in started now would be made on, or 0 when none is in use
      * @param reason why not, in words for a person, or null when canStart is true. Never a name
+     * @param monthly whether the template's context asks for a plant or a period at all (L1, ADR-0306)
+     * @param plants the plants the caller may start a fill-in for; empty when the context asks for none
+     * @param currentPeriod the period a start with no choice would be made for: this month, or this financial year as
+     *        {@code FY<year>}; null when the context has no period
+     * @param dimension {@code NONE} or {@code PLANT}
+     * @param grain {@code NONE}, {@code MONTH} or {@code YEAR}
+     * @param currentPeriodLabel what people read for the current period ({@code 2026-27} for a financial year)
      */
     public record FillInOptionsView(@NotNull Boolean canStart, @NotNull Integer activeVersion, String reason,
-            @NotNull Boolean monthly, @NotNull List<FillInPlantChoice> plants, String currentPeriod) {
+            @NotNull Boolean monthly, @NotNull List<FillInPlantChoice> plants, String currentPeriod,
+            @NotNull String dimension, @NotNull String grain, String currentPeriodLabel) {
     }
 
     /**
@@ -48,11 +56,12 @@ public final class FillInViews {
      * their plant, and the month is this month. An application that does not ask for monthly fill-ins refuses both.
      *
      * @param plant the plant's code
-     * @param period the month as {@code YYYY-MM}; not a month that has not begun
+     * @param period the month as {@code YYYY-MM}, or the financial year as {@code FY<year>} (named by the calendar
+     *        year it starts in); not a period that has not begun
      */
     public record StartFillInRequest(
             @Pattern(regexp = "[A-Za-z0-9_-]{1,10}") String plant,
-            @Pattern(regexp = "[0-9]{4}-[0-9]{2}") String period) {
+            @Pattern(regexp = "([0-9]{4}-[0-9]{2}|FY[0-9]{4})") String period) {
 
         /** Prints nothing: the plant and the month are the organization's text and requests are logged. */
         @Override
@@ -101,7 +110,8 @@ public final class FillInViews {
      * @param templateNumber the stored number when the caller may read it, otherwise null (FA6B)
      * @param plant the plant code of a monthly fill-in, or null (MC2A, ADR-0260)
      * @param plantLabel what people read for the plant, or null
-     * @param period the month of a monthly fill-in as {@code YYYY-MM}, or null
+     * @param period the month of a monthly fill-in as {@code YYYY-MM}, its financial year as {@code FY<year>}, or null
+     * @param periodLabel what people read for the period: the month as it is, a financial year as {@code 2026-27}
      * @param score the score the sheet calculated at the last approval, in percent points with two decimals, or null
      *        when the fill-in has none (MC2B, ADR-0261)
      * @param result {@code PASS}, or {@code ACTION_PLAN} when the score is below the limit, or null
@@ -110,8 +120,8 @@ public final class FillInViews {
     public record FillInRow(@NotNull UUID fillId, @NotNull UUID templateId, String name, @NotNull String status,
             @NotNull Integer versionNo, @NotNull Boolean versionInUse, @NotNull Integer rowCount, String filledBy,
             @NotNull Instant createdAt, @NotNull Instant updatedAt, Instant submittedAt, Instant archivedAt,
-            String templateNumber, String plant, String plantLabel, String period, String score, String result,
-            UUID answers) {
+            String templateNumber, String plant, String plantLabel, String period, String periodLabel, String score,
+            String result, UUID answers) {
     }
 
     /**

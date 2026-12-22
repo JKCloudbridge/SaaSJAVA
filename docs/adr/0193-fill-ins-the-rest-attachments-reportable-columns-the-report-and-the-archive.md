@@ -40,3 +40,7 @@ A notice to the filler when a fill-in is returned (the approval engine's own not
 - New: V070 (`sheet_fill_value`), V071 (archive pointer, replaced guard function, index); `FillReports` (sheets), `RecordFileRules` and `RecordFileRefusal` (shared kernel); `FillReport` and `FillFileRules` (inspection); the endpoints `GET /api/v1/fill-ins/report/columns` and `POST /api/v1/fill-ins/report`; `archivedAt` on the fill-in summary, the list rows and `FillLifecycle.Summary` (plus `startedBy`); settings `platform.sheets.archive.*`; the page key `fill-in-report` and the "Report" entry of the application.
 - ADR-0173 section 6: built as far as the typed projection (item 4) and the archive (item 3); partitions (item 2) deliberately not; the shape (item 1) kept as B.
 - No change to a template or a version; no module edge was added (`inspection` already depends on `sheets`; `data` gets the file-rule seam from the shared kernel).
+
+## Note (L1, ADR-0306)
+
+The reportable flag is replaced by list-column labels: the Report page lists the columns that carry a label of the kind list. `sheet_fill_value` was widened (label, part, period, point, the fill-in's context) and is written in the same transactions as before; old rows without a label are ignored. Who may see a value is unchanged: only through the fill-in's header.

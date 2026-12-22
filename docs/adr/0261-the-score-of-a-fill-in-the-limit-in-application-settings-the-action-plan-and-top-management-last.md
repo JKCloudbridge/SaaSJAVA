@@ -162,3 +162,7 @@ decision is shown as **Submit** (Return instead of Reject) on a fill-in made for
 - Nothing in the engine or the hook names a step: a process with a later step still works, its last step simply no longer waits for the Action plan.
 - The dashboard (ADR-0262 note of the same day) shows the Action plans owed, so a low score with no Action plan is seen rather than blocked.
 - Level 5 (top management) takes no part in the review; it reads through the Observer policy.
+
+## Note (L1, ADR-0306)
+
+The score may now be a cell label, and the rule a template's own (`inspection_action_plan_rule`): on or off, the label, a limit of its own or the application's. A template with no row keeps the marker and the application's limit exactly as above; a template that switched the rule off writes no score and no result. `FillScores` is still the only place that compares a score with a limit. The header fields `score` and `result` stay until R4.

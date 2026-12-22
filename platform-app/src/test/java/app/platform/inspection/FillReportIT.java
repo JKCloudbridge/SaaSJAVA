@@ -27,13 +27,18 @@ class FillReportIT extends FillSupport {
 
     private static final String REPORT = FILL_INS + "/report";
 
-    /** A new version of the template in which the number, list and yes or no columns are reportable, in use. */
+    /** A new version of the template in which the number, list and yes or no columns have a list label, in use. */
     private static int reportableVersion(World world) {
-        String grid = sheet(2, "FIXED_AND_REPEATABLE")
-                .replace("\"type\":\"number\"", "\"type\":\"number\",\"reportable\":true")
-                .replace("\"type\":\"boolean\"", "\"type\":\"boolean\",\"reportable\":true")
-                .replace("\"type\":\"picklist\"", "\"type\":\"picklist\",\"reportable\":true");
+        String grid = sheet(2, "FIXED_AND_REPEATABLE");
+        String labels = ",\"labels\":[" + listLabel("lbl00001", "number", "n") + ","
+                + listLabel("lbl00002", "choice", "p") + "," + listLabel("lbl00003", "done", "b") + "]";
+        grid = grid.substring(0, grid.lastIndexOf('}')) + labels + "}";
         return NextRevision.inUse(world.setting(), world.author().browser(), world.approver(), world.template(), grid);
+    }
+
+    private static String listLabel(String id, String name, String column) {
+        return "{\"id\":\"" + id + "\",\"name\":\"" + name + "\",\"display\":\"" + name
+                + "\",\"kind\":\"list\",\"sheet\":\"main\",\"column\":\"" + column + "\"}";
     }
 
     private static Response report(TestBrowser browser, World world, String column, String operator, String body) {

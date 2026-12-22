@@ -139,7 +139,7 @@ export function startActionPlan(fillId: string): Promise<Outcome<FillInStarted>>
   return unwrap(call(() => api.POST("/api/v1/fill-ins/{fillId}/action-plan", { params: { path: { fillId }, query: scopeQuery() } })));
 }
 
-/** The columns the author of a version flagged reportable (the version in use when none is named). */
+/** The list columns the author of a version gave a label (the version in use when none is named). */
 export function getReportColumns(templateId: string, versionNo?: number): Promise<Outcome<ReportColumns>> {
   return unwrap(
     call(() => api.GET("/api/v1/fill-ins/report/columns", { params: { query: { ...scopeQuery(), templateId, versionNo } } })),
@@ -147,7 +147,7 @@ export function getReportColumns(templateId: string, versionNo?: number): Promis
 }
 
 /**
- * One page of the fill-ins the member may see that hold a value in a reportable column (FF2, ADR-0193). The value goes in
+ * One page of the fill-ins the member may see that hold a value in a labelled list column (L1, ADR-0306). The value goes in
  * the body, never in the address: it is text of the organization.
  */
 export function runReport(request: ReportRequest): Promise<Outcome<FillInPage>> {

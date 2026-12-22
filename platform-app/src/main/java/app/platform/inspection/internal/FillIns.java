@@ -29,6 +29,7 @@ import app.platform.sharedkernel.audit.AuditOutcome;
 import app.platform.sharedkernel.audit.AuditRecord;
 import app.platform.sharedkernel.audit.AuditRecorder;
 import app.platform.sharedkernel.directory.ReferenceLabels;
+import app.platform.sheets.FillContext;
 import app.platform.sheets.FillLifecycle;
 import app.platform.sheets.FillRefusal;
 import app.platform.sheets.FillStatus;
@@ -40,6 +41,8 @@ import app.platformapi.ErrorCode;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.YearMonth;
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Comparator;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -91,8 +94,13 @@ class FillIns {
     private static final String ACTION_PLAN_STARTED = "An Action plan was started for this fill-in already.";
     private static final String ACTION_FORM = "This form is started from the fill-in that needs it, not from the "
             + "document.";
-    private static final String MONTH_TAKEN = "A fill-in for this document, this plant and this month exists already. "
-            + "Open it from the list.";
+    private static final String NO_LOCATION = "You are not in a department of any location, so there is no plant to "
+            + "start a fill-in for. Ask the person who sets up your access.";
+    /** The shape of a plant code the header and the claim accept; a location whose code is not one is not offered. */
+    private static final java.util.regex.Pattern PLANT_SHAPE = java.util.regex.Pattern.compile("[A-Za-z0-9_-]{1,10}");
+    /** The abilities that let a person start a fill-in for any location when no plant is published to (ADR-0306). */
+    private static final List<Ability> ANY_LOCATION = List.of(Ability.SHEETS_PUBLISH_ANY_LOCATION,
+            Ability.ACCESS_MANAGE, Ability.METADATA_MANAGE, Ability.APPLICATION_SETTINGS_MANAGE);
 
     private final TemplateAccess access;
     private final BackgroundRecords background;
@@ -119,6 +127,7 @@ class FillIns {
     private final ActionPlanLinkStore actionForms;
     private final FillScores scores;
     private final ApprovalDecisions decisions;
+    private final TemplateContexts templateContexts;
 
     FillIns(TemplateAccess access, BackgroundRecords background, Records records, SheetLifecycle sheets,
             FillLifecycle fills, FillHeaders headers, FillSubmission submission, ApprovalApplicability approvals,
@@ -126,7 +135,8 @@ class FillIns {
             TemplateNumbers templateNumbers, TemplateOptionStore templateOptions, DepartmentAudiences departments,
             QualityHomeStore home, RecordSets sets, PlantPublicationStore plants, FillPeriodStore periods,
             FillPeriods clock, RecordShares shares, Metadata metadata, ActionPlanLinkStore actionForms,
-            FillScores scores, ApprovalDecisions decisions) {
+            FillScores scores, ApprovalDecisions decisions, TemplateContexts templateContexts) {
+        this.templateContexts = templateContexts;
         this.decisions = decisions;
         this.actionForms = actionForms;
         this.scores = scores;
@@ -161,29 +171,68 @@ class FillIns {
         DataRecord template = template(set, templateId);
         int active = activeVersion(set, templateId);
         String reason = why(caller, template, templateId, active);
-        if (!sets.monthlyFillIn(template.fields().get(Templates.APPLICATION))) {
-            return new FillInOptionsView(reason == null, active, reason, false, List.of(), null);
+        TemplateContext context = templateContexts.effective(template.fields().get(Templates.APPLICATION),
+                templateId);
+        if (!context.asksAnything()) {
+            return new FillInOptionsView(reason == null, active, reason, false, List.of(), null,
+                    context.dimension().name(), context.grain().name(), null);
         }
-        List<FillInPlantChoice> offered = plantChoices(template, templateId, caller);
-        if (reason == null && offered.isEmpty()) {
-            reason = NO_PLANT;
+        List<FillInPlantChoice> offered = context.asksForPlant() ? plantChoices(template, templateId, caller)
+                : List.of();
+        if (reason == null && context.asksForPlant() && offered.isEmpty()) {
+            reason = sets.plantSetOf(template.fields().get(Templates.APPLICATION)).isPresent() ? NO_PLANT
+                    : NO_LOCATION;
         }
-        return new FillInOptionsView(reason == null, active, reason, true, offered, clock.current());
+        String current = currentPeriod(context);
+        return new FillInOptionsView(reason == null, active, reason, true, offered, current,
+                context.dimension().name(), context.grain().name(),
+                current == null ? null : FinancialYears.label(current, templateContexts.financialYearStart()));
+    }
+
+    /** The period a start with no choice is made for, as it is stored, or null when the context has no period. */
+    private String currentPeriod(TemplateContext context) {
+        return switch (context.grain()) {
+            case NONE -> null;
+            case MONTH -> clock.current();
+            case YEAR -> clock.currentYear(templateContexts.financialYearStart());
+        };
     }
 
     /**
-     * The plants a plant head may start a fill-in for: the plants they are plant head of (their groups, through the
-     * mapping an administrator keeps) that the document is published to now.
+     * The plants a person may start a fill-in for. Where the document's application publishes to plants: the plants
+     * they are plant head of (their groups, through the mapping an administrator keeps) that the document is published
+     * to now. Where it does not (Document Management): the locations of the departments the person belongs to, and
+     * every location for a person who may publish to any location or set the organization up (ADR-0306).
      */
     private List<FillInPlantChoice> plantChoices(DataRecord template, UUID templateId, Caller caller) {
         RecordSet plantSet = sets.plantSetOf(template.fields().get(Templates.APPLICATION)).orElse(null);
+        Map<String, String> places = departments.labels(Templates.LOCATION);
         if (plantSet == null) {
-            return List.of();
+            return locationChoices(caller, places);
         }
         List<String> mine = headOf(plantSet, caller);
-        Map<String, String> places = departments.labels(Templates.LOCATION);
         return plants.livePlants(templateId).stream().map(PlantPublicationStore.Plant::plant)
                 .filter(mine::contains).map(code -> new FillInPlantChoice(code, places.getOrDefault(code, code)))
+                .toList();
+    }
+
+    /** The locations a person may name as the plant of a fill-in when no plant is published to, by name. */
+    private List<FillInPlantChoice> locationChoices(Caller caller, Map<String, String> places) {
+        boolean any = ANY_LOCATION.stream().anyMatch(ability -> access.has(caller, ability));
+        return locations(any, places, departments.placesOf(caller.membershipId()).stream()
+                .map(QualityHomeStore.Place::location).toList());
+    }
+
+    /**
+     * The locations to choose from: every location of the organization's list for a person who may choose any, else
+     * the locations of the departments they belong to. A code that is not a plant code (the header and the claim
+     * would refuse it) is never offered; the choices are sorted by name.
+     */
+    static List<FillInPlantChoice> locations(boolean any, Map<String, String> places, Collection<String> own) {
+        Set<String> codes = new LinkedHashSet<>(any ? places.keySet() : own);
+        return codes.stream().filter(code -> code != null && PLANT_SHAPE.matcher(code).matches())
+                .map(code -> new FillInPlantChoice(code, places.getOrDefault(code, code)))
+                .sorted(Comparator.comparing(FillInPlantChoice::label).thenComparing(FillInPlantChoice::plant))
                 .toList();
     }
 
@@ -194,40 +243,93 @@ class FillIns {
                 .map(QualityHomeStore.Place::location).distinct().toList();
     }
 
-    /** What a monthly fill-in is started with; both parts are null for a fill-in that has no plant. */
+    /**
+     * The context a fill-in is started with (L1, ADR-0306): the plant and the period of the header, kept with the cells
+     * so that every value copied for a report carries them, and the first month of the financial year as it is now,
+     * kept for good so that the same period always means the same twelve months. Neither part gives none.
+     */
+    private static FillContext contextOf(String plant, String period, int startMonth) {
+        return plant == null && period == null ? FillContext.NONE
+                : new FillContext(plant, period, period == null ? null : startMonth);
+    }
+
+    /** What a fill-in is started with; each part is null when the template's context does not ask for it. */
     private record Monthly(String plant, String period, UUID group) {
     }
 
+    /** The words of "a fill-in exists already" for what the context identifies a fill-in by. */
+    static String taken(TemplateContext context) {
+        String part = switch (context.grain()) {
+            case NONE -> null;
+            case MONTH -> "this month";
+            case YEAR -> "this financial year";
+        };
+        String of = context.asksForPlant() ? (part == null ? "this plant" : "this plant and " + part) : part;
+        return "A fill-in for this document" + (context.asksForPlant() && part != null ? ", " : " and ") + of
+                + " exists already. Open it from the list.";
+    }
+
     /**
-     * Judges the plant and the month a person asks for. A document whose application does not ask for monthly fill-ins
-     * takes neither; one that does needs a plant the person is plant head of and the document is published to, and a
-     * month that has begun that has no fill-in yet.
+     * Judges the plant and the period a person asks for, by the template's context (L1, ADR-0306). A context that
+     * asks for neither takes neither. A plant is one the person may choose (see {@link #plantChoices}); a month or a
+     * financial year is one that has begun, written as it is stored; and the document, plant and period have no
+     * fill-in yet.
      */
-    private Monthly monthly(DataRecord template, UUID templateId, Caller caller, StartFillInRequest asked) {
-        boolean monthly = sets.monthlyFillIn(template.fields().get(Templates.APPLICATION));
+    private Monthly chosen(DataRecord template, UUID templateId, Caller caller, StartFillInRequest asked,
+            TemplateContext context) {
         String plant = asked == null ? null : asked.plant();
         String period = asked == null ? null : asked.period();
-        if (!monthly) {
-            if (plant != null) {
-                throw ApiException.validation("plant", "This document does not ask for a plant.");
-            }
-            if (period != null) {
-                throw ApiException.validation("period", "This document does not ask for a month.");
-            }
+        if (!context.asksForPlant() && plant != null) {
+            throw ApiException.validation("plant", "This document does not ask for a plant.");
+        }
+        if (!context.asksForPeriod() && period != null) {
+            throw ApiException.validation("period", "This document does not ask for a period.");
+        }
+        String chosenPlant = context.asksForPlant() ? choosePlant(template, templateId, caller, plant) : null;
+        String chosenPeriod = context.asksForPeriod() ? choosePeriod(context, period) : null;
+        if (!context.asksAnything()) {
             return new Monthly(null, null, null);
         }
+        if (periods.taken(templateId, chosenPlant, chosenPeriod)) {
+            refuse("start", "month_taken");
+            throw new ApiException(ErrorCode.CONFLICT, taken(context));
+        }
+        UUID group = chosenPlant == null ? null : plants.livePlants(templateId).stream()
+                .filter(row -> row.plant().equals(chosenPlant)).findFirst()
+                .map(PlantPublicationStore.Plant::groupId).orElse(null);
+        return new Monthly(chosenPlant, chosenPeriod, group);
+    }
+
+    private String choosePlant(DataRecord template, UUID templateId, Caller caller, String plant) {
         List<FillInPlantChoice> offered = plantChoices(template, templateId, caller);
+        boolean published = sets.plantSetOf(template.fields().get(Templates.APPLICATION)).isPresent();
         if (offered.isEmpty()) {
             refuse("start", "no_plant");
-            throw new ApiException(ErrorCode.CONFLICT, NO_PLANT);
+            throw new ApiException(ErrorCode.CONFLICT, published ? NO_PLANT : NO_LOCATION);
         }
         String chosen = plant != null ? plant : offered.size() == 1 ? offered.get(0).plant() : null;
         if (chosen == null) {
             throw ApiException.validation("plant", "Choose the plant this fill-in is for.");
         }
         if (offered.stream().noneMatch(one -> one.plant().equals(chosen))) {
-            throw ApiException.validation("plant", "You can start a fill-in only for a plant you are plant head of "
-                    + "and this document is published to.");
+            throw ApiException.validation("plant", published
+                    ? "You can start a fill-in only for a plant you are plant head of "
+                            + "and this document is published to."
+                    : "You can start a fill-in only for a location of your own.");
+        }
+        return chosen;
+    }
+
+    private String choosePeriod(TemplateContext context, String period) {
+        if (context.grain() == TemplateContext.Grain.YEAR) {
+            int startMonth = templateContexts.financialYearStart();
+            String year = period != null ? period : clock.currentYear(startMonth);
+            int startYear = FinancialYears.parse(year).orElseThrow(() -> ApiException.validation("period",
+                    "Give the financial year as FY and the year it starts in, for example FY2026."));
+            if (clock.yearInTheFuture(startYear, startMonth)) {
+                throw ApiException.validation("period", "A financial year that has not begun cannot be started.");
+            }
+            return year;
         }
         String month = period != null ? period : clock.current();
         YearMonth parsed = FillPeriods.parse(month).orElseThrow(() -> ApiException.validation("period",
@@ -235,13 +337,7 @@ class FillIns {
         if (clock.inTheFuture(parsed)) {
             throw ApiException.validation("period", "A month that has not begun cannot be started.");
         }
-        if (periods.taken(templateId, chosen, month)) {
-            refuse("start", "month_taken");
-            throw new ApiException(ErrorCode.CONFLICT, MONTH_TAKEN);
-        }
-        UUID group = plants.livePlants(templateId).stream().filter(row -> row.plant().equals(chosen)).findFirst()
-                .map(PlantPublicationStore.Plant::groupId).orElse(null);
-        return new Monthly(chosen, month, group);
+        return month;
     }
 
     /**
@@ -264,7 +360,10 @@ class FillIns {
                     : templateOptions.find(templateId).viewOnly() ? "view_only" : "not_in_use");
             throw new ApiException(ErrorCode.CONFLICT, reason);
         }
-        Monthly monthly = monthly(template, templateId, caller, request);
+        TemplateContext context = templateContexts.fix(template.fields().get(Templates.APPLICATION), templateId,
+                caller.userId());
+        int startMonth = templateContexts.financialYearStart();
+        Monthly monthly = chosen(template, templateId, caller, request, context);
         DataRecord header;
         try {
             header = headers.create(set, caller.userId(), templateId, nameOf(template),
@@ -274,22 +373,23 @@ class FillIns {
             throw new ApiException(ErrorCode.CONFLICT, "The fill-in could not be started right now.");
         }
         try {
-            fills.start(set.fill(), header.id(), set.template(), templateId, active, caller.userId());
+            fills.start(set.fill(), header.id(), set.template(), templateId, active,
+                    contextOf(monthly.plant(), monthly.period(), startMonth), caller.userId());
         } catch (FillRefusal refusal) {
             // The version in use moved between the read above and the insert; the header made above is undone with it.
             refuse("start", refusal.reason().name().toLowerCase(Locale.ROOT));
             throw new ApiException(ErrorCode.CONFLICT, refusal.reason() == FillRefusal.Reason.NOT_IN_USE ? CHANGED
                     : refusal.getMessage());
         }
-        if (monthly.plant() != null) {
-            claimMonth(set, header.id(), templateId, monthly, caller);
+        if (monthly.plant() != null || monthly.period() != null) {
+            claimMonth(set, header.id(), templateId, monthly, caller, context);
         }
         // The departments of the filler are kept as codes, once, so the home page can count fill-ins by department.
         home.recordFillPlaces(header.id(), departments.placesOf(caller.membershipId()), caller.userId());
         audit.record(AuditRecord.of("inspection.fill.started", AuditOutcome.SUCCESS).forUser(caller.userId())
                 .inTenant(contexts.require().tenantId()).onObject(set.fill(), header.id().toString())
                 .with("template", templateId.toString()).with("version_no", Integer.toString(active))
-                .with("monthly", Boolean.toString(monthly.plant() != null)));
+                .with("monthly", Boolean.toString(context.asksAnything())));
         meters.counter("platform.inspection.fill", "act", "start", "result", "ok").increment();
         return new FillInStartedView(header.id(), templateId, active);
     }
@@ -389,6 +489,9 @@ class FillIns {
         DataRecord form = template(set, formId);
         int active = activeVersion(set, formId);
         String plant = text(parent, Fills.PLANT);
+        // The form's context is fixed by this first fill-in as any template's is; the Action plan itself takes the
+        // plant and the period of the fill-in it answers, whatever the form's own context says.
+        templateContexts.fix(text(form, Templates.APPLICATION), formId, caller.userId());
         DataRecord header;
         try {
             header = headers.create(set, caller.userId(), formId, nameOf(form), text(form, Templates.APPLICATION),
@@ -401,7 +504,8 @@ class FillIns {
                     ? ACTION_PLAN_STARTED : "The Action plan could not be started right now.");
         }
         try {
-            fills.start(set.fill(), header.id(), set.template(), formId, active, caller.userId());
+            fills.start(set.fill(), header.id(), set.template(), formId, active,
+                    contextOf(plant, text(parent, Fills.PERIOD), startMonthOf(set, fillId)), caller.userId());
         } catch (FillRefusal refusal) {
             refuse("action_plan", refusal.reason().name().toLowerCase(Locale.ROOT));
             throw new ApiException(ErrorCode.CONFLICT, refusal.reason() == FillRefusal.Reason.NOT_IN_USE ? CHANGED
@@ -598,6 +702,9 @@ class FillIns {
         Map<UUID, SheetLifecycle.Summary> versions = sheets.summaries(set.template(), templates);
         Map<UUID, String> numbers = templateNumbers.of(set, templates);
         Map<UUID, String> people = people(visible);
+        List<UUID> yearly = visible.stream().filter(found -> FinancialYears.parse(text(found.record(),
+                Fills.PERIOD)).isPresent()).map(found -> found.record().id()).toList();
+        Map<UUID, FillContext> contextsOf = yearly.isEmpty() ? Map.of() : fills.contexts(set.fill(), yearly);
         List<FillInRow> rows = new ArrayList<>();
         for (QueriedRecord found : visible) {
             DataRecord header = found.record();
@@ -612,6 +719,7 @@ class FillIns {
                     people.get(header.ownerId()), summary.createdAt(), summary.updatedAt(), summary.submittedAt(),
                     summary.archivedAt(), numbers.get(template), text(header, Fills.PLANT),
                     plantLabel(places, text(header, Fills.PLANT)), text(header, Fills.PERIOD),
+                    periodLabel(text(header, Fills.PERIOD), contextsOf.get(header.id())),
                     plain(header.fields().get(Fills.SCORE)), text(header, Fills.RESULT),
                     Fills.templateOf(header.fields().get(Fills.PARENT_FILL))));
         }
@@ -649,23 +757,46 @@ class FillIns {
         }
     }
 
+    /**
+     * What people read for a period: a month as it is, a financial year as {@code 2026-27} by the first month it was
+     * started with (a year of a fill-in that kept none is read as a calendar year).
+     */
+    private static String periodLabel(String period, FillContext context) {
+        if (period == null) {
+            return null;
+        }
+        int start = context != null && context.periodStartMonth() != null ? context.periodStartMonth() : 1;
+        return FinancialYears.label(period, start);
+    }
+
     private static String plantLabel(Map<String, String> places, String plant) {
         return plant == null ? null : places.getOrDefault(plant, plant);
     }
 
     /** Makes the claim of the month and shares the new fill-in with the plant's plant heads, read only. */
-    private void claimMonth(RecordSet set, UUID fillId, UUID templateId, Monthly monthly, Caller caller) {
+    private void claimMonth(RecordSet set, UUID fillId, UUID templateId, Monthly monthly, Caller caller,
+            TemplateContext context) {
         try {
             periods.claim(templateId, fillId, monthly.plant(), monthly.period(), caller.userId());
-        } catch (DuplicateKeyException taken) {
+        } catch (DuplicateKeyException duplicate) {
             // Two plant heads starting the same month at the same moment: the database let one of them in. The whole
             // start of this one is undone with the exception, header and all.
             refuse("start", "month_taken");
-            throw new ApiException(ErrorCode.CONFLICT, MONTH_TAKEN);
+            throw new ApiException(ErrorCode.CONFLICT, taken(context));
         }
         if (monthly.group() != null) {
             shares.grantRead(set.fill(), fillId, new Grantee(Grantee.Kind.GROUP, monthly.group()), caller.userId());
         }
+    }
+
+    /**
+     * The first month of the financial year the fill-in an Action plan answers was started with: the Action plan means
+     * the same twelve months. Fill-ins started before the month was kept have none, and then the organization's own.
+     */
+    private int startMonthOf(RecordSet set, UUID fillId) {
+        FillContext parent = fills.contexts(set.fill(), List.of(fillId)).get(fillId);
+        return parent != null && parent.periodStartMonth() != null ? parent.periodStartMonth()
+                : templateContexts.financialYearStart();
     }
 
     /** The words that say why a fill-in cannot be started, or null when it can. */

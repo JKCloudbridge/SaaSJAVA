@@ -1,5 +1,6 @@
 package app.platform.sheets.internal;
 
+import app.platform.sheets.FillContext;
 import app.platform.sheets.FillLifecycle;
 import app.platform.sheets.FillRefusal;
 import app.platform.sheets.FillRefusal.Reason;
@@ -59,7 +60,8 @@ class DefaultFillLifecycle implements FillLifecycle {
     }
 
     @Override
-    public void start(String fillObject, UUID fillId, String ownerObject, UUID ownerId, int versionNo, UUID actor) {
+    public void start(String fillObject, UUID fillId, String ownerObject, UUID ownerId, int versionNo,
+            FillContext context, UUID actor) {
         store.lock(fillObject, fillId);
         if (store.find(fillObject, fillId).isPresent()) {
             throw refused("start", Reason.ALREADY_STARTED);
@@ -75,7 +77,7 @@ class DefaultFillLifecycle implements FillLifecycle {
         // One empty entry for each tab of the Revision that takes a fill-in (SH7, ADR-0264).
         List<String> sheetKeys = pinned.map(FillStructures::fillableKeys).orElse(List.of(SheetDocument.FIRST_KEY));
         try {
-            store.insert(fillObject, fillId, ownerObject, ownerId, versionNo, sheetKeys, actor);
+            store.insert(fillObject, fillId, ownerObject, ownerId, versionNo, sheetKeys, context, actor);
         } catch (DuplicateKeyException e) {
             // The lock makes this unreachable through this class; the unique index is the backstop.
             throw refused("start", Reason.ALREADY_STARTED);
@@ -280,6 +282,32 @@ class DefaultFillLifecycle implements FillLifecycle {
 
     @Override
     @Transactional(readOnly = true)
+    public Score scoreOfLabel(String fillObject, UUID fillId, String labelId) {
+        Optional<SheetFillStore.WithCells> found = store.findCells(fillObject, fillId);
+        if (found.isEmpty()) {
+            return Score.notCalculated();
+        }
+        FillStructures structures = structureOf(found.get().row());
+        SheetLabels.Label label = structures == null ? null : structures.document().labels().labels().stream()
+                .filter(one -> one.id().equals(labelId) && one.kind() == SheetLabels.Kind.CELL).findFirst()
+                .orElse(null);
+        FillStructure tab = label == null ? null : structures.of(label.sheet());
+        if (tab == null) {
+            return Score.notMarked();
+        }
+        FillCells cells = validator.read(found.get().cells());
+        List<FillValues.Value> values = FillValues.of(structures, cells, calculations.calculate(structures, cells),
+                store.contextOf(fillObject, fillId));
+        FillValues.Value value = values.stream().filter(one -> labelId.equals(one.labelId())
+                && one.part() == FillValues.Part.VALUE).findFirst().orElse(null);
+        if (value == null || value.kind() != FillValues.Kind.NUMBER || value.number() == null) {
+            return Score.notCalculated();
+        }
+        return ScoreReading.ofNumber(value.number(), tab.tab().looks().get(label.row() + ":" + label.column()));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public Optional<Pin> pinOf(String fillObject, UUID fillId) {
         return store.find(fillObject, fillId).map(row -> new Pin(row.ownerObject(), row.ownerId(), row.versionNo()));
     }
@@ -294,6 +322,18 @@ class DefaultFillLifecycle implements FillLifecycle {
                     row.decidedAt(), row.createdBy(), row.archivedAt()));
         }
         return found;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Map<UUID, FillContext> contexts(String fillObject, Collection<UUID> fillIds) {
+        return store.contexts(fillObject, fillIds);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public boolean anyStarted(String ownerObject, UUID ownerId) {
+        return store.anyOf(ownerObject, ownerId);
     }
 
     @Override

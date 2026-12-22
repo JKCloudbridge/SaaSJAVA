@@ -182,6 +182,14 @@ class SheetVersionStore {
     private static final String SELECT_USED_KEYS = "select distinct sheet_key from sheet_version_tab where "
             + WHERE_OWNER + " order by sheet_key";
 
+    // The identifiers of every label a revision that was in use had (L1, ADR-0306): what a new label may continue. A
+    // draft, a rejected or a withdrawn version has no revision number and takes no part. Only identifiers are read.
+    private static final String SELECT_LABEL_IDS = "select distinct l.value->>'id' as label_id from sheet_version v "
+            + "cross join lateral jsonb_array_elements(case when jsonb_typeof(v.grid->'labels') = 'array' "
+            + "then v.grid->'labels' else '[]'::jsonb end) as l(value) where v.tenant_id = :tenant "
+            + "and v.owner_object = :object and v.owner_id = :owner and v.deleted_at is null "
+            + "and v.revision_no is not null";
+
     // The keys of a revision that was in use and that the latest revision in use no longer has (ED1, ADR-0305). A
     // draft, a rejected or a withdrawn version has no revision number and takes no part.
     private static final String SELECT_LEFT_OUT_KEYS = "select distinct t.sheet_key from sheet_version_tab t "
@@ -409,6 +417,12 @@ class SheetVersionStore {
     List<String> leftOutKeys(String object, UUID owner) {
         return jdbc.sql(SELECT_LEFT_OUT_KEYS).param("tenant", tenant()).param("object", object).param("owner", owner)
                 .query((rs, row) -> rs.getString("sheet_key")).list();
+    }
+
+    /** The identifiers of the labels any revision that was in use had; a draft takes no part. */
+    java.util.Set<String> labelIdsInUse(String object, UUID owner) {
+        return new java.util.HashSet<>(jdbc.sql(SELECT_LABEL_IDS).param("tenant", tenant()).param("object", object)
+                .param("owner", owner).query((rs, row) -> rs.getString("label_id")).list());
     }
 
     private void writeTabs(String object, UUID owner, int versionNo, SheetGridValidator.Checked checked, UUID actor) {

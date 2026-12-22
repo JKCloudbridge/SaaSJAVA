@@ -106,7 +106,7 @@ class DefaultSheetPages implements SheetPages {
         List<Column> columnList = new ArrayList<>();
         for (int c = 1; c <= columns; c++) {
             columnList.add(new Column("c" + c, letters(c), ColumnType.TEXT, false, null, null,
-                    page.columnWidths().get(c - 1), false));
+                    page.columnWidths().get(c - 1)));
         }
         List<Line> rowList = new ArrayList<>();
         for (int r = 1; r <= rows; r++) {

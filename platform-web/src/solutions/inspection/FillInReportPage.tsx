@@ -32,8 +32,9 @@ function when(iso: string | null | undefined): string {
 }
 
 /**
- * The page of the "Report" entry (Functional track FF2, ADR-0193): choose a template, one of the columns its author flagged
- * reportable, a comparison and a value, and list the fill-ins that hold it. The fill-ins are the ones the member may see
+ * The page of the "Report" entry (Functional track FF2, ADR-0193; list labels, L1, ADR-0306): choose a template, one of
+ * the list columns its author labelled, a comparison and a value, and list the fill-ins that hold it. The fill-ins are
+ * the ones the member may see
  * (the same as the list: the server decides, by the same code) and the list never carries the cells.
  *
  * <p>A page can be short and still have "Show more": the search looks through more of the matches for a member who sees only
@@ -234,7 +235,7 @@ export function FillInReportPage() {
       </label>
       {choices && choices.list.length === 0 ? (
         <p className="hint" role="note">
-          No column of this template can be used in a report yet. An author marks a column “Can be used in a report” in a new
+          No column of this template can be used in a report yet. An author gives a list column a label in a new
           revision.
         </p>
       ) : null}

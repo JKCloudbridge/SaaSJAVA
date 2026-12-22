@@ -41,7 +41,17 @@ final class ScoreReading {
         } catch (NumberFormatException e) {
             return Score.notCalculated();
         }
-        SheetLook look = structure.tab().looks().get(key);
+        return ofNumber(value, structure.tab().looks().get(key));
+    }
+
+    /**
+     * The score a number is, by the look of the cell that holds it (L1, ADR-0306: a cell label may be the score of a
+     * template's Action plan rule, with the same units and bounds as the marker).
+     *
+     * @param value the number the cell holds or answers
+     * @param look the cell's look, or null
+     */
+    static Score ofNumber(BigDecimal value, SheetLook look) {
         String format = look == null ? null : look.numberFormat();
         if ("PERCENT".equals(format) || "PERCENT_TWO_DECIMALS".equals(format)) {
             value = value.multiply(HUNDRED);

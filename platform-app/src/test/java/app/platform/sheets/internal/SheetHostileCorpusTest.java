@@ -66,13 +66,11 @@ class SheetHostileCorpusTest {
             "label_too_long", "text_too_long", "unsafe_text", "duplicate_id", "picklist_missing", "picklist_duplicate",
             "picklist_blank", "picklist_unexpected", "rows_mode", "default_type", "cell_unknown", "header_input",
             "fixed_value", "value_type", "style_on_input", "merge_unknown", "merge_zones", "merge_order",
-            "merge_single", "merge_overlap", "merge_covered", "too_many_reportable",
+            "merge_single", "merge_overlap", "merge_covered",
             // Format version 2 (SH1A, ADR-0251), and format version 1 retired (RV1, ADR-0304):
             "format_retired", "too_many_sheets", "duplicate_sheet_key", "title_invalid", "width_range",
             // Several sheets in one template (SH7, ADR-0264):
             "duplicate_sheet_title", "score_twice", "score_info_sheet",
-            // The author's editor for tabs (ED1, ADR-0305):
-            "reportable_info_sheet",
             "height_range", "look_conflict", "link_invalid", "link_target", "freeze_range", "inputs_need_named_rows",
             "inputs_on_info_sheet", "input_unknown_cell", "input_not_an_input_cell", "input_picklist",
             "input_max_files", "input_preset", "input_prompt",
@@ -86,7 +84,15 @@ class SheetHostileCorpusTest {
             "formula_empty_argument", "formula_number_range", "formula_unsafe_text", "formula_empty_formula",
             "formula_too_deep", "formula_growing_not_allowed", "formula_circular", "formula_not_a_fixed_cell",
             "formula_column_not_allowed", "formula_too_long", "formula_too_complex", "formula_too_many_formulas",
-            "formula_chain_too_deep", "formula_unknown_sheet"));
+            "formula_chain_too_deep", "formula_unknown_sheet",
+            // Labels (L1, ADR-0306):
+            "too_many_labels", "too_many_label_sets", "too_many_set_members", "duplicate_label_id",
+            "duplicate_label_name", "duplicate_label_set_id", "duplicate_label_set_name", "label_display_blank",
+            "label_display_too_long", "label_unknown_sheet", "label_info_sheet", "label_shape", "label_no_rows",
+            "label_unknown_row", "label_header_row", "label_unknown_column", "label_list_fixed", "label_cell_fixed",
+            "label_cell_attachment", "label_points", "label_target", "label_axis", "label_months",
+            "label_continues_present", "label_continues_twice", "label_overlap", "label_set_unknown_member",
+            "label_set_duplicate_member"));
 
     /** The validator a line is judged by: the platform's, except where the line is about a setting. */
     private static SheetGridValidator validatorFor(Construct construct) {
@@ -125,7 +131,7 @@ class SheetHostileCorpusTest {
                 assertThat(parts).as("line " + number + " must be: code, kind, payload, reason, separated by TABs")
                         .hasSize(4);
                 assertThat(parts[3]).as("the reason on line " + number).isNotBlank();
-                assertThat(parts[1]).as("the kind on line " + number).isIn("merge", "raw", "gen");
+                assertThat(parts[1]).as("the kind on line " + number).isIn("merge", "raw", "gen", "labels");
                 constructs.add(new Construct(number, parts[0], parts[1], parts[2], parts[3]));
             }
         }
@@ -174,6 +180,7 @@ class SheetHostileCorpusTest {
         return switch (construct.kind()) {
             case "raw" -> construct.payload().getBytes(StandardCharsets.UTF_8);
             case "merge" -> patched(construct.payload());
+            case "labels" -> labelled(construct.payload());
             default -> generated(construct.payload());
         };
     }
@@ -182,6 +189,16 @@ class SheetHostileCorpusTest {
     private static byte[] patched(String patch) {
         JsonNode base = GridDocs.JSON.valueToTree(TwoDocs.minimal());
         merge((ObjectNode) base.path("sheets").get(0), GridDocs.JSON.readTree(patch));
+        return GridDocs.JSON.writeValueAsBytes(base);
+    }
+
+    /**
+     * The document of {@link LabelDocs#base()}, which has three sheets and no label, with the merge patch applied to
+     * the whole document: the corpus lines about labels set {@code labels} and {@code labelSets} (L1, ADR-0306).
+     */
+    private static byte[] labelled(String patch) {
+        JsonNode base = GridDocs.JSON.valueToTree(LabelDocs.base());
+        merge((ObjectNode) base, GridDocs.JSON.readTree(patch));
         return GridDocs.JSON.writeValueAsBytes(base);
     }
 
@@ -208,7 +225,6 @@ class SheetHostileCorpusTest {
             case "deep-over-by-one" -> ("[".repeat(LIMITS.maxDepth() + 1) + "]".repeat(LIMITS.maxDepth() + 1))
                     .getBytes(StandardCharsets.UTF_8);
             case "columns-101" -> TwoDocs.bytesOf(GridDocs.template(0, LIMITS.maxColumns() + 1, 1, 0, 1));
-            case "reportable-21" -> reportable(SheetGridValidator.MAX_REPORTABLE + 1);
             case "rows-501" -> TwoDocs.bytesOf(GridDocs.template(LIMITS.maxRows() + 1, 3, 2, 0, 1));
             case "headers-11" -> headers(LIMITS.maxHeaderRows() + 1);
             case "merges-2001" -> merges(LIMITS.maxMerges() + 1);
@@ -221,14 +237,16 @@ class SheetHostileCorpusTest {
                     + "x".repeat(5001 - "HOSTILEMARK".length())));
             case "input-1001" -> twoWithCell("r1:c1", GridDocs.map("value", "HOSTILEMARK"
                     + "x".repeat(1001 - "HOSTILEMARK".length()), "kind", "input"));
+            case "labels-301" -> labelsOver(LabelProperties.Limits.DEFAULTS.maxLabels() + 1);
+            case "sets-21" -> setsOver(LabelProperties.Limits.DEFAULTS.maxSets() + 1);
+            case "members-301" -> membersOver(LabelProperties.Limits.DEFAULTS.maxMembersPerSet() + 1);
+            case "display-201" -> labelWithDisplay("HOSTILEMARK" + "x".repeat(201 - "HOSTILEMARK".length()));
             case "two-sheets" -> twoSheets("second");
             case "same-key" -> twoSheets("main");
             case "same-title" -> twoSheetsWith(first -> first.put("title", "Data"),
                     second -> second.put("title", "DATA"));
             case "two-scores" -> twoSheetsWith(first -> first.put("score", "r1:c1"),
                     second -> second.put("score", "r1:c1"));
-            case "reportable-across-tabs" -> twoSheetsWith(first -> reportableColumns(first, 11),
-                    second -> reportableColumns(second, 11));
             default -> throw new IllegalArgumentException("The corpus names a generator the test does not have");
         };
     }
@@ -262,16 +280,6 @@ class SheetHostileCorpusTest {
         return TwoDocs.bytes(doc);
     }
 
-    /** Makes the sheet's columns reportable and adds more, so that the sheet has this many. */
-    @SuppressWarnings("unchecked")
-    private static void reportableColumns(java.util.Map<String, Object> sheet, int count) {
-        List<java.util.Map<String, Object>> columns = (List<java.util.Map<String, Object>>) sheet.get("columns");
-        columns.forEach(column -> column.put("reportable", true));
-        for (int i = columns.size(); i < count; i++) {
-            columns.add(GridDocs.map("id", "x" + i, "label", "A", "type", "text", "reportable", true));
-        }
-    }
-
     private static byte[] withCell(String text) {
         var doc = GridDocs.minimal();
         GridDocs.cells(doc).put("r1:c1", GridDocs.map("value", text));
@@ -281,16 +289,6 @@ class SheetHostileCorpusTest {
     private static byte[] defaultOf(String text) {
         var doc = GridDocs.minimal();
         GridDocs.list(doc, "columns").get(0).put("default", text);
-        return TwoDocs.bytesOf(doc);
-    }
-
-    private static byte[] reportable(int count) {
-        var doc = GridDocs.minimal();
-        List<java.util.Map<String, Object>> columns = GridDocs.list(doc, "columns");
-        columns.forEach(column -> column.put("reportable", true));
-        for (int i = columns.size(); i < count; i++) {
-            columns.add(GridDocs.map("id", "x" + i, "label", "A", "type", "text", "reportable", true));
-        }
         return TwoDocs.bytesOf(doc);
     }
 
@@ -339,5 +337,58 @@ class SheetHostileCorpusTest {
                     String.format("r%03d:c%03d", row, column + 1)));
         }
         return TwoDocs.bytesOf(doc);
+    }
+
+    // ---- labels (L1, ADR-0306) ----
+
+    private static java.util.Map<String, Object> labelled() {
+        return LabelDocs.base();
+    }
+
+    private static String labelId(String prefix, int i) {
+        return prefix + String.format("%05d", i);
+    }
+
+    /** One label over the limit of labels: cells that do not matter, because the bounds are judged first. */
+    private static byte[] labelsOver(int count) {
+        var doc = labelled();
+        List<java.util.Map<String, Object>> labels = new ArrayList<>();
+        for (int i = 0; i < count; i++) {
+            labels.add(LabelDocs.cell(labelId("lbl", i), "label_" + i, "main", "r1", "c2"));
+        }
+        doc.put("labels", labels);
+        return GridDocs.bytes(doc);
+    }
+
+    private static byte[] setsOver(int count) {
+        var doc = labelled();
+        doc.put("labels", LabelDocs.list(LabelDocs.cell("lbl00001", "one", "main", "r1", "c2")));
+        List<java.util.Map<String, Object>> sets = new ArrayList<>();
+        for (int i = 0; i < count; i++) {
+            sets.add(GridDocs.map("id", labelId("set", i), "name", "set_" + i, "display", "Set", "members",
+                    new ArrayList<>()));
+        }
+        doc.put("labelSets", sets);
+        return GridDocs.bytes(doc);
+    }
+
+    private static byte[] membersOver(int count) {
+        var doc = labelled();
+        doc.put("labels", LabelDocs.list(LabelDocs.cell("lbl00001", "one", "main", "r1", "c2")));
+        List<String> members = new ArrayList<>();
+        for (int i = 0; i < count; i++) {
+            members.add("lbl00001");
+        }
+        doc.put("labelSets", LabelDocs.list(GridDocs.map("id", "set00001", "name", "big", "display", "Big",
+                "members", members)));
+        return GridDocs.bytes(doc);
+    }
+
+    private static byte[] labelWithDisplay(String display) {
+        var doc = labelled();
+        var label = LabelDocs.cell("lbl00001", "one", "main", "r1", "c2");
+        label.put("display", display);
+        doc.put("labels", LabelDocs.list(label));
+        return GridDocs.bytes(doc);
     }
 }
