@@ -94,8 +94,8 @@ export interface SheetExtras {
 }
 
 export interface GridDoc {
-  /** 2 when the document was read from a sheet in format version 2; `sheet` then holds what the editor does not know. */
-  formatVersion: 1 | 2;
+  /** Format version 2, the only format since RV1 (ADR-0304); `sheet` holds what the editor does not know. */
+  formatVersion: 2;
   dimension: 1 | 2;
   rowsMode: RowsMode;
   columns: GridColumn[];
@@ -103,7 +103,16 @@ export interface GridDoc {
   rows: GridLine[];
   cells: Record<string, GridCell>;
   merges: GridMerge[];
-  sheet?: SheetExtras;
+  /** What the editor does not know of the first sheet: its key, look, formulas, panes and stated input cells. */
+  sheet: SheetExtras;
+}
+
+/** The key of the first sheet of a document the platform makes itself (the server's own name for it). */
+export const FIRST_SHEET_KEY = "main";
+
+/** A sheet with nothing of the look: what a body that came without extras is given. */
+export function emptySheet(): SheetExtras {
+  return { key: FIRST_SHEET_KEY, cells: {} };
 }
 
 /** What a grid may hold in this installation, as the API says (the server checks again on every save). */

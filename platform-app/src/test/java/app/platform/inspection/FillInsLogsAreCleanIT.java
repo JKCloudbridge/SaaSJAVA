@@ -69,8 +69,8 @@ class FillInsLogsAreCleanIT extends FillSupport {
                 + "\""))));
         refusals.add(saveCells(world.colleague().browser(), fill, version, cells(row("r1", "\"t\":\"" + finding
                 + "\""))));
-        refusals.add(saveCells(world.filler().browser(), fill, version, "{\"formatVersion\":1,\"rows\":["
-                + finding));
+        refusals.add(saveCells(world.filler().browser(), fill, version, "{\"formatVersion\":3,\"sheets\":[{"
+                + "\"key\":\"main\",\"rows\":[" + finding));
         refusals.add(saveCells(world.filler().browser(), fill, version, "{\"" + madeUpRow + "\":\"" + finding
                 + "\"}"));
         refusals.add(saveCells(world.filler().browser(), fill, version, cells(row("r1", "\"t\":\"" + finding

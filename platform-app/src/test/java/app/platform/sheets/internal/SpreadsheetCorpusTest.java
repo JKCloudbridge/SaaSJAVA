@@ -145,10 +145,10 @@ class SpreadsheetCorpusTest {
             case "too-many-merges" -> new Made(merges(), standard);
             case "columns-101" -> new Made(bytes(header(101) + "\n"), standard);
             case "rows-501" -> new Made(bytes("h\n" + "x\n".repeat(501)), standard);
-            case "cell-1001" -> new Made(bytes("h\nHOSTILEMARK" + "x".repeat(1_001) + "\n"), standard);
+            case "cell-5001" -> new Made(bytes("h\nHOSTILEMARK" + "x".repeat(5_001) + "\n"), standard);
             case "label-201" -> new Made(bytes("HOSTILEMARK" + "x".repeat(201) + "\nb\n"), standard);
-            case "cell-1001-in-workbook" -> new Made(new XlsxFile().row(1, XlsxFile.text("A1", "h"))
-                    .row(2, XlsxFile.text("A2", "HOSTILEMARK" + "x".repeat(1_001))).bytes(), standard);
+            case "cell-5001-in-workbook" -> new Made(new XlsxFile().row(1, XlsxFile.text("A1", "h"))
+                    .row(2, XlsxFile.text("A2", "HOSTILEMARK" + "x".repeat(5_001))).bytes(), standard);
             case "bordered-blank-column-101" -> new Made(new XlsxFile().row(1, XlsxFile.text("A1", "h"),
                     XlsxFile.boxed(SheetImportBuilder.letters(100) + "1")).bytes(), standard);
             case "bordered-blank-rows-501" -> new Made(borderedRows(502), standard);

@@ -63,7 +63,7 @@ class TemplateListCostIT {
                         + "owner_object, owner_id, version_no, status, dimension, rows_mode, grid, grid_hash, "
                         + "grid_bytes, created_by, updated_by) select ?, 'InspectionTemplate', o.id, v.n, "
                         + "case when v.n = " + VERSIONS + " then 'ACTIVE' else 'SUPERSEDED' end, 2, 'FIXED', "
-                        + "'{\"formatVersion\":1}'::jsonb, decode(repeat('00', 32), 'hex'), 20, ?, ? "
+                        + "'{\"formatVersion\":2}'::jsonb, decode(repeat('00', 32), 'hex'), 20, ?, ? "
                         + "from owners o cross join generate_series(1, " + VERSIONS + ") as v(n)")) {
                     insert.setObject(1, tenant.value());
                     insert.setObject(2, ACTOR);

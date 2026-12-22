@@ -97,8 +97,13 @@ final class SheetCsvReader {
         }
     }
 
+    /**
+     * Appends, never holding more than one character above the longest text a fixed cell may have, so that a text over
+     * the limit is refused by the builder and never silently cut (RV1: every upload is format version 2, whose fixed
+     * text is longer than a text typed into a cell).
+     */
     private void append(StringBuilder to, char c) {
-        if (to.length() <= limits.maxCellChars()) {
+        if (to.length() <= Math.max(limits.maxCellChars(), limits.maxFixedTextChars())) {
             to.append(c);
         }
     }

@@ -50,10 +50,23 @@ class BlankGridsTest {
 
     @Test
     void theValidatorTakesBothShapes() {
-        assertThat(validator.check(BlankGrids.of(2, RowsMode.FIXED)).accepted()).isTrue();
-        assertThat(validator.check(BlankGrids.of(2, RowsMode.FIXED_AND_REPEATABLE)).accepted()).isTrue();
-        assertThat(validator.check(BlankGrids.of(1, RowsMode.REPEATABLE)).accepted()).isTrue();
+        assertThat(validator.check(BlankGrids.document(2, RowsMode.FIXED)).accepted()).isTrue();
+        assertThat(validator.check(BlankGrids.document(2, RowsMode.FIXED_AND_REPEATABLE)).accepted()).isTrue();
+        assertThat(validator.check(BlankGrids.document(1, RowsMode.REPEATABLE)).accepted()).isTrue();
         assertThat(List.of(BlankGrids.STARTING_SIZE)).containsExactly(10);
+    }
+
+    @Test
+    void aBlankSheetIsADocumentOfFormatVersionTwoWithOneSheetAndNothingOfTheLook() {
+        SheetGridValidator.Checked checked = validator.check(BlankGrids.document(2, RowsMode.FIXED)).checked();
+
+        assertThat(checked.canonical()).startsWith("{\"formatVersion\":2,\"sheets\":[{");
+        assertThat(checked.document().sheets()).hasSize(1);
+        SheetDocument.Tab tab = checked.document().sheets().get(0);
+        assertThat(tab.key()).isEqualTo(SheetDocument.FIRST_KEY);
+        assertThat(tab.looks()).isEmpty();
+        assertThat(tab.formulas()).isEmpty();
+        assertThat(tab.body().columns()).hasSize(10);
     }
 
     @Test

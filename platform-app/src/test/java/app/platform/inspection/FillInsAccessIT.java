@@ -275,8 +275,8 @@ class FillInsAccessIT extends FillSupport {
 
         assertThat(start.status()).isEqualTo(403);
         assertThat(listedFills(world.filler().browser(), "")).containsExactly(fill);
-        assertThat(JsonPath.<List<Object>>read(fillView(world.filler().browser(), fill).body(), "$.data.cells.rows"))
-                .isEmpty();
+        assertThat(JsonPath.<List<Object>>read(fillView(world.filler().browser(), fill).body(),
+                "$.data.cells.sheets[0].rows")).isEmpty();
     }
 
     @Test
@@ -308,7 +308,7 @@ class FillInsAccessIT extends FillSupport {
         assertThat(filler.request("PUT", FILLS + fill + "/cells", complete()).status()).isEqualTo(400);
         assertThat(filler.get(FILL_INS + "?templateId=nope").status()).isEqualTo(400);
         assertThat(filler.get(FILL_INS + "?status=SOMETHING").status()).isEqualTo(400);
-        assertThat(JsonPath.<List<Object>>read(fillView(filler, fill).body(), "$.data.cells.rows")).isEmpty();
+        assertThat(JsonPath.<List<Object>>read(fillView(filler, fill).body(), "$.data.cells.sheets[0].rows")).isEmpty();
     }
 
     @Test

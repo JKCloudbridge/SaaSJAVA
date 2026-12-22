@@ -110,13 +110,13 @@ describe("the author sets the kind of a cell", () => {
     expect(made.note).toContain("1 could not change");
   });
 
-  it("refuses a list without values, a limit of files out of range, and a sheet in the old format", () => {
-    const old: GridDoc = { ...sheet(), formatVersion: 1, sheet: undefined };
+  it("refuses a list without values, a limit of files out of range, and a sheet that is not filled in", () => {
+    const info: GridDoc = { ...sheet(), sheet: { ...sheet().sheet, fillable: false } };
 
     expect(setInputs(sheet(), ["r2:c1"], settings({ kind: "picklist", values: [] }), 100).ok).toBe(false);
     expect(setInputs(sheet(), ["r2:c1"], settings({ kind: "attachment", maxFiles: 6 }), 100).ok).toBe(false);
-    expect(canStateInputs(old)).toBe(false);
-    expect(setInputs(old, ["r2:c1"], settings({ kind: "boolean" }), 100).ok).toBe(false);
+    expect(canStateInputs(info)).toBe(false);
+    expect(setInputs(info, ["r2:c1"], settings({ kind: "boolean" }), 100).ok).toBe(false);
   });
 
   it("draws the prompt and a quiet Yes / No in the template", () => {

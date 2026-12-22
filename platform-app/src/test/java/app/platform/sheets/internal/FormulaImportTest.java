@@ -19,24 +19,23 @@ import org.junit.jupiter.api.Test;
  * and every reference can be named by identifier, and otherwise as its last value with a note in counts. The file is
  * never refused for a formula. A shared formula (only the first cell of a group holds the text) reaches every cell of
  * its group, an array formula stays its last value, and a formula that would make a cycle is given back as a value.
- * With the switch off nothing changes at all.
  */
 class FormulaImportTest {
 
     private static final SheetProperties.Limits LIMITS = SheetProperties.Limits.standard();
     private static final SheetImportBuilder.Options NAMED = new SheetImportBuilder.Options(null, 2, RowsMode.FIXED,
-            null, true);
+            null);
     private static final SheetImportBuilder.Options REPEATING = new SheetImportBuilder.Options(null, 1,
-            RowsMode.REPEATABLE, null, true);
+            RowsMode.REPEATABLE, null);
 
-    private static SpreadsheetImporter importer(boolean formatTwo) {
+    private static SpreadsheetImporter importer() {
         return new SpreadsheetImporter(ImportProperties.standard(),
-                new SheetProperties(LIMITS, 4096, new SheetProperties.FormatTwo(formatTwo)),
-                new SheetGridValidator(LIMITS, new SheetSchemas(), formatTwo));
+                new SheetProperties(LIMITS, 4096),
+                new SheetGridValidator(LIMITS, new SheetSchemas()));
     }
 
     private static Imported read(byte[] file, SheetImportBuilder.Options options) {
-        return importer(true).read(file, Format.XLSX, options);
+        return importer().read(file, Format.XLSX, options);
     }
 
     private static Map<String, Integer> notes(Imported imported) {
@@ -193,15 +192,6 @@ class FormulaImportTest {
 
         assertThat(tab.formulas()).hasSize(1);
         assertThat(tab.body().columns()).hasSize(2);
-    }
-
-    @Test
-    void withTheSwitchOffFormulasComeInAsTheirLastValuesAsTheyAlwaysDid() {
-        Imported imported = importer(false).read(namedFile(), Format.XLSX, new SheetImportBuilder.Options(null, 2,
-                RowsMode.FIXED, null, false));
-
-        assertThat(imported.checked().document()).isNull();
-        assertThat(notes(imported)).containsEntry("formulas", 8).doesNotContainKey("formulas_kept");
     }
 
     @Test

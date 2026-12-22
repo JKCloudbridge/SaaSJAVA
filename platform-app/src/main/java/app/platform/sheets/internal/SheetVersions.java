@@ -129,8 +129,7 @@ class SheetVersions {
                 limits.maxLabelChars(), limits.maxPicklistValues(), limits.maxMerges(),
                 importProperties.maxFileBytes(), limits.maxFixedTextChars(), limits.minColumnWidth(),
                 limits.maxColumnWidth(), limits.minRowHeight(), limits.maxRowHeight(), limits.maxSheets(),
-                limits.maxFilesPerCell(), limits.maxLinkChars(), properties.formatTwo().enabled(),
-                formulas.view()), canChangeHeld);
+                limits.maxFilesPerCell(), limits.maxLinkChars(), formulas.view()), canChangeHeld);
     }
 
     /**
@@ -142,9 +141,6 @@ class SheetVersions {
     SheetCalculationView calculation(String ownerObject, UUID ownerId, int versionNo) {
         SheetVersionStore.WithGrid found = readable(ownerObject, ownerId, versionNo);
         tools.jackson.databind.JsonNode stored = json.readTree(found.grid());
-        if (!SheetGridValidator.isFormatTwo(stored)) {
-            return new SheetCalculationView(0, List.of(), List.of());
-        }
         SheetDocument.Tab tab = SheetDocumentReader.read(stored).sheets().get(0);
         int rows = tab.body().dimension() == 1 ? 1 : 0;
         SheetCalculator.Outcome outcome = SheetCalculator.calculate(tab, SheetCalculator.Inputs.emptyRows(rows),
@@ -221,10 +217,7 @@ class SheetVersions {
                 row = firstVersion(reach, request, versionNo);
             } else {
                 basedOn = baseOf(reach, request);
-                if (SheetFormats.copyRefused(properties, store, json, reach.object(), reach.id(), basedOn)) {
-                    changes.refused("create", "format_two_off");
-                    throw new ApiException(ErrorCode.CONFLICT, SheetFormats.EARLIER_FORMAT);
-                }
+                requireCopyable(reach, basedOn);
                 row = store.insertCopy(reach.object(), reach.id(), versionNo, basedOn, reach.userId())
                         .orElseThrow(() -> ApiException.validation("basedOn", "There is no such revision to copy."));
             }
@@ -337,12 +330,24 @@ class SheetVersions {
                 ? (request.dimension() == 1 ? RowsMode.REPEATABLE : RowsMode.FIXED)
                 : RowsMode.of(request.rowsMode()).orElseThrow(() -> ApiException.validation("rowsMode",
                         "Choose FIXED, REPEATABLE or FIXED_AND_REPEATABLE."));
-        SheetGridValidator.Result result = validator.check(BlankGrids.of(request.dimension(), mode));
+        SheetGridValidator.Result result = validator.check(BlankGrids.document(request.dimension(), mode));
         if (!result.accepted()) {
             // The only way a blank grid is refused is a shape that does not go with the dimension.
             throw ApiException.validation("rowsMode", result.problems().get(0).message());
         }
         return store.insert(reach.object(), reach.id(), number, result.checked(), reach.userId());
+    }
+
+    /**
+     * Refuses a copy of a version stored in a retired format before the database copies it (RV1, ADR-0304): a new
+     * version is always of format version 2, and the database refuses any other as well (V099).
+     */
+    private void requireCopyable(SheetOwners.Reach reach, int basedOn) {
+        Optional<String> format = store.formatOf(reach.object(), reach.id(), basedOn);
+        if (format.isPresent() && !Integer.toString(SheetFormats.SHEET_FORMAT).equals(format.get())) {
+            changes.refused("create", "format_retired");
+            SheetFormats.requireStoredSheet(format.get(), reach.object(), reach.id(), basedOn);
+        }
     }
 
     /** The version a new draft is copied from; the shape of the sheet cannot be changed by asking for another. */

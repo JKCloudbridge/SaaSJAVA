@@ -44,19 +44,23 @@ public abstract class FillSupport extends TemplateSupport {
             String process) {
     }
 
-    /** The sheet: five columns of the five types, two named rows (or none), and the cell {@code r1:d} fixed. */
+    /**
+     * The sheet: five columns of the five types, two named rows (or none), and the cell {@code r1:d} fixed; a document
+     * of format version 2 with that one sheet (RV1, ADR-0304).
+     */
     protected static String sheet(int dimension, String rowsMode) {
         String rows = dimension == 2
                 ? "[{\"id\":\"r1\",\"label\":\"Fire exit\"},{\"id\":\"r2\",\"label\":\"Alarm\"}]" : "[]";
         String fixed = dimension == 2 ? ",\"r1:d\":{\"value\":\"Set by the sheet\"}" : "";
-        return "{\"formatVersion\":1,\"dimension\":" + dimension + ",\"rowsMode\":\"" + rowsMode + "\",\"columns\":["
+        return "{\"formatVersion\":2,\"sheets\":[{\"key\":\"main\",\"dimension\":" + dimension + ",\"rowsMode\":\""
+                + rowsMode + "\",\"columns\":["
                 + "{\"id\":\"t\",\"label\":\"Finding\",\"type\":\"text\",\"required\":true},"
                 + "{\"id\":\"n\",\"label\":\"Reading\",\"type\":\"number\"},"
                 + "{\"id\":\"d\",\"label\":\"Checked on\",\"type\":\"date\"},"
                 + "{\"id\":\"p\",\"label\":\"Result\",\"type\":\"picklist\",\"picklist\":{\"values\":[\"Pass\","
                 + "\"Fail\"]}},{\"id\":\"b\",\"label\":\"Done\",\"type\":\"boolean\"}],"
                 + "\"headerRows\":[{\"id\":\"h1\"}],\"rows\":" + rows + ",\"cells\":{\"h1:t\":{\"value\":"
-                + "\"Checklist\"}" + fixed + "},\"merges\":[]}";
+                + "\"Checklist\"}" + fixed + "},\"merges\":[]}]}";
     }
 
     /** A template whose first version is this sheet, saved as a draft; returns the identifier of the template. */
@@ -161,8 +165,9 @@ public abstract class FillSupport extends TemplateSupport {
         return JsonPath.read(view.body(), "$.data.fill.status");
     }
 
+    /** The cells of a fill-in of {@link #sheet} in fill format 3. */
     protected static String cells(String... rows) {
-        return "{\"formatVersion\":1,\"rows\":[" + String.join(",", rows) + "]}";
+        return "{\"formatVersion\":3,\"sheets\":[{\"key\":\"main\",\"rows\":[" + String.join(",", rows) + "]}]}";
     }
 
     protected static String row(String id, String values) {

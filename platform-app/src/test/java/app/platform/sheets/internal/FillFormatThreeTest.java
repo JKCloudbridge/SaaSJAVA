@@ -100,13 +100,16 @@ class FillFormatThreeTest {
     // ---- the format against the sheet ----
 
     @Test
-    void aFillInOfAnotherFormatThanTheSheetsIsRefused() {
-        FillValidator.Result old = check(sheet(), "{\"formatVersion\":1,\"rows\":[]}");
-        FillValidator.Result newOnOld = VALIDATOR.check(three("").getBytes(StandardCharsets.UTF_8),
-                new FillStructure(SheetGridReader.read(GridDocs.JSON.readTree(GridDocs.json(GridDocs.minimal())))));
+    void aFillInOfARetiredFormatIsRefusedWithItsOwnCodeAndAnUnknownFormatAsTheWrongShape() {
+        FillValidator.Result one = check(sheet(), "{\"formatVersion\":1,\"rows\":[]}");
+        FillValidator.Result two = check(sheet(), "{\"formatVersion\":2,\"rows\":[{\"id\":\"r3\",\"cells\":{},"
+                + "\"styles\":{\"c2\":{\"bold\":true}}}]}");
+        FillValidator.Result four = check(sheet(), "{\"formatVersion\":4,\"sheets\":[]}");
 
-        assertThat(codes(old)).containsExactly("format_mismatch");
-        assertThat(codes(newOnOld)).containsExactly("format_mismatch");
+        assertThat(codes(one)).containsExactly("fill_format_retired");
+        assertThat(codes(two)).containsExactly("fill_format_retired");
+        assertThat(one.problems().get(0).message()).isEqualTo(SheetFormats.FILL_RETIRED);
+        assertThat(codes(four)).containsExactly("format");
     }
 
     @Test
@@ -245,15 +248,6 @@ class FillFormatThreeTest {
         assertThat(FillClassRules.violations(structure, both, both, InputClass.REVIEWER)).isEmpty();
     }
 
-    @Test
-    void theClassRuleOfAFormatOneSheetIsNotAsked() {
-        FillStructure old = new FillStructure(SheetGridReader.read(GridDocs.JSON.readTree(GridDocs.json(
-                GridDocs.minimal()))));
-        FillDoc doc = new FillDoc(List.of(new FillDoc.Row("r1", Map.of("c1", "x"))));
-
-        assertThat(FillClassRules.violations(old, new FillDoc(List.of()), doc, InputClass.REVIEWER)).isEmpty();
-    }
-
     // ---- required values ----
 
     @Test
@@ -286,17 +280,5 @@ class FillFormatThreeTest {
                 assertThat(problem.place()).doesNotContain(SECRET);
             });
         }
-    }
-
-    @Test
-    void aFormatOneFillInIsStillTheSameBytesAndTheSameHash() {
-        String old = "{\"formatVersion\":1,\"rows\":[{\"cells\":{\"c1\":\"value\"},\"id\":\"r1\"}]}";
-        FillStructure structure = new FillStructure(SheetGridReader.read(GridDocs.JSON.readTree(GridDocs.json(
-                GridDocs.minimal()))));
-
-        FillValidator.Result result = VALIDATOR.check(old.getBytes(StandardCharsets.UTF_8), structure);
-
-        assertThat(result.problems()).isEmpty();
-        assertThat(result.checked().canonical()).isEqualTo(old);
     }
 }

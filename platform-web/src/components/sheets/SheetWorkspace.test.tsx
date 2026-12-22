@@ -66,9 +66,9 @@ describe("a sheet with a draft", () => {
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     await screen.findByText("All changes are saved.");
     const stored = bodyOf(calls, `PUT ${BASE}/1/grid`);
-    expect(stored).toMatchObject({ cells: { "h1:c1": { style: {
+    expect(stored).toMatchObject({ sheets: [{ cells: { "h1:c1": { style: {
       bold: true, fontSize: "TITLE", underline: true, alignment: "RIGHT", colour: "SUCCESS",
-    } } } });
+    } } } }] });
     first.unmount();
     fakeApi({
       [`GET ${BASE}`]: list([summary(1, "DRAFT", 8)]),
@@ -115,9 +115,9 @@ describe("a sheet with a draft", () => {
     await screen.findByText("All changes are saved.");
     const put = calls.find((c) => c.key === `PUT ${BASE}/1/grid`);
     expect(put).toBeDefined();
-    const sent = bodyOf(calls, `PUT ${BASE}/1/grid`) as { columns: { label: string }[]; formatVersion: number };
-    expect(sent.formatVersion).toBe(1);
-    expect(sent.columns[0]?.label).toBe("Thing");
+    const sent = bodyOf(calls, `PUT ${BASE}/1/grid`) as { sheets: { columns: { label: string }[] }[]; formatVersion: number };
+    expect(sent.formatVersion).toBe(2);
+    expect(sent.sheets[0]?.columns[0]?.label).toBe("Thing");
     expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
   });
 

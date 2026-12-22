@@ -1,4 +1,4 @@
-import type { GridDoc, SheetLimits } from "./types";
+import { emptySheet, type GridDoc, type SheetLimits } from "./types";
 
 /** The caps of the product, as the API states them, for tests. */
 export const LIMITS: SheetLimits = {
@@ -14,11 +14,12 @@ export const LIMITS: SheetLimits = {
 
 /**
  * A small sheet that names its rows: three columns (a text, a number, a list), two header rows, three named rows.
- * Row labels are fixed text in the first column; the rest are input cells. No merge.
+ * Row labels are fixed text in the first column; the rest are input cells. No merge. A document of format version 2, the
+ * only format since RV1 (ADR-0304), with the first sheet and nothing of the look.
  */
 export function sampleDoc(): GridDoc {
   return {
-    formatVersion: 1,
+    formatVersion: 2,
     dimension: 2,
     rowsMode: "FIXED",
     columns: [
@@ -38,6 +39,7 @@ export function sampleDoc(): GridDoc {
       "r2:c1": { value: "Alarm panel", style: { italic: true } },
     },
     merges: [],
+    sheet: emptySheet(),
   };
 }
 

@@ -16,10 +16,10 @@ import tools.jackson.databind.json.JsonMapper;
  * The sheet as a file (FA7, ADR-0201; SH3, ADR-0253). The version comes from {@link SheetVersions#readable}, the one
  * rule of who may read a version; the document is read into the typed model and written by {@link WorkbookWriter}.
  *
- * <p>A sheet in format version 1 is written as it always was. A sheet in format version 2 is written with everything
- * it states: the look, the frozen pane, the conditional colours, the page set-up and its formulas, as formulas, each
- * with the answer the server calculates for it stored beside it. The information of the file says only that the
- * platform made it and which Revision it is; nothing a person typed.
+ * <p>A sheet (format version 2, the only format since RV1, ADR-0304) is written with everything it states: the look,
+ * the frozen pane, the conditional colours, the page set-up and its formulas, as formulas, each with the answer the
+ * server calculates for it stored beside it. The information of the file says only that the platform made it and which
+ * Revision it is; nothing a person typed.
  */
 @Service
 @Transactional(readOnly = true)
@@ -49,9 +49,6 @@ class DefaultSheetExports implements SheetExports {
 
     /** The worksheets of a stored document, each with the answers of its formulas. */
     static List<Page> pagesOf(JsonNode stored, String footerRight, FormulaLimits limits) {
-        if (!SheetFormats.isFormatTwo(stored)) {
-            return List.of(Page.one(SheetGridReader.read(stored), footerRight));
-        }
         List<Page> pages = new ArrayList<>();
         for (SheetDocument.Tab tab : SheetDocumentReader.read(stored).sheets()) {
             SheetCalculator.Outcome answers = tab.formulas().isEmpty() && tab.columnFormulas().isEmpty() ? null

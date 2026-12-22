@@ -8,7 +8,7 @@ import { FillForm } from "./FillForm";
 import { useFillEditor, type FillEditor } from "./useFillEditor";
 
 const LIMITS: FillLimits = { maxBytes: 1_000_000, maxRows: 50, maxCellChars: 1000 };
-const EMPTY: FillDoc = { formatVersion: 1, rows: [] };
+const EMPTY: FillDoc = { formatVersion: 3, rows: [] };
 
 function Host({
   grid,
@@ -115,13 +115,13 @@ describe("the form view of a fill-in", () => {
   });
 
   it("counts what is still to fill in before the fill-in can be sent", () => {
-    render(<Host grid={sampleDoc()} initial={{ formatVersion: 1, rows: [{ id: "r1", cells: { c2: "1" } }] }} />);
+    render(<Host grid={sampleDoc()} initial={{ formatVersion: 3, rows: [{ id: "r1", cells: { c2: "1" } }] }} />);
 
     expect(screen.getByTestId("fill-missing")).toHaveTextContent("2 values are still to fill in");
   });
 
   it("draws no box and no button when it may not be changed, and shows the values as text", () => {
-    render(<Host grid={sampleDoc()} readOnly initial={{ formatVersion: 1, rows: [{ id: "r1", cells: { c2: "7", c3: "Pass" } }] }} />);
+    render(<Host grid={sampleDoc()} readOnly initial={{ formatVersion: 3, rows: [{ id: "r1", cells: { c2: "7", c3: "Pass" } }] }} />);
 
     expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
     expect(screen.queryByRole("combobox")).not.toBeInTheDocument();

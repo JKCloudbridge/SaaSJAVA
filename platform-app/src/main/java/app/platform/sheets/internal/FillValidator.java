@@ -24,8 +24,10 @@ import tools.jackson.databind.json.JsonMapper;
  * <ol>
  *   <li>Size, as the bytes that arrived, before anything is parsed; then nesting, read from the raw bytes.</li>
  *   <li>JSON, with a repeated key refused.</li>
- *   <li>Shape: the format number, a list of rows, each with an identifier and its cells, a value that is text, yes or
- *       no, or nothing.</li>
+ *   <li>The retired fill formats 1 and 2, refused with their own code (RV1, ADR-0304); then the shape of fill format 3:
+ *       the format number, one sheet named by its key, a list of rows, each with an identifier and its cells, a value
+ *       that is text, yes or no, a list of files, a Yes/No answer with a reason, or nothing.</li>
+ *   <li>The sheet: the key of the sheet the fill-in is pinned to, and a sheet that takes fill-ins.</li>
  *   <li>Limits that are settings: the rows, the length of a text.</li>
  *   <li>Text: no markup and no control characters.</li>
  *   <li>Rows: an identifier used once; a row of the sheet or a row the filler added, and the filler may add rows only
@@ -51,8 +53,10 @@ final class FillValidator {
     private static final String ROOT = "cells";
     private static final JsonMapper WRITER = JsonMapper.builder().build();
 
-    /** The canonical text of a fill-in with nothing in it. */
-    static final String EMPTY = "{\"formatVersion\":1,\"rows\":[]}";
+    /** The canonical text of a fill-in of the sheet with this key that holds nothing: what a new fill-in starts as. */
+    static String empty(String sheetKey) {
+        return write(new FillDoc(sheetKey, List.of()));
+    }
 
     /**
      * One problem: a stable code (for tests and metrics), the place and the words shown to the person.
@@ -94,7 +98,7 @@ final class FillValidator {
     }
 
     /** A row as it arrived, before the sheet is asked about it. */
-    private record RawRow(String id, Map<String, Object> cells, Map<String, Map<String, Object>> styles) {
+    private record RawRow(String id, Map<String, Object> cells) {
     }
 
     private final FillProperties properties;
@@ -112,8 +116,9 @@ final class FillValidator {
             return rejected(new Problem("too_large", ROOT, "The fill-in is larger than the allowed size of "
                     + properties.maxBytes() + " bytes."));
         }
-        // Format 3 puts the rows inside the sheet and a list of files inside a cell: two more levels than format 1.
-        int deepest = properties.maxDepth() + (structure.isFormatThree() ? 2 : 0);
+        // Format 3 puts the rows inside the sheet and a list of files inside a cell: two more levels than the setting,
+        // which counted the levels of the first format of a fill-in.
+        int deepest = properties.maxDepth() + 2;
         if (SheetGridValidator.nestingOf(raw) > deepest) {
             return rejected(new Problem("too_deep", ROOT, "The fill-in is nested deeper than the allowed "
                     + deepest + " levels."));
@@ -128,13 +133,16 @@ final class FillValidator {
         if (document == null || document.isMissingNode() || document.isNull()) {
             return rejected(new Problem("not_json", ROOT, "The fill-in is not valid JSON, or it repeats a key."));
         }
+        if (isRetired(document)) {
+            return rejected(new Problem("fill_format_retired", ROOT + ".formatVersion", SheetFormats.FILL_RETIRED));
+        }
         List<Problem> shape = new ArrayList<>();
         String[] sheetKey = new String[1];
         List<RawRow> rows = shape(document, shape, sheetKey);
         if (!shape.isEmpty()) {
             return capped(shape);
         }
-        List<Problem> sheet = sheetProblems(document.path("formatVersion").asInt(), sheetKey[0], structure);
+        List<Problem> sheet = sheetProblems(sheetKey[0], structure);
         if (!sheet.isEmpty()) {
             return capped(sheet);
         }
@@ -146,7 +154,7 @@ final class FillValidator {
                 return capped(stage);
             }
         }
-        FillDoc normal = normalize(rows, structure, document.path("formatVersion").asInt(), sheetKey[0]);
+        FillDoc normal = normalize(rows, structure, sheetKey[0]);
         String canonical = write(normal);
         byte[] bytes = canonical.getBytes(StandardCharsets.UTF_8);
         if (bytes.length > properties.maxBytes()) {
@@ -162,8 +170,7 @@ final class FillValidator {
      */
     FillDoc read(String stored) {
         JsonNode root = WRITER.readTree(stored);
-        boolean three = root.path("formatVersion").asInt() == FillDoc.FORMAT_THREE;
-        JsonNode body = three ? root.path("sheets").path(0) : root;
+        JsonNode body = root.path("sheets").path(0);
         List<FillDoc.Row> rows = new ArrayList<>();
         for (JsonNode row : body.path("rows")) {
             Map<String, Object> cells = new LinkedHashMap<>();
@@ -181,15 +188,15 @@ final class FillValidator {
                     cells.put(cell.getKey(), value.isBoolean() ? (Object) value.asBoolean() : value.asString());
                 }
             }
-            rows.add(new FillDoc.Row(row.path("id").asString(), cells, styles(row.path("styles"), "", null)));
+            rows.add(new FillDoc.Row(row.path("id").asString(), cells));
         }
-        return new FillDoc(root.path("formatVersion").asInt(), three ? body.path("key").asString() : null, rows);
+        return new FillDoc(body.path("key").asString(), rows);
     }
 
-    /** The canonical text of a document. */
+    /** The canonical text of a document: fill format 3, every object's keys in order. */
     static String write(FillDoc doc) {
         Map<String, Object> root = new TreeMap<>();
-        root.put("formatVersion", doc.formatVersion());
+        root.put("formatVersion", FillDoc.FORMAT_THREE);
         List<Object> rows = new ArrayList<>();
         for (FillDoc.Row row : doc.rows()) {
             Map<String, Object> one = new TreeMap<>();
@@ -197,21 +204,12 @@ final class FillValidator {
             Map<String, Object> cells = new TreeMap<>();
             row.cells().forEach((column, value) -> cells.put(column, written(value)));
             one.put("cells", cells);
-            if (doc.formatVersion() == 2 && !row.styles().isEmpty()) {
-                Map<String, Object> styles = new TreeMap<>();
-                row.styles().forEach((column, style) -> styles.put(column, new TreeMap<>(style)));
-                one.put("styles", styles);
-            }
             rows.add(one);
         }
-        if (doc.formatVersion() == FillDoc.FORMAT_THREE) {
-            Map<String, Object> sheet = new TreeMap<>();
-            sheet.put("key", doc.sheetKey());
-            sheet.put("rows", rows);
-            root.put("sheets", List.of(sheet));
-        } else {
-            root.put("rows", rows);
-        }
+        Map<String, Object> sheet = new TreeMap<>();
+        sheet.put("key", doc.sheetKey());
+        sheet.put("rows", rows);
+        root.put("sheets", List.of(sheet));
         return WRITER.writeValueAsString(root);
     }
 
@@ -245,39 +243,13 @@ final class FillValidator {
                     "A sheet whose filler adds the rows needs at least one row."));
             return out;
         }
-        if (structure.isFormatThree()) {
-            return completenessThree(structure, doc);
-        }
-        Map<String, FillDoc.Row> byId = new LinkedHashMap<>();
-        doc.rows().forEach(row -> byId.put(row.id(), row));
-        for (Column column : structure.columns()) {
-            if (!column.required()) {
-                continue;
-            }
-            for (String rowId : structure.namedRows()) {
-                FillDoc.Row row = byId.get(rowId);
-                if (structure.isInput(rowId, column.id()) && (row == null || !row.cells().containsKey(column.id()))) {
-                    out.add(missing(ROOT + ".rows." + rowId + ".cells." + column.id()));
-                }
-            }
-            for (int i = 0; i < doc.rows().size(); i++) {
-                FillDoc.Row row = doc.rows().get(i);
-                if (!structure.isNamedRow(row.id()) && !row.cells().containsKey(column.id())) {
-                    out.add(missing(ROOT + ".rows[" + i + "].cells." + column.id()));
-                }
-            }
-            if (out.size() >= MOST_PROBLEMS) {
-                return out.subList(0, MOST_PROBLEMS);
-            }
-        }
-        return out;
+        return completenessThree(structure, doc);
     }
 
     /**
-     * Format 3: a value is required where the cell says so, else where its column does (SH5). A cell of a calculated
-     * column and a fixed cell are never asked for. An attachment cell is complete with at least one file named; that
-     * the
-     * file still exists is the lifecycle's question, asked with the files of the header.
+     * A value is required where the cell says so, else where its column does (SH5). A cell of a calculated column and a
+     * fixed cell are never asked for. An attachment cell is complete with at least one file named; that the file still
+     * exists is the lifecycle's question, asked with the files of the header.
      */
     private List<Problem> completenessThree(FillStructure structure, FillDoc doc) {
         List<Problem> out = new ArrayList<>();
@@ -364,31 +336,25 @@ final class FillValidator {
             return rows;
         }
         JsonNode format = root.path("formatVersion");
-        boolean three = format.isInt() && format.asInt() == FillDoc.FORMAT_THREE;
-        String listKey = three ? "sheets" : "rows";
         for (Map.Entry<String, JsonNode> entry : root.properties()) {
-            if (!"formatVersion".equals(entry.getKey()) && !listKey.equals(entry.getKey())) {
+            if (!"formatVersion".equals(entry.getKey()) && !"sheets".equals(entry.getKey())) {
                 out.add(new Problem("shape", ROOT + ".…", "This is not allowed here."));
             }
         }
-        if (!format.isInt() || format.asInt() < 1 || format.asInt() > FillDoc.FORMAT_THREE) {
+        if (!format.isInt() || format.asInt() != FillDoc.FORMAT_THREE) {
             out.add(new Problem("format", ROOT + ".formatVersion", "The format of the fill-in is not supported."));
-        }
-        if (three) {
-            return shapeOfSheets(root.path("sheets"), out, sheetKey);
-        }
-        JsonNode list = root.path("rows");
-        if (!list.isArray()) {
-            out.add(new Problem("shape", ROOT + ".rows", "This is needed here and is missing."));
             return rows;
         }
-        for (int i = 0; i < list.size(); i++) {
-            shapeOfRow(list.get(i), i, rows, out, format.asInt());
-        }
-        return rows;
+        return shapeOfSheets(root.path("sheets"), out, sheetKey);
     }
 
-    /** Format 3: one entry in {@code sheets} for now, named by the key of the sheet; the rows are inside it. */
+    /** Whether a parsed document states one of the retired fill formats 1 and 2 (RV1, ADR-0304). */
+    private static boolean isRetired(JsonNode document) {
+        JsonNode format = document.path("formatVersion");
+        return document.isObject() && format.isInt() && (format.asInt() == 1 || format.asInt() == 2);
+    }
+
+    /** One entry in {@code sheets} for now, named by the key of the sheet; the rows are inside it. */
     private List<RawRow> shapeOfSheets(JsonNode list, List<Problem> out, String[] sheetKey) {
         List<RawRow> rows = new ArrayList<>();
         String place = ROOT + ".sheets";
@@ -422,21 +388,15 @@ final class FillValidator {
             return rows;
         }
         for (int i = 0; i < body.size(); i++) {
-            shapeOfRow(body.get(i), i, rows, out, FillDoc.FORMAT_THREE);
+            shapeOfRow(body.get(i), i, rows, out);
         }
         return rows;
     }
 
-    /**
-     * The format against the sheet the fill-in is pinned to: a sheet in format version 1 takes formats 1 and 2, a sheet
-     * in format version 2 takes format 3 and only the sheet it has, and a tab that is not fillable takes none.
-     */
-    private static List<Problem> sheetProblems(int format, String key, FillStructure structure) {
+    /** The sheet the fill-in is pinned to: only the sheet it has, and a tab that is not fillable takes none. */
+    private static List<Problem> sheetProblems(String key, FillStructure structure) {
         List<Problem> out = new ArrayList<>();
-        if (structure.isFormatThree() != (format == FillDoc.FORMAT_THREE)) {
-            out.add(new Problem("format_mismatch", ROOT + ".formatVersion",
-                    "The format of the fill-in does not match the sheet it is for."));
-        } else if (structure.isFormatThree() && !structure.sheetKey().equals(key)) {
+        if (!structure.sheetKey().equals(key)) {
             out.add(new Problem("sheet_unknown", ROOT + ".sheets[0].key", "The sheet does not exist."));
         } else if (!structure.fillable()) {
             out.add(new Problem("sheet_not_fillable", ROOT + ".sheets[0]", "This sheet cannot be filled in."));
@@ -444,15 +404,14 @@ final class FillValidator {
         return out;
     }
 
-    private void shapeOfRow(JsonNode row, int index, List<RawRow> rows, List<Problem> out, int version) {
+    private void shapeOfRow(JsonNode row, int index, List<RawRow> rows, List<Problem> out) {
         String place = ROOT + ".rows[" + index + "]";
         if (!row.isObject()) {
             out.add(new Problem("shape", place, "This has the wrong kind of value."));
             return;
         }
         for (Map.Entry<String, JsonNode> entry : row.properties()) {
-            if (!"id".equals(entry.getKey()) && !"cells".equals(entry.getKey())
-                    && !(version == 2 && "styles".equals(entry.getKey()))) {
+            if (!"id".equals(entry.getKey()) && !"cells".equals(entry.getKey())) {
                 out.add(new Problem("shape", place + ".…", "This is not allowed here."));
             }
         }
@@ -478,7 +437,7 @@ final class FillValidator {
                 values.put(cell.getKey(), value.asBoolean());
             } else if (value.isNull()) {
                 values.put(cell.getKey(), null);
-            } else if (version == FillDoc.FORMAT_THREE && value.isArray()) {
+            } else if (value.isArray()) {
                 List<Object> files = new ArrayList<>();
                 boolean plain = true;
                 for (JsonNode file : value) {
@@ -491,7 +450,7 @@ final class FillValidator {
                     out.add(new Problem("shape", place + ".cells." + cell.getKey(),
                             "This has the wrong kind of value."));
                 }
-            } else if (version == FillDoc.FORMAT_THREE && value.isObject()) {
+            } else if (value.isObject()) {
                 FillDoc.Choice choice = choiceOf(value);
                 if (choice != null) {
                     values.put(cell.getKey(), choice);
@@ -504,7 +463,7 @@ final class FillValidator {
             }
         }
         if (id.isString()) {
-            rows.add(new RawRow(id.asString(), values, styles(row.path("styles"), place + ".styles", out)));
+            rows.add(new RawRow(id.asString(), values));
         }
     }
 
@@ -527,51 +486,6 @@ final class FillValidator {
             }
         }
         return new FillDoc.Choice(answer, reason);
-    }
-
-    /** Closed, non-executable style language. Unknown keys and their contents never enter a refusal. */
-    private static Map<String, Map<String, Object>> styles(JsonNode node, String place, List<Problem> out) {
-        Map<String, Map<String, Object>> result = new LinkedHashMap<>();
-        if (node.isMissingNode()) {
-            return result;
-        }
-        if (!node.isObject()) {
-            if (out != null) {
-                out.add(new Problem("style_shape", place, "A cell style has the wrong kind of value."));
-            }
-            return result;
-        }
-        for (var cell : node.properties()) {
-            if (!ID.matcher(cell.getKey()).matches() || !cell.getValue().isObject()) {
-                if (out != null) {
-                    out.add(new Problem("style_shape", place, "A cell style has the wrong kind of value."));
-                }
-                continue;
-            }
-            Map<String, Object> style = new LinkedHashMap<>();
-            for (var part : cell.getValue().properties()) {
-                String key = part.getKey();
-                JsonNode value = part.getValue();
-                if (Set.of("bold", "italic", "underline").contains(key) && value.isBoolean()) {
-                    style.put(key, value.asBoolean());
-                } else if (key.equals("fontSize") && value.isString()
-                        && Set.of("SMALL", "NORMAL", "LARGE", "TITLE").contains(value.asString())) {
-                    style.put(key, value.asString());
-                } else if (key.equals("alignment") && value.isString()
-                        && Set.of("LEFT", "CENTER", "RIGHT").contains(value.asString())) {
-                    style.put(key, value.asString());
-                } else if (key.equals("colour") && value.isString()
-                        && Set.of("DEFAULT", "ACCENT", "SUCCESS", "DANGER").contains(value.asString())) {
-                    style.put(key, value.asString());
-                } else if (out != null) {
-                    out.add(new Problem("style_shape", place, "This style is not supported."));
-                }
-            }
-            if (!style.isEmpty()) {
-                result.put(cell.getKey(), style);
-            }
-        }
-        return result;
     }
 
     // ---- limits and text ----
@@ -642,12 +556,6 @@ final class FillValidator {
         List<Problem> out = new ArrayList<>();
         for (int i = 0; i < rows.size(); i++) {
             RawRow row = rows.get(i);
-            for (String column : row.styles().keySet()) {
-                if (structure.column(column) == null || !structure.isInput(row.id(), column)) {
-                    out.add(new Problem("style_not_input", ROOT + ".rows[" + i + "].styles",
-                            "Only an input cell can be formatted in a fill-in."));
-                }
-            }
             for (Map.Entry<String, Object> cell : row.cells().entrySet()) {
                 String place = cellPlace(i, cell.getKey());
                 Column column = structure.column(cell.getKey());
@@ -661,9 +569,7 @@ final class FillValidator {
                 } else if (!structure.isInput(row.id(), column.id())) {
                     out.add(new Problem("cell_not_input", place, "This cell cannot be typed into."));
                 } else {
-                    String bad = structure.isFormatThree()
-                            ? CellValues.problem(structure.effective(row.id(), column.id()), cell.getValue())
-                            : CellValues.problem(column, cell.getValue());
+                    String bad = CellValues.problem(structure.effective(row.id(), column.id()), cell.getValue());
                     if (bad != null) {
                         out.add(new Problem("value_type", place, bad));
                     }
@@ -681,7 +587,7 @@ final class FillValidator {
 
     // ---- canonical form ----
 
-    private static FillDoc normalize(List<RawRow> rows, FillStructure structure, int version, String sheetKey) {
+    private static FillDoc normalize(List<RawRow> rows, FillStructure structure, String sheetKey) {
         Map<String, FillDoc.Row> named = new LinkedHashMap<>();
         List<FillDoc.Row> added = new ArrayList<>();
         for (RawRow row : rows) {
@@ -691,7 +597,7 @@ final class FillValidator {
                     cells.put(column, value);
                 }
             });
-            FillDoc.Row one = new FillDoc.Row(row.id(), cells, row.styles());
+            FillDoc.Row one = new FillDoc.Row(row.id(), cells);
             if (structure.isNamedRow(row.id())) {
                 named.put(row.id(), one);
             } else {
@@ -701,12 +607,12 @@ final class FillValidator {
         List<FillDoc.Row> ordered = new ArrayList<>();
         for (String id : structure.namedRows()) {
             FillDoc.Row row = named.get(id);
-            if (row != null && (!row.cells().isEmpty() || !row.styles().isEmpty())) {
+            if (row != null && !row.cells().isEmpty()) {
                 ordered.add(row);
             }
         }
         ordered.addAll(added);
-        return new FillDoc(version, version == FillDoc.FORMAT_THREE ? sheetKey : null, ordered);
+        return new FillDoc(sheetKey, ordered);
     }
 
     private static Result rejected(Problem problem) {

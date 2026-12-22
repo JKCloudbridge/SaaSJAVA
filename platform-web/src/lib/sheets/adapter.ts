@@ -7,6 +7,7 @@ import {
   TEXT_COLOURS,
   type CellExtras,
   type CellStyle,
+  emptySheet,
   type FontSize,
   type GridCell,
   type GridColumn,
@@ -119,20 +120,18 @@ function style(raw: unknown): CellStyle | undefined {
 }
 
 /**
- * Reads an answer of the API into a document, in the one form the editor and the server agree on. A sheet in format
- * version 2 is read as the editor's document plus `sheet`: the parts the editor does not know, kept exactly as they were
- * (SH1A, ADR-0251). A document the editor itself made (it has `dimension`, not `sheets`) is only tidied.
+ * Reads an answer of the API into a document, in the one form the editor and the server agree on. A sheet is a document
+ * of format version 2 (the only format since RV1, ADR-0304), read as the editor's document plus `sheet`: the parts the
+ * editor does not know, kept exactly as they were (SH1A, ADR-0251). A document the editor itself made (it has
+ * `dimension`, not `sheets`) is only tidied, and one that carries no extras is given the empty sheet.
  */
 export function fromApi(raw: unknown): GridDoc {
   const source = asRecord(raw);
-  if (source.formatVersion === 2 && Array.isArray(source.sheets)) {
+  if (Array.isArray(source.sheets)) {
     return fromTwo(source);
   }
-  const doc = fromBody(source);
   const carried = asRecord(source.sheet);
-  return source.formatVersion === 2 && typeof carried.key === "string"
-    ? { ...doc, formatVersion: 2, sheet: source.sheet as SheetExtras }
-    : doc;
+  return { ...fromBody(source), sheet: typeof carried.key === "string" ? (source.sheet as SheetExtras) : emptySheet() };
 }
 
 /** The first sheet of a document of format version 2, with what the editor does not know kept beside it. */
@@ -176,7 +175,7 @@ function fromTwo(source: Record<string, unknown>): GridDoc {
   const conditions = asList(first.conditions).map(asRecord).filter((one) => Object.keys(one).length > 0);
   if (conditions.length > 0) sheet.conditions = conditions;
   if (sheets.length > 1) sheet.otherSheets = sheets.slice(1);
-  return { ...fromBody(first), formatVersion: 2, sheet };
+  return { ...fromBody(first), sheet };
 }
 
 function fromBody(source: Record<string, unknown>): GridDoc {
@@ -185,7 +184,9 @@ function fromBody(source: Record<string, unknown>): GridDoc {
   const columns = asList(source.columns).map(column).filter((c): c is GridColumn => c !== null);
   const headerRows = lines(source.headerRows);
   const rows = lines(source.rows);
-  const doc: GridDoc = { formatVersion: 1, dimension, rowsMode, columns, headerRows, rows, cells: {}, merges: [] };
+  const doc: GridDoc = {
+    formatVersion: 2, dimension, rowsMode, columns, headerRows, rows, cells: {}, merges: [], sheet: emptySheet(),
+  };
   const cells: Record<string, GridCell> = {};
   for (const [key, item] of Object.entries(asRecord(source.cells))) {
     const rawCell = asRecord(item);
@@ -215,12 +216,11 @@ function fromBody(source: Record<string, unknown>): GridDoc {
 }
 
 /**
- * The document as it is sent: the form `fromApi` reads, with every part present. A sheet that came from format
- * version 2 is sent as format version 2, with the parts the editor does not know put back.
+ * The document as it is sent: a document of format version 2 with the body the editor works with, every part present,
+ * and the parts the editor does not know put back.
  */
-export function toApi(doc: GridDoc): GridDoc | TwoDocument {
-  const body = fromApi({ ...doc, formatVersion: 1, sheet: undefined });
-  return doc.sheet ? toTwo(body, doc.sheet) : body;
+export function toApi(doc: GridDoc): TwoDocument {
+  return toTwo(fromBody(asRecord(doc)), doc.sheet);
 }
 
 /** A document of format version 2 as it is sent. */
@@ -326,13 +326,10 @@ function sortedValue(value: unknown): unknown {
  */
 export function canonicalText(doc: GridDoc): string {
   const sent = toApi(doc);
-  if ("sheets" in sent) {
-    const sheets = sent.sheets.map((sheet, index) =>
-      index === 0 ? { ...sheet, merges: sortedMerges(sheet.merges as GridMerge[]) } : sheet,
-    );
-    return JSON.stringify(sortedValue({ ...sent, sheets }));
-  }
-  return JSON.stringify(sortedValue({ ...sent, merges: sortedMerges(sent.merges) }));
+  const sheets = sent.sheets.map((sheet, index) =>
+    index === 0 ? { ...sheet, merges: sortedMerges(sheet.merges as GridMerge[]) } : sheet,
+  );
+  return JSON.stringify(sortedValue({ ...sent, sheets }));
 }
 
 function sortedMerges(merges: GridMerge[]): GridMerge[] {

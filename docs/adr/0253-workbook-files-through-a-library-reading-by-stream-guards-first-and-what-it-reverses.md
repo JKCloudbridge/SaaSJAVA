@@ -93,3 +93,7 @@ Decision 7 (writing) is built. Where the build differs from the text above or ad
 - **One page description** (`PrintRules`) feeds the file, the register's print view and, new, the `print` field of the version the screen reads.
 - **Not written, because the stored format does not hold it:** a print area. A column width is written with the 5 pixels of padding the reader undoes, so it comes back within 5 pixels.
 - **Reverses in part:** ADR-0201 decision 5 and the "own writer" of ADR-0204 (the page set-up now comes from `PrintRules`, not `XlsxWriter.printSettings`).
+
+## Version 1 retired in RV1 (2026-12-21, ADR-0304)
+
+The upload always makes a document of format version 2 ([ADR-0304](0304-one-sheet-format-version-1-retired-fill-formats-1-and-2-retired.md)): the "switch-off path" of ADR-0255 (the new reader under the old builder, the four sizes, a fixed text of 1,000 characters) is gone, and a text file becomes one sheet of its rows and columns with no look. `SheetImportBuilder.Options` no longer has a `formatTwo` flag.

@@ -44,17 +44,18 @@ class DefaultSheetPages implements SheetPages {
     @Override
     public byte[] xlsx(Page page) {
         // A page of its own (FA8): no band of column labels above it and no footer row below it.
-        return writer.write(List.of(new WorkbookWriter.Page(null, gridOf(page), null, null, "", true)), null).bytes();
+        SheetDocument.Tab tab = tabOf(page);
+        return writer.write(List.of(new WorkbookWriter.Page(null, tab.body(), tab, null, "", true)), null).bytes();
     }
 
     @Override
     public Map<String, Object> grid(Page page) {
-        return json.readValue(SheetGridWriter.write(gridOf(page)), MAP);
+        return json.readValue(SheetDocumentWriter.write(new SheetDocument(List.of(tabOf(page)))), MAP);
     }
 
     @Override
     public PrintSettings print(Page page) {
-        return PrintRules.settings(gridOf(page));
+        return PrintRules.settings(gridOf(page), null);
     }
 
     @Override
@@ -76,6 +77,24 @@ class DefaultSheetPages implements SheetPages {
             }
         }));
         return found;
+    }
+
+    /**
+     * The page as one sheet of format version 2 (RV1, ADR-0304). Every cell states thin borders on its four sides,
+     * wrapping and vertical centring, so the page is drawn as a form of boxes on the screen, in the print view and in
+     * the file alike.
+     */
+    private static SheetDocument.Tab tabOf(Page page) {
+        SheetGrid grid = gridOf(page);
+        SheetLook boxed = new SheetLook(null, null, null, null, true, "MIDDLE",
+                new SheetLook.Borders("THIN", "THIN", "THIN", "THIN"), null);
+        Map<String, SheetLook> looks = new LinkedHashMap<>();
+        for (Line row : grid.rows()) {
+            for (Column column : grid.columns()) {
+                looks.put(row.id() + ":" + column.id(), boxed);
+            }
+        }
+        return new SheetDocument.Tab(SheetDocument.FIRST_KEY, null, true, null, null, Map.of(), grid, looks, Map.of());
     }
 
     private static SheetGrid gridOf(Page page) {

@@ -21,15 +21,16 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * Checks a grid completely, in a fixed order, and says every place that is wrong in fixed words (ADR-0173 section 4,
- * ADR-0186). The order is a pipeline like the write pipeline of the record store (ADR-0091): <strong>the first stage
- * with a problem answers alone</strong>, so a document that is too large is never parsed, a document that is not JSON
- * is never measured for its shape, and so on.
+ * Checks a sheet completely, in a fixed order, and says every place that is wrong in fixed words (ADR-0173 section 4,
+ * ADR-0186). Every sheet is a document of format version 2 (RV1, ADR-0304). The order is a pipeline like the write
+ * pipeline of the record store (ADR-0091): <strong>the first stage with a problem answers alone</strong>, so a document
+ * that is too large is never parsed, a document that is not JSON is never measured for its shape, and so on.
  *
  * <ol>
  *   <li>Size, as the bytes that arrived, before anything is parsed; then nesting, read from the raw bytes.</li>
  *   <li>JSON, with a repeated key refused (the parser of a browser keeps the last one and hides the first).</li>
- *   <li>Shape, against the schema file.</li>
+ *   <li>The retired format version 1, refused with its own code; then the shape, against the schema file, and the
+ *       stages of format version 2 ({@link SheetDocumentValidator}), which check every sheet's body here.</li>
  *   <li>Limits that are settings: columns, rows, header rows, merges, picklist values, the length of a text.</li>
  *   <li>Text: no markup and no control characters.</li>
  *   <li>Structure: identifiers unique across columns and rows, picklist lists, the rows mode of the dimension.</li>
@@ -40,7 +41,7 @@ import tools.jackson.databind.json.JsonMapper;
  * </ol>
  *
  * <p>An accepted grid is returned in its <em>canonical</em> form, normalised so that two documents that mean the same
- * thing have the same text and the same hash (see {@link SheetGridWriter}). A problem names a place made of schema
+ * thing have the same text and the same hash (see {@link SheetDocumentWriter}). A problem names a place made of schema
  * names, positions and identifiers only, and its words never repeat a typed text, a label or a key: the grid is the
  * organization's text (ADR-0012).
  */
@@ -65,26 +66,16 @@ final class SheetGridValidator {
     }
 
     /**
-     * An accepted grid.
+     * An accepted sheet.
      *
-     * @param grid the normalised model; for format version 2 the body of its first sheet, which is what the stored
-     *        row's dimension and rows mode are copies of
+     * @param grid the normalised body of its first sheet, which is what the stored row's dimension and rows mode are
+     *        copies of
      * @param canonical the canonical JSON text
      * @param hash the SHA-256 of the canonical text as UTF-8
      * @param bytes the length of the canonical text as UTF-8
-     * @param document the whole document when it is of format version 2, or null for format version 1
+     * @param document the whole normalised document
      */
     record Checked(SheetGrid grid, String canonical, byte[] hash, int bytes, SheetDocument document) {
-
-        /** A grid of format version 1. */
-        Checked(SheetGrid grid, String canonical, byte[] hash, int bytes) {
-            this(grid, canonical, hash, bytes, null);
-        }
-
-        /** The format number of the stored document. */
-        int formatVersion() {
-            return document == null ? SheetGrid.FORMAT_VERSION : SheetDocument.FORMAT_VERSION;
-        }
 
         @Override
         public String toString() {
@@ -106,59 +97,30 @@ final class SheetGridValidator {
     }
 
     private final SheetProperties.Limits limits;
-    private final SheetSchemas schemas;
-    private final boolean formatTwoEnabled;
     private final SheetDocumentValidator two;
     private final JsonMapper json = JsonMapper.builder().enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION).build();
 
-    /** A validator that refuses every document of format version 2 (the switch is off). */
+    /** A validator with the standard bounds of the formulas. */
     SheetGridValidator(SheetProperties.Limits limits, SheetSchemas schemas) {
-        this(limits, schemas, false);
+        this(limits, schemas, FormulaLimits.DEFAULTS);
     }
 
     /**
-     * A validator for both formats.
+     * A validator with the bounds of the formulas stated (SH2, ADR-0252).
      *
-     * @param formatTwoEnabled whether a document of format version 2 may be accepted at all (SH1A, ADR-0251): with
-     *        the switch off such a document is refused before anything else is looked at
+     * @param formulas the bounds of the formulas of a sheet
      */
-    SheetGridValidator(SheetProperties.Limits limits, SheetSchemas schemas, boolean formatTwoEnabled) {
-        this(limits, schemas, formatTwoEnabled, FormulaLimits.DEFAULTS);
-    }
-
-    /**
-     * A validator for both formats with the bounds of the formulas stated (SH2, ADR-0252).
-     *
-     * @param formulas the bounds of the formulas of a sheet in format version 2
-     */
-    SheetGridValidator(SheetProperties.Limits limits, SheetSchemas schemas, boolean formatTwoEnabled,
-            FormulaLimits formulas) {
+    SheetGridValidator(SheetProperties.Limits limits, SheetSchemas schemas, FormulaLimits formulas) {
         this.limits = limits;
-        this.schemas = schemas;
-        this.formatTwoEnabled = formatTwoEnabled;
         this.two = new SheetDocumentValidator(limits, schemas, formulas);
     }
 
     /**
-     * Checks the bytes of a grid as they arrived. A document of format version 2 goes to its own stages; every other
-     * document goes through the stages of format version 1, which are the ones that existed before version 2.
+     * Checks the bytes of a sheet as they arrived. Every sheet is a document of format version 2 (RV1, ADR-0304); a
+     * document that states the retired format version 1 is refused with its own code before its shape is looked at, and
+     * every other document goes through the stages of format version 2, whose schema refuses an unknown format.
      */
     Result check(byte[] raw) {
-        return check(raw, true);
-    }
-
-    /** Checks the bytes as format version 1 only: a document of format version 2 is refused as an unknown format. */
-    Result checkVersionOne(byte[] raw) {
-        return check(raw, false);
-    }
-
-    /** Whether a parsed document states format version 2. */
-    static boolean isFormatTwo(JsonNode document) {
-        return document != null && document.isObject() && document.path("formatVersion").isInt()
-                && document.path("formatVersion").asInt() == SheetDocument.FORMAT_VERSION;
-    }
-
-    private Result check(byte[] raw, boolean dispatch) {
         if (raw.length > limits.maxBytes()) {
             return rejected(new Problem("too_large", "grid", "The grid is larger than the allowed size of "
                     + limits.maxBytes() + " bytes."));
@@ -177,43 +139,22 @@ final class SheetGridValidator {
         if (document == null || document.isMissingNode() || document.isNull()) {
             return rejected(new Problem("not_json", "grid", "The grid is not valid JSON, or it repeats a key."));
         }
-        if (dispatch && isFormatTwo(document)) {
-            if (!formatTwoEnabled) {
-                return rejected(new Problem("format_two_off", "grid", SheetFormats.EARLIER_FORMAT));
-            }
-            return two.check(document);
+        if (isRetired(document)) {
+            return rejected(new Problem("format_retired", "grid.formatVersion", SheetFormats.SHEET_RETIRED));
         }
-        List<Problem> shape = new ArrayList<>();
-        for (SheetSchemas.Issue issue : schemas.validate(document, "grid")) {
-            shape.add(new Problem("shape", issue.place(), issue.message()));
-        }
-        if (!shape.isEmpty()) {
-            return new Result(null, shape);
-        }
-        return check(SheetGridReader.read(document));
+        return two.check(document);
     }
 
-    /** Checks a model that was built from a document that fits the schema. */
-    Result check(SheetGrid grid) {
-        List<Problem> problems = bodyProblems(grid, limits);
-        if (!problems.isEmpty()) {
-            return new Result(null, problems);
-        }
-        SheetGrid normal = SheetGridNormalizer.normalize(grid);
-        String canonical = SheetGridWriter.write(normal);
-        byte[] bytes = canonical.getBytes(java.nio.charset.StandardCharsets.UTF_8);
-        if (bytes.length > limits.maxBytes()) {
-            return rejected(new Problem("too_large", "grid", "The grid is larger than the allowed size of "
-                    + limits.maxBytes() + " bytes."));
-        }
-        return new Result(new Checked(normal, canonical, SheetGridWriter.sha256(bytes), bytes.length), List.of());
+    /** Whether a parsed document states the retired format version 1. */
+    private static boolean isRetired(JsonNode document) {
+        return document.isObject() && document.path("formatVersion").isInt()
+                && document.path("formatVersion").asInt() == 1;
     }
 
     /**
      * The problems of the first stage that finds any in the body of a grid (limits, text, structure, cells, merges),
-     * at most twenty; empty when the body is clean. The stages are the same for a grid of format version 1 and for
-     * every sheet of format version 2: there is one set of rules for the part they share, and each caller states the
-     * limits it works under.
+     * at most twenty; empty when the body is clean. Every sheet of a document goes through these stages with the limits
+     * its caller states; what format version 2 adds to a body is checked by {@link SheetDocumentValidator}.
      */
     static List<Problem> bodyProblems(SheetGrid grid, SheetProperties.Limits limits) {
         Context context = new Context(grid, limits);

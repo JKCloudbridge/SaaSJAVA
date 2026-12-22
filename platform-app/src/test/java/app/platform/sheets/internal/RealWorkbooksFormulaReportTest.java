@@ -202,12 +202,12 @@ class RealWorkbooksFormulaReportTest {
 
     private static void imported(StringBuilder out, byte[] file, int index) {
         SpreadsheetImporter importer = new SpreadsheetImporter(ImportProperties.standard(),
-                new SheetProperties(LIMITS, 4096, new SheetProperties.FormatTwo(true)),
-                new SheetGridValidator(LIMITS, new SheetSchemas(), true));
+                new SheetProperties(LIMITS, 4096),
+                new SheetGridValidator(LIMITS, new SheetSchemas()));
         for (int dimension : new int[] {2, 1}) {
             try {
                 var result = importer.read(file, Format.XLSX, new SheetImportBuilder.Options(null, dimension,
-                        dimension == 2 ? RowsMode.FIXED : RowsMode.REPEATABLE, index, true));
+                        dimension == 2 ? RowsMode.FIXED : RowsMode.REPEATABLE, index));
                 var tab = result.checked().document().sheets().get(0);
                 Map<String, Integer> notes = new TreeMap<>();
                 result.report().notes().forEach(entry -> {

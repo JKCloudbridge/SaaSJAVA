@@ -1,31 +1,28 @@
 package app.platform.sheets.internal;
 
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.node.ObjectNode;
 
 /**
- * Documents of format version 2 for the tests of the sheets module (SH1A), as plain maps so that a test can break one
- * thing at a time, and the bridge between the two formats that the proof that nothing moved uses: a version 1 document
- * read as a version 2 document of one sheet, and back.
+ * Documents of format version 2 for the tests of the sheets module (SH1A; the only format since RV1, ADR-0304), as
+ * plain maps so that a test can break one thing at a time. A test that needs a sheet of some body writes one line:
+ * {@code TwoDocs.wrap(GridDocs.minimal())}, or {@link #bytesOf} for the bytes the validator takes.
  */
 final class TwoDocs {
 
     private TwoDocs() {
     }
 
-    /** The smallest valid document of format version 2: the smallest version 1 grid as the one sheet {@code main}. */
+    /** The smallest valid document: the smallest body ({@link GridDocs#minimal()}) as the one sheet {@code main}. */
     static Map<String, Object> minimal() {
         return wrap(GridDocs.minimal());
     }
 
-    /** A version 1 document as the one sheet of a version 2 document, with nothing of version 2 added. */
-    static Map<String, Object> wrap(Map<String, Object> versionOne) {
+    /** A body as the one sheet {@code main} of a document, with nothing of the look added. */
+    static Map<String, Object> wrap(Map<String, Object> body) {
         Map<String, Object> sheet = GridDocs.map("key", "main");
-        versionOne.forEach((name, value) -> {
+        body.forEach((name, value) -> {
             if (!"formatVersion".equals(name)) {
                 sheet.put(name, value);
             }
@@ -83,29 +80,13 @@ final class TwoDocs {
         return GridDocs.bytes(document);
     }
 
-    /**
-     * A version 1 document (its canonical text) as a version 2 document of one sheet called {@code main}, with nothing
-     * of version 2 added.
-     */
-    static String asOneSheet(String canonicalVersionOne) {
-        ObjectNode body = (ObjectNode) GridDocs.JSON.readTree(canonicalVersionOne);
-        body.remove("formatVersion");
-        body.put("key", "main");
-        ObjectNode root = GridDocs.JSON.createObjectNode();
-        root.put("formatVersion", 2);
-        root.putArray("sheets").add(body);
-        return GridDocs.JSON.writeValueAsString(root);
+    /** The bytes of a document whose one sheet has this body: what a test of the validator sends. */
+    static byte[] bytesOf(Map<String, Object> body) {
+        return GridDocs.bytes(wrap(body));
     }
 
-    /**
-     * The first sheet of a version 2 document written as a version 1 document: the key is removed and the format
-     * number is 1. It is a version 1 document only if the sheet has no part of version 2.
-     */
-    static byte[] backToVersionOne(String canonicalVersionTwo) {
-        JsonNode root = GridDocs.JSON.readTree(canonicalVersionTwo);
-        ObjectNode sheet = (ObjectNode) root.path("sheets").get(0).deepCopy();
-        sheet.remove("key");
-        sheet.put("formatVersion", 1);
-        return GridDocs.JSON.writeValueAsString(sheet).getBytes(StandardCharsets.UTF_8);
+    /** The text of a document whose one sheet has this body. */
+    static String jsonOf(Map<String, Object> body) {
+        return GridDocs.json(wrap(body));
     }
 }

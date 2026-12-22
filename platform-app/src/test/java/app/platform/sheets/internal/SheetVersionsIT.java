@@ -37,9 +37,9 @@ class SheetVersionsIT extends SheetSupport {
         assertThat(JsonPath.<String>read(started.body(), "$.data.gridHash")).matches("[0-9a-f]{64}");
         Response opened = read(setting.admin(), owner, 1);
         assertThat(opened.status()).as(opened.body()).isEqualTo(200);
-        assertThat(JsonPath.<Integer>read(opened.body(), "$.data.grid.formatVersion")).isEqualTo(1);
-        assertThat(JsonPath.<List<?>>read(opened.body(), "$.data.grid.columns")).hasSize(10);
-        assertThat(JsonPath.<List<?>>read(opened.body(), "$.data.grid.rows")).hasSize(10);
+        assertThat(JsonPath.<Integer>read(opened.body(), "$.data.grid.formatVersion")).isEqualTo(2);
+        assertThat(JsonPath.<List<?>>read(opened.body(), "$.data.grid.sheets[0].columns")).hasSize(10);
+        assertThat(JsonPath.<List<?>>read(opened.body(), "$.data.grid.sheets[0].rows")).hasSize(10);
         assertThat(opened.header("Cache-Control")).hasValueSatisfying(value -> assertThat(value).contains("no-store"));
     }
 
@@ -53,8 +53,10 @@ class SheetVersionsIT extends SheetSupport {
         assertThat(JsonPath.<String>read(started.body(), "$.data.rowsMode")).isEqualTo("REPEATABLE");
         assertThat(JsonPath.<Integer>read(started.body(), "$.data.dimension")).isEqualTo(1);
         Response opened = read(setting.admin(), owner, 1);
-        assertThat(JsonPath.<List<?>>read(opened.body(), "$.data.grid.columns")).as("ten columns").hasSize(10);
-        assertThat(JsonPath.<List<?>>read(opened.body(), "$.data.grid.rows")).as("the filler adds the rows").isEmpty();
+        assertThat(JsonPath.<List<?>>read(opened.body(), "$.data.grid.sheets[0].columns")).as("ten columns")
+                .hasSize(10);
+        assertThat(JsonPath.<List<?>>read(opened.body(), "$.data.grid.sheets[0].rows"))
+                .as("the filler adds the rows").isEmpty();
     }
 
     @Test
@@ -97,16 +99,17 @@ class SheetVersionsIT extends SheetSupport {
         assertThat(saved.status()).as(saved.body()).isEqualTo(200);
         assertThat(rowVersion(saved)).isEqualTo(1);
         Response opened = read(setting.admin(), owner, 1);
-        assertThat(JsonPath.<String>read(opened.body(), "$.data.grid.cells['h1:" + c1 + "'].style.fontSize"))
+        assertThat(JsonPath.<String>read(opened.body(), "$.data.grid.sheets[0].cells['h1:" + c1 + "'].style.fontSize"))
                 .isEqualTo("TITLE");
-        assertThat(JsonPath.<Boolean>read(opened.body(), "$.data.grid.cells['h1:" + c1 + "'].style.underline"))
-                .isTrue();
-        assertThat(JsonPath.<String>read(opened.body(), "$.data.grid.cells['h1:" + c1 + "'].style.alignment"))
+        assertThat(JsonPath.<Boolean>read(opened.body(),
+                "$.data.grid.sheets[0].cells['h1:" + c1 + "'].style.underline")).isTrue();
+        assertThat(JsonPath.<String>read(opened.body(), "$.data.grid.sheets[0].cells['h1:" + c1 + "'].style.alignment"))
                 .isEqualTo("CENTER");
-        assertThat(JsonPath.<String>read(opened.body(), "$.data.grid.cells['h1:" + c1 + "'].style.colour"))
+        assertThat(JsonPath.<String>read(opened.body(), "$.data.grid.sheets[0].cells['h1:" + c1 + "'].style.colour"))
                 .isEqualTo("ACCENT");
-        assertThat(JsonPath.<String>read(opened.body(), "$.data.grid.cells['r1:c2'].value")).isEqualTo("12.5");
-        assertThat(JsonPath.<List<?>>read(opened.body(), "$.data.grid.columns"))
+        assertThat(JsonPath.<String>read(opened.body(), "$.data.grid.sheets[0].cells['r1:c2'].value"))
+                .isEqualTo("12.5");
+        assertThat(JsonPath.<List<?>>read(opened.body(), "$.data.grid.sheets[0].columns"))
                 .as("the ten it started with and one more").hasSize(11);
         assertThat(JsonPath.<String>read(opened.body(), "$.data.version.gridHash"))
                 .isEqualTo(JsonPath.<String>read(saved.body(), "$.data.gridHash"));
@@ -163,7 +166,7 @@ class SheetVersionsIT extends SheetSupport {
         assertThat(refused.status()).as(refused.body()).isEqualTo(400);
         assertThat(JsonPath.<String>read(refused.body(), "$.error.code")).isEqualTo("VALIDATION_ERROR");
         assertThat(JsonPath.<Map<String, ?>>read(refused.body(), "$.error.fields")).containsOnlyKeys(
-                "grid.columns[0].label", "grid.columns[10].label");
+                "grid.sheets[0].columns[0].label", "grid.sheets[0].columns[10].label");
         assertThat(refused.body()).as("what was typed does not come back").doesNotContain("HOSTILEMARK");
         assertThat(JsonPath.<String>read(read(setting.admin(), owner, 1).body(), "$.data.version.gridHash"))
                 .as("nothing was stored").isEqualTo(before);
@@ -192,9 +195,9 @@ class SheetVersionsIT extends SheetSupport {
         String owner = template(setting.admin());
         firstVersion(setting.admin(), owner, 2);
         Map<String, Object> grid = gridMap(read(setting.admin(), owner, 1));
-        grid.put("dimension", 1);
-        grid.put("rowsMode", "REPEATABLE");
-        grid.put("rows", List.of());
+        sheet(grid).put("dimension", 1);
+        sheet(grid).put("rowsMode", "REPEATABLE");
+        sheet(grid).put("rows", List.of());
 
         Response saved = save(setting.admin(), owner, 1, 0, json(grid));
 
@@ -328,9 +331,9 @@ class SheetVersionsIT extends SheetSupport {
         assertThat(JsonPath.<String>read(late.body(), "$.error.code")).isEqualTo("CONFLICT");
         assertThat(JsonPath.<String>read(late.body(), "$.error.message")).contains("no longer a draft");
         assertThat(read(setting.admin(), owner, 1).body()).doesNotContain("Too late");
-        assertThat(JsonPath.<String>read(before, "$.data.grid.columns[0].label"))
+        assertThat(JsonPath.<String>read(before, "$.data.grid.sheets[0].columns[0].label"))
                 .isEqualTo(JsonPath.<String>read(read(setting.admin(), owner, 1).body(),
-                        "$.data.grid.columns[0].label"));
+                        "$.data.grid.sheets[0].columns[0].label"));
     }
 
     @Test
@@ -341,9 +344,9 @@ class SheetVersionsIT extends SheetSupport {
         walkTo(setting.organization(), owner, 1, "IN_REVIEW", "REJECTED");
         startFrom(setting.admin(), owner, null);
         Map<String, Object> grid = gridMap(read(setting.admin(), owner, 2));
-        grid.put("dimension", 1);
-        grid.put("rowsMode", "REPEATABLE");
-        grid.put("rows", List.of());
+        sheet(grid).put("dimension", 1);
+        sheet(grid).put("rowsMode", "REPEATABLE");
+        sheet(grid).put("rows", List.of());
 
         Response refused = save(setting.admin(), owner, 2, 0, json(grid));
 

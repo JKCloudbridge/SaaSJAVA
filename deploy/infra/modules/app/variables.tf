@@ -194,11 +194,6 @@ variable "integrations_enabled" {
   type        = bool
 }
 
-variable "sheet_format_two_enabled" {
-  description = "Whether a sheet may be stored in format version 2 (keep false until the whole sheet engine is released)."
-  type        = bool
-}
-
 variable "kek_active_id" {
   description = "The identifier (not the value) of the key that wraps the secrets store's data keys."
   type        = string

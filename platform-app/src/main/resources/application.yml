@@ -219,11 +219,6 @@ platform:
       interval: 10m
       batch-size: 50
   sheets:
-    # The switch of sheet format version 2 (SH1A, ADR-0251). While it is off nothing stores a document of that format:
-    # a save, an upload or a copy of such a version answers that the sheet is still in the earlier format. Off in every
-    # deployment until the whole of the new sheet engine is built and tested; the local and test profiles switch it on.
-    format-two:
-      enabled: ${PLATFORM_SHEET_FORMAT_TWO_ENABLED:false}
     # The bounds of the formulas of a sheet (SH2, ADR-0252), the same kind of bounds as the expression engine (ADR-0076,
     # ADR-0081). A bound that is reached is a refusal at save that names it, or the error value #LIMIT! while
     # calculating; nothing is cut. A setting can only narrow the ceilings of the code.

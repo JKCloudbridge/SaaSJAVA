@@ -1,6 +1,5 @@
 package app.platform.sheets.internal;
 
-import static app.platform.sheets.internal.GridDocs.bytes;
 import static app.platform.sheets.internal.GridDocs.cells;
 import static app.platform.sheets.internal.GridDocs.column;
 import static app.platform.sheets.internal.GridDocs.list;
@@ -28,6 +27,12 @@ class SheetGridValidatorTest {
     private static final SheetProperties.Limits STANDARD = SheetProperties.Limits.standard();
 
     private final SheetGridValidator validator = new SheetGridValidator(STANDARD, SCHEMAS);
+
+    /** A body as the bytes of a document of format version 2 with that body as its one sheet (RV1, ADR-0304). */
+    @SuppressWarnings("unchecked") // every document of this test is a body made by GridDocs: a map
+    private static byte[] bytes(Object body) {
+        return TwoDocs.bytesOf((Map<String, Object>) body);
+    }
 
     private Result check(Object document) {
         return validator.check(bytes(document));
@@ -133,7 +138,8 @@ class SheetGridValidatorTest {
 
         assertThat(again.accepted()).isTrue();
         assertThat(again.checked().canonical()).isEqualTo(first.checked().canonical());
-        assertThat(first.checked().canonical()).startsWith("{\"cells\":{").contains("\"columns\":[{\"id\":\"c000\"");
+        assertThat(first.checked().canonical()).startsWith("{\"formatVersion\":2,\"sheets\":[{\"cells\":{")
+                .contains("\"columns\":[{\"id\":\"c000\"");
         assertThat(first.checked().bytes()).isEqualTo(first.checked().canonical().getBytes(StandardCharsets.UTF_8)
                 .length);
     }
@@ -207,15 +213,16 @@ class SheetGridValidatorTest {
     @Test
     void theLengthOfACellTextAtTheLimitPassesAndOneAboveIsRefused() {
         SheetProperties.Limits few = limits(1_000_000, 5, 5, 2, 10, 20, 4, 5, 12);
+        // The limit is the one of a text typed into an input cell; a fixed text has the longer one (RV1, ADR-0251).
         Map<String, Object> at = minimal();
-        cells(at).put("r1:c1", map("value", "x".repeat(10)));
+        cells(at).put("r1:c1", map("value", "x".repeat(10), "kind", "input"));
         Map<String, Object> over = minimal();
-        cells(over).put("r1:c1", map("value", "x".repeat(11)));
+        cells(over).put("r1:c1", map("value", "x".repeat(11), "kind", "input"));
 
         assertThat(checkWith(few, at).accepted()).isTrue();
         Result refused = checkWith(few, over);
         assertThat(codes(refused)).containsExactly("text_too_long");
-        assertThat(refused.problems().get(0).place()).isEqualTo("grid.cells.r1:c1");
+        assertThat(refused.problems().get(0).place()).isEqualTo("grid.sheets[0].cells.r1:c1.value");
     }
 
     @Test
@@ -229,7 +236,7 @@ class SheetGridValidatorTest {
         assertThat(checkWith(few, at).accepted()).isTrue();
         Result refused = checkWith(few, over);
         assertThat(codes(refused)).containsExactly("label_too_long");
-        assertThat(refused.problems().get(0).place()).isEqualTo("grid.rows[0].label");
+        assertThat(refused.problems().get(0).place()).isEqualTo("grid.sheets[0].rows[0].label");
     }
 
     @Test
@@ -312,7 +319,7 @@ class SheetGridValidatorTest {
         Result result = check(doc);
 
         assertThat(codes(result)).containsExactly("shape");
-        assertThat(result.problems().get(0).place()).isEqualTo("grid.columns[1].type");
+        assertThat(result.problems().get(0).place()).isEqualTo("grid.sheets[0].columns[1].type");
         assertThat(result.problems().toString()).doesNotContain("HOSTILEMARK").doesNotContain("script");
     }
 
@@ -323,7 +330,7 @@ class SheetGridValidatorTest {
 
         Result result = check(doc);
 
-        assertThat(result.problems().get(0).place()).isEqualTo("grid.…");
+        assertThat(result.problems().get(0).place()).isEqualTo("grid.sheets[0].…");
         assertThat(result.problems().toString()).doesNotContain("HOSTILEMARK");
     }
 
@@ -594,7 +601,7 @@ class SheetGridValidatorTest {
             list(doc, "merges").add(map("from", one[1], "to", one[2]));
             Result result = check(doc);
             assertThat(codes(result)).as(one[0] + " " + one[1] + " " + one[2]).containsExactly((String) one[0]);
-            assertThat(result.problems().get(0).place()).isEqualTo("grid.merges[0]");
+            assertThat(result.problems().get(0).place()).isEqualTo("grid.sheets[0].merges[0]");
         }
     }
 
@@ -607,7 +614,7 @@ class SheetGridValidatorTest {
         Result result = check(doc);
 
         assertThat(codes(result)).containsExactly("merge_overlap");
-        assertThat(result.problems().get(0).place()).isEqualTo("grid.merges[1]");
+        assertThat(result.problems().get(0).place()).isEqualTo("grid.sheets[0].merges[1]");
     }
 
     @Test

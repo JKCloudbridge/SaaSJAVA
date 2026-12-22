@@ -217,11 +217,6 @@ variable "integrations_enabled" {
   type = bool
 }
 
-variable "sheet_format_two_enabled" {
-  type    = bool
-  default = false
-}
-
 # ---- keys: identifiers only; the values are in the secret store ----
 variable "kek_active_id" {
   type = string

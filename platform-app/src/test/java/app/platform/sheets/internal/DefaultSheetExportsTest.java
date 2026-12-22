@@ -11,10 +11,10 @@ import org.junit.jupiter.api.Test;
 import tools.jackson.databind.JsonNode;
 
 /**
- * The file a template is downloaded as, for a sheet in either format, with no database (SH3, ADR-0253): a sheet in
- * format version 1 is written as it always was, a sheet in format version 2 is written with its formulas as formulas
- * and the answer beside each, a text that starts with an equals sign is still text and never a formula, and the
- * information of the file says only that the platform made it and which Revision it is.
+ * The file a template is downloaded as, with no database (SH3, ADR-0253): a plain sheet is one page with the band and
+ * the footer, a sheet with formulas is written with its formulas as formulas and the answer beside each, a text that
+ * starts with an equals sign is still text and never a formula, and the information of the file says only that the
+ * platform made it and which Revision it is.
  */
 class DefaultSheetExportsTest {
 
@@ -57,14 +57,15 @@ class DefaultSheetExportsTest {
     }
 
     @Test
-    void aSheetInFormatVersionOneIsOnePageWithTheBandAndTheFooter() {
-        Map<String, Object> version1 = GridDocs.minimal();
+    void aPlainSheetIsOnePageWithTheBandAndTheFooter() {
+        Map<String, Object> plain = TwoDocs.minimal();
 
-        List<Page> pages = DefaultSheetExports.pagesOf(stored(version1), "F/MR/16  Rev No.'00'",
+        List<Page> pages = DefaultSheetExports.pagesOf(stored(plain), "F/MR/16  Rev No.'00'",
                 FormulaLimits.DEFAULTS);
 
         assertThat(pages).hasSize(1);
-        assertThat(pages.get(0).tab()).isNull();
+        assertThat(pages.get(0).tab().key()).isEqualTo(SheetDocument.FIRST_KEY);
+        assertThat(pages.get(0).answers()).as("a sheet without formulas is not calculated").isNull();
         assertThat(pages.get(0).plain()).isFalse();
         assertThat(pages.get(0).footer()).isEqualTo("F/MR/16  Rev No.'00'");
     }

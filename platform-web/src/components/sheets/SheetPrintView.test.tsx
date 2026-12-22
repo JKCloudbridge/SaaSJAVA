@@ -23,7 +23,7 @@ describe("the print view", () => {
     const table = within(view).getByRole("table", { name: "Fire checks, revision 01" });
     const head = table.querySelector("thead") as HTMLElement;
     expect(within(head).getAllByRole("columnheader").map((cell) => cell.textContent)).toEqual(
-      expect.arrayContaining(["Item", "Amount", "Result", "Inspection"]),
+      expect.arrayContaining(["Inspection"]),
     );
     const body = table.querySelector("tbody") as HTMLElement;
     expect(within(body).getByText("Fire exit")).toBeInTheDocument();

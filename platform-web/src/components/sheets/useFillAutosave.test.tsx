@@ -7,8 +7,8 @@ import { useFillAutosave } from "./useFillAutosave";
 
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
 const owner = { object: "Subject", id: "fill-1" };
-const initial: FillDoc = { formatVersion: 1, rows: [] };
-const changed = (value: string): FillDoc => ({ formatVersion: 1, rows: [{ id: "r1", cells: { c2: value } }] });
+const initial: FillDoc = { formatVersion: 3, rows: [] };
+const changed = (value: string): FillDoc => ({ formatVersion: 3, rows: [{ id: "r1", cells: { c2: value } }] });
 const url = "/api/v1/sheet-fills/Subject/fill-1/cells";
 const grid = sampleDoc();
 

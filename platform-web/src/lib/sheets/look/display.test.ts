@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { GridDoc } from "../types";
 import { attachmentWords, displayOf, typeOf } from "./display";
 import { readLook } from "./look";
-import { isLooked, answerMaps, lookSource, INPUT_LINES } from "./sheetLook";
+import { answerMaps, lookSource, INPUT_LINES } from "./sheetLook";
 
 function twoDoc(): GridDoc {
   return {
@@ -95,11 +95,6 @@ describe("what a cell shows", () => {
 });
 
 describe("what the screen and the print view share", () => {
-  it("draws a sheet from its look only in format version 2", () => {
-    expect(isLooked(twoDoc())).toBe(true);
-    expect(isLooked({ ...twoDoc(), formatVersion: 1, sheet: undefined })).toBe(false);
-  });
-
   it("gives an input cell that states no look the thin lines the file out draws, and a fixed cell none", () => {
     const doc = twoDoc();
     const rows = [

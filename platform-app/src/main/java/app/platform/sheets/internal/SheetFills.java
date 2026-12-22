@@ -106,7 +106,7 @@ class SheetFills {
         String editAs = null;
         FillStructure shape = FillStructure.of(json.readTree(pinned.grid()));
         // The cells of an archived fill-in are read back from the object store and are read-only (ADR-0193).
-        String cells = inFormatOf(pinned, row.archived() ? archive.read(row) : found.cells());
+        String cells = row.archived() ? archive.read(row) : found.cells();
         if (reach.isPresent() && reach.get().canChange() && !row.archived()) {
             if (status.fillerMayChange()) {
                 canEdit = !retired(pinned) && caller.userId().equals(row.createdBy());
@@ -214,17 +214,15 @@ class SheetFills {
         // person who holds an open task and changes only the reviewer's cells makes the reviewer's counted edit; a
         // person who may override the lock may correct any input cell, as before.
         boolean review = false;
-        if (structure.isFormatThree()) {
-            if (!correction) {
-                refuseOtherClass(FillClassRules.violations(structure, stored, checked.doc(),
-                        SheetDocument.InputClass.FILLER));
-            } else if (asked && FillClassRules.violations(structure, stored, checked.doc(),
-                    SheetDocument.InputClass.REVIEWER).isEmpty()) {
-                review = true;
-            }
+        if (!correction) {
+            refuseOtherClass(FillClassRules.violations(structure, stored, checked.doc(),
+                    SheetDocument.InputClass.FILLER));
+        } else if (asked && FillClassRules.violations(structure, stored, checked.doc(),
+                SheetDocument.InputClass.REVIEWER).isEmpty()) {
+            review = true;
         }
         if (correction && !review && !mayCorrect) {
-            if (structure.isFormatThree() && asked) {
+            if (asked) {
                 refuseOtherClass(FillClassRules.violations(structure, stored, checked.doc(),
                         SheetDocument.InputClass.REVIEWER));
             }
@@ -311,18 +309,6 @@ class SheetFills {
     }
 
     // ---- helpers ----
-
-    /**
-     * A fill-in on a sheet in format version 2 is born with the empty document of format 1 (the start knows nothing
-     * of the sheet); it is shown in format 3, the format its first save will write, so the screen meets one shape.
-     */
-    private String inFormatOf(SheetVersionStore.WithGrid pinned, String stored) {
-        FillStructure structure = FillStructure.of(json.readTree(pinned.grid()));
-        if (!structure.isFormatThree() || json.readTree(stored).path("formatVersion").asInt() == FillDoc.FORMAT_THREE) {
-            return stored;
-        }
-        return FillValidator.write(new FillDoc(FillDoc.FORMAT_THREE, structure.sheetKey(), List.of()));
-    }
 
     /** The answers of the calculated columns of the sheet, for the report copy; none for a sheet without. */
     private Map<String, List<SheetCalculator.Answer>> reportableAnswers(FillStructure structure, FillDoc doc) {

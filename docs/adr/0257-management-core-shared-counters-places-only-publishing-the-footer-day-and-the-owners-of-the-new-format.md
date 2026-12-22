@@ -107,3 +107,7 @@ No database: `NumberSeriesCatalogueTest` (sharing), `NumberingLoaderTest`, `Reco
 `SolutionOrderAndSharingTest`; frontend `revision.test.ts`, `SheetGridFooter.test.tsx`, `SheetPrintView.test.tsx`,
 `PublishDialog.test.tsx`, `ApplicationGrid.test.tsx`. Real PostgreSQL: `SharedCounterIT`, `ManagementCoreIT` (the gate matrix and the
 separation, from `ApplicationOfTheKindTests`), `RetainedObjectsIT`.
+
+## Version 1 retired in RV1 (2026-12-21, ADR-0304)
+
+Decision 4 (which owners make the new sheet format, and the setting `platform.sheets.format-two.owners`) was already replaced by ADR-0259; the switch it narrowed is now gone as well ([ADR-0304](0304-one-sheet-format-version-1-retired-fill-formats-1-and-2-retired.md)). Every upload for every owner makes format version 2.

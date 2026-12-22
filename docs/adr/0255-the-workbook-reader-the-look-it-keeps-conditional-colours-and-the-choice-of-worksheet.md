@@ -65,3 +65,7 @@ decisions that building it took, and one change to the format that the proof had
 
 Formulas as formulas (SH2), writing a file and the print view (SH3), drawing the look and the conditional colours (SH4), fill format 3 and the reviewer class (SH5), the author editor and setting a cell type
 by hand (SH6), several sheets in a template (SH7), images in templates, reading the legacy binary format or a password-protected file (still refused).
+
+## Version 1 retired in RV1 (2026-12-21, ADR-0304)
+
+Decision 8 ("with the switch off nothing changes") no longer holds: the switch is removed ([ADR-0304](0304-one-sheet-format-version-1-retired-fill-formats-1-and-2-retired.md)) and the upload always makes format version 2. A fixed text up to 5,000 characters and the other limits of version 2 are the only ones; a text file is read to one character past that bound so that a longer text is refused, never cut.

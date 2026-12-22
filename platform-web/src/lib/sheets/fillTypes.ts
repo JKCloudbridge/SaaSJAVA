@@ -27,18 +27,15 @@ export function isChoice(value: FillValue | undefined | null): value is FillChoi
 }
 
 /** One row: the identifier of a row of the sheet, or one this browser made for a row the filler added. */
-export type FillStyle = import("./types").CellStyle;
-
 export interface FillRow {
   id: string;
   cells: Record<string, FillValue>;
-  styles?: Record<string, FillStyle>;
 }
 
 export interface FillDoc {
-  /** 1 and 2 for a sheet in format version 1; 3 for a sheet in format version 2 (SH5), which also names its sheet. */
-  formatVersion: 1 | 2 | 3;
-  /** The key of the sheet the cells belong to; only in format 3. */
+  /** Fill format 3, the only one since RV1 (ADR-0304): it names its sheet and holds the rows inside it. */
+  formatVersion: 3;
+  /** The key of the sheet the cells belong to. */
   sheetKey?: string;
   rows: FillRow[];
 }

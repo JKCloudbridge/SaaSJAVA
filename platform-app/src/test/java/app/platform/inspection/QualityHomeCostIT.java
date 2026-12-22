@@ -78,7 +78,7 @@ class QualityHomeCostIT {
                         + "fill_object, fill_id, owner_object, owner_id, version_no, status, cells, cells_hash, "
                         + "cells_bytes, submitted_at, approval_request_id, created_by, updated_by) select ?, "
                         + "'InspectionFill', gen_random_uuid(), 'InspectionTemplate', gen_random_uuid(), 1, "
-                        + "case when n % 20 = 0 then 'SUBMITTED' else 'APPROVED' end, '{\"formatVersion\":1}'::jsonb, "
+                        + "case when n % 20 = 0 then 'SUBMITTED' else 'APPROVED' end, '{\"formatVersion\":3}'::jsonb, "
                         + "decode(repeat('00', 32), 'hex'), 20, now() - (n % 365) * interval '1 day', "
                         + "case when n % 2 = 0 then gen_random_uuid() end, ?, ? "
                         + "from generate_series(1, " + FILLS + ") as g(n)")) {
@@ -93,7 +93,7 @@ class QualityHomeCostIT {
                         + "owner_object, owner_id, version_no, status, dimension, rows_mode, grid, grid_hash, "
                         + "grid_bytes, submitted_at, decided_at, created_by, updated_by) select ?, "
                         + "'InspectionTemplate', o.id, v.n, case when v.n = " + VERSIONS
-                        + " then 'ACTIVE' else 'SUPERSEDED' end, 2, 'FIXED', '{\"formatVersion\":1}'::jsonb, "
+                        + " then 'ACTIVE' else 'SUPERSEDED' end, 2, 'FIXED', '{\"formatVersion\":2}'::jsonb, "
                         + "decode(repeat('00', 32), 'hex'), 20, now() - (v.n * interval '7 days'), "
                         + "now() - (v.n * interval '7 days') + interval '2 days', ?, ? "
                         + "from owners o cross join generate_series(1, " + VERSIONS + ") as v(n)")) {

@@ -56,9 +56,9 @@ too_many_merges	xlsx	merges-300000	three hundred thousand merged areas, which th
 too_many_columns	xlsx	far-away-cell	a text in the very last column of a sheet, which the library alone accepts
 doctype	xlsx	doctype-in-sheet	a sheet that declares a document type with an entity
 @@ ---- what a person typed ----
-text_too_long	csv	cell-1001	a text of 1,001 characters
+text_too_long	csv	cell-5001	a text of 5,001 characters (a fixed text of a sheet holds 5,000 since every upload is format version 2, RV1)
 text_too_long	csv	label-201	a column name of 201 characters
-text_too_long	xlsx	cell-1001-in-workbook	a text of 1,001 characters in a workbook
+text_too_long	xlsx	cell-5001-in-workbook	a text of 5,001 characters in a workbook
 unsafe_text	csv	markup	a text that holds a tag
 unsafe_text	xlsx	direction-override-in-workbook	a text in a workbook that holds a character that reorders how text is drawn, written as a character reference
 unsafe_text	csv	direction-mark	a text that holds a character that reorders how text is drawn

@@ -32,8 +32,8 @@ public final class SheetMoveRefusal extends RuntimeException {
         TOO_MANY_VERSIONS("This sheet has the most revisions it can have."),
         /** A draft already exists, so another cannot be made beside it. */
         DRAFT_EXISTS("A draft of this sheet already exists."),
-        /** The version to copy is in format version 2 and that format is switched off here (SH1A, ADR-0251). */
-        EARLIER_FORMAT("This sheet is still in the earlier format.");
+        /** The version to copy is stored in the retired format version 1 (RV1, ADR-0304); nothing converts it. */
+        RETIRED_FORMAT("This sheet is in a format that is no longer used.");
 
         private final String words;
 

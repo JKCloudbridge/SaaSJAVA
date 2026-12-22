@@ -31,9 +31,8 @@ final class SheetSchemas {
     static final String RESOURCE = "/schemas/sheet-grid.json";
 
     private static final String SCHEMAS_POINTER = "#/components/schemas/";
-    private static final String ROOT = "SheetGrid";
-    /** The root of format version 2 (SH1A, ADR-0251). */
-    private static final String ROOT_TWO = "SheetDocument";
+    /** The root of a sheet: a document of format version 2 (SH1A, ADR-0251; the only format since RV1, ADR-0304). */
+    private static final String ROOT = "SheetDocument";
     private static final int MOST_ISSUES = 20;
 
     /** The property names of the schema: the only words, besides positions and identifiers, a place may contain. */
@@ -56,7 +55,6 @@ final class SheetSchemas {
 
     private final JsonNode schemas;
     private final Schema compiled;
-    private final Schema compiledTwo;
 
     SheetSchemas() {
         JsonMapper json = JsonMapper.builder().build();
@@ -73,9 +71,6 @@ final class SheetSchemas {
         root.put("$ref", SCHEMAS_POINTER + ROOT);
         root.putObject("components").set("schemas", schemas.deepCopy());
         this.compiled = SchemaRegistry.withDefaultDialect(SpecificationVersion.DRAFT_2020_12).getSchema(root);
-        ObjectNode rootTwo = root.deepCopy();
-        rootTwo.put("$ref", SCHEMAS_POINTER + ROOT_TWO);
-        this.compiledTwo = SchemaRegistry.withDefaultDialect(SpecificationVersion.DRAFT_2020_12).getSchema(rootTwo);
     }
 
     /** The schemas by name, as published in the OpenAPI document. A copy: callers may change it. */
@@ -86,11 +81,6 @@ final class SheetSchemas {
     /** Every place where the document does not fit the shape, at most twenty; empty when it fits. */
     List<Issue> validate(JsonNode document, String prefix) {
         return validate(compiled, document, prefix);
-    }
-
-    /** The same for a document of format version 2. */
-    List<Issue> validateTwo(JsonNode document, String prefix) {
-        return validate(compiledTwo, document, prefix);
     }
 
     private static List<Issue> validate(Schema schema, JsonNode document, String prefix) {

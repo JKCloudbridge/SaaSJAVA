@@ -51,10 +51,10 @@ export function plainNumber(text: string): number | null {
   return trimmed.length <= 40 && PLAIN_NUMBER.test(trimmed) ? Number(trimmed) : null;
 }
 
-const NOT_HERE = "Formulas need the new sheet format, which is not switched on here.";
+const NOT_HERE = "Formulas are not available here.";
 
 function extrasOf(doc: GridDoc): SheetExtras | null {
-  return doc.formatVersion === 2 && doc.sheet ? doc.sheet : null;
+  return doc.sheet ?? null;
 }
 
 /** The stored form of the formula of a cell, or undefined. */

@@ -7,10 +7,10 @@ import app.platform.sheets.SheetPages.PrintSettings;
  * How a sheet is set up for paper (FA10, ADR-0204; SH3, ADR-0253): the one description the Excel file is written from
  * and every print view on the screen is drawn from, so the two can never disagree.
  *
- * <p>A sheet in format version 2 may state its paper (A4, A3 or LETTER), its orientation and whether it is fitted to
- * the width of the page; what it states wins. Everything else, and every sheet in format version 1, is A4 fitted to the
- * width of the page, portrait when the columns together are no wider than {@link #PORTRAIT_WIDTH} pixels and landscape
- * when they are. The margins are the same for all. Pure: nothing here reads a record.
+ * <p>A sheet may state its paper (A4, A3 or LETTER), its orientation and whether it is fitted to the width of the page;
+ * what it states wins. A sheet that states nothing is A4 fitted to the width of the page, portrait when the columns
+ * together are no wider than {@link #PORTRAIT_WIDTH} pixels and landscape when they are. The margins are the same for
+ * all. Pure: nothing here reads a record.
  */
 final class PrintRules {
 
@@ -41,7 +41,7 @@ final class PrintRules {
      * The page of a sheet.
      *
      * @param grid the body of the sheet
-     * @param stated what a sheet of format version 2 states, or null
+     * @param stated what the sheet states, or null when it states nothing
      */
     static Page of(SheetGrid grid, SheetDocument.Print stated) {
         if (stated == null) {
@@ -60,19 +60,8 @@ final class PrintRules {
                 MARGIN_SIDE, MARGIN_SIDE, MARGIN_TOP, MARGIN_TOP);
     }
 
-    /** The description of the page of a sheet in format version 1. */
-    static PrintSettings settings(SheetGrid grid) {
-        return settings(grid, null);
-    }
-
-    /**
-     * The description of the page of a stored document of either format: the first sheet of a document of format
-     * version 2 (what it states wins), or a grid of format version 1.
-     */
+    /** The description of the page of the first sheet of a stored document: what the sheet states wins. */
     static PrintSettings settings(tools.jackson.databind.JsonNode stored) {
-        if (!SheetGridValidator.isFormatTwo(stored)) {
-            return settings(SheetGridReader.read(stored));
-        }
         tools.jackson.databind.JsonNode sheet = stored.path("sheets").get(0);
         tools.jackson.databind.JsonNode print = sheet.path("print");
         SheetDocument.Print stated = print.isObject() ? new SheetDocument.Print(print.path("paper").asString(),

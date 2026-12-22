@@ -187,7 +187,8 @@ export interface SheetEditor {
 /**
  * What the grid itself needs of an editor: the document, the rows to draw, the selection, the last message, and the few
  * edits a key or a paste can make. The author's editor offers all of it; the editor of a fill-in (FF1) offers it over the
- * cells a filler types, so one grid draws both.
+ * cells a filler types, so one grid draws both. The shortcuts of bold, italic and underline are the author's alone: a filler
+ * does not format a cell (the retired fill format 2, RV1), so the fill-in's editor has none.
  */
 export type SheetGridEditor = {
   /** Present when the grid can edit a cell as a formula (the author's editor). */
@@ -206,10 +207,7 @@ export type SheetGridEditor = {
   | "paste"
   | "undo"
   | "redo"
-  | "bold"
-  | "italic"
-  | "underline"
->;
+> & Partial<Pick<SheetEditor, "bold" | "italic" | "underline">>;
 
 /**
  * The state of an edit session over one grid: the document with its undo history, the selection and the last message
@@ -275,12 +273,12 @@ export function useSheetEditor(initial: GridDoc, limits: SheetLimits): SheetEdit
       dispatch({ type: "run", op });
       return result.ok ? null : result.error;
     },
-    canWriteFormulas: doc.formatVersion === 2 && spec !== null,
+    canWriteFormulas: spec !== null,
     formulaText: (rowId, columnId) => barText(doc, rowId, columnId),
     columnFormulaText: (columnId) => columnBarText(doc, columnId),
     checkFormula: (rowId, text) => {
       if (!(text.length > 1 && text.startsWith("="))) return null;
-      if (spec === null || doc.formatVersion !== 2) return "Formulas need the new sheet format, which is not switched on here.";
+      if (spec === null) return "Formulas are not available here.";
       const layout = layoutOf(doc, 1);
       const position = layout.rowIds.indexOf(rowId) + 1;
       if (position === 0) return "A formula belongs to a row of the sheet, not to a row the filler adds.";

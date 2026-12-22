@@ -80,13 +80,6 @@ describe("fill format 3 in the browser", () => {
     expect(toApiFill(sheet(), fill).rows.map((row) => row.id)).toEqual(["r1", "r3"]);
   });
 
-  it("a fill-in on a sheet of the first format is written as it always was", () => {
-    const grid: GridDoc = { ...sheet(), formatVersion: 1, sheet: undefined };
-    const fill: FillDoc = { formatVersion: 1, rows: [{ id: "r1", cells: { c2: "x" } }] };
-
-    expect(toWire(grid, fill)).toEqual({ formatVersion: 1, rows: [{ id: "r1", cells: { c2: "x" } }] });
-  });
-
   it("a cell states its own type and the column's is used otherwise", () => {
     const grid = sheet();
 

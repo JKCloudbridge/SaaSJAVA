@@ -132,7 +132,9 @@ class FillArchive {
             LOG.error("The archive document of fill-in {} does not match its hash", row.fillId());
             throw ApiException.unavailable(60);
         }
-        return new String(plain, StandardCharsets.UTF_8);
+        String canonical = new String(plain, StandardCharsets.UTF_8);
+        SheetFormats.requireArchivedFill(canonical, row.fillId());
+        return canonical;
     }
 
     // ---- the pieces ----

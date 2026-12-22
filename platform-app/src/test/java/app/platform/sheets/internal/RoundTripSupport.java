@@ -13,7 +13,7 @@ import java.util.Map;
 import java.util.TreeMap;
 
 /**
- * The round trip of SH3 for the tests: a workbook is uploaded into a sheet of format version 2 (switch on), the sheet
+ * The round trip of SH3 for the tests: a workbook is uploaded into a sheet of format version 2, the sheet
  * is written as a download, the download is uploaded again, and what a person would call the sheet is compared by
  * position: the text, the look, the merged areas, the widths, the formulas (as spreadsheet text, so that the random
  * identifiers do not matter), the conditional colours, the frozen pane and the page set-up. Counts and positions only;
@@ -52,8 +52,8 @@ final class RoundTripSupport {
 
     static SpreadsheetImporter importer() {
         return new SpreadsheetImporter(ImportProperties.standard(),
-                new SheetProperties(LIMITS, 4096, new SheetProperties.FormatTwo(true)),
-                new SheetGridValidator(LIMITS, new SheetSchemas(), true));
+                new SheetProperties(LIMITS, 4096),
+                new SheetGridValidator(LIMITS, new SheetSchemas()));
     }
 
     static Imported upload(byte[] file, SheetImportBuilder.Options options) {
@@ -62,7 +62,7 @@ final class RoundTripSupport {
 
     /** Upload, download, upload again. */
     static Trip trip(byte[] original, int dimension, RowsMode mode, Integer worksheet) {
-        Imported first = upload(original, new SheetImportBuilder.Options(null, dimension, mode, worksheet, true));
+        Imported first = upload(original, new SheetImportBuilder.Options(null, dimension, mode, worksheet));
         Tab tab = first.checked().document().sheets().get(0);
         long begun = System.nanoTime();
         SheetCalculator.Outcome answers = tab.formulas().isEmpty() && tab.columnFormulas().isEmpty() ? null
@@ -73,7 +73,7 @@ final class RoundTripSupport {
         Written written = writer.write(List.of(new WorkbookWriter.Page(tab.title(), tab.body(), tab, answers, FOOTER,
                 false)), DefaultSheetExports.description(0));
         long millis = (System.nanoTime() - begun) / 1_000_000;
-        Imported second = upload(written.bytes(), new SheetImportBuilder.Options(true, dimension, mode, null, true));
+        Imported second = upload(written.bytes(), new SheetImportBuilder.Options(true, dimension, mode, null));
         return new Trip(snapshot(tab), snapshot(second.checked().document().sheets().get(0)), written,
                 written.bytes(), written.bytes().length, millis);
     }

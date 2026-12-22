@@ -19,36 +19,6 @@ function looked(extras: Partial<NonNullable<GridDoc["sheet"]>> = {}, change: Par
 
 const cellAt = (r: number, c: number) => document.querySelector(`[data-r="${r}"][data-c="${c}"]`) as HTMLElement;
 
-// A sheet in format version 1 takes none of the look (SH4, threshold T10).
-describe("a sheet in the earlier format", () => {
-  it("is drawn with the classes it always had and no custom property", () => {
-    render(<GridHost initial={sampleDoc()} />);
-    const grid = screen.getByRole("grid");
-
-    expect(grid.className).toBe("sheet-grid");
-    expect(cellAt(1, 1).className).toBe("sheet-cell sheet-cell-fixed sheet-cell-header sheet-align-left sheet-colour-default");
-    expect(cellAt(3, 1).className).toBe("sheet-cell sheet-cell-input sheet-align-left sheet-colour-default");
-    expect(cellAt(0, 0).className).toContain("sheet-bold sheet-align-left sheet-colour-default sheet-size-title");
-    for (const cell of screen.getAllByRole("gridcell")) {
-      expect(cell.getAttribute("style") ?? "").not.toContain("--sheet");
-      expect(cell.className).not.toMatch(/sheet-(has|ink|pt|font|v-|b[trbl]-|wrap|list|quiet)/);
-    }
-    expect(document.querySelector(".sheet-pane-left, .sheet-row-fixed")).toBeNull();
-  });
-
-  it("ignores a freeze, a look and conditions that only a version 2 document carries", () => {
-    const doc: GridDoc = {
-      ...sampleDoc(),
-      sheet: { key: "main", cells: { "r1:c1": { look: { fill: "#ff0000" } } }, freeze: { rows: 2, columns: 1 } },
-    };
-    render(<GridHost initial={doc} />);
-
-    expect(screen.getByRole("grid").className).toBe("sheet-grid");
-    expect(cellAt(2, 0).getAttribute("style") ?? "").not.toContain("--sheet-fill");
-    expect(document.querySelector(".sheet-row-fixed")).toBeNull();
-  });
-});
-
 describe("a sheet in format version 2", () => {
   it("is drawn on paper with its stored look reaching the cell only as classes and custom properties", () => {
     const doc = looked({
@@ -181,18 +151,6 @@ describe("letters, row numbers, grey and white and the paperclip (SH5.1)", () =>
 
     expect(cellAt(2, 0).style.left).toBe("44px");
     expect(cellAt(2, 1).style.left).toBe("204px");
-  });
-
-  it("keeps named headings and no row numbers on a sheet in the earlier format", () => {
-    render(<GridHost initial={sampleDoc()} />);
-
-    expect(screen.getAllByRole("columnheader").map((header) => header.textContent)).toEqual([
-      "Item",
-      "Amount * (required)",
-      "Result",
-    ]);
-    expect(screen.queryAllByRole("rowheader")).toHaveLength(0);
-    expect(cellAt(2, 0).style.left).toBe("0px");
   });
 
   it("marks a fixed cell with no fill of its own for the grey, and leaves a cell with a fill or a rule's colour alone", () => {

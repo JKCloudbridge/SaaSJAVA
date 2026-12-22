@@ -57,19 +57,13 @@ final class FillStructure {
     private final Set<String> reserved = new HashSet<>();
     private final Set<String> notInput = new HashSet<>();
 
-    /**
-     * The structure of the sheet a stored version holds: its first tab for format version 2 (a template holds one tab
-     * for now), else the grid of format version 1.
-     */
+    /** The structure of the sheet a stored version holds: its first tab (a template holds one tab for now). */
     static FillStructure of(JsonNode stored) {
-        if (SheetGridValidator.isFormatTwo(stored)) {
-            Tab first = SheetDocumentReader.read(stored).sheets().get(0);
-            return new FillStructure(first.body(), first);
-        }
-        return new FillStructure(SheetGridReader.read(stored));
+        Tab first = SheetDocumentReader.read(stored).sheets().get(0);
+        return new FillStructure(first.body(), first);
     }
 
-    /** The tab of a sheet in format version 2, or null for format version 1. */
+    /** The tab of the sheet. */
     Tab tab() {
         return tab;
     }
@@ -79,16 +73,14 @@ final class FillStructure {
         return grid;
     }
 
-    /** The structure of a fill-in on a sheet in format version 1. */
-    FillStructure(SheetGrid grid) {
-        this(grid, null);
-    }
-
     /**
-     * The structure of a fill-in on a sheet of format version 2 when {@code tab} is given: a cell of a calculated
-     * column is never an input cell, and a cell may state its own type, requirement and class.
+     * The structure of a fill-in on a tab of a sheet: a cell of a calculated column is never an input cell, and a cell
+     * may state its own type, requirement and class.
      */
     FillStructure(SheetGrid grid, Tab tab) {
+        if (tab == null) {
+            throw new IllegalArgumentException("A fill-in is on a tab of a sheet of format version 2");
+        }
         this.grid = grid;
         this.tab = tab;
         for (Column column : grid.columns()) {
@@ -124,29 +116,20 @@ final class FillStructure {
         for (Merge merge : grid.merges()) {
             cover(merge, positions, columnPositions, order, header);
         }
-        if (tab != null) {
-            // A cell with a formula is already fixed in the body; a calculated column is never typed into (SH2).
-            for (String column : tab.columnFormulas().keySet()) {
-                calculated.add(column);
-            }
-        }
+        // A cell with a formula is already fixed in the body; a calculated column is never typed into (SH2).
+        calculated.addAll(tab.columnFormulas().keySet());
     }
 
     private final Set<String> calculated = new HashSet<>();
 
-    /** Whether the fill-in is on a sheet in format version 2 (it is then stored in format 3). */
-    boolean isFormatThree() {
-        return tab != null;
-    }
-
-    /** The key of the sheet, or null for format version 1. */
+    /** The key of the sheet. */
     String sheetKey() {
-        return tab == null ? null : tab.key();
+        return tab.key();
     }
 
     /** Whether the sheet takes fill-ins at all (an information tab does not). */
     boolean fillable() {
-        return tab == null || tab.fillable();
+        return tab.fillable();
     }
 
     /** Whether the column holds a formula drawn at every row: nobody types into it. */
@@ -160,7 +143,7 @@ final class FillStructure {
      */
     Effective effective(String rowId, String columnId) {
         Column column = columns.get(columnId);
-        Input own = tab == null ? null : tab.inputs().get(rowId + ":" + columnId);
+        Input own = tab.inputs().get(rowId + ":" + columnId);
         CellType type = CellType.valueOf(column.type().name());
         java.util.List<String> picklist = column.picklist();
         boolean required = column.required();

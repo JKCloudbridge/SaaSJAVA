@@ -30,9 +30,12 @@ class SheetFillGuardIT {
     /** Who runs the statement. */
     enum Role { APP, OWNER }
 
-    private static final String EMPTY = "{\"formatVersion\":1,\"rows\":[]}";
-    private static final String CELLS = "{\"formatVersion\":1,\"rows\":[{\"cells\":{\"c1\":\"x\"},\"id\":\"a\"}]}";
-    private static final String OTHER = "{\"formatVersion\":1,\"rows\":[{\"cells\":{\"c1\":\"y\"},\"id\":\"a\"}]}";
+    // Fill format 3, the only one since RV1 (V099 refuses any other).
+    private static final String EMPTY = "{\"formatVersion\":3,\"sheets\":[{\"key\":\"main\",\"rows\":[]}]}";
+    private static final String CELLS = "{\"formatVersion\":3,\"sheets\":[{\"key\":\"main\",\"rows\":[{\"cells\":"
+            + "{\"c1\":\"x\"},\"id\":\"a\"}]}]}";
+    private static final String OTHER = "{\"formatVersion\":3,\"sheets\":[{\"key\":\"main\",\"rows\":[{\"cells\":"
+            + "{\"c1\":\"y\"},\"id\":\"a\"}]}]}";
     private static final String CHECK_VIOLATION = "23514";
     private static final String UNIQUE_VIOLATION = "23505";
     private static final UUID ACTOR = ActorId.SYSTEM.value();
@@ -87,7 +90,8 @@ class SheetFillGuardIT {
         UUID owner = UUID.randomUUID();
         run(role, tenant, "insert into sheet_version (tenant_id, owner_object, owner_id, version_no, dimension, "
                 + "rows_mode, grid, grid_hash, grid_bytes, created_by, updated_by) values (?, 'Subject', ?, 1, 2, "
-                + "'FIXED', cast('{}' as jsonb), ?, 2, ?, ?)", tenant.value(), owner, new byte[32], ACTOR, ACTOR);
+                + "'FIXED', cast('{\"formatVersion\":2}' as jsonb), ?, 2, ?, ?)", tenant.value(), owner, new byte[32],
+                ACTOR, ACTOR);
         for (String status : new String[] {"IN_REVIEW", "APPROVED", "ACTIVE"}) {
             run(role, tenant, "update sheet_version set status = ?, version = version + 1 where owner_id = ?", status,
                     owner);
@@ -147,7 +151,8 @@ class SheetFillGuardIT {
         UUID draftOnly = UUID.randomUUID();
         run(role, tenant, "insert into sheet_version (tenant_id, owner_object, owner_id, version_no, dimension, "
                 + "rows_mode, grid, grid_hash, grid_bytes, created_by, updated_by) values (?, 'Subject', ?, 1, 2, "
-                + "'FIXED', cast('{}' as jsonb), ?, 2, ?, ?)", tenant.value(), draftOnly, new byte[32], ACTOR, ACTOR);
+                + "'FIXED', cast('{\"formatVersion\":2}' as jsonb), ?, 2, ?, ?)", tenant.value(), draftOnly,
+                new byte[32], ACTOR, ACTOR);
 
         assertRefused(tryStart(role, tenant, UUID.randomUUID(), draftOnly, 1, "DRAFT"), CHECK_VIOLATION,
                 "a version that is only a draft");
@@ -156,6 +161,23 @@ class SheetFillGuardIT {
         assertRefused(tryStart(role, tenant, UUID.randomUUID(), inUse, 2, "DRAFT"), CHECK_VIOLATION,
                 "a version that does not exist");
         assertThat(tryStart(role, tenant, UUID.randomUUID(), inUse, 1, "DRAFT")).isNull();
+    }
+
+    @ParameterizedTest
+    @EnumSource(Role.class)
+    void cellsOfTheRetiredFillFormatsAreNeverStoredAgain(Role role) throws SQLException {
+        TenantId tenant = newTenant();
+        UUID owner = sheetInUse(role, tenant);
+        UUID fill = UUID.randomUUID();
+        String formatOne = "{\"formatVersion\":1,\"rows\":[]}";
+
+        assertRefused(attempt(role, tenant, INSERT, tenant.value(), UUID.randomUUID(), owner, 1, "DRAFT", formatOne,
+                new byte[32], formatOne.length(), ACTOR, ACTOR), CHECK_VIOLATION, "a fill-in started in format 1");
+        start(role, tenant, fill, owner);
+        assertRefused(tryCells(role, tenant, fill, formatOne, ""), CHECK_VIOLATION, "cells saved in format 1");
+        assertRefused(tryCells(role, tenant, fill, "{\"formatVersion\":2,\"rows\":[]}", ""), CHECK_VIOLATION,
+                "cells saved in format 2");
+        assertThat(tryCells(role, tenant, fill, CELLS, "")).as("cells in format 3").isNull();
     }
 
     @ParameterizedTest

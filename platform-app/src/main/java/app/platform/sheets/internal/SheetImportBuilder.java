@@ -34,12 +34,11 @@ import java.util.TreeMap;
  * <em>position in the file</em> (a row number and a column letter), which the validator, naming generated identifiers,
  * cannot. Nothing of the file is put in a message.
  *
- * <p><strong>Format version 2 (SH1B, ADR-0253).</strong> With {@link Options#formatTwo()} the same grid is made and a
- * document of format version 2 is made around it: the look of each cell, links, yes/no cells from check boxes,
- * conditional colours, the frozen panes and the page set-up, with the limits of version 2 (a fixed text up to 5,000
- * characters, narrower columns and shorter rows). The rules of ADR-0250 for the extent of the table, bordered blank
- * cells and the title row are the same for both. Without the flag nothing of version 2 is read into the grid and the
- * grid is what it always was.
+ * <p><strong>Format version 2 (SH1B, ADR-0253; the only format since RV1, ADR-0304).</strong> A document of format
+ * version 2 is made around the grid: the look of each cell, links, yes/no cells from check boxes, conditional colours,
+ * the frozen panes and the page set-up, with the limits of version 2 (a fixed text up to 5,000 characters, narrower
+ * columns and shorter rows). The rules of ADR-0250 for the extent of the table, bordered blank cells and the title row
+ * apply. A text file has no look, so its sheet is its rows and columns with the key {@code main} and nothing more.
  */
 final class SheetImportBuilder {
 
@@ -52,12 +51,11 @@ final class SheetImportBuilder {
      * @param rowsMode the rows mode that goes with the dimension
      * @param worksheet the worksheet to read, as its number among the visible ones from zero, or null for the first
      *         that holds anything (a text file has one)
-     * @param formatTwo whether to make a document of format version 2
      */
-    record Options(Boolean firstRowLabels, int dimension, RowsMode rowsMode, Integer worksheet, boolean formatTwo) {
+    record Options(Boolean firstRowLabels, int dimension, RowsMode rowsMode, Integer worksheet) {
 
         Options(Boolean firstRowLabels, int dimension, RowsMode rowsMode) {
-            this(firstRowLabels, dimension, rowsMode, null, false);
+            this(firstRowLabels, dimension, rowsMode, null);
         }
     }
 
@@ -72,8 +70,8 @@ final class SheetImportBuilder {
      * @param firstRowIsTitle whether the first row of the table is a title: one merged area across its whole width
      * @param worksheets the visible worksheets of a workbook, empty for a text file
      * @param worksheet the worksheet that was read, among the visible ones, or -1 for a text file
-     * @param embeddedFilePlaces the cells where an embedded file stood that did not become an attachment cell (in
-     *         format version 1 every such cell), at most a hundred
+     * @param embeddedFilePlaces the cells where an embedded file stood that did not become an attachment cell, at
+     *         most a hundred
      * @param unplacedBoxPlaces the cells where a check box stood that could not be made part of a cell, at most a
      *         hundred (SH5.1)
      * @param firstBodyRow the row of the file, from zero, that became the first row of the sheet, or -1 when the
@@ -92,17 +90,13 @@ final class SheetImportBuilder {
     }
 
     /**
-     * The grid and its report.
+     * The document and its report.
      *
-     * @param grid the grid, not yet checked by the validator (the body of the document in format version 2)
-     * @param document the document of format version 2 around the grid, or null for format version 1
+     * @param grid the body of the document's one sheet, not yet checked by the validator
+     * @param document the document of format version 2, not yet checked by the validator
      * @param report what the person is told
      */
     record Built(SheetGrid grid, SheetDocument document, Report report) {
-
-        Built(SheetGrid grid, Report report) {
-            this(grid, null, report);
-        }
 
         @Override
         public String toString() {
@@ -132,14 +126,13 @@ final class SheetImportBuilder {
     }
 
     Built build(RawSheet raw, Options options) {
-        if (options.formatTwo() ? raw.holdsNothing() : raw.isEmpty()) {
+        if (raw.holdsNothing()) {
             throw new ImportRefusal("empty_file", "The file holds no text, so there is nothing to make a sheet "
                     + "from.");
         }
-        boolean two = options.formatTwo();
         // The table is every cell with text or a border (FA14, ADR-0250): a bordered blank cell extends it, a blank
         // cell with no border does not.
-        RawSheet.Extent extent = raw.extent(two);
+        RawSheet.Extent extent = raw.extent(true);
         int minRow = extent.top();
         int maxRow = extent.bottom();
         int maxColumn = extent.right();
@@ -156,18 +149,17 @@ final class SheetImportBuilder {
             throw new ImportRefusal("too_many_rows", "The file has " + bodyCount + " rows"
                     + (labels ? " below the first" : "") + "; a sheet may have at most " + limits.maxRows() + ".");
         }
-        checkTexts(raw, labels, minRow, bodyStart, dimension2, two ? limits.maxFixedTextChars()
-                : limits.maxCellChars());
+        checkTexts(raw, labels, minRow, bodyStart, dimension2, limits.maxFixedTextChars());
 
         ImportNote.Counts notes = raw.notes;
-        List<Column> columns = columns(raw, labels, minRow, columnCount, two);
+        List<Column> columns = columns(raw, labels, minRow, columnCount);
         List<String> rowIds = new ArrayList<>();
         List<Line> lines = new ArrayList<>();
         if (dimension2) {
             for (int i = 0; i < bodyCount; i++) {
                 String id = BlankGrids.identifier("r");
                 rowIds.add(id);
-                lines.add(new Line(id, null, height(raw, bodyStart + i, two)));
+                lines.add(new Line(id, null, height(raw, bodyStart + i)));
             }
         } else {
             int dropped = 0;
@@ -187,9 +179,9 @@ final class SheetImportBuilder {
             notes.add(ImportNote.MERGES_LEFT_OUT, raw.merges.size());
         }
         Map<String, Cell> cells = new LinkedHashMap<>();
-        Set<Long> captions = two ? captionCells(raw) : Set.of();
-        FormulaImport.Result formulas = two ? FormulaImport.convert(raw, dimension2, bodyStart, maxRow, columns, rowIds,
-                covered, formulaLimits) : FormulaImport.Result.none();
+        Set<Long> captions = captionCells(raw);
+        FormulaImport.Result formulas = FormulaImport.convert(raw, dimension2, bodyStart, maxRow, columns, rowIds,
+                covered, formulaLimits);
         if (dimension2) {
             for (Map.Entry<Integer, TreeMap<Integer, RawSheet.Cell>> row : raw.rows.tailMap(bodyStart).entrySet()) {
                 for (Map.Entry<Integer, RawSheet.Cell> cell : row.getValue().entrySet()) {
@@ -200,7 +192,7 @@ final class SheetImportBuilder {
                     }
                     RawSheet.Cell found = cell.getValue();
                     String id = rowIds.get(row.getKey() - bodyStart) + ":" + columns.get(cell.getKey()).id();
-                    cells.put(id, new Cell(found.text(), two ? styleTwo(found) : style(found), null));
+                    cells.put(id, new Cell(found.text(), styleTwo(found), null));
                 }
             }
         }
@@ -223,17 +215,13 @@ final class SheetImportBuilder {
         }
         SheetGrid grid = new SheetGrid(options.dimension(), options.rowsMode(), columns, List.of(), lines, cells,
                 merges);
-        SheetDocument document = null;
         List<RawSheet.Place> unplaced = new ArrayList<>();
-        // Format version 1 has no attachment cell: every place where a file stood is listed, as before.
-        List<RawSheet.Place> filesNotPlaced = two ? new ArrayList<>() : raw.embeddedAt;
-        if (two) {
-            Context context = new Context(raw, bodyStart, maxRow, maxColumn, rowIds, columns, cells, dimension2,
-                    formulas, accepted, unplaced, new HashSet<>(), filesNotPlaced);
-            document = new SheetDocument(List.of(sheet(context, grid)));
-            // A cell that became a Yes/No cell with a reason no longer holds its text: the body is the document's.
-            grid = document.sheets().get(0).body();
-        }
+        List<RawSheet.Place> filesNotPlaced = new ArrayList<>();
+        Context context = new Context(raw, bodyStart, maxRow, maxColumn, rowIds, columns, cells, dimension2,
+                formulas, accepted, unplaced, new HashSet<>(), filesNotPlaced);
+        SheetDocument document = new SheetDocument(List.of(sheet(context, grid)));
+        // A cell that became a Yes/No cell with a reason no longer holds its text: the body is the document's.
+        grid = document.sheets().get(0).body();
         return new Built(grid, document, new Report(columns.size(), lines.size(), merges.size(), notes.entries(),
                 labels, title, raw.worksheets, raw.worksheet, firstPlaces(filesNotPlaced), firstPlaces(unplaced),
                 dimension2 ? bodyStart : -1));
@@ -310,25 +298,17 @@ final class SheetImportBuilder {
 
     // ---- the columns and the heights ----
 
-    private List<Column> columns(RawSheet raw, boolean labels, int minRow, int count, boolean two) {
+    private List<Column> columns(RawSheet raw, boolean labels, int minRow, int count) {
         List<Column> columns = new ArrayList<>();
         Integer[] widths = new Integer[count];
-        if (two) {
-            for (RawSheet.ColumnSpec spec : raw.columnSpecs) {
-                if (!spec.custom() || spec.hidden()) {
-                    continue;
-                }
-                int pixels = Math.max(limits.minColumnWidth(), Math.min(limits.maxColumnWidth(),
-                        (int) Math.round(spec.chars() * 7)));
-                for (int c = spec.first(); c <= Math.min(spec.last(), count - 1); c++) {
-                    widths[c] = pixels;
-                }
+        for (RawSheet.ColumnSpec spec : raw.columnSpecs) {
+            if (!spec.custom() || spec.hidden()) {
+                continue;
             }
-        } else {
-            for (RawSheet.Width width : raw.widths) {
-                for (int c = width.first(); c <= Math.min(width.last(), count - 1); c++) {
-                    widths[c] = width.pixels();
-                }
+            int pixels = Math.max(limits.minColumnWidth(), Math.min(limits.maxColumnWidth(),
+                    (int) Math.round(spec.chars() * 7)));
+            for (int c = spec.first(); c <= Math.min(spec.last(), count - 1); c++) {
+                widths[c] = pixels;
             }
         }
         NavigableMap<Integer, RawSheet.Cell> labelRow = labels ? raw.rows.get(minRow) : null;
@@ -341,10 +321,7 @@ final class SheetImportBuilder {
         return columns;
     }
 
-    private Integer height(RawSheet raw, int row, boolean two) {
-        if (!two) {
-            return raw.heights.get(row);
-        }
+    private Integer height(RawSheet raw, int row) {
         RawSheet.RowSpec spec = raw.rowSpecs.get(row);
         if (spec == null || !spec.custom() || spec.hidden()) {
             return null;

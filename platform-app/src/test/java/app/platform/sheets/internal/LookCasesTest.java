@@ -118,7 +118,7 @@ class LookCasesTest {
             TwoDocs.sheet(document).put("conditions", new ArrayList<>(List.of(rule)));
 
             SheetGridValidator validator = new SheetGridValidator(SheetProperties.Limits.standard(),
-                    new SheetSchemas(), true);
+                    new SheetSchemas());
             SheetGridValidator.Result result = validator.check(TwoDocs.bytes(document));
 
             assertThat(result.accepted()).as("line " + line.number() + ": " + result.problems()).isTrue();

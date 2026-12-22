@@ -22,8 +22,8 @@ import java.util.TreeMap;
  * input cell that states nothing, the class {@code filler}, a requirement that is false, five files for an attachment
  * cell, and a look or a part of a look that says what the page already does. A colour is written in lower case.
  *
- * <p>It runs only on a document the validator accepted. The body of each sheet is normalised and written by the
- * version 1 code, so a sheet has one canonical body whichever format holds it.
+ * <p>It runs only on a document the validator accepted. The body of each sheet is normalised by
+ * {@link SheetGridNormalizer} and written by {@link SheetGridWriter#body}, so a body has one canonical text.
  */
 final class SheetDocumentWriter {
 

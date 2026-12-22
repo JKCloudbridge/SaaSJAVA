@@ -72,3 +72,7 @@ The author editor that sets a look by hand and applies a cell type (SH6); the fi
 ## Built in SH4 (2026-11-13)
 
 Built as written. Where the build adds to the text above: the input-cell mark and the thin lines of a cell with no look apply to the blank sample rows of a sheet where the filler adds the rows; `answerSet` (formula engine) and the server's list of versions now carry the kind of each answer, which is how a number is told from a text; the browser script `browser-checks/sheet-look.mjs` holds the thresholds T1 to T12 written in the plan before any number was seen. The numbers are in `Sprint SH4.md`.
+
+## Version 1 retired in RV1 (2026-12-21, ADR-0304)
+
+"A sheet in format version 1 is drawn exactly as before" no longer applies ([ADR-0304](0304-one-sheet-format-version-1-retired-fill-formats-1-and-2-retired.md)): there is one drawing, the look of this record, for every sheet. `isLooked` and the version 1 path of the grid and of the print view are removed; the print view of a sheet carries its look always.

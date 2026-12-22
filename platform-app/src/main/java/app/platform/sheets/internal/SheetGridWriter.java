@@ -15,7 +15,9 @@ import java.util.TreeMap;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * Writes a normalised grid as its <em>canonical</em> JSON text and hashes it (ADR-0186). Canonical means: compact, no
+ * Writes the normalised body of a sheet as part of its <em>canonical</em> JSON text, and hashes a canonical text
+ * (ADR-0186). The whole document is written by {@link SheetDocumentWriter}; format version 1, whose top level this
+ * class also wrote, was retired in RV1 (ADR-0304). Canonical means: compact, no
  * white space, every object's keys in the natural order of their characters, lists in the order that means something
  * (columns and rows are displayed in order), and only the parts {@link SheetGridNormalizer} leaves. The same grid
  * therefore always gives the same bytes and the same SHA-256, whatever order its keys arrived in and whatever the
@@ -31,22 +33,14 @@ final class SheetGridWriter {
     private SheetGridWriter() {
     }
 
-    /** The canonical text of the grid. */
-    static String write(SheetGrid grid) {
-        Map<String, Object> root = body(grid);
-        root.put("formatVersion", SheetGrid.FORMAT_VERSION);
-        return JSON.writeValueAsString(root);
-    }
-
-    /** Any value as compact JSON text: the one writer both formats use. */
+    /** Any value as compact JSON text: the one writer of the module's canonical texts. */
     static String json(Object value) {
         return JSON.writeValueAsString(value);
     }
 
     /**
-     * The parts of a grid that both formats have (dimension, rows mode, columns, header rows, rows, cells, merges),
-     * with their keys in order. Format version 2 writes this for every sheet and adds its own parts around it, so a
-     * sheet has one canonical body whichever format holds it.
+     * The body of one sheet (dimension, rows mode, columns, header rows, rows, cells, merges), with its keys in order.
+     * {@link SheetDocumentWriter} writes this for every sheet and adds the parts of format version 2 around it.
      */
     static Map<String, Object> body(SheetGrid grid) {
         Map<String, Object> root = new TreeMap<>();

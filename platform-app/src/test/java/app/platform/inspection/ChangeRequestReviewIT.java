@@ -72,7 +72,7 @@ class ChangeRequestReviewIT extends ChangeRequestReviewSupport {
         assertThat(at(register.body(), "$.data.newRevNo")).as("nothing is published yet").isNull();
         assertThat(at(register.body(), "$.data.newRevisionAt")).isNull();
         assertThat(JsonPath.<Boolean>read(register.body(), "$.data.canComplete")).as("the asker only reads").isFalse();
-        assertThat(at(register.body(), "$.data.grid.cells")).as("the Excel page").isNotNull();
+        assertThat(at(register.body(), "$.data.grid.sheets[0].cells")).as("the Excel page").isNotNull();
         Response plant = approvalPanel(review.plant().browser(), reviewId);
         assertThat(JsonPath.<Boolean>read(plant.body(), "$.data.actions.canApprove")).as("Plant QMS holds the task")
                 .isTrue();
@@ -438,7 +438,7 @@ class ChangeRequestReviewIT extends ChangeRequestReviewSupport {
         assertThat(JsonPath.<Integer>read(replaced.text(), "$.data.version.versionNo")).isEqualTo(copy);
         assertThat(statuses(review.world().author().browser(), template)).containsExactly("DRAFT", "ACTIVE");
         Response read = version(plant, template, copy);
-        assertThat(JsonPath.<List<String>>read(read.body(), "$.data.grid.columns[*].label"))
+        assertThat(JsonPath.<List<String>>read(read.body(), "$.data.grid.sheets[0].columns[*].label"))
                 .containsExactly("Finding", "Result");
         assertThat(version(plant, template, 1).status()).as("the revision in use is never edited").isEqualTo(200);
     }

@@ -62,8 +62,8 @@ class SheetFormulaDocumentTest {
 
         assertThat(cell.kind()).isEqualTo(SheetGrid.Kind.FIXED);
         assertThat(cell.value()).isNull();
-        assertThat(new FillStructure(tab.body()).isInput("r3", "c1")).isFalse();
-        assertThat(new FillStructure(tab.body()).isInput("r2", "c1")).isTrue();
+        assertThat(new FillStructure(tab.body(), tab).isInput("r3", "c1")).isFalse();
+        assertThat(new FillStructure(tab.body(), tab).isInput("r2", "c1")).isTrue();
     }
 
     @Test
@@ -136,28 +136,6 @@ class SheetFormulaDocumentTest {
         TwoDocs.sheet(document).put("inputs", GridDocs.map("r1:c1", GridDocs.map("type", "number")));
 
         assertThat(FormulaDocs.refusedWith(document)).isEqualTo("formula_not_a_fixed_cell");
-    }
-
-    @Test
-    void aFormulaIsNotPartOfFormatVersionOne() {
-        Map<String, Object> versionOne = GridDocs.minimal();
-        @SuppressWarnings("unchecked") // the cells of a document made by GridDocs are a map
-        Map<String, Object> cells = (Map<String, Object>) versionOne.get("cells");
-        cells.put("r1:c2", GridDocs.map("formula", "1"));
-
-        SheetGridValidator.Result result = FormulaDocs.VALIDATOR.check(GridDocs.bytes(versionOne));
-
-        assertThat(result.accepted()).isFalse();
-        assertThat(result.problems().get(0).code()).isEqualTo("shape");
-    }
-
-    @Test
-    void withTheSwitchOffADocumentWithFormulasIsRefusedAsEveryDocumentOfFormatTwoIs() {
-        SheetGridValidator off = new SheetGridValidator(SheetProperties.Limits.standard(), new SheetSchemas(), false);
-        SheetGridValidator.Result result = off.check(GridDocs.bytes(
-                FormulaDocs.withCell(FormulaDocs.named(), "r3:c1", SUM)));
-
-        assertThat(result.problems().get(0).code()).isEqualTo("format_two_off");
     }
 
     @Test

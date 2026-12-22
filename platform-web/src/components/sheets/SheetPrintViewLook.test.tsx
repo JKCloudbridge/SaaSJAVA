@@ -49,12 +49,4 @@ describe("the print view of a sheet in format version 2", () => {
     expect(table).not.toHaveClass("sheet-print-fit");
     expect((table.querySelector("col") as HTMLElement).style.getPropertyValue("--col-px")).toBe("160px");
   });
-
-  it("leaves a sheet in the earlier format exactly as it was: no looked class, no custom property", () => {
-    const table = draw(sampleDoc());
-
-    expect(table).not.toHaveClass("sheet-print-looked");
-    expect(table.querySelector("td, th")?.getAttribute("style")).toBeNull();
-    expect(table.querySelector("thead")?.children.length).toBeGreaterThan(0);
-  });
 });

@@ -102,14 +102,12 @@ final class SpreadsheetImporter {
                     ? new WorkbookReader(settings, limits).read(file, options.worksheet())
                     : new SheetCsvReader(settings, limits).read(file);
             raw.dropFooter();
-            // A text file holds nothing that format version 2 adds, so it is always made as it always was.
-            SheetImportBuilder.Options used = format == Format.XLSX ? options : new SheetImportBuilder.Options(
-                    options.firstRowLabels(), options.dimension(), options.rowsMode(), options.worksheet(), false);
-            SheetImportBuilder.Built built = new SheetImportBuilder(limits, formulaLimits).build(raw, used);
-            // A document of format version 2 goes through the validator as its text, the way a stored one does, so the
-            // switch and every rule of the format are asked in the one place.
-            SheetGridValidator.Result result = built.document() == null ? validator.check(built.grid())
-                    : validator.check(SheetDocumentWriter.write(built.document()).getBytes(StandardCharsets.UTF_8));
+            // A text file holds nothing of the look, so its sheet is its rows and columns and nothing more (RV1).
+            SheetImportBuilder.Built built = new SheetImportBuilder(limits, formulaLimits).build(raw, options);
+            // The document goes through the validator as its text, the way a saved one does, so every rule of the
+            // format is asked in the one place.
+            SheetGridValidator.Result result = validator.check(SheetDocumentWriter.write(built.document())
+                    .getBytes(StandardCharsets.UTF_8));
             if (!result.accepted()) {
                 // The words of a problem are fixed and repeat nothing; the place names generated identifiers and is
                 // left out.

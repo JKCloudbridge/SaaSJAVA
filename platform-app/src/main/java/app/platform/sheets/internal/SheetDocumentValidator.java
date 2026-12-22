@@ -33,10 +33,9 @@ import tools.jackson.databind.JsonNode;
  * <ol>
  *   <li>Shape, against the schema {@code SheetDocument}.</li>
  *   <li>The sheets: how many, their keys, their titles.</li>
- *   <li>The body of every sheet, by the stages of format version 1 (limits, text, structure, cells, merges) with the
- *       one change that a fixed text may be longer. There is no second set of rules for the part the formats
- *       share.</li>
- *   <li>What version 2 adds to the limits: widths and heights, the text typed into input cells.</li>
+ *   <li>The body of every sheet, by the stages of {@link SheetGridValidator#bodyProblems} (limits, text, structure,
+ *       cells, merges), with a fixed text allowed to be longer than a text typed into an input cell.</li>
+ *   <li>What the look adds to the limits: widths and heights, the text typed into input cells.</li>
  *   <li>The cells: a look and a style never state the same thing twice, a link is an https address on fixed text.</li>
  *   <li>The sheet: the frozen panes, and the input cells that state their own type, requirement or class.</li>
  * </ol>
@@ -44,8 +43,8 @@ import tools.jackson.databind.JsonNode;
  * <p>A stated input cell may be a Yes/No cell with a reason (SH5.1, ADR-0263); it and an attachment cell take a
  * prompt.
  *
- * <p>The caller has already bounded the size and the nesting, parsed the text without a repeated key, and decided that
- * the switch of format version 2 is on. An accepted document is returned in its <em>canonical</em> form
+ * <p>The caller has already bounded the size and the nesting, parsed the text without a repeated key, and refused the
+ * retired format version 1. An accepted document is returned in its <em>canonical</em> form
  * ({@link SheetDocumentWriter}).
  */
 final class SheetDocumentValidator {
@@ -79,7 +78,7 @@ final class SheetDocumentValidator {
     /** Checks a parsed document of format version 2. */
     Result check(JsonNode document) {
         List<Problem> shape = new ArrayList<>();
-        for (SheetSchemas.Issue issue : schemas.validateTwo(document, "grid")) {
+        for (SheetSchemas.Issue issue : schemas.validate(document, "grid")) {
             shape.add(new Problem("shape", issue.place(), issue.message()));
         }
         if (!shape.isEmpty()) {
@@ -371,7 +370,8 @@ final class SheetDocumentValidator {
             out.add(new Problem("inputs_on_info_sheet", place + ".inputs", "An information sheet has no input cells."));
             return;
         }
-        FillStructure structure = new FillStructure(body);
+        // Which cells can be typed into, by the body alone: a calculated column is judged by its own stage.
+        FillStructure structure = new FillStructure(body, tab.withFormulas(tab.formulas(), Map.of()));
         for (Map.Entry<String, Input> entry : new TreeMap<>(tab.inputs()).entrySet()) {
             String key = entry.getKey();
             String at = place + ".inputs." + key;

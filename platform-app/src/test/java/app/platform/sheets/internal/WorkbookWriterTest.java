@@ -119,7 +119,7 @@ class WorkbookWriterTest {
         return cell == null ? null : cell.text();
     }
 
-    // ---- a sheet in format version 1: what it always was ----
+    // ---- a plain sheet: a body with nothing of the look (Page.one) ----
 
     @Test
     void theReaderOfTheUploadReadsTheFileBackToTheSameCellsMergesWidthsAndHeights() {
@@ -148,7 +148,8 @@ class WorkbookWriterTest {
         assertThat(text(back, 3, 0)).isNull();
         assertThat(part(file, "xl/worksheets/sheet1.xml")).contains("<dimension ref=\"A1:B4\"/>")
                 .contains("<c r=\"A4\" s=").contains("<c r=\"B4\" s=");
-        assertThat(part(file, "xl/styles.xml")).as("every cell is bordered").contains("<left style=\"thin\"");
+        assertThat(part(file, "xl/styles.xml")).as("the band, the input cells and the footer are bordered")
+                .contains("<left style=\"thin\"");
     }
 
     @Test
@@ -319,7 +320,8 @@ class WorkbookWriterTest {
 
     @Test
     void aPageOfItsOwnHasNoBandNoFooterAndNoRepeatedRows() throws IOException {
-        byte[] file = writer.write(List.of(new Page(null, sample(), null, null, "x", true)), null).bytes();
+        byte[] file = writer.write(List.of(new Page(null, sample(), SheetDocument.plain(sample()).sheets().get(0),
+                null, "x", true)), null).bytes();
 
         assertThat(part(file, "xl/worksheets/sheet1.xml")).contains("<dimension ref=\"A1:B2\"/>");
         assertThat(part(file, "xl/workbook.xml")).doesNotContain("Print_Titles");
@@ -659,7 +661,8 @@ class WorkbookWriterTest {
     void aHostileTitleIsAValidWorksheetNameInTheFile() throws IOException {
         // The validator refuses such a title; the writer must still never write an invalid name (defence in depth).
         String hostile = "=1+1 \"quote\" <b>x</b> & more: text/that\\is[long]?*";
-        byte[] file = writer.write(List.of(new Page(hostile, sample(), null, null, "", false)), null).bytes();
+        byte[] file = writer.write(List.of(new Page(hostile, sample(), SheetDocument.plain(sample()).sheets().get(0),
+                null, "", false)), null).bytes();
 
         try (XSSFWorkbook workbook = open(file)) {
             String name = workbook.getSheetName(0);
@@ -672,7 +675,7 @@ class WorkbookWriterTest {
     void thePageIsA4ByDefaultAndWhatTheSheetStatesWins() {
         SheetGrid narrow = grid(2, List.of(column("a", "A", 200)), List.of(), List.of(), Map.of(), List.of());
 
-        assertThat(PrintRules.settings(narrow)).isEqualTo(new app.platform.sheets.SheetPages.PrintSettings("A4",
+        assertThat(PrintRules.settings(narrow, null)).isEqualTo(new app.platform.sheets.SheetPages.PrintSettings("A4",
                 "portrait", 210, 297, 0.5, 0.5, 0.6, 0.6));
         assertThat(PrintRules.settings(narrow, new SheetDocument.Print("A3", "LANDSCAPE", true, true)))
                 .isEqualTo(new app.platform.sheets.SheetPages.PrintSettings("A3", "landscape", 420, 297, 0.5, 0.5, 0.6,

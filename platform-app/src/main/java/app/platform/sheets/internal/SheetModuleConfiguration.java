@@ -10,9 +10,10 @@ import tools.jackson.databind.JsonNode;
 
 /**
  * Wiring of the sheets module: its settings, the schema and the validator, and the publication of the grid schema in
- * the OpenAPI document (FA3, ADR-0186). The schemas in {@code components.schemas} are the file the validator checks
- * against, so the contract the browser codes against, the contract the document states and the contract the server
- * enforces are one text.
+ * the OpenAPI document (FA3, ADR-0186). Every sheet is of format version 2 (RV1, ADR-0304), so the grid of a version
+ * and of a fill-in is a {@code SheetDocument}. The schemas in {@code components.schemas} are the file the validator
+ * checks against, so the contract the browser codes against, the contract the document states and the contract the
+ * server enforces are one text.
  */
 @Configuration
 @EnableConfigurationProperties({SheetProperties.class, FormulaProperties.class, FillProperties.class,
@@ -27,8 +28,7 @@ class SheetModuleConfiguration {
     @Bean
     SheetGridValidator sheetGridValidator(SheetProperties properties, FormulaProperties formulas,
             SheetSchemas schemas) {
-        return new SheetGridValidator(properties.limits(), schemas, properties.formatTwo().enabled(),
-                formulas.limits());
+        return new SheetGridValidator(properties.limits(), schemas, formulas.limits());
     }
 
     @Bean
@@ -45,24 +45,10 @@ class SheetModuleConfiguration {
             for (String name : java.util.List.of("SheetVersionView", "SheetFillView")) {
                 Schema<?> holder = openApi.getComponents().getSchemas().get(name);
                 if (holder != null && holder.getProperties() != null) {
-                    holder.getProperties().put("grid", gridOf(name));
+                    holder.getProperties().put("grid", new Schema<>().$ref("#/components/schemas/SheetDocument"));
                 }
             }
         };
-    }
-
-    /**
-     * The schema of the grid in a view. A version of a sheet is of either format; a fill-in is pinned to a version
-     * that can be filled in, which is format version 1 until the release that builds fill format 3 (SH5).
-     */
-    private static Schema<?> gridOf(String view) {
-        if ("SheetVersionView".equals(view)) {
-            Schema<?> either = new Schema<>();
-            either.addOneOfItem(new Schema<>().$ref("#/components/schemas/SheetGrid"));
-            either.addOneOfItem(new Schema<>().$ref("#/components/schemas/SheetDocument"));
-            return either;
-        }
-        return new Schema<>().$ref("#/components/schemas/SheetGrid");
     }
 
     private static Schema<?> parse(JsonNode node) {

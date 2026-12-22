@@ -6,7 +6,7 @@ import type { GridDoc, OpResult } from "./types";
  * cell that holds a formula, and calculates the answer. Nothing here calculates or judges a score.
  */
 export function scoreCell(doc: GridDoc): string | undefined {
-  return doc.formatVersion === 2 ? doc.sheet?.score : undefined;
+  return doc.sheet?.score;
 }
 
 /** Whether this cell is the marked one. */
@@ -15,17 +15,14 @@ export function isScore(doc: GridDoc, rowId: string, columnId: string): boolean 
   return marked !== undefined && marked === `${rowId}:${columnId}`;
 }
 
-/** Whether the cell may be marked: the sheet is in the new format and the cell holds a formula. */
+/** Whether the cell may be marked: the cell holds a formula. */
 export function canMarkScore(doc: GridDoc, rowId: string, columnId: string): boolean {
-  return doc.formatVersion === 2 && doc.sheet !== undefined && Boolean(doc.sheet.cells[`${rowId}:${columnId}`]?.formula);
+  return Boolean(doc.sheet?.cells[`${rowId}:${columnId}`]?.formula);
 }
 
 /** Marks the cell as the score, or takes the mark off it. A sheet has one mark: marking another cell moves it. */
 export function setScore(doc: GridDoc, rowId: string, columnId: string, on: boolean): OpResult {
   const sheet = doc.sheet;
-  if (doc.formatVersion !== 2 || sheet === undefined) {
-    return { ok: false, error: "A score needs the new sheet format." };
-  }
   const key = `${rowId}:${columnId}`;
   if (!on) {
     if (sheet.score !== key) return { ok: true, doc };

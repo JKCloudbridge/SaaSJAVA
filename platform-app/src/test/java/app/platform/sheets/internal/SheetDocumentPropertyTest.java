@@ -19,7 +19,7 @@ import net.jqwik.api.constraints.LongRange;
 class SheetDocumentPropertyTest {
 
     private static final SheetGridValidator VALIDATOR = new SheetGridValidator(SheetProperties.Limits.standard(),
-            new SheetSchemas(), true);
+            new SheetSchemas());
 
     @SuppressWarnings("unchecked") // the generator in GridDocs builds the cells as maps
     private static Map<String, Object> document(long seed, boolean upperCase) {

@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import app.platform.sheets.internal.SheetGrid.Cell;
-import app.platform.sheets.internal.SheetGrid.FontSize;
 import app.platform.sheets.internal.SheetGrid.RowsMode;
 import app.platform.sheets.internal.SpreadsheetImporter.Format;
 import app.platform.sheets.internal.SpreadsheetImporter.Imported;
@@ -31,7 +30,7 @@ class SpreadsheetImporterTest {
 
     static SpreadsheetImporter importer(ImportProperties settings) {
         return new SpreadsheetImporter(settings,
-                new SheetProperties(LIMITS, 4096, new SheetProperties.FormatTwo(false)),
+                new SheetProperties(LIMITS, 4096),
                 new SheetGridValidator(LIMITS, new SheetSchemas()));
     }
 
@@ -59,7 +58,18 @@ class SpreadsheetImporterTest {
         return grid.cells().get(grid.rows().get(row).id() + ":" + grid.columns().get(column).id());
     }
 
-    private static byte[] csv(String text) {
+    /**
+     * The size in points that the look of a cell states: since RV1 every upload is format version 2, which keeps the
+     * size of a text in the look of the cell and no longer as one of the four named sizes of the style.
+     */
+    private static Integer pointsAt(Imported imported, int row, int column) {
+        SheetGrid grid = imported.checked().grid();
+        SheetLook look = imported.checked().document().sheets().get(0).looks()
+                .get(grid.rows().get(row).id() + ":" + grid.columns().get(column).id());
+        return look == null ? null : look.size();
+    }
+
+    static byte[] csv(String text) {
         return text.getBytes(StandardCharsets.UTF_8);
     }
 
@@ -85,17 +95,19 @@ class SpreadsheetImporterTest {
 
         assertThat(grid.dimension()).isEqualTo(2);
         assertThat(grid.columns()).extracting(SheetGrid.Column::label).containsExactly("Name", "Qty", "Date", "Note");
-        assertThat(grid.columns().get(0).width()).isEqualTo(145);
+        assertThat(grid.columns().get(0).width()).as("20 characters at 7 pixels").isEqualTo(140);
         assertThat(grid.columns().get(1).width()).isNull();
         assertThat(grid.rows()).hasSize(2);
         assertThat(grid.rows().get(0).height()).isEqualTo(32);
         assertThat(cellAt(grid, 0, 0).value()).isEqualTo("Apple");
         assertThat(cellAt(grid, 0, 1).value()).isEqualTo("12");
         assertThat(cellAt(grid, 0, 2).value()).isEqualTo("2023-03-15");
-        assertThat(cellAt(grid, 0, 3).value()).isEqualTo("24");
+        assertThat(cellAt(grid, 0, 3).value()).as("a formula is a formula and holds no text of its own (SH2)").isNull();
+        assertThat(imported.checked().document().sheets().get(0).formulas()).as("B2*2 comes in as a formula")
+                .hasSize(1);
         assertThat(cellAt(grid, 1, 0).style().bold()).isTrue();
         assertThat(cellAt(grid, 1, 0).style().italic()).isTrue();
-        assertThat(cellAt(grid, 1, 0).style().fontSize()).isEqualTo(FontSize.TITLE);
+        assertThat(pointsAt(imported, 1, 0)).as("a title size").isGreaterThan(16);
         assertThat(grid.merges()).hasSize(1);
     }
 
@@ -118,10 +130,11 @@ class SpreadsheetImporterTest {
         Map<String, Integer> counts = new java.util.HashMap<>();
         report.notes().forEach(entry -> counts.put(entry.note().code(), entry.count()));
         assertThat(counts).containsEntry("images", 1).containsEntry("charts", 1).containsEntry("other_sheets", 1)
-                .containsEntry("error_cells", 1).containsEntry("covered_cells", 1).containsEntry("formulas", 1)
+                .containsEntry("error_cells", 1).containsEntry("covered_cells", 1).containsEntry("formulas_kept", 1)
                 .containsEntry("dates", 1);
         assertThat(report.notes()).extracting(entry -> entry.note().words(entry.count()))
-                .contains("1 image was left out.", "1 formula was read as its last value.");
+                .contains("1 image was left out.",
+                        "1 formula was kept as a formula (the platform calculates the answer).");
     }
 
     @Test
@@ -372,7 +385,7 @@ class SpreadsheetImporterTest {
                 "Column 3");
         assertThat(grid.rows()).hasSize(2);
         assertThat(cellAt(grid, 0, 0).value()).isEqualTo("FORM TITLE");
-        assertThat(cellAt(grid, 0, 0).style().fontSize()).isEqualTo(FontSize.TITLE);
+        assertThat(pointsAt(automatic, 0, 0)).as("a title size").isGreaterThan(16);
         assertThat(grid.merges()).hasSize(1);
         assertThat(counts(automatic)).containsEntry("title_row", 1);
         assertThat(automatic.report().notes()).extracting(entry -> entry.note().words(entry.count()))
@@ -456,14 +469,15 @@ class SpreadsheetImporterTest {
         assertThat(grid.columns().get(0).label()).as("the title is not the name of column 1").isEqualTo("Column 1");
         assertThat(cellAt(grid, 0, 0).value()).isEqualTo(SampleForms.TITLE);
         assertThat(cellAt(grid, 0, 0).style().bold()).isTrue();
-        assertThat(cellAt(grid, 0, 0).style().fontSize()).isEqualTo(FontSize.TITLE);
+        assertThat(pointsAt(imported, 0, 0)).as("a title size").isGreaterThan(16);
         assertThat(grid.merges()).as("the title and the answer area").hasSize(2);
         String c0 = grid.columns().get(0).id();
         String c2 = grid.columns().get(2).id();
         assertThat(grid.merges()).extracting(m -> m.from() + ">" + m.to()).containsExactlyInAnyOrder(
                 grid.rows().get(0).id() + ":" + c0 + ">" + grid.rows().get(0).id() + ":" + c2,
                 grid.rows().get(10).id() + ":" + c0 + ">" + grid.rows().get(14).id() + ":" + c2);
-        assertThat(grid.columns()).extracting(SheetGrid.Column::width).containsExactly(47, 159, 425);
+        assertThat(grid.columns()).extracting(SheetGrid.Column::width).as("characters at 7 pixels")
+                .containsExactly(42, 154, 420);
         assertThat(grid.rows().get(0).height()).isEqualTo(60);
         assertThat(grid.rows().get(2).height()).isEqualTo(53);
         assertThat(grid.rows().get(4).height()).isEqualTo(40);
@@ -570,12 +584,13 @@ class SpreadsheetImporterTest {
 
     @Test
     void aTextIsAcceptedAtTheLimitAndRefusedAboveItWithItsPlace() {
-        String at = "x".repeat(LIMITS.maxCellChars());
+        // Every upload is format version 2, whose fixed text may hold 5,000 characters (RV1, ADR-0251).
+        String at = "x".repeat(LIMITS.maxFixedTextChars());
         assertThat(read(csv("h\n" + at + "\n"), Format.CSV).checked().grid().cells()).hasSize(1);
 
         ImportRefusal refusal = refused(csv("h\n" + at + "x\n"), Format.CSV);
         assertThat(refusal.code()).isEqualTo("text_too_long");
-        assertThat(refusal.words()).startsWith("Row 2, column A").contains("1000").doesNotContain("xxx");
+        assertThat(refusal.words()).startsWith("Row 2, column A").contains("5000").doesNotContain("xxx");
     }
 
     @Test

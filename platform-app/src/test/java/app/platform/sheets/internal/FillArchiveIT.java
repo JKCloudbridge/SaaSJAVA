@@ -54,16 +54,11 @@ class FillArchiveIT extends FillSupport {
     }
 
     @Test
-    void aStyledFillArchivesWithItsStylesAndFingerprintUnchanged() throws Exception {
+    void aFillInOfFormatThreeArchivesWithItsCellsAndFingerprintUnchanged() throws Exception {
         World world = world();
         String fill = started(world.filler().browser(), world.template());
-        String styled = """
-                {"formatVersion":2,"rows":[{"id":"r1","cells":{"t":"Checked"},
-                "styles":{"t":{"bold":true,"italic":false,"fontSize":"LARGE",
-                "underline":true,"alignment":"RIGHT","colour":"DANGER"}}},
-                {"id":"r2","cells":{"t":"Checked"}}]}
-                """;
-        saved(world.filler().browser(), fill, styled);
+        String filled = cells(row("r1", "\"t\":\"Checked\",\"b\":true"), row("r2", "\"t\":\"Checked\""));
+        saved(world.filler().browser(), fill, filled);
         Response before = fillView(world.filler().browser(), fill);
         String request = sent(world.filler().browser(), fill, world.process());
         assertThat(approve(world.approver().browser(), request).status()).isEqualTo(200);

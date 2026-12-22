@@ -17,9 +17,8 @@ import org.springframework.test.context.TestPropertySource;
 /**
  * A template whose sheet is in format version 2 lives its whole life on the real database (SH1A, ADR-0251): draft,
  * review, approval, publish, in use, replaced by the next revision, retired, each move leaving the grid and its hash as
- * they were; the approver's counted correction in review works; the guards of the version table need no migration;
- * the download writes what format version 1 already writes and says in the file that the look is not in it yet; and a
- * fill-in cannot be started on it until fill format 3 exists.
+ * they were; the approver's counted correction in review works; the download writes the sheet with its look; and a
+ * fill-in is started on it in fill format 3 (SH5). Format version 2 is the only format since RV1 (ADR-0304).
  */
 @PlatformIntegrationTest
 @TestPropertySource(properties = {"platform.outbox.enabled=true", "platform.workflow.enabled=false"})

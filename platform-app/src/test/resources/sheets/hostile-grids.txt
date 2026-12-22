@@ -2,12 +2,15 @@
 @@
 @@ One construct per line, four fields separated by a TAB:
 @@   1. the code of the FIRST problem the validator must answer with;
-@@   2. how the document is made: "merge" (a JSON merge patch applied to the smallest valid document: a key set to null
-@@      is removed, an object is merged key by key, anything else, an array included, replaces), "raw" (the payload is
-@@      the whole text of the document) or "gen" (the payload names a generator in SheetHostileCorpusTest);
+@@   2. how the document is made: "merge" (a JSON merge patch applied to the FIRST SHEET of the smallest valid
+@@      document: a key set to null is removed, an object is merged key by key, anything else, an array included,
+@@      replaces), "raw" (the payload is the whole text of the document) or "gen" (the payload names a generator in
+@@      SheetHostileCorpusTest);
 @@   3. the payload;
 @@   4. why the construct is hostile.
-@@ The smallest valid document has two columns (c1 a text, c2 a number), one header row h1 and one row r1.
+@@ The smallest valid document is of format version 2, the only format since RV1 (ADR-0304): one sheet called main with
+@@ two columns (c1 a text, c2 a number), one header row h1 and one row r1. A line written for the retired format
+@@ version 1 was moved onto that sheet in RV1; a document that states format version 1 is refused with format_retired.
 @@ Every line must be refused with that code and with places and words that never repeat what was typed: the marker
 @@ HOSTILEMARK and markup must not come back (SheetHostileCorpusTest). A line that starts with two at signs is a
 @@ comment. To add a line: write it and run the test; to see that the test can fail, follow
@@ -37,7 +40,7 @@ shape	merge	{"rowsMode":"HOSTILEMARK"}	a rows mode that does not exist
 shape	merge	{"cells":{"HOSTILEMARK<script>:c1":{"value":"x"}}}	a cell key that is not row:column
 shape	merge	{"cells":{"r1:c1:c2":{"value":"HOSTILEMARK"}}}	a cell key with three parts
 shape	merge	{"cells":{":c1":{"value":"HOSTILEMARK"}}}	a cell key with no row
-shape	raw	{"__proto__":{"x":1},"formatVersion":1,"dimension":2,"rowsMode":"FIXED","columns":[{"id":"c1","label":"A","type":"text"}],"rows":[],"cells":{},"merges":[]}	a prototype-pollution key
+shape	raw	{"__proto__":{"x":1},"formatVersion":2,"sheets":[{"key":"main","dimension":2,"rowsMode":"FIXED","columns":[{"id":"c1","label":"A","type":"text"}],"rows":[],"cells":{},"merges":[]}]}	a prototype-pollution key
 shape	merge	{"columns":[{"id":"HOSTILEMARK123456789012345678901234567890","label":"A","type":"text"}]}	a column identifier of 41 characters
 shape	merge	{"rows":[{"id":"HOSTILEMARK123456789012345678901234567890"}]}	a row identifier of 41 characters
 shape	merge	{"headerRows":[{"id":"has space"}]}	an identifier with a space
@@ -69,8 +72,8 @@ too_many_rows	gen	rows-501	one row over the limit
 too_many_header_rows	gen	headers-11	one header row over the limit
 too_many_merges	gen	merges-2001	one merged area over the limit
 too_many_values	gen	values-101	one picklist value over the limit
-text_too_long	gen	cell-1001	a cell of 1,001 characters
-text_too_long	gen	default-1001	a column default of 1,001 characters
+text_too_long	gen	cell-5001	a fixed cell of a body row of 5,001 characters
+text_too_long	gen	default-5001	a column default of 5,001 characters
 label_too_long	gen	label-201	a label of 201 characters
 @@ ---- text ----
 unsafe_text	merge	{"columns":[{"id":"c1","label":"<script>alert('HOSTILEMARK')</script>","type":"text"}]}	markup in a column label
@@ -132,124 +135,125 @@ merge_unknown	merge	{"merges":[{"from":"r1:c1","to":"nope:c2"}]}	a merged area t
 merge_covered	merge	{"merges":[{"from":"h1:c1","to":"h1:c2"}],"cells":{"h1:c2":{"value":"HOSTILEMARK"}}}	a cell under a merged area that holds text, which no spreadsheet would show
 @@
 @@ ---- format version 2 (SH1A, ADR-0251) ----
-@@ Kind "two": the payload is a merge patch applied to the FIRST SHEET of the smallest valid document of format version 2
-@@ (the smallest version 1 grid as one sheet called main). A document of two sheets, the switch and the settings that a
-@@ line needs are made by the generators and validators named in SheetHostileCorpusTest. Places are made of sheet
+@@ The lines below were written for format version 2 when it was new (their kind was "two"; since RV1 every "merge" line
+@@ is a patch of the first sheet). A document of two sheets and the settings that a line needs are made by the
+@@ generators and validators named in SheetHostileCorpusTest. Places are made of sheet
 @@ positions, sheet keys and identifiers: an answer never repeats a title, a link or a text.
-shape	two	{"surprise":1}	an unknown part of a sheet
-shape	two	{"cells":{"h1:c1":{"look":{"fill":"red"}}}}	a fill that is a colour name, not #rrggbb
-shape	two	{"cells":{"h1:c1":{"look":{"fill":"#12345"}}}}	a colour of five digits
-shape	two	{"cells":{"h1:c1":{"look":{"colour":"url(javascript:HOSTILEMARK)"}}}}	a colour that is a piece of style text
-shape	two	{"cells":{"h1:c1":{"look":{"font":"HOSTILEMARK Sans"}}}}	a font name taken as typed instead of a key of the list
-shape	two	{"cells":{"h1:c1":{"look":{"borders":{"top":"WAVY"}}}}}	a border style that is not on the list
-shape	two	{"cells":{"h1:c1":{"look":{"borders":{"diagonal":"THIN"}}}}}	a border side that does not exist
-shape	two	{"cells":{"h1:c1":{"look":{"numberFormat":"CUSTOM"}}}}	a number format that is not on the list
-shape	two	{"cells":{"h1:c1":{"look":{"size":29}}}}	a size above 28 points
-shape	two	{"cells":{"h1:c1":{"look":{"size":"12"}}}}	a size written as text
-shape	two	{"cells":{"h1:c1":{"link":""}}}	an empty link
-shape	two	{"key":"Main Sheet"}	a sheet key with a capital letter and a space
-shape	two	{"title":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}	a title of 32 characters, one more than a tab can hold
-shape	two	{"columns":[{"id":"c1","label":"A","type":"text","width":7},{"id":"c2","label":"B","type":"number"}]}	a column 7 pixels wide, below the widest allowance of the schema
-shape	two	{"rows":[{"id":"r1","label":"First","height":3}]}	a row 3 pixels high, below the schema
-shape	two	{"inputs":{"r1:c1":{"type":"attachment","maxFiles":6}}}	six files in an attachment cell
-shape	two	{"inputs":{"r1:c1":{"class":"boss"}}}	a class that does not exist
-shape	two	{"inputs":{"HOSTILEMARK":{"required":true}}}	a stated input cell whose key is not a cell reference
-shape	two	{"freeze":{"rows":-1,"columns":0}}	a negative frozen pane
-shape	two	{"print":{"paper":"A0","orientation":"PORTRAIT","fitToWidth":true,"repeatHeaderRows":true}}	a paper size that is not offered
-unsafe_text	two	{"title":"<b>HOSTILEMARK</b>"}	a tab title with markup
-title_invalid	two	{"title":"HOSTILEMARK:x"}	a tab title with a colon, which a workbook cannot hold
-title_invalid	two	{"title":"'quoted"}	a tab title that starts with an apostrophe
-title_invalid	two	{"title":"   "}	a tab title of white space
-unsafe_text	two	{"cells":{"h1:c1":{"value":"<script>HOSTILEMARK"}}}	markup in a fixed cell of a sheet: the rules both formats share still hold
-duplicate_id	two	{"columns":[{"id":"c1","label":"A","type":"text"},{"id":"c1","label":"B","type":"number"}]}	a repeated column identifier inside a sheet
-cell_unknown	two	{"cells":{"zz:c1":{"look":{"fill":"#ffffff"}}}}	a look on a cell that is not in the sheet
-merge_covered	two	{"merges":[{"from":"h1:c1","to":"h1:c2"}],"cells":{"h1:c2":{"value":"HOSTILEMARK"}}}	text under a merged area, which a sheet would not show
-style_on_input	two	{"cells":{"r1:c1":{"value":"A","kind":"input","style":{"bold":true}}}}	a style on a cell the filler types into (a look is allowed, a style is not)
+shape	merge	{"surprise":1}	an unknown part of a sheet
+shape	merge	{"cells":{"h1:c1":{"look":{"fill":"red"}}}}	a fill that is a colour name, not #rrggbb
+shape	merge	{"cells":{"h1:c1":{"look":{"fill":"#12345"}}}}	a colour of five digits
+shape	merge	{"cells":{"h1:c1":{"look":{"colour":"url(javascript:HOSTILEMARK)"}}}}	a colour that is a piece of style text
+shape	merge	{"cells":{"h1:c1":{"look":{"font":"HOSTILEMARK Sans"}}}}	a font name taken as typed instead of a key of the list
+shape	merge	{"cells":{"h1:c1":{"look":{"borders":{"top":"WAVY"}}}}}	a border style that is not on the list
+shape	merge	{"cells":{"h1:c1":{"look":{"borders":{"diagonal":"THIN"}}}}}	a border side that does not exist
+shape	merge	{"cells":{"h1:c1":{"look":{"numberFormat":"CUSTOM"}}}}	a number format that is not on the list
+shape	merge	{"cells":{"h1:c1":{"look":{"size":29}}}}	a size above 28 points
+shape	merge	{"cells":{"h1:c1":{"look":{"size":"12"}}}}	a size written as text
+shape	merge	{"cells":{"h1:c1":{"link":""}}}	an empty link
+shape	merge	{"key":"Main Sheet"}	a sheet key with a capital letter and a space
+shape	merge	{"title":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}	a title of 32 characters, one more than a tab can hold
+shape	merge	{"columns":[{"id":"c1","label":"A","type":"text","width":7},{"id":"c2","label":"B","type":"number"}]}	a column 7 pixels wide, below the widest allowance of the schema
+shape	merge	{"rows":[{"id":"r1","label":"First","height":3}]}	a row 3 pixels high, below the schema
+shape	merge	{"inputs":{"r1:c1":{"type":"attachment","maxFiles":6}}}	six files in an attachment cell
+shape	merge	{"inputs":{"r1:c1":{"class":"boss"}}}	a class that does not exist
+shape	merge	{"inputs":{"HOSTILEMARK":{"required":true}}}	a stated input cell whose key is not a cell reference
+shape	merge	{"freeze":{"rows":-1,"columns":0}}	a negative frozen pane
+shape	merge	{"print":{"paper":"A0","orientation":"PORTRAIT","fitToWidth":true,"repeatHeaderRows":true}}	a paper size that is not offered
+unsafe_text	merge	{"title":"<b>HOSTILEMARK</b>"}	a tab title with markup
+title_invalid	merge	{"title":"HOSTILEMARK:x"}	a tab title with a colon, which a workbook cannot hold
+title_invalid	merge	{"title":"'quoted"}	a tab title that starts with an apostrophe
+title_invalid	merge	{"title":"   "}	a tab title of white space
+unsafe_text	merge	{"cells":{"h1:c1":{"value":"<script>HOSTILEMARK"}}}	markup in a fixed cell of a sheet: the rules both formats share still hold
+duplicate_id	merge	{"columns":[{"id":"c1","label":"A","type":"text"},{"id":"c1","label":"B","type":"number"}]}	a repeated column identifier inside a sheet
+cell_unknown	merge	{"cells":{"zz:c1":{"look":{"fill":"#ffffff"}}}}	a look on a cell that is not in the sheet
+merge_covered	merge	{"merges":[{"from":"h1:c1","to":"h1:c2"}],"cells":{"h1:c2":{"value":"HOSTILEMARK"}}}	text under a merged area, which a sheet would not show
+style_on_input	merge	{"cells":{"r1:c1":{"value":"A","kind":"input","style":{"bold":true}}}}	a style on a cell the filler types into (a look is allowed, a style is not)
 text_too_long	gen	fixed-5001	a fixed text of 5,001 characters
 text_too_long	gen	input-1001	a text of 1,001 characters typed into an input cell
-width_range	two	{"columns":[{"id":"c1","label":"A","type":"text","width":8},{"id":"c2","label":"B","type":"number"}]}	a column narrower than a setting that narrows the range (validator with a narrower range)
-height_range	two	{"rows":[{"id":"r1","label":"First","height":4}]}	a row shorter than a setting that narrows the range (validator with a narrower range)
-look_conflict	two	{"cells":{"h1:c1":{"value":"A","style":{"colour":"DANGER"},"look":{"colour":"#112233"}}}}	a text colour stated by a name and by a value
-look_conflict	two	{"cells":{"h1:c1":{"value":"A","style":{"fontSize":"LARGE"},"look":{"size":14}}}}	a size stated by a name and by points
-link_invalid	two	{"cells":{"h1:c1":{"value":"A","link":"http://example.test/"}}}	a link that is not https
-link_invalid	two	{"cells":{"h1:c1":{"value":"A","link":"javascript:alert(HOSTILEMARK)"}}}	a link that runs script
-link_invalid	two	{"cells":{"h1:c1":{"value":"A","link":"https://user:HOSTILEMARK@example.test/"}}}	a link with a user name and a password in it
-link_invalid	two	{"cells":{"h1:c1":{"value":"A","link":"https:///nohost"}}}	a link with no host
-link_invalid	two	{"cells":{"h1:c1":{"value":"A","link":"https://example.test/a b"}}}	a link with a space in it
-link_invalid	two	{"cells":{"h1:c1":{"value":"A","link":"HTTPS://example.test/"}}}	a link whose scheme is not written in lower case (two spellings, two hashes)
-link_target	two	{"cells":{"r1:c1":{"value":"A","kind":"input","link":"https://example.test/"}}}	a link on a cell the filler types into
-link_target	two	{"cells":{"h1:c1":{"link":"https://example.test/"}}}	a link on a cell with no text
-freeze_range	two	{"freeze":{"rows":3,"columns":0}}	frozen rows beyond the rows of the sheet
-freeze_range	two	{"freeze":{"rows":0,"columns":3}}	frozen columns beyond the columns of the sheet
-inputs_need_named_rows	two	{"dimension":1,"rowsMode":"REPEATABLE","rows":[],"inputs":{"r1:c1":{"required":true}}}	a stated input cell in a sheet whose filler adds the rows
-inputs_on_info_sheet	two	{"fillable":false,"inputs":{"r1:c1":{"required":true}}}	a stated input cell in an information sheet
-input_unknown_cell	two	{"inputs":{"zz:c1":{"required":true}}}	a stated input cell on a row that does not exist
-input_unknown_cell	two	{"inputs":{"h1:c1":{"required":true}}}	a stated input cell in a header row
-input_not_an_input_cell	two	{"cells":{"r1:c1":{"value":"Fixed"}},"inputs":{"r1:c1":{"required":true}}}	a stated input cell that holds fixed text
-input_not_an_input_cell	two	{"merges":[{"from":"r1:c1","to":"r1:c2"}],"inputs":{"r1:c2":{"required":true}}}	a stated input cell covered by a merged area
-input_picklist	two	{"inputs":{"r1:c1":{"type":"picklist"}}}	a list cell with no values
-input_picklist	two	{"inputs":{"r1:c1":{"type":"text","picklist":{"values":["a"]}}}}	values on a cell that is not a list
-input_picklist	two	{"inputs":{"r1:c1":{"type":"picklist","picklist":{"values":["a","a"]}}}}	a list with the same value twice
-input_picklist	two	{"inputs":{"r1:c1":{"type":"picklist","picklist":{"values":["<b>HOSTILEMARK"]}}}}	markup in a value of a list cell
-input_max_files	two	{"inputs":{"r1:c1":{"type":"text","maxFiles":2}}}	a file limit on a cell that is not an attachment cell
-input_preset	two	{"cells":{"r1:c2":{"value":"12","kind":"input"}},"inputs":{"r1:c2":{"type":"text"}}}	a stated type on a cell that holds a preset value
-format_two_off	gen	switch-off	a document of format version 2 while the switch is off (validator with the switch off)
+width_range	merge	{"columns":[{"id":"c1","label":"A","type":"text","width":8},{"id":"c2","label":"B","type":"number"}]}	a column narrower than a setting that narrows the range (validator with a narrower range)
+height_range	merge	{"rows":[{"id":"r1","label":"First","height":4}]}	a row shorter than a setting that narrows the range (validator with a narrower range)
+look_conflict	merge	{"cells":{"h1:c1":{"value":"A","style":{"colour":"DANGER"},"look":{"colour":"#112233"}}}}	a text colour stated by a name and by a value
+look_conflict	merge	{"cells":{"h1:c1":{"value":"A","style":{"fontSize":"LARGE"},"look":{"size":14}}}}	a size stated by a name and by points
+link_invalid	merge	{"cells":{"h1:c1":{"value":"A","link":"http://example.test/"}}}	a link that is not https
+link_invalid	merge	{"cells":{"h1:c1":{"value":"A","link":"javascript:alert(HOSTILEMARK)"}}}	a link that runs script
+link_invalid	merge	{"cells":{"h1:c1":{"value":"A","link":"https://user:HOSTILEMARK@example.test/"}}}	a link with a user name and a password in it
+link_invalid	merge	{"cells":{"h1:c1":{"value":"A","link":"https:///nohost"}}}	a link with no host
+link_invalid	merge	{"cells":{"h1:c1":{"value":"A","link":"https://example.test/a b"}}}	a link with a space in it
+link_invalid	merge	{"cells":{"h1:c1":{"value":"A","link":"HTTPS://example.test/"}}}	a link whose scheme is not written in lower case (two spellings, two hashes)
+link_target	merge	{"cells":{"r1:c1":{"value":"A","kind":"input","link":"https://example.test/"}}}	a link on a cell the filler types into
+link_target	merge	{"cells":{"h1:c1":{"link":"https://example.test/"}}}	a link on a cell with no text
+freeze_range	merge	{"freeze":{"rows":3,"columns":0}}	frozen rows beyond the rows of the sheet
+freeze_range	merge	{"freeze":{"rows":0,"columns":3}}	frozen columns beyond the columns of the sheet
+inputs_need_named_rows	merge	{"dimension":1,"rowsMode":"REPEATABLE","rows":[],"inputs":{"r1:c1":{"required":true}}}	a stated input cell in a sheet whose filler adds the rows
+inputs_on_info_sheet	merge	{"fillable":false,"inputs":{"r1:c1":{"required":true}}}	a stated input cell in an information sheet
+input_unknown_cell	merge	{"inputs":{"zz:c1":{"required":true}}}	a stated input cell on a row that does not exist
+input_unknown_cell	merge	{"inputs":{"h1:c1":{"required":true}}}	a stated input cell in a header row
+input_not_an_input_cell	merge	{"cells":{"r1:c1":{"value":"Fixed"}},"inputs":{"r1:c1":{"required":true}}}	a stated input cell that holds fixed text
+input_not_an_input_cell	merge	{"merges":[{"from":"r1:c1","to":"r1:c2"}],"inputs":{"r1:c2":{"required":true}}}	a stated input cell covered by a merged area
+input_picklist	merge	{"inputs":{"r1:c1":{"type":"picklist"}}}	a list cell with no values
+input_picklist	merge	{"inputs":{"r1:c1":{"type":"text","picklist":{"values":["a"]}}}}	values on a cell that is not a list
+input_picklist	merge	{"inputs":{"r1:c1":{"type":"picklist","picklist":{"values":["a","a"]}}}}	a list with the same value twice
+input_picklist	merge	{"inputs":{"r1:c1":{"type":"picklist","picklist":{"values":["<b>HOSTILEMARK"]}}}}	markup in a value of a list cell
+input_max_files	merge	{"inputs":{"r1:c1":{"type":"text","maxFiles":2}}}	a file limit on a cell that is not an attachment cell
+input_preset	merge	{"cells":{"r1:c2":{"value":"12","kind":"input"}},"inputs":{"r1:c2":{"type":"text"}}}	a stated type on a cell that holds a preset value
+format_retired	raw	{"formatVersion":1,"dimension":2,"rowsMode":"FIXED","columns":[{"id":"c1","label":"HOSTILEMARK","type":"text"}],"rows":[],"cells":{},"merges":[]}	a document of the retired format version 1 (RV1): refused before its shape is looked at
+format_retired	raw	{"formatVersion":1,"HOSTILEMARK":"<script>"}	a document that states the retired format version 1 and is not even its shape
 too_many_sheets	gen	two-sheets	two sheets while a template holds one
 duplicate_sheet_key	gen	same-key	two sheets with the same key (validator that allows two sheets)
 @@ ---- conditional colours (SH1B, ADR-0255) ----
-condition_unknown_cell	two	{"conditions":[{"from":"r1:cZ","to":"r1:c2","operator":"GT","value":"1","fill":"#ff0000"}]}	a conditional colour that starts in a column that does not exist
-condition_unknown_cell	two	{"conditions":[{"from":"r1:c1","to":"r9:c2","operator":"GT","value":"1","fill":"#ff0000"}]}	a conditional colour that ends in a row that does not exist
-condition_range	two	{"conditions":[{"from":"r1:c2","to":"r1:c1","operator":"GT","value":"1","fill":"#ff0000"}]}	a range that ends before it starts
-condition_operand	two	{"conditions":[{"from":"r1:c1","to":"r1:c2","operator":"BETWEEN","value":"1","fill":"#ff0000"}]}	a comparison between two numbers with only one number
-condition_operand	two	{"conditions":[{"from":"r1:c1","to":"r1:c2","operator":"GT","value":"1","fill":"#ff0000","value2":"2"}]}	a second number on a comparison that takes one
-condition_paint	two	{"conditions":[{"from":"r1:c1","to":"r1:c2","operator":"EQ","value":"1"}]}	a rule that paints nothing
-shape	two	{"conditions":[{"from":"r1:c1","to":"r1:c2","operator":"GT","value":"1 OR 1=1","fill":"#ff0000"}]}	a value that is not a plain number: text that looks like something to run
-shape	two	{"conditions":[{"from":"r1:c1","to":"r1:c2","operator":"GT","value":"=A1","fill":"#ff0000"}]}	a value that is a reference
-shape	two	{"conditions":[{"from":"r1:c1","to":"r1:c2","operator":"MATCHES","value":"1","fill":"#ff0000"}]}	a comparison the format does not have
-shape	two	{"conditions":[{"from":"r1:c1","to":"r1:c2","operator":"GT","value":"1","fill":"red"}]}	a colour that is not #rrggbb
-shape	two	{"conditions":[{"from":"r1:c1","to":"r1:c2","operator":"GT","value":"1","fill":"#ff0000"},{"from":"r1:c1","to":"r1:c2","operator":"GT","value":"1","fill":"#ff0000"},{"from":"r1:c1","to":"r1:c2","operator":"GT","value":"1","fill":"#ff0000"},{"from":"r1:c1","to":"r1:c2","operator":"GT","value":"1","fill":"#ff0000"},{"from":"r1:c1","to":"r1:c2","operator":"GT","value":"1","fill":"#ff0000"},{"from":"r1:c1","to":"r1:c2","operator":"GT","value":"1","fill":"#ff0000"},{"from":"r1:c1","to":"r1:c2","operator":"GT","value":"1","fill":"#ff0000"},{"from":"r1:c1","to":"r1:c2","operator":"GT","value":"1","fill":"#ff0000"},{"from":"r1:c1","to":"r1:c2","operator":"GT","value":"1","fill":"#ff0000"},{"from":"r1:c1","to":"r1:c2","operator":"GT","value":"1","fill":"#ff0000"},{"from":"r1:c1","to":"r1:c2","operator":"GT","value":"1","fill":"#ff0000"},{"from":"r1:c1","to":"r1:c2","operator":"GT","value":"1","fill":"#ff0000"},{"from":"r1:c1","to":"r1:c2","operator":"GT","value":"1","fill":"#ff0000"},{"from":"r1:c1","to":"r1:c2","operator":"GT","value":"1","fill":"#ff0000"},{"from":"r1:c1","to":"r1:c2","operator":"GT","value":"1","fill":"#ff0000"},{"from":"r1:c1","to":"r1:c2","operator":"GT","value":"1","fill":"#ff0000"},{"from":"r1:c1","to":"r1:c2","operator":"GT","value":"1","fill":"#ff0000"},{"from":"r1:c1","to":"r1:c2","operator":"GT","value":"1","fill":"#ff0000"},{"from":"r1:c1","to":"r1:c2","operator":"GT","value":"1","fill":"#ff0000"},{"from":"r1:c1","to":"r1:c2","operator":"GT","value":"1","fill":"#ff0000"},{"from":"r1:c1","to":"r1:c2","operator":"GT","value":"1","fill":"#ff0000"},{"from":"r1:c1","to":"r1:c2","operator":"GT","value":"1","fill":"#ff0000"},{"from":"r1:c1","to":"r1:c2","operator":"GT","value":"1","fill":"#ff0000"},{"from":"r1:c1","to":"r1:c2","operator":"GT","value":"1","fill":"#ff0000"},{"from":"r1:c1","to":"r1:c2","operator":"GT","value":"1","fill":"#ff0000"},{"from":"r1:c1","to":"r1:c2","operator":"GT","value":"1","fill":"#ff0000"},{"from":"r1:c1","to":"r1:c2","operator":"GT","value":"1","fill":"#ff0000"},{"from":"r1:c1","to":"r1:c2","operator":"GT","value":"1","fill":"#ff0000"},{"from":"r1:c1","to":"r1:c2","operator":"GT","value":"1","fill":"#ff0000"},{"from":"r1:c1","to":"r1:c2","operator":"GT","value":"1","fill":"#ff0000"},{"from":"r1:c1","to":"r1:c2","operator":"GT","value":"1","fill":"#ff0000"},{"from":"r1:c1","to":"r1:c2","operator":"GT","value":"1","fill":"#ff0000"},{"from":"r1:c1","to":"r1:c2","operator":"GT","value":"1","fill":"#ff0000"},{"from":"r1:c1","to":"r1:c2","operator":"GT","value":"1","fill":"#ff0000"},{"from":"r1:c1","to":"r1:c2","operator":"GT","value":"1","fill":"#ff0000"},{"from":"r1:c1","to":"r1:c2","operator":"GT","value":"1","fill":"#ff0000"},{"from":"r1:c1","to":"r1:c2","operator":"GT","value":"1","fill":"#ff0000"},{"from":"r1:c1","to":"r1:c2","operator":"GT","value":"1","fill":"#ff0000"},{"from":"r1:c1","to":"r1:c2","operator":"GT","value":"1","fill":"#ff0000"},{"from":"r1:c1","to":"r1:c2","operator":"GT","value":"1","fill":"#ff0000"},{"from":"r1:c1","to":"r1:c2","operator":"GT","value":"1","fill":"#ff0000"},{"from":"r1:c1","to":"r1:c2","operator":"GT","value":"1","fill":"#ff0000"},{"from":"r1:c1","to":"r1:c2","operator":"GT","value":"1","fill":"#ff0000"},{"from":"r1:c1","to":"r1:c2","operator":"GT","value":"1","fill":"#ff0000"},{"from":"r1:c1","to":"r1:c2","operator":"GT","value":"1","fill":"#ff0000"},{"from":"r1:c1","to":"r1:c2","operator":"GT","value":"1","fill":"#ff0000"},{"from":"r1:c1","to":"r1:c2","operator":"GT","value":"1","fill":"#ff0000"},{"from":"r1:c1","to":"r1:c2","operator":"GT","value":"1","fill":"#ff0000"},{"from":"r1:c1","to":"r1:c2","operator":"GT","value":"1","fill":"#ff0000"},{"from":"r1:c1","to":"r1:c2","operator":"GT","value":"1","fill":"#ff0000"},{"from":"r1:c1","to":"r1:c2","operator":"GT","value":"1","fill":"#ff0000"}]}	fifty-one conditional colours, one over the most
-@@ ---- formulas (SH2, ADR-0252): the payload is a merge patch of the first sheet of the smallest valid document of format 2 ----
+condition_unknown_cell	merge	{"conditions":[{"from":"r1:cZ","to":"r1:c2","operator":"GT","value":"1","fill":"#ff0000"}]}	a conditional colour that starts in a column that does not exist
+condition_unknown_cell	merge	{"conditions":[{"from":"r1:c1","to":"r9:c2","operator":"GT","value":"1","fill":"#ff0000"}]}	a conditional colour that ends in a row that does not exist
+condition_range	merge	{"conditions":[{"from":"r1:c2","to":"r1:c1","operator":"GT","value":"1","fill":"#ff0000"}]}	a range that ends before it starts
+condition_operand	merge	{"conditions":[{"from":"r1:c1","to":"r1:c2","operator":"BETWEEN","value":"1","fill":"#ff0000"}]}	a comparison between two numbers with only one number
+condition_operand	merge	{"conditions":[{"from":"r1:c1","to":"r1:c2","operator":"GT","value":"1","fill":"#ff0000","value2":"2"}]}	a second number on a comparison that takes one
+condition_paint	merge	{"conditions":[{"from":"r1:c1","to":"r1:c2","operator":"EQ","value":"1"}]}	a rule that paints nothing
+shape	merge	{"conditions":[{"from":"r1:c1","to":"r1:c2","operator":"GT","value":"1 OR 1=1","fill":"#ff0000"}]}	a value that is not a plain number: text that looks like something to run
+shape	merge	{"conditions":[{"from":"r1:c1","to":"r1:c2","operator":"GT","value":"=A1","fill":"#ff0000"}]}	a value that is a reference
+shape	merge	{"conditions":[{"from":"r1:c1","to":"r1:c2","operator":"MATCHES","value":"1","fill":"#ff0000"}]}	a comparison the format does not have
+shape	merge	{"conditions":[{"from":"r1:c1","to":"r1:c2","operator":"GT","value":"1","fill":"red"}]}	a colour that is not #rrggbb
+shape	merge	{"conditions":[{"from":"r1:c1","to":"r1:c2","operator":"GT","value":"1","fill":"#ff0000"},{"from":"r1:c1","to":"r1:c2","operator":"GT","value":"1","fill":"#ff0000"},{"from":"r1:c1","to":"r1:c2","operator":"GT","value":"1","fill":"#ff0000"},{"from":"r1:c1","to":"r1:c2","operator":"GT","value":"1","fill":"#ff0000"},{"from":"r1:c1","to":"r1:c2","operator":"GT","value":"1","fill":"#ff0000"},{"from":"r1:c1","to":"r1:c2","operator":"GT","value":"1","fill":"#ff0000"},{"from":"r1:c1","to":"r1:c2","operator":"GT","value":"1","fill":"#ff0000"},{"from":"r1:c1","to":"r1:c2","operator":"GT","value":"1","fill":"#ff0000"},{"from":"r1:c1","to":"r1:c2","operator":"GT","value":"1","fill":"#ff0000"},{"from":"r1:c1","to":"r1:c2","operator":"GT","value":"1","fill":"#ff0000"},{"from":"r1:c1","to":"r1:c2","operator":"GT","value":"1","fill":"#ff0000"},{"from":"r1:c1","to":"r1:c2","operator":"GT","value":"1","fill":"#ff0000"},{"from":"r1:c1","to":"r1:c2","operator":"GT","value":"1","fill":"#ff0000"},{"from":"r1:c1","to":"r1:c2","operator":"GT","value":"1","fill":"#ff0000"},{"from":"r1:c1","to":"r1:c2","operator":"GT","value":"1","fill":"#ff0000"},{"from":"r1:c1","to":"r1:c2","operator":"GT","value":"1","fill":"#ff0000"},{"from":"r1:c1","to":"r1:c2","operator":"GT","value":"1","fill":"#ff0000"},{"from":"r1:c1","to":"r1:c2","operator":"GT","value":"1","fill":"#ff0000"},{"from":"r1:c1","to":"r1:c2","operator":"GT","value":"1","fill":"#ff0000"},{"from":"r1:c1","to":"r1:c2","operator":"GT","value":"1","fill":"#ff0000"},{"from":"r1:c1","to":"r1:c2","operator":"GT","value":"1","fill":"#ff0000"},{"from":"r1:c1","to":"r1:c2","operator":"GT","value":"1","fill":"#ff0000"},{"from":"r1:c1","to":"r1:c2","operator":"GT","value":"1","fill":"#ff0000"},{"from":"r1:c1","to":"r1:c2","operator":"GT","value":"1","fill":"#ff0000"},{"from":"r1:c1","to":"r1:c2","operator":"GT","value":"1","fill":"#ff0000"},{"from":"r1:c1","to":"r1:c2","operator":"GT","value":"1","fill":"#ff0000"},{"from":"r1:c1","to":"r1:c2","operator":"GT","value":"1","fill":"#ff0000"},{"from":"r1:c1","to":"r1:c2","operator":"GT","value":"1","fill":"#ff0000"},{"from":"r1:c1","to":"r1:c2","operator":"GT","value":"1","fill":"#ff0000"},{"from":"r1:c1","to":"r1:c2","operator":"GT","value":"1","fill":"#ff0000"},{"from":"r1:c1","to":"r1:c2","operator":"GT","value":"1","fill":"#ff0000"},{"from":"r1:c1","to":"r1:c2","operator":"GT","value":"1","fill":"#ff0000"},{"from":"r1:c1","to":"r1:c2","operator":"GT","value":"1","fill":"#ff0000"},{"from":"r1:c1","to":"r1:c2","operator":"GT","value":"1","fill":"#ff0000"},{"from":"r1:c1","to":"r1:c2","operator":"GT","value":"1","fill":"#ff0000"},{"from":"r1:c1","to":"r1:c2","operator":"GT","value":"1","fill":"#ff0000"},{"from":"r1:c1","to":"r1:c2","operator":"GT","value":"1","fill":"#ff0000"},{"from":"r1:c1","to":"r1:c2","operator":"GT","value":"1","fill":"#ff0000"},{"from":"r1:c1","to":"r1:c2","operator":"GT","value":"1","fill":"#ff0000"},{"from":"r1:c1","to":"r1:c2","operator":"GT","value":"1","fill":"#ff0000"},{"from":"r1:c1","to":"r1:c2","operator":"GT","value":"1","fill":"#ff0000"},{"from":"r1:c1","to":"r1:c2","operator":"GT","value":"1","fill":"#ff0000"},{"from":"r1:c1","to":"r1:c2","operator":"GT","value":"1","fill":"#ff0000"},{"from":"r1:c1","to":"r1:c2","operator":"GT","value":"1","fill":"#ff0000"},{"from":"r1:c1","to":"r1:c2","operator":"GT","value":"1","fill":"#ff0000"},{"from":"r1:c1","to":"r1:c2","operator":"GT","value":"1","fill":"#ff0000"},{"from":"r1:c1","to":"r1:c2","operator":"GT","value":"1","fill":"#ff0000"},{"from":"r1:c1","to":"r1:c2","operator":"GT","value":"1","fill":"#ff0000"},{"from":"r1:c1","to":"r1:c2","operator":"GT","value":"1","fill":"#ff0000"},{"from":"r1:c1","to":"r1:c2","operator":"GT","value":"1","fill":"#ff0000"},{"from":"r1:c1","to":"r1:c2","operator":"GT","value":"1","fill":"#ff0000"}]}	fifty-one conditional colours, one over the most
+@@ ---- formulas (SH2, ADR-0252): the payload is a merge patch of the first sheet of the smallest valid document ----
 @@ A formula is written in its stored form: references are tokens that name a column and a row by identifier.
-formula_function_not_allowed	two	{"cells":{"r1:c2":{"formula":"INDIRECT(\"A1\")"}}}	a function that reads another place by its name
-formula_function_not_allowed	two	{"cells":{"r1:c2":{"formula":"TODAY()"}}}	a function that reads the clock
-formula_function_not_allowed	two	{"cells":{"r1:c2":{"formula":"STDEV(@{c1})"}}}	a function the first release leaves out
-formula_character_not_allowed	two	{"cells":{"r1:c2":{"formula":"@{c1}&@{c1}"}}}	joining text with an ampersand
-formula_character_not_allowed	two	{"cells":{"r1:c2":{"formula":"Sheet2!A1"}}}	a reference to another sheet
-formula_name_not_allowed	two	{"cells":{"r1:c2":{"formula":"Total*2"}}}	a name used as a value
-formula_unclosed_text	two	{"cells":{"r1:c2":{"formula":"\"abc"}}}	a text in quotes that is never closed
-formula_bad_reference_token	two	{"cells":{"r1:c2":{"formula":"@{c1,}"}}}	a reference token with an empty row part
-formula_bad_reference_token	two	{"cells":{"r1:c2":{"formula":"@{c1,r1,x}"}}}	a reference token with a flag that does not exist
-formula_unknown_column	two	{"cells":{"r1:c2":{"formula":"@{zz}"}}}	a reference to a column that does not exist
-formula_unknown_row	two	{"cells":{"r1:c2":{"formula":"@{c1,r9}"}}}	a reference to a row that does not exist
-formula_wrong_argument_count	two	{"cells":{"r1:c2":{"formula":"IF(1)"}}}	a call with too few arguments
-formula_wrong_argument_count	two	{"cells":{"r1:c2":{"formula":"ABS(1,2)"}}}	a call with too many arguments
-formula_count_needs_cells	two	{"cells":{"r1:c2":{"formula":"COUNT(1)"}}}	COUNT of a constant
-formula_text_format_not_allowed	two	{"cells":{"r1:c2":{"formula":"TEXT(1,\"x\")"}}}	TEXT with a format that is not on the list
-formula_bad_range	two	{"cells":{"r1:c2":{"formula":"@{c1}:5"}}}	a range that ends in a number
-formula_unexpected_token	two	{"cells":{"r1:c2":{"formula":"1 2"}}}	two values with nothing between them
-formula_unexpected_end	two	{"cells":{"r1:c2":{"formula":"1+"}}}	an operator with nothing after it
-formula_missing_bracket	two	{"cells":{"r1:c2":{"formula":"(1+2"}}}	a bracket that is never closed
-formula_empty_argument	two	{"cells":{"r1:c2":{"formula":"SUM(1,)"}}}	an empty argument
-formula_number_range	two	{"cells":{"r1:c2":{"formula":"1E400"}}}	a number far outside the range of numbers
-formula_unsafe_text	two	{"cells":{"r1:c2":{"formula":"\"<b>HOSTILEMARK</b>\""}}}	a text constant that holds markup
-formula_empty_formula	two	{"cells":{"r1:c2":{"formula":" "}}}	a formula that is only a blank
-formula_too_deep	two	{"cells":{"r1:c2":{"formula":"(((((((((((((((((((((((((((((((((1)))))))))))))))))))))))))))))))))"}}}	brackets nested one level too deep
-formula_too_deep	two	{"cells":{"r1:c2":{"formula":"----------------------------------------1"}}}	forty minus signs in a row
-formula_growing_not_allowed	two	{"cells":{"r1:c2":{"formula":"SUM(@{c2,*})"}}}	the whole body of a column in a sheet that names its rows
-formula_circular	two	{"cells":{"r1:c2":{"formula":"@{c2}"}}}	a cell that is its own input
-formula_not_a_fixed_cell	two	{"cells":{"r1:c2":{"formula":"1","value":"x"}}}	a formula on a cell that also holds a text
-formula_not_a_fixed_cell	two	{"cells":{"r1:c2":{"formula":"1","kind":"input"}}}	a formula on a cell that says it is an input cell
-formula_column_not_allowed	two	{"columns":[{"id":"c1","label":"Item","type":"text"},{"id":"c2","label":"Amount","type":"number","formula":"1"}]}	a calculated column in a sheet that names its rows
-formula_too_long	two	{"cells":{"r1:c2":{"formula":"1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1"}}}	a formula over a narrowed length
-formula_too_complex	two	{"cells":{"r1:c2":{"formula":"1+1+1+1+1+1+1+1+1+1"}}}	a formula with more parts than a narrowed setting
-formula_too_many_formulas	two	{"cells":{"h1:c1":{"formula":"1"},"h1:c2":{"formula":"1"},"r1:c1":{"formula":"1","kind":"fixed"},"r1:c2":{"formula":"1","kind":"fixed"}}}	more formulas than a narrowed setting
-formula_chain_too_deep	two	{"cells":{"h1:c1":{"formula":"1"},"h1:c2":{"formula":"@{c1}"},"r1:c1":{"formula":"@{c2,h1}","kind":"fixed"}}}	formulas that depend on each other through more steps than a narrowed setting
-input_prompt	two	{"inputs":{"r1:c1":{"type":"boolean","prompt":"Asked?"}}}	a prompt on a cell that is not a Yes/No cell with a reason
-input_prompt	two	{"inputs":{"r1:c1":{"type":"boolean_reason","prompt":"   "}}}	a prompt of spaces only
-unsafe_text	two	{"inputs":{"r1:c1":{"type":"boolean_reason","prompt":"<b>HOSTILEMARK"}}}	markup in the prompt of a Yes/No cell with a reason
-input_preset	two	{"cells":{"r1:c1":{"value":"Asked?","kind":"input"}},"inputs":{"r1:c1":{"type":"boolean_reason","prompt":"Asked?"}}}	a Yes/No cell with a reason that also holds text of its own
-input_prompt	two	{"inputs":{"r1:c1":{"type":"text","prompt":"Asked?"}}}	a prompt on a text cell
-input_prompt	two	{"inputs":{"r1:c1":{"type":"number","prompt":"Asked?"}}}	a prompt on a number cell
-input_prompt	two	{"inputs":{"r1:c1":{"type":"attachment","prompt":"  "}}}	a prompt of spaces only on an attachment cell
-unsafe_text	two	{"inputs":{"r1:c1":{"type":"attachment","prompt":"<b>HOSTILEMARK"}}}	markup in the prompt of an attachment cell
-input_preset	two	{"cells":{"r1:c1":{"value":"Attach it","kind":"input"}},"inputs":{"r1:c1":{"type":"attachment","prompt":"Attach it"}}}	an attachment cell with a prompt that also holds text of its own
+formula_function_not_allowed	merge	{"cells":{"r1:c2":{"formula":"INDIRECT(\"A1\")"}}}	a function that reads another place by its name
+formula_function_not_allowed	merge	{"cells":{"r1:c2":{"formula":"TODAY()"}}}	a function that reads the clock
+formula_function_not_allowed	merge	{"cells":{"r1:c2":{"formula":"STDEV(@{c1})"}}}	a function the first release leaves out
+formula_character_not_allowed	merge	{"cells":{"r1:c2":{"formula":"@{c1}&@{c1}"}}}	joining text with an ampersand
+formula_character_not_allowed	merge	{"cells":{"r1:c2":{"formula":"Sheet2!A1"}}}	a reference to another sheet
+formula_name_not_allowed	merge	{"cells":{"r1:c2":{"formula":"Total*2"}}}	a name used as a value
+formula_unclosed_text	merge	{"cells":{"r1:c2":{"formula":"\"abc"}}}	a text in quotes that is never closed
+formula_bad_reference_token	merge	{"cells":{"r1:c2":{"formula":"@{c1,}"}}}	a reference token with an empty row part
+formula_bad_reference_token	merge	{"cells":{"r1:c2":{"formula":"@{c1,r1,x}"}}}	a reference token with a flag that does not exist
+formula_unknown_column	merge	{"cells":{"r1:c2":{"formula":"@{zz}"}}}	a reference to a column that does not exist
+formula_unknown_row	merge	{"cells":{"r1:c2":{"formula":"@{c1,r9}"}}}	a reference to a row that does not exist
+formula_wrong_argument_count	merge	{"cells":{"r1:c2":{"formula":"IF(1)"}}}	a call with too few arguments
+formula_wrong_argument_count	merge	{"cells":{"r1:c2":{"formula":"ABS(1,2)"}}}	a call with too many arguments
+formula_count_needs_cells	merge	{"cells":{"r1:c2":{"formula":"COUNT(1)"}}}	COUNT of a constant
+formula_text_format_not_allowed	merge	{"cells":{"r1:c2":{"formula":"TEXT(1,\"x\")"}}}	TEXT with a format that is not on the list
+formula_bad_range	merge	{"cells":{"r1:c2":{"formula":"@{c1}:5"}}}	a range that ends in a number
+formula_unexpected_token	merge	{"cells":{"r1:c2":{"formula":"1 2"}}}	two values with nothing between them
+formula_unexpected_end	merge	{"cells":{"r1:c2":{"formula":"1+"}}}	an operator with nothing after it
+formula_missing_bracket	merge	{"cells":{"r1:c2":{"formula":"(1+2"}}}	a bracket that is never closed
+formula_empty_argument	merge	{"cells":{"r1:c2":{"formula":"SUM(1,)"}}}	an empty argument
+formula_number_range	merge	{"cells":{"r1:c2":{"formula":"1E400"}}}	a number far outside the range of numbers
+formula_unsafe_text	merge	{"cells":{"r1:c2":{"formula":"\"<b>HOSTILEMARK</b>\""}}}	a text constant that holds markup
+formula_empty_formula	merge	{"cells":{"r1:c2":{"formula":" "}}}	a formula that is only a blank
+formula_too_deep	merge	{"cells":{"r1:c2":{"formula":"(((((((((((((((((((((((((((((((((1)))))))))))))))))))))))))))))))))"}}}	brackets nested one level too deep
+formula_too_deep	merge	{"cells":{"r1:c2":{"formula":"----------------------------------------1"}}}	forty minus signs in a row
+formula_growing_not_allowed	merge	{"cells":{"r1:c2":{"formula":"SUM(@{c2,*})"}}}	the whole body of a column in a sheet that names its rows
+formula_circular	merge	{"cells":{"r1:c2":{"formula":"@{c2}"}}}	a cell that is its own input
+formula_not_a_fixed_cell	merge	{"cells":{"r1:c2":{"formula":"1","value":"x"}}}	a formula on a cell that also holds a text
+formula_not_a_fixed_cell	merge	{"cells":{"r1:c2":{"formula":"1","kind":"input"}}}	a formula on a cell that says it is an input cell
+formula_column_not_allowed	merge	{"columns":[{"id":"c1","label":"Item","type":"text"},{"id":"c2","label":"Amount","type":"number","formula":"1"}]}	a calculated column in a sheet that names its rows
+formula_too_long	merge	{"cells":{"r1:c2":{"formula":"1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1"}}}	a formula over a narrowed length
+formula_too_complex	merge	{"cells":{"r1:c2":{"formula":"1+1+1+1+1+1+1+1+1+1"}}}	a formula with more parts than a narrowed setting
+formula_too_many_formulas	merge	{"cells":{"h1:c1":{"formula":"1"},"h1:c2":{"formula":"1"},"r1:c1":{"formula":"1","kind":"fixed"},"r1:c2":{"formula":"1","kind":"fixed"}}}	more formulas than a narrowed setting
+formula_chain_too_deep	merge	{"cells":{"h1:c1":{"formula":"1"},"h1:c2":{"formula":"@{c1}"},"r1:c1":{"formula":"@{c2,h1}","kind":"fixed"}}}	formulas that depend on each other through more steps than a narrowed setting
+input_prompt	merge	{"inputs":{"r1:c1":{"type":"boolean","prompt":"Asked?"}}}	a prompt on a cell that is not a Yes/No cell with a reason
+input_prompt	merge	{"inputs":{"r1:c1":{"type":"boolean_reason","prompt":"   "}}}	a prompt of spaces only
+unsafe_text	merge	{"inputs":{"r1:c1":{"type":"boolean_reason","prompt":"<b>HOSTILEMARK"}}}	markup in the prompt of a Yes/No cell with a reason
+input_preset	merge	{"cells":{"r1:c1":{"value":"Asked?","kind":"input"}},"inputs":{"r1:c1":{"type":"boolean_reason","prompt":"Asked?"}}}	a Yes/No cell with a reason that also holds text of its own
+input_prompt	merge	{"inputs":{"r1:c1":{"type":"text","prompt":"Asked?"}}}	a prompt on a text cell
+input_prompt	merge	{"inputs":{"r1:c1":{"type":"number","prompt":"Asked?"}}}	a prompt on a number cell
+input_prompt	merge	{"inputs":{"r1:c1":{"type":"attachment","prompt":"  "}}}	a prompt of spaces only on an attachment cell
+unsafe_text	merge	{"inputs":{"r1:c1":{"type":"attachment","prompt":"<b>HOSTILEMARK"}}}	markup in the prompt of an attachment cell
+input_preset	merge	{"cells":{"r1:c1":{"value":"Attach it","kind":"input"}},"inputs":{"r1:c1":{"type":"attachment","prompt":"Attach it"}}}	an attachment cell with a prompt that also holds text of its own

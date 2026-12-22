@@ -47,24 +47,9 @@ class SheetPropertiesTest {
 
     @Test
     void theBodyOfARequestThatCarriesNoGridIsBounded() {
-        assertThat(new SheetProperties(SheetProperties.Limits.standard(), 4096, new SheetProperties.FormatTwo(false))
+        assertThat(new SheetProperties(SheetProperties.Limits.standard(), 4096)
                 .smallBodyBytes()).isEqualTo(4096);
-        assertThatThrownBy(() -> new SheetProperties(SheetProperties.Limits.standard(), 10,
-                new SheetProperties.FormatTwo(false)))
+        assertThatThrownBy(() -> new SheetProperties(SheetProperties.Limits.standard(), 10))
                 .isInstanceOf(IllegalArgumentException.class);
-    }
-
-    @Test
-    void theOwnersListLetsOneApplicationMakeTheNewFormatWhileTheOthersKeepTheEarlierOne() {
-        SheetProperties.FormatTwo everyOwner = new SheetProperties.FormatTwo(true);
-        SheetProperties.FormatTwo oneOwner = new SheetProperties.FormatTwo(true,
-                java.util.List.of("EnvironmentTemplate"));
-        SheetProperties.FormatTwo off = new SheetProperties.FormatTwo(false,
-                java.util.List.of("EnvironmentTemplate"));
-
-        assertThat(everyOwner.makesFor("InspectionTemplate")).isTrue();
-        assertThat(oneOwner.makesFor("EnvironmentTemplate")).isTrue();
-        assertThat(oneOwner.makesFor("InspectionTemplate")).isFalse();
-        assertThat(off.makesFor("EnvironmentTemplate")).as("the switch is the master").isFalse();
     }
 }

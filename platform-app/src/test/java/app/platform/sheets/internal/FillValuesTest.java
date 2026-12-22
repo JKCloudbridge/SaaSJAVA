@@ -30,25 +30,17 @@ class FillValuesTest {
                 column.put("reportable", true);
             }
         }
-        return SheetGridReader.read(JSON.readTree(GridDocs.json(doc)));
+        return SheetGridReader.read(JSON.readTree(TwoDocs.jsonOf(doc)));
     }
 
     @SafeVarargs
     private static FillDoc cells(Map<String, Object>... rows) {
-        return new FillDoc(java.util.stream.IntStream.range(0, rows.length)
+        return new FillDoc("main", java.util.stream.IntStream.range(0, rows.length)
                 .mapToObj(i -> new FillDoc.Row("r" + i, rows[i])).toList());
     }
 
     private static Map<String, Object> row(Object... pairs) {
         return GridDocs.map(pairs);
-    }
-
-    @Test
-    void formattingDoesNotChangeTheReportableValues() {
-        var plain = new FillDoc(List.of(new FillDoc.Row("r1", Map.of("c1", "Checked", "c2", "12.5"))));
-        var styled = new FillDoc(2, List.of(new FillDoc.Row("r1", plain.rows().getFirst().cells(),
-                Map.of("c1", Map.of("bold", true, "italic", false, "fontSize", "LARGE")))));
-        assertThat(FillValues.of(grid("c1", "c2"), styled)).isEqualTo(FillValues.of(grid("c1", "c2"), plain));
     }
 
     @Test

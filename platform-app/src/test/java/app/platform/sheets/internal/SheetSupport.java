@@ -139,14 +139,24 @@ abstract class SheetSupport extends SolutionSupport {
         return JSON.writeValueAsString(value);
     }
 
+    /**
+     * The first sheet of a document as the mutable map it holds, where the body of the sheet is (columns, rows, cells,
+     * merges): every grid is a document of format version 2 (RV1, ADR-0304). A map that is already a sheet is itself.
+     */
+    @SuppressWarnings("unchecked") // the grid is read from our own answer, whose sheets are objects
+    protected static Map<String, Object> sheet(Map<String, Object> grid) {
+        Object sheets = grid.get("sheets");
+        return sheets instanceof List<?> list ? (Map<String, Object>) list.get(0) : grid;
+    }
+
     @SuppressWarnings("unchecked") // the grid is read from our own answer, whose lists hold objects
     protected static List<Map<String, Object>> list(Map<String, Object> grid, String key) {
-        return (List<Map<String, Object>>) grid.get(key);
+        return (List<Map<String, Object>>) sheet(grid).get(key);
     }
 
     @SuppressWarnings("unchecked") // the same
     protected static Map<String, Object> cells(Map<String, Object> grid) {
-        return (Map<String, Object>) grid.get("cells");
+        return (Map<String, Object>) sheet(grid).get("cells");
     }
 
     // ---- the database, to put a version into a status that no endpoint reaches yet ----

@@ -106,17 +106,16 @@ class SheetController {
                     + "holds anything is read (hidden worksheets are skipped and counted; the report lists the "
                     + "visible ones by title so a person can choose). Text becomes fixed text of the sheet, a cell "
                     + "with no text is left to be typed into, and column widths, row heights, bold, italic, "
-                    + "underline, alignment and merged areas come with it. When format version 2 is on, the look of "
-                    + "the file comes too: fonts mapped to a closed list, sizes, text and fill colours, borders, "
-                    + "number formats, wrapping, frozen panes, the page set-up, conditional colours that compare a "
-                    + "value with a number, links to secure web addresses and check boxes turned into yes/no cells; "
-                    + "otherwise the four sizes of format version 1 come. When format version 2 is on, a formula "
-                    + "comes in as a formula when its functions are supported and every cell it points at can be "
-                    + "named (in a sheet where the filler adds the rows, a formula in the first row that points "
-                    + "only at cells of its own row becomes the formula of its column); any other formula, and "
-                    + "every formula when format version 2 is off, comes in as its last value and is counted in the "
-                    + "report. Dates come in as text written year-month-day. Images, charts, other worksheets, "
-                    + "embedded files, "
+                    + "underline, alignment and merged areas come with it, and so does the look of the file: fonts "
+                    + "mapped to a closed list, sizes, text and fill colours, borders, number formats, wrapping, "
+                    + "frozen panes, the page set-up, conditional colours that compare a value with a number, links "
+                    + "to secure web addresses and check boxes turned into yes/no cells. The sheet is always made in "
+                    + "format version 2; a text file has no look and becomes one sheet of its rows and columns. A "
+                    + "formula comes in as a formula when its functions are supported and every cell it points at "
+                    + "can be named (in a sheet where the filler adds the rows, a formula in the first row that "
+                    + "points only at cells of its own row becomes the formula of its column); any other formula "
+                    + "comes in as its last value and is counted in the report. Dates come in as text written "
+                    + "year-month-day. Images, charts, other worksheets, embedded files, "
                     + "shapes and links to other files are left out and counted in the report, which says what was "
                     + "left out in plain words and where embedded files stood. "
                     + "firstRowLabels makes the first row of the table the names of the columns; when it is left "
@@ -154,7 +153,7 @@ class SheetController {
         SpreadsheetImporter.Imported imported;
         try {
             imported = importer.read(file, kind, new SheetImportBuilder.Options(firstRowLabels, plan.dimension(),
-                    plan.rowsMode(), worksheet, properties.formatTwo().makesFor(ownerObject)));
+                    plan.rowsMode(), worksheet));
         } catch (ImportRefusal e) {
             imports.refused(e.code());
             throw refusal(e);
@@ -164,10 +163,10 @@ class SheetController {
         return ResponseEntity.status(preview ? HttpStatus.OK : HttpStatus.CREATED)
                 .header(HttpHeaders.CACHE_CONTROL, "no-store")
                 .body(ApiResponse.of(new SheetImportResultView(!preview, saved,
-                        view(imported.report(), imported.checked().document() != null))));
+                        view(imported.report()))));
     }
 
-    private static SheetImportReportView view(SheetImportBuilder.Report report, boolean formatTwo) {
+    private static SheetImportReportView view(SheetImportBuilder.Report report) {
         return new SheetImportReportView(report.columns(), report.rows(), report.mergedAreas(),
                 report.notes().stream().map(entry -> new SheetImportNoteView(entry.note().code(), entry.count(),
                         entry.note().leftOut(), entry.note().words(entry.count()))).toList(),
@@ -175,7 +174,7 @@ class SheetController {
                 report.worksheets().stream().map(one -> new SheetImportWorksheetView(one.index(), one.title(),
                         one.rows(), one.columns())).toList(),
                 report.worksheet() < 0 ? null : report.worksheet(),
-                places(report, report.embeddedFilePlaces()), formatTwo, places(report, report.unplacedBoxPlaces()));
+                places(report, report.embeddedFilePlaces()), places(report, report.unplacedBoxPlaces()));
     }
 
     private static List<SheetImportPlaceView> places(SheetImportBuilder.Report report, List<RawSheet.Place> places) {
@@ -213,9 +212,8 @@ class SheetController {
                     + "is empty, and a sheet where the filler adds all the rows is calculated for one row. The answer "
                     + "of each formula is its kind (number, text, boolean or error) and its value as text; an error "
                     + "is its code, such as #DIV/0!, and is never hidden. Answers are computed when asked and are "
-                    + "not stored. A version in the earlier format has no formulas and answers with none. Who may "
-                    + "read it is the rule of getSheetVersion: NOT_FOUND for a version the caller may not see. "
-                    + UNKNOWN)
+                    + "not stored. Who may read it is the rule of getSheetVersion: NOT_FOUND for a version the "
+                    + "caller may not see. " + UNKNOWN)
     ResponseEntity<ApiResponse<SheetCalculationView>> calculate(@PathVariable String ownerObject,
             @PathVariable UUID ownerId, @PathVariable int versionNo) {
         return ResponseEntity.ok().header(HttpHeaders.CACHE_CONTROL, "no-store")
@@ -226,8 +224,9 @@ class SheetController {
     @Operation(
             operationId = "saveSheetGrid",
             summary = "Save the grid of a draft version",
-            description = "The body is the grid itself (the schema SheetGrid of this document), as JSON, and nothing "
-                    + "else; the row version that was read goes in the version parameter. The size is checked "
+            description = "The body is the sheet itself (the schema SheetDocument of this document, format version "
+                    + "2; a document of the retired format version 1 is refused with format_retired), as JSON, and "
+                    + "nothing else; the row version that was read goes in the version parameter. The size is checked "
                     + "before anything is parsed, from the length the client announces and again on the bytes read "
                     + "(so a body without a length is bounded too): PAYLOAD_TOO_LARGE above the limit of the "
                     + "organization. Then the grid is checked in a fixed order and the first stage with a problem "
@@ -237,7 +236,7 @@ class SheetController {
                     + "that is no longer a draft. FORBIDDEN for a caller who may read the record but not update it. "
                     + "Audited by the number, the size, the hash and counts, never by content. " + UNKNOWN)
     @io.swagger.v3.oas.annotations.parameters.RequestBody(content = @Content(mediaType = "application/json",
-            schema = @Schema(ref = "#/components/schemas/SheetGrid")))
+            schema = @Schema(ref = "#/components/schemas/SheetDocument")))
     ApiResponse<SheetVersionSummaryView> save(@PathVariable String ownerObject, @PathVariable UUID ownerId,
             @PathVariable int versionNo, @RequestParam long version, HttpServletRequest request) {
         byte[] grid = readBounded(request);

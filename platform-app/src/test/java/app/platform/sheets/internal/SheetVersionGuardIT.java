@@ -32,10 +32,14 @@ class SheetVersionGuardIT {
     /** Who runs the statement. */
     enum Role { APP, OWNER }
 
-    private static final String GRID = "{\"formatVersion\":1,\"dimension\":2,\"rowsMode\":\"FIXED\",\"columns\":[],"
+    // Format version 2, the only format since RV1 (V099 refuses any other).
+    private static final String GRID = "{\"formatVersion\":2,\"sheets\":[{\"key\":\"main\",\"dimension\":2,"
+            + "\"rowsMode\":\"FIXED\",\"columns\":[],\"rows\":[],\"cells\":{},\"merges\":[]}]}";
+    private static final String OTHER_GRID = "{\"formatVersion\":2,\"sheets\":[{\"key\":\"main\",\"dimension\":2,"
+            + "\"rowsMode\":\"FIXED\",\"columns\":[{\"id\":\"c1\"}],\"rows\":[],\"cells\":{},\"merges\":[]}]}";
+    /** A grid of the retired format version 1. */
+    private static final String RETIRED = "{\"formatVersion\":1,\"dimension\":2,\"rowsMode\":\"FIXED\",\"columns\":[],"
             + "\"rows\":[],\"cells\":{},\"merges\":[]}";
-    private static final String OTHER_GRID = "{\"formatVersion\":1,\"dimension\":2,\"rowsMode\":\"FIXED\","
-            + "\"columns\":[{\"id\":\"c1\"}],\"rows\":[],\"cells\":{},\"merges\":[]}";
     private static final String CHECK_VIOLATION = "23514";
     private static final String UNIQUE_VIOLATION = "23505";
     private static final UUID ACTOR = ActorId.SYSTEM.value();
@@ -265,6 +269,24 @@ class SheetVersionGuardIT {
                     i % 2 == 0 ? OTHER_GRID : GRID, new byte[32], OTHER_GRID.length(), ACTOR, owner)).isNull();
         }
         assertThat(stateOf(tenant, owner, 1, "version")).isEqualTo("3");
+    }
+
+    @ParameterizedTest
+    @EnumSource(Role.class)
+    void aGridOfTheRetiredFormatVersionOneIsNeverStoredAgain(Role role) throws SQLException {
+        TenantId tenant = newTenant();
+        UUID owner = UUID.randomUUID();
+        insert(role, tenant, owner, 1);
+
+        assertRefused(attempt(role, tenant, insertSql("DRAFT"), tenant.value(), UUID.randomUUID(), 1, 2, "FIXED",
+                RETIRED, new byte[32], RETIRED.length(), ACTOR, ACTOR), CHECK_VIOLATION, "a new version in format 1");
+        assertRefused(attempt(role, tenant, "update sheet_version set grid = cast(? as jsonb), version = version "
+                + "+ 1, updated_by = ? where owner_id = ?", RETIRED, ACTOR, owner), CHECK_VIOLATION,
+                "a draft saved in format 1");
+        assertRefused(attempt(role, tenant, "update sheet_version set grid = cast('{}' as jsonb), version = version "
+                + "+ 1, updated_by = ? where owner_id = ?", ACTOR, owner), CHECK_VIOLATION,
+                "a draft saved with no format");
+        assertThat(stateOf(tenant, owner, 1, "grid->>'formatVersion'")).isEqualTo("2");
     }
 
     @ParameterizedTest

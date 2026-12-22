@@ -59,7 +59,7 @@ class SheetImportLogsAreCleanIT extends SheetSupport {
                 ("h\n<b>" + refusedMarkup + "</b>\n").getBytes(StandardCharsets.UTF_8),
                 "Content-Type", "application/octet-stream");
         BytesResponse refusedLong = setting.admin().bytes("POST", versions(owner) + "/import?format=csv",
-                ("h\n" + refusedText + "x".repeat(1_100) + "\n").getBytes(StandardCharsets.UTF_8),
+                ("h\n" + refusedText + "x".repeat(5_100) + "\n").getBytes(StandardCharsets.UTF_8),
                 "Content-Type", "application/octet-stream");
         BytesResponse notAWorkbook = setting.admin().bytes("POST", versions(owner) + "/import?format=xlsx",
                 (sheetName + refusedText).getBytes(StandardCharsets.UTF_8), "Content-Type",

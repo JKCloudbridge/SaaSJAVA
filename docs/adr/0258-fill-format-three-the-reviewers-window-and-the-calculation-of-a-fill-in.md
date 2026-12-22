@@ -73,3 +73,7 @@ Four things needed a decision that earlier records did not make.
 Reviewers per plant, the monthly fill-in, the score and the 85 percent rule, the CEO step, the notice on return (MC2); the dashboard
 (MC3); several sheets in one fill-in (SH7); the author editor (SH6); a download of a fill-in as an Excel file; "has an attachment" as a
 report column; scanning files for malware; a preview of a file; partitions; a history line for the reviewer's edit in the request.
+
+## Version 1 retired in RV1 (2026-12-21, ADR-0304)
+
+Fill format 3 is the only fill format ([ADR-0304](0304-one-sheet-format-version-1-retired-fill-formats-1-and-2-retired.md)). Decision 1's clause "one on a sheet of format version 1 keeps formats 1 and 2" is gone with them: cells that state format 1 or 2 are refused with `fill_format_retired`, `FillDoc` holds the sheet key and the rows only, and the filler's own formatting of a cell (fill format 2) is no longer offered. Format 3 hashes and bytes are unchanged (the golden file holds them).

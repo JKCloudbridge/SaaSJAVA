@@ -26,7 +26,7 @@ describe("the grid and a screen reader", () => {
     expect(grid).toHaveAccessibleName("Test sheet");
     expect(grid).toHaveAttribute("aria-rowcount", "6");
     expect(grid).toHaveAttribute("aria-colcount", "3");
-    expect(screen.getAllByRole("columnheader").map((header) => header.textContent)).toEqual(["Item", "Amount * (required)", "Result"]);
+    expect(screen.getAllByRole("columnheader").map((header) => header.textContent)).toEqual(["A", "B * (required)", "C"]);
     expect(within(grid).getAllByRole("row").length).toBeGreaterThan(3);
     expect(grid).toHaveAttribute("tabindex", "0");
     expect(active(grid)).not.toBeNull();
