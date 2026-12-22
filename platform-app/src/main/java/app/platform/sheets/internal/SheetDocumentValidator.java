@@ -323,8 +323,27 @@ final class SheetDocumentValidator {
             inputProblems(tab, place(i), out);
             conditionProblems(tab, place(i), out);
             scoreProblems(tab, place(i), out);
+            reportableProblems(tab, place(i), out);
         }
         return out;
+    }
+
+    /**
+     * An information sheet is never filled in, so no column of it is copied into the report (ED1, ADR-0305). The
+     * places name the columns by position; the words repeat no label. The score and the stated input cells of an
+     * information sheet are refused by their own stages ({@code score_info_sheet}, {@code inputs_on_info_sheet}).
+     */
+    private static void reportableProblems(Tab tab, String place, List<Problem> out) {
+        if (tab.fillable()) {
+            return;
+        }
+        List<Column> columns = tab.body().columns();
+        for (int c = 0; c < columns.size(); c++) {
+            if (columns.get(c).reportable()) {
+                out.add(new Problem("reportable_info_sheet", place + ".columns[" + c + "].reportable",
+                        "An information sheet is not filled in, so none of its columns can be reportable."));
+            }
+        }
     }
 
     /**

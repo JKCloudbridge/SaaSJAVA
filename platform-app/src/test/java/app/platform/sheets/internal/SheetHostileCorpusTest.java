@@ -71,6 +71,8 @@ class SheetHostileCorpusTest {
             "format_retired", "too_many_sheets", "duplicate_sheet_key", "title_invalid", "width_range",
             // Several sheets in one template (SH7, ADR-0264):
             "duplicate_sheet_title", "score_twice", "score_info_sheet",
+            // The author's editor for tabs (ED1, ADR-0305):
+            "reportable_info_sheet",
             "height_range", "look_conflict", "link_invalid", "link_target", "freeze_range", "inputs_need_named_rows",
             "inputs_on_info_sheet", "input_unknown_cell", "input_not_an_input_cell", "input_picklist",
             "input_max_files", "input_preset", "input_prompt",

@@ -203,6 +203,7 @@ duplicate_sheet_key	gen	same-key	two sheets with the same key (validator that al
 duplicate_sheet_title	gen	same-title	two sheets whose titles differ only in capital letters (a workbook takes them for one)
 score_twice	gen	two-scores	two sheets that both mark a score cell (a template has one score)
 score_info_sheet	merge	{"fillable":false,"score":"r1:c1"}	a score marked on an information sheet
+reportable_info_sheet	merge	{"fillable":false,"columns":[{"id":"c1","label":"HOSTILEMARK","type":"text","reportable":true},{"id":"c2","label":"Amount","type":"number"}]}	a reportable column on an information sheet (ED1)
 too_many_reportable	gen	reportable-across-tabs	22 reportable columns spread over two sheets (the limit is for the whole template)
 @@ ---- conditional colours (SH1B, ADR-0255) ----
 condition_unknown_cell	merge	{"conditions":[{"from":"r1:cZ","to":"r1:c2","operator":"GT","value":"1","fill":"#ff0000"}]}	a conditional colour that starts in a column that does not exist

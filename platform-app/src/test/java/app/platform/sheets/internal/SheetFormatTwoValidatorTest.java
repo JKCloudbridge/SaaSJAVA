@@ -277,6 +277,23 @@ class SheetFormatTwoValidatorTest {
     }
 
     @Test
+    void anInformationSheetHasNoReportableColumnAndItsBlankCellsAreNotAnObjection() {
+        Map<String, Object> document = sheetsOf(2);
+        TwoDocs.sheets(document).get(1).put("fillable", false);
+        // Blank body cells are input cells by default; an information sheet is still allowed to have them.
+        assertThat(check(document).problems()).isEmpty();
+
+        GridDocs.list(TwoDocs.sheets(document).get(1), "columns").get(0).put("reportable", true);
+        Result refused = check(document);
+
+        assertThat(firstCode(refused)).isEqualTo("reportable_info_sheet");
+        assertThat(refused.problems().get(0).place()).isEqualTo("grid.sheets[1].columns[0].reportable");
+        // The same column on a sheet that is filled in is fine.
+        TwoDocs.sheets(document).get(1).put("fillable", true);
+        assertThat(check(document).problems()).isEmpty();
+    }
+
+    @Test
     void theLimitOfReportableColumnsIsForTheWholeTemplate() {
         Map<String, Object> document = sheetsOf(2);
         for (int sheet = 0; sheet < 2; sheet++) {

@@ -24,6 +24,7 @@ import { FormView } from "./FormView";
 import { GridView } from "./GridView";
 import { SheetPrintView, type PrintTab } from "./SheetPrintView";
 import { SheetTabStrip, stripTabId } from "./SheetTabStrip";
+import { TabsDialog } from "./TabsDialog";
 import { useNarrowScreen } from "./useNarrowScreen";
 import { useSheetEditor } from "./useSheetEditor";
 import { UploadSheet } from "./UploadSheet";
@@ -370,6 +371,7 @@ export function SheetWorkspace({
           sheet={sheet}
           onSheet={onSheet}
           tabFacts={version.version.tabs}
+          usedKeys={state.view.usedSheetKeys}
         />
       ) : null}
     </section>
@@ -395,7 +397,10 @@ function VersionEditor({
   sheet,
   onSheet,
   tabFacts,
+  usedKeys,
 }: {
+  /** Every tab key any version of this template ever stored (ED1): a new tab never gets one of them again. */
+  usedKeys?: readonly string[];
   sheet?: string;
   onSheet?(key: string): void;
   /** What the server says about each tab of this version (SH7): the information tabs and the reviewer's. */
@@ -446,13 +451,32 @@ function VersionEditor({
     sheet,
   );
   const { focus, tabKey } = editor;
+  const controlled = sheet !== undefined || onSheet !== undefined;
+  // The address is read when it changes, not at every draw: an edit of the tabs (ED1) may move the open tab on its own (the
+  // open tab was removed, an undo) and the address then follows it, below, instead of being fought.
+  const addressSeen = useRef<string | undefined | null>(null);
   useEffect(() => {
     // With the address in charge (`onSheet` given) a missing parameter means the first tab, as it does for a link.
-    if ((sheet !== undefined || onSheet !== undefined) && wanted !== tabKey) {
-      focus(wanted);
+    if (controlled && addressSeen.current !== (sheet ?? undefined)) {
+      addressSeen.current = sheet ?? undefined;
+      if (wanted !== tabKey) {
+        focus(wanted);
+      }
     }
-  }, [sheet, onSheet, wanted, tabKey, focus]);
+  }, [controlled, sheet, wanted, tabKey, focus]);
+  const tabSeen = useRef(tabKey);
+  useEffect(() => {
+    if (tabSeen.current === tabKey) {
+      return;
+    }
+    tabSeen.current = tabKey;
+    // The open tab changed without the address (the tab open was removed, or an edit was undone): the address follows.
+    if (onSheet && (sheet ?? names[0]?.key) !== tabKey) {
+      onSheet(tabKey);
+    }
+  }, [tabKey, sheet, names, onSheet]);
   const chooseSheet = (key: string) => (onSheet ? onSheet(key) : focus(key));
+  const [managing, setManaging] = useState(false);
   // The tabs after the one open are drawn by the print view, with the server's answers asked for only while it is open.
   const otherKeys = useMemo(() => names.filter((one) => one.key !== tabKey).map((one) => one.key), [names, tabKey]);
   const otherAnswers = useOtherTabAnswers(owner, summary.versionNo, summary.version, otherKeys, viewing && several);
@@ -600,6 +624,17 @@ function VersionEditor({
         <button type="button" className="button button-secondary" onClick={() => setViewing(true)} data-testid="sheet-view">
           View
         </button>
+        {draft && !readOnly ? (
+          <button
+            type="button"
+            className="button button-secondary"
+            onClick={() => setManaging(true)}
+            data-testid="sheet-tabs-open"
+            aria-haspopup="dialog"
+          >
+            Tabs
+          </button>
+        ) : null}
         {actions ? actions({ versionNo: summary.versionNo }) : null}
         {draft && summary.held && canChangeHeld ? (
           <UploadSheet
@@ -693,6 +728,9 @@ function VersionEditor({
       )}
       </div>
       {!narrow && tab === "grid" ? strip : null}
+      {managing ? (
+        <TabsDialog editor={editor} usedKeys={usedKeys ?? []} onOpen={chooseSheet} onClose={() => setManaging(false)} />
+      ) : null}
       {viewing ? (
         <SheetPrintView
           doc={editor.doc}

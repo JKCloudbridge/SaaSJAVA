@@ -35,3 +35,7 @@ A one-tab hash that moves: the golden file (61 documents) is the proof, unchange
 ## Built in SH7 (2026-12-22)
 
 Four slices on the branch `Sprint_RV1`, reviewed one at a time: (1) the stored format and V100, (2) fill-ins and formulas over all tabs, (3) upload, download and print, (4) the screen. What ran, what did not, and the paths are in `Sprint SH7.md`.
+
+## Built in ED1 (2026-12-22)
+
+The author editor this record left out ("adding, renaming, moving or removing a tab by hand", then called SH6) is [ADR-0305](0305-the-author-editor-for-tabs-add-rename-move-mark-as-information-and-remove.md). It changes nothing in sections 1 to 12 except two things: a tab may now be marked as information by hand (an upload still makes every tab fillable), and the server refuses a key an earlier revision left out when a draft is saved, which closes the gap that V100 compared a key only with the first revision.

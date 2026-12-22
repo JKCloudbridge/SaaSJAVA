@@ -44,6 +44,16 @@ import {
 import * as hist from "@/lib/sheets/history";
 import { setInputs, type InputSettings } from "@/lib/sheets/inputs";
 import { canMarkScore, isScore, setScore } from "@/lib/sheets/score";
+import {
+  addTab,
+  moveTab,
+  removeTab,
+  renameTab,
+  setFreeze,
+  setTabInformation,
+  type TabOutcome,
+  type TabShape,
+} from "@/lib/sheets/tabEdit";
 import { focusTab, otherTabDocs } from "@/lib/sheets/tabs";
 import type { Alignment, TextColour } from "@/lib/sheets/types";
 import type { CellKind, DisplayRow, FontSize, GridDoc, GridLine, OpResult, Rect, RowsMode, Selection, SheetLimits } from "@/lib/sheets/types";
@@ -124,6 +134,23 @@ function reduce(state: State, action: Action): State {
   }
 }
 
+/**
+ * The author's edits of the tabs of the template (ED1, ADR-0305). Each is one step of the history; each answers the reason
+ * in words when it is refused, otherwise null, and a refused edit changes nothing. The server judges the whole document
+ * again at save.
+ */
+export interface TabEditing {
+  /** A new blank tab at the end: its title, its shape, and every key the server says a version ever stored. */
+  add(title: string, shape: TabShape, used: readonly string[]): { key: string } | { error: string };
+  rename(key: string, title: string): string | null;
+  move(key: string, delta: -1 | 1): string | null;
+  /** Marks a tab as information only (nothing in it is filled in), or as filled in again. */
+  setInformation(key: string, information: boolean): string | null;
+  remove(key: string): string | null;
+  /** The rows and columns of the open tab that stay in view while the rest scrolls; zero and zero takes the freeze off. */
+  freeze(rows: number, columns: number): string | null;
+}
+
 /** What the editor offers a view. Every edit is one step of the history; a refused edit changes nothing. */
 export interface SheetEditor {
   doc: GridDoc;
@@ -194,6 +221,8 @@ export interface SheetEditor {
   tabKey: string;
   /** Works on another tab of the template; every tab is written back in its own place. An unknown key does nothing. */
   focus(key: string): void;
+  /** Adds, renames, moves, marks and removes tabs, and freezes panes (ED1). */
+  tabEditing: TabEditing;
   /** Starts again from a document just loaded: no history, nothing unsaved. */
   reset(doc: GridDoc): void;
   /** The document in the editor is what is stored now: nothing is unsaved. */
@@ -266,6 +295,26 @@ export function useSheetEditor(initial: GridDoc, limits: SheetLimits): SheetEdit
 
   const rowAt = (index: number) => rows[index];
   const keys = selected.keys;
+  // An edit of the tabs: the answer is read from the document now, and the same function is the step of the history.
+  const tabStep = (op: (d: GridDoc) => TabOutcome): TabOutcome => {
+    const result = op(doc);
+    if (result.ok) {
+      dispatch({ type: "run", op });
+    }
+    return result;
+  };
+  const refusal = (result: TabOutcome): string | null => (result.ok ? null : result.error);
+  const tabEditing: TabEditing = {
+    add: (title, shape, used) => {
+      const result = tabStep((d) => addTab(d, { title, shape, used }, limits));
+      return result.ok ? { key: result.open } : { error: result.error };
+    },
+    rename: (key, title) => refusal(tabStep((d) => renameTab(d, key, title))),
+    move: (key, delta) => refusal(tabStep((d) => moveTab(d, key, delta))),
+    setInformation: (key, information) => refusal(tabStep((d) => setTabInformation(d, key, information))),
+    remove: (key) => refusal(tabStep((d) => removeTab(d, key))),
+    freeze: (rowCount, columnCount) => refusal(tabStep((d) => setFreeze(d, rowCount, columnCount))),
+  };
 
   return {
     doc,
@@ -363,6 +412,7 @@ export function useSheetEditor(initial: GridDoc, limits: SheetLimits): SheetEdit
     shape: (dimension, rowsMode) => run((d) => setShape(d, dimension, rowsMode)),
     tabKey: doc.sheet.key,
     focus: (key) => dispatch({ type: "focus", key }),
+    tabEditing,
     reset: (next) => dispatch({ type: "reset", doc: next }),
     markSaved: (next) => dispatch({ type: "saved", doc: next }),
   };

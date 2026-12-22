@@ -11392,6 +11392,7 @@ export interface components {
             canChange: boolean;
             canChangeHeld: boolean;
             limits: components["schemas"]["SheetLimitsView"];
+            usedSheetKeys: string[];
             versions: components["schemas"]["SheetVersionSummaryView"][];
         };
         SignInRequest: {

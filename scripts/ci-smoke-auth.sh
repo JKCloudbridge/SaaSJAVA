@@ -1600,7 +1600,7 @@ if [ -n "$mail" ]; then
   ua_request="${ua_location#/oauth/authorize?request=}"
   status="$(call_host="$client_host" call "$base/api/v1/oauth2/authorize?$ua_query&redirect_uri=http%3A%2F%2F127.0.0.1%3A53211%2Fother")"
   if grep -qi '^location:' "$headers"; then fail "an address that is not registered was redirected to"; fi
-  status="$(call_host="$client_host" call -X POST -H "$group_json" -d '{"request":"'"$ua_request"'"}' "$base/api/v1/oauth-requests/read")"
+  status="$(call_host="$client_host" call -X POST -H "$group_json" -H "Cookie: XSRF-TOKEN=$token" -H "X-XSRF-TOKEN: $token" -d '{"request":"'"$ua_request"'"}' "$base/api/v1/oauth-requests/read")"
   [ "$status" = "401" ] || fail "the request was readable without a sign-in ($status)"
   status="$(client_call -X POST -H "$group_json" -d '{"request":"'"$ua_request"'"}' "$base/api/v1/oauth-requests/read")"
   [ "$status" = "200" ] || fail "reading the request answered $status: $(cat "$body")"

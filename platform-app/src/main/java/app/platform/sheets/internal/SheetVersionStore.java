@@ -178,6 +178,24 @@ class SheetVersionStore {
     private static final String SELECT_TABS = "select sheet_key, tab_no, dimension, rows_mode from sheet_version_tab "
             + "where " + WHERE_OWNER + " and version_no = :no order by tab_no";
 
+    // Every key a version of the sheet ever stored (ED1): what the author's editor must not hand out again.
+    private static final String SELECT_USED_KEYS = "select distinct sheet_key from sheet_version_tab where "
+            + WHERE_OWNER + " order by sheet_key";
+
+    // The keys of a revision that was in use and that the latest revision in use no longer has (ED1, ADR-0305). A
+    // draft, a rejected or a withdrawn version has no revision number and takes no part.
+    private static final String SELECT_LEFT_OUT_KEYS = "select distinct t.sheet_key from sheet_version_tab t "
+            + "join sheet_version v on v.tenant_id = t.tenant_id and v.owner_object = t.owner_object "
+            + "and v.owner_id = t.owner_id and v.version_no = t.version_no and v.deleted_at is null "
+            + "where t.tenant_id = :tenant and t.owner_object = :object and t.owner_id = :owner "
+            + "and t.deleted_at is null and v.revision_no is not null and t.sheet_key not in ("
+            + "select l.sheet_key from sheet_version_tab l join sheet_version lv on lv.tenant_id = l.tenant_id "
+            + "and lv.owner_object = l.owner_object and lv.owner_id = l.owner_id and lv.version_no = l.version_no "
+            + "and lv.deleted_at is null where l.tenant_id = :tenant and l.owner_object = :object "
+            + "and l.owner_id = :owner and l.deleted_at is null and lv.revision_no = ("
+            + "select max(m.revision_no) from sheet_version m where m.tenant_id = :tenant "
+            + "and m.owner_object = :object and m.owner_id = :owner and m.deleted_at is null))";
+
     /**
      * The shape of one tab of a version, as the database keeps it.
      *
@@ -375,6 +393,22 @@ class SheetVersionStore {
                 .query((rs, row) -> new Tab(rs.getString("sheet_key"), rs.getInt("tab_no"), rs.getInt("dimension"),
                         rs.getString("rows_mode")))
                 .list();
+    }
+
+    /** Every tab key any version of the sheet has stored, in order: the author's editor never hands one out again. */
+    List<String> usedKeys(String object, UUID owner) {
+        return jdbc.sql(SELECT_USED_KEYS).param("tenant", tenant()).param("object", object).param("owner", owner)
+                .query((rs, row) -> rs.getString("sheet_key")).list();
+    }
+
+    /**
+     * The keys of tabs that a revision in use had and the latest revision in use no longer has (ED1, ADR-0305). A key
+     * is the identity of a tab in the report and in every fill-in pinned to an older revision, so it may not come back
+     * for a different tab.
+     */
+    List<String> leftOutKeys(String object, UUID owner) {
+        return jdbc.sql(SELECT_LEFT_OUT_KEYS).param("tenant", tenant()).param("object", object).param("owner", owner)
+                .query((rs, row) -> rs.getString("sheet_key")).list();
     }
 
     private void writeTabs(String object, UUID owner, int versionNo, SheetGridValidator.Checked checked, UUID actor) {

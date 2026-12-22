@@ -32078,6 +32078,12 @@
           "limits" : {
             "$ref" : "#/components/schemas/SheetLimitsView"
           },
+          "usedSheetKeys" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
           "versions" : {
             "type" : "array",
             "items" : {
@@ -32085,7 +32091,7 @@
             }
           }
         },
-        "required" : [ "canChange", "canChangeHeld", "limits", "versions" ]
+        "required" : [ "canChange", "canChangeHeld", "limits", "usedSheetKeys", "versions" ]
       },
       "SignInRequest" : {
         "type" : "object",

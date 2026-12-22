@@ -131,6 +131,8 @@ export interface SheetLimits {
   maxLabelChars: number;
   maxPicklistValues: number;
   maxMerges: number;
+  /** How many sheets (tabs) a template may hold; absent when the server does not say (SH7). */
+  maxSheets?: number;
   /** What formulas may be here and which functions they may call; absent when the server does not say (SH2). */
   formulas?: FormulaLimitsWire;
 }

@@ -1594,4 +1594,16 @@ A template can hold **up to eight tabs**, as a workbook does. Decision: ADR-0264
 
 **File and print.** Download is one workbook with one worksheet for each tab, each with its own frozen rows, page set-up and the footer; a formula across tabs is a formula in the file. The print view starts on the open tab and offers any tab or **All sheets** (each on a page of its own; the browser's dialog gives one paper and one orientation to the whole job).
 
-**Not yet:** adding, renaming, moving or removing a tab by hand (SH6), a label or a series on a sheet (L1), a cell of another template (X1). A tab an upload makes always takes a fill-in.
+**Not yet:** a label or a series on a sheet (L1), a cell of another template (X1). A tab an upload makes always takes a fill-in; mark it as information by hand (section 57).
+
+## 57. Adding, renaming, moving and removing a tab by hand (ED1)
+
+Decision: ADR-0305. On the Sheet tab of a draft you may change, press **Tabs**. A window lists the sheets of the template in the order the template stores them.
+
+- **Add a sheet.** Type a name (1 to 31 characters, none of `: \ / ? * [ ] < >`, no apostrophe at the start or the end, and not the name of another sheet whatever the capital letters), choose how it is filled in (**a fixed form**: the sheet names its rows; **rows the filler adds**), press **Add sheet**. The new sheet is blank, goes at the end and opens. Its shape cannot change once a revision has the sheet. A template holds up to eight sheets.
+- **Rename.** **Rename** changes the name only. Formulas that read the sheet, report columns and the places of change requests follow because they know the sheet by a key that never changes.
+- **Move.** **Earlier** and **Later** change the order. The order is part of the revision.
+- **Information only.** Tick it for a sheet that holds instructions or a summary: people filling in the template do not see it as something to fill in, it takes no entry in a fill-in and Submit asks nothing of it. Saving is refused, in words, while the sheet has input cells you stated one by one, a score cell or a reportable column; take those off first. Blank cells are not a problem.
+- **Remove.** **Remove** asks first and says what is lost. It is refused for the last sheet, for a sheet that holds the score cell, for a sheet with a reportable column and for a sheet that a formula of another sheet reads (change that formula first). A removed sheet stays in the revisions that already have it, and **a sheet an earlier revision left out cannot come back**: add a new one instead.
+- **Frozen panes.** For the open sheet: how many rows (header rows first) and columns stay in view while the rest scrolls.
+- Everything in the window is part of the draft: it is kept when you press **Save**. The cell look, the print set-up and the conditional colours of a sheet come from an upload and are kept as they were; an author cannot set them yet.

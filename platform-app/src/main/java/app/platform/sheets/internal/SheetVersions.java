@@ -125,12 +125,14 @@ class SheetVersions {
         Map<UUID, String> names = names(rows.stream().map(SheetVersionStore.Row::updatedBy).toList());
         List<SheetVersionSummaryView> versions = rows.stream().map(row -> summary(row, names)).toList();
         SheetProperties.Limits limits = properties.limits();
+        // Only a person who may edit a draft is told which tab keys exist: the editor must not hand one out again.
+        List<String> usedKeys = canChange || canChangeHeld ? store.usedKeys(ownerObject, ownerId) : List.of();
         return new SheetVersionsView(versions, canChange, new SheetLimitsView(limits.maxBytes(),
                 limits.maxRows(), limits.maxColumns(), limits.maxHeaderRows(), limits.maxCellChars(),
                 limits.maxLabelChars(), limits.maxPicklistValues(), limits.maxMerges(),
                 importProperties.maxFileBytes(), limits.maxFixedTextChars(), limits.minColumnWidth(),
                 limits.maxColumnWidth(), limits.minRowHeight(), limits.maxRowHeight(), limits.maxSheets(),
-                limits.maxFilesPerCell(), limits.maxLinkChars(), formulas.view()), canChangeHeld);
+                limits.maxFilesPerCell(), limits.maxLinkChars(), formulas.view()), canChangeHeld, usedKeys);
     }
 
     /**
@@ -365,6 +367,12 @@ class SheetVersions {
         if (versionNo == 1) {
             return null;
         }
+        // A tab that a revision in use left out does not come back under its key (ED1, ADR-0305): the key is what a
+        // report and every fill-in pinned to an older revision know the tab by.
+        String returned = returnedKeyRefusal(offered, store.leftOutKeys(reach.object(), reach.id()));
+        if (returned != null) {
+            return returned;
+        }
         SheetVersionStore.Row first = store.first(reach.object(), reach.id()).orElseThrow();
         List<SheetVersionStore.Tab> firstTabs = store.tabsOf(reach.object(), reach.id(), first.versionNo());
         for (SheetVersionStore.Tab tab : offered) {
@@ -377,6 +385,20 @@ class SheetVersions {
         if (firstTabs.isEmpty() && (first.dimension() != checked.grid().dimension()
                 || !first.rowsMode().equals(checked.grid().rowsMode().name()))) {
             return "The shape of a sheet is chosen with its first revision and cannot change.";
+        }
+        return null;
+    }
+
+    /**
+     * The words of the refusal when a saved draft has a tab whose key an earlier revision left out, or null (ED1,
+     * ADR-0305). The key is how a report and every fill-in pinned to an older revision know the tab, so it may not come
+     * back for another. The words name no key and no title.
+     */
+    static String returnedKeyRefusal(List<SheetVersionStore.Tab> offered, List<String> leftOut) {
+        for (SheetVersionStore.Tab tab : offered) {
+            if (leftOut.contains(tab.key())) {
+                return "A sheet that an earlier revision left out cannot come back. Add a new sheet instead.";
+            }
         }
         return null;
     }
