@@ -411,7 +411,8 @@ class FillInsIT extends FillSupport {
         assertThat(JsonPath.<Boolean>read(reads.body(), "$.data.canEdit")).as("reading, not changing").isFalse();
         assertThat(cannot.status()).isEqualTo(404);
         // The same cells as stored change nothing and are let through; a different one is the change that is refused.
-        String changed = cells(row("r1", "\"t\":\"Changed by the reviewer\""));
+        String changed = cells(row("r1", "\"t\":\"Changed by the reviewer\",\"n\":\"12.5\",\"p\":\"Pass\",\"b\":true"),
+                row("r2", "\"t\":\"Bell works\""));
         assertThat(saveCells(world.checker().browser(), asked, fillVersion(reads), changed).status())
                 .isIn(403, 404);
         assertThat(approve(world.checker().browser(), request).status()).isEqualTo(200);
