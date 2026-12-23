@@ -1,8 +1,10 @@
 package app.platform.data.internal;
 
 import app.platform.data.DataRecord;
+import app.platform.data.GroupResult;
 import app.platform.data.QueryPlan;
 import app.platform.data.QueryResult;
+import app.platform.data.RecordGrouping;
 import app.platform.data.RecordQuery;
 import app.platform.data.RecordSlice;
 import app.platform.data.Records;
@@ -41,6 +43,7 @@ class DefaultRecords implements Records {
     private final StorageStrategy storage;
     private final RecordChanges changes;
     private final QueryService queries;
+    private final GroupingService groups;
     private final RecordVisibility visibility;
     private final RecordLinks links;
     private final RecordRemoval removal;
@@ -52,7 +55,8 @@ class DefaultRecords implements Records {
     DefaultRecords(RecordGate gate, WritePipeline pipeline, FieldSecurity security, StorageStrategy storage,
             RecordChanges changes, QueryService queries, RecordVisibility visibility,
             RecordLinks links, RecordRemoval removal, SearchIndexer searchIndex, SearchEngine search,
-            RecordPermission permission, RecordLockGuard lockGuard) {
+            RecordPermission permission, RecordLockGuard lockGuard, GroupingService groups) {
+        this.groups = groups;
         this.lockGuard = lockGuard;
         this.permission = permission;
         this.searchIndex = searchIndex;
@@ -193,6 +197,13 @@ class DefaultRecords implements Records {
     public QueryResult query(String objectApiName, RecordQuery query) {
         RecordGate.Passed passed = gate.pass(objectApiName, ObjectAction.READ);
         return queries.run(passed, access(passed), query);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public GroupResult group(String objectApiName, RecordGrouping grouping) {
+        RecordGate.Passed passed = gate.pass(objectApiName, ObjectAction.READ);
+        return groups.run(passed, access(passed), grouping);
     }
 
     @Override

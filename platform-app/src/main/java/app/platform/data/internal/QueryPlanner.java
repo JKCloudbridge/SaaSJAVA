@@ -170,7 +170,8 @@ class QueryPlanner {
         }
     }
 
-    private static Blame blameOf(QueryAnalyzer.Ref ref, boolean inherent) {
+    /** Why this field makes a question a scan (also read by the grouping question, R1D). */
+    static Blame blameOf(QueryAnalyzer.Ref ref, boolean inherent) {
         boolean flaggable = ref.system() == null && SlotClass.of(ref.field().type()).isPresent();
         return new Blame(ref.name(), flaggable, inherent);
     }

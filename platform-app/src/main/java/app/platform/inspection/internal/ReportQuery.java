@@ -46,8 +46,15 @@ public record ReportQuery(String kind, List<String> dimensions, List<ReportMeasu
      * @param part {@code VALUE} (the default) or {@code TARGET}
      * @param aggregate {@code SUM}, {@code AVERAGE}, {@code SMALLEST}, {@code LARGEST}, {@code LATEST}, {@code COUNT},
      *        {@code COUNT_DISTINCT}, or null for the way the label's reporting details say
+     * @param scale {@code 1} or {@code 100}, or null for 1 (R1C, ADR-0309): the number a total gives is multiplied by
+     *        it, so a label that keeps 0.90 can be shown as 90; a count takes no scale
      */
-    public record ReportMeasure(String label, String part, String aggregate) {
+    public record ReportMeasure(String label, String part, String aggregate, Integer scale) {
+
+        /** A total with no scale, as R1 asked it. */
+        public ReportMeasure(String label, String part, String aggregate) {
+            this(label, part, aggregate, null);
+        }
 
         /** Prints a marker: a label or a part typed by a person is never printed. */
         @Override

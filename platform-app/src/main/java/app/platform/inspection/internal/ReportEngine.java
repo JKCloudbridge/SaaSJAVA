@@ -135,6 +135,47 @@ class ReportEngine {
      *         switch off), {@code VALIDATION_ERROR} whose fields name each problem by place and its stable code
      */
     ReportResultView run(RecordSet set, UUID templateId, ReportQuery query) {
+        return execute(set, templateId, query).view();
+    }
+
+    /**
+     * What a question gave and which of its totals read a label that the Revision in use no longer has (R1C): the
+     * values are still there and are counted, and a screen can say "label missing" instead of showing a silent zero.
+     *
+     * @param view the table
+     * @param missing the keys ({@code m0}, {@code m1}...) of the totals whose label is gone from the Revision in use
+     */
+    record Ran(ReportResultView view, List<String> missing) {
+    }
+
+    /**
+     * What the stages say of a question, without running it (R1C): the problems of the first stage that found any,
+     * and the totals that read a label the Revision in use no longer has. Used to judge a saved definition against the
+     * template as it is now.
+     *
+     * @param problems the problems, empty when the question would pass
+     * @param missing the keys of the totals whose label is gone from the Revision in use
+     */
+    record Verdict(List<Refusal> problems, List<String> missing) {
+    }
+
+    /** Judges a question against the template as it is now and against the person's rights; nothing is run. */
+    Verdict verdict(RecordSet set, UUID templateId, ReportQuery query) {
+        TemplateAccess.Caller caller = open(set, templateId);
+        Facts facts = facts(set, templateId, caller);
+        return new Verdict(ReportStages.check(query, facts, properties).problems(), missing(query, facts));
+    }
+
+    /** Answers a question and says which totals read a label that is gone from the Revision in use. */
+    Ran execute(RecordSet set, UUID templateId, ReportQuery query) {
+        return execute(set, templateId, query, place -> place);
+    }
+
+    /**
+     * Answers a question; a refusal names its places through {@code places}, so a saved definition can say
+     * {@code definition.measures[0].label} where the plain question says {@code measures[0].label}.
+     */
+    Ran execute(RecordSet set, UUID templateId, ReportQuery query, java.util.function.UnaryOperator<String> places) {
         String kind = "ROWS".equals(query.kind()) ? "ROWS" : TOTALS;
         long started = System.nanoTime();
         String result = "refused";
@@ -143,16 +184,30 @@ class ReportEngine {
             Facts facts = facts(set, templateId, caller);
             Outcome outcome = ReportStages.check(query, facts, properties);
             if (!outcome.problems().isEmpty()) {
-                throw refusal(outcome.problems());
+                throw refusal(outcome.problems().stream()
+                        .map(problem -> new Refusal(problem.code(), places.apply(problem.place()), problem.words()))
+                        .toList());
             }
             ReportResultView view = answer(set, templateId, outcome.checked());
             result = "ok";
-            return view;
+            return new Ran(view, missing(query, facts));
         } finally {
             meters.counter("platform.reports.queries", "kind", kind, "result", result).increment();
             meters.timer("platform.reports.query.duration", "kind", kind)
                     .record(System.nanoTime() - started, java.util.concurrent.TimeUnit.NANOSECONDS);
         }
+    }
+
+    private static List<String> missing(ReportQuery query, Facts facts) {
+        List<String> keys = new ArrayList<>();
+        for (int index = 0; index < query.measures().size(); index++) {
+            String label = query.measures().get(index).label();
+            Family family = label == null ? null : facts.familyOf(label);
+            if (family != null && !family.current()) {
+                keys.add("m" + index);
+            }
+        }
+        return List.copyOf(keys);
     }
 
     private ReportResultView answer(RecordSet set, UUID templateId, Checked checked) {
@@ -207,6 +262,10 @@ class ReportEngine {
             List<String> shown = new ArrayList<>(row);
             for (int index = 0; index < checked.dimensions().size(); index++) {
                 shown.set(index, shownDimension(checked.dimensions().get(index), row.get(index)));
+            }
+            for (int index = 0; index < checked.totals().size(); index++) {
+                int at = checked.dimensions().size() + index;
+                shown.set(at, scaled(shown.get(at), checked.totals().get(index).scale()));
             }
             rows.add(shown);
         }
@@ -275,6 +334,23 @@ class ReportEngine {
                     total.label(), total.part().name(), total.aggregate().name()));
         }
         return columns;
+    }
+
+    /**
+     * A total multiplied by its scale, as the digits of a plain number without trailing zeros. A scale of 1, a gap (no
+     * value) and a text that is not a number (the latest value of a label may be one) are left as they are. The
+     * cursor is made from the rows as the statement gave them, never from these, so paging is exact.
+     */
+    static String scaled(String digits, int scale) {
+        if (scale == 1 || digits == null) {
+            return digits;
+        }
+        try {
+            return new java.math.BigDecimal(digits).multiply(java.math.BigDecimal.valueOf(scale)).stripTrailingZeros()
+                    .toPlainString();
+        } catch (NumberFormatException e) {
+            return digits;
+        }
     }
 
     private static String shownDimension(Dimension dimension, String raw) {

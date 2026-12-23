@@ -91,6 +91,22 @@ public enum Ability {
             "Save a list view for everyone who may read the object, and change or remove the shared list views that "
                     + "other members made."),
 
+    /**
+     * Save, change and remove one's own dataset definitions of the report engine (R1C, ADR-0309). Running a definition
+     * or a question needs no ability: every number counts only what the person may already read.
+     */
+    REPORTS_BUILD("reports.build", "Build report definitions",
+            "Save, change and remove personal dataset definitions for reports: which labels are measures, how they "
+                    + "are totalled and the conditions a report starts with."),
+
+    /**
+     * Save a dataset definition for everyone who may read the template, and change or remove the shared definitions
+     * that other members made (R1C, ADR-0309). Needs {@link #REPORTS_BUILD} as well.
+     */
+    REPORTS_SHARE("reports.share", "Share report definitions",
+            "Save a dataset definition for everyone who may read the template, and change or remove the shared "
+                    + "definitions that other members made."),
+
     /** See the workflows of the organization and the history of their executions (Sprint 22, ADR-0136). */
     WORKFLOWS_VIEW("workflows.view", "View workflows",
             "See the workflows of the organization and the history of what they ran, with the reason an execution "

@@ -88,16 +88,19 @@ record RecordProperties(@DefaultValue Limits limits, @DefaultValue Retention ret
      * @param maxFields how many fields a projection or one lookup resolution may name (default 100)
      * @param unindexedScanLimit the most live records an object may have for a filter or sort on a field without a
      *        complete index to be allowed (default 20000; ADR-0105)
+     * @param maxGroups the most groups one grouping question returns over all its pages; beyond it the answer says
+     *        "at least" (default 5000; R1D, ADR-0311)
      */
     record Query(@DefaultValue("50") int defaultPageSize, @DefaultValue("200") int maxPageSize,
             @DefaultValue("4") int maxFilterDepth, @DefaultValue("50") int maxFilterNodes,
             @DefaultValue("100") int maxInValues, @DefaultValue("100") int maxFields,
-            @DefaultValue("20000") int unindexedScanLimit) {
+            @DefaultValue("20000") int unindexedScanLimit, @DefaultValue("5000") int maxGroups) {
 
         Query {
             if (defaultPageSize < 1 || maxPageSize < defaultPageSize || maxPageSize > 1000 || maxFilterDepth < 1
                     || maxFilterDepth > 10 || maxFilterNodes < 1 || maxFilterNodes > 500 || maxInValues < 1
-                    || maxInValues > 1000 || maxFields < 1 || maxFields > 500 || unindexedScanLimit < 0) {
+                    || maxInValues > 1000 || maxFields < 1 || maxFields > 500 || unindexedScanLimit < 0
+                    || maxGroups < 2 || maxGroups > 100_000) {
                 throw new IllegalArgumentException("platform.data.query: a setting is outside its range");
             }
         }

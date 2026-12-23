@@ -62,7 +62,7 @@ public final class BenchmarkStatements {
         RecordProperties settings = new RecordProperties(new RecordProperties.Limits(262_144),
                 new RecordProperties.Retention(true, Duration.ofDays(30), Duration.ofHours(1), 500),
                 new RecordProperties.Index(true, 1000, 100, Duration.ofMinutes(5)),
-                new RecordProperties.Query(50, 200, 4, 50, 100, 100, 20_000),
+                new RecordProperties.Query(50, 200, 4, 50, 100, 100, 20_000, 5_000),
                 new RecordProperties.Links(10_000, 1000),
                 new RecordProperties.Recalculation(true, 500, 100, Duration.ofMinutes(5), Duration.ofSeconds(30)));
         analyzer = new QueryAnalyzer(settings);

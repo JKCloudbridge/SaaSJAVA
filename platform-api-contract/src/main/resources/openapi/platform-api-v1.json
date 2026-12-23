@@ -14350,6 +14350,553 @@
         "tags" : [ "Quality home" ]
       }
     },
+    "/api/v1/reports/approvals/dataset" : {
+      "get" : {
+        "description" : "The closed lists of keys (process, status, the step a request waits at, why nobody can decide, the month sent, the month decided) and totals (requests, records, average and most days waiting, average days to decide), the states and the bounds. The same for everyone: what a person may see is decided when a question is asked. NOT_FOUND for the platform host and an application the organization does not have. Needs no ability.",
+        "operationId" : "reportApprovalDataset",
+        "parameters" : [ {
+          "description" : "The application whose records are meant (its API name). It chooses among the sets of records only and proves nothing: NOT_FOUND, in the same words, for an application that does not exist or that the organization does not have.",
+          "in" : "query",
+          "name" : "application",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseApprovalReportDatasetView"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "default" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description" : "Error. The code says what went wrong; the message is safe to show."
+          }
+        },
+        "summary" : "What the approval requests offer a report: what to group by and what to total",
+        "tags" : [ "Reports" ]
+      }
+    },
+    "/api/v1/reports/approvals/{object}/query" : {
+      "post" : {
+        "description" : "A closed question over the requests of the records of one object: up to three keys, at least one total and optionally the states wanted. A request is counted only for the person who submitted it, who holds a task of it, or who may view every approval and can read the record: the approval module's own rule, the same as the inbox shows. An approval grants no access to a record, so no count names or reveals one. For the objects several applications share, only requests whose record the caller can read and that belongs to the application are counted. A number is text; a group with no value for a total has none (null), never a zero. VALIDATION_ERROR names each problem by place and its stable code under fields.code; nothing typed is repeated. An object with no request the caller may see answers with no groups, alike for an object that does not exist. Needs no ability. Nothing typed is logged or audited.",
+        "operationId" : "reportApprovalQuery",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "object",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "The application whose records are meant (its API name). It chooses among the sets of records only and proves nothing: NOT_FOUND, in the same words, for an application that does not exist or that the organization does not have.",
+          "in" : "query",
+          "name" : "application",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ApprovalReportRequest"
+              }
+            }
+          }
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseApprovalReportResultView"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "default" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description" : "Error. The code says what went wrong; the message is safe to show."
+          }
+        },
+        "summary" : "Counts and averages the approval requests of an object by group",
+        "tags" : [ "Reports" ]
+      }
+    },
+    "/api/v1/reports/datasets" : {
+      "get" : {
+        "description" : "The closed registry of dataset kinds, each with where its description is read and where its questions are asked, so a screen that builds a report holds no list. It decides no access: each endpoint it points at does. NOT_FOUND for the platform host and an application the organization does not have. Needs no ability.",
+        "operationId" : "reportDatasets",
+        "parameters" : [ {
+          "description" : "The application whose records are meant (its API name). It chooses among the sets of records only and proves nothing: NOT_FOUND, in the same words, for an application that does not exist or that the organization does not have.",
+          "in" : "query",
+          "name" : "application",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseListReportDatasetEntryView"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "default" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description" : "Error. The code says what went wrong; the message is safe to show."
+          }
+        },
+        "summary" : "The datasets a report can be built on: one for the values of a template's labels, one for each object the caller may read, and the approval requests",
+        "tags" : [ "Reports" ]
+      }
+    },
+    "/api/v1/reports/definitions" : {
+      "get" : {
+        "description" : "The shared definitions of the template, then the caller's own personal ones, a page at a time. Each says whether it still passes the stages of a question against the template as it is now and for this caller (status OK or BROKEN, with the reasons), and which of its measures read a label that the Revision in use no longer has. A definition is not a permission: running it counts only what the caller may read. Needs no ability. NOT_FOUND for a template the caller cannot see, a definition that does not exist, one of another application and another person's personal definition (all answer alike), and for the platform host. ",
+        "operationId" : "listReportDefinitions",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "templateId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "The application whose records are meant (its API name). It chooses among the sets of records only and proves nothing: NOT_FOUND, in the same words, for an application that does not exist or that the organization does not have.",
+          "in" : "query",
+          "name" : "application",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "page",
+          "required" : true,
+          "schema" : {
+            "$ref" : "#/components/schemas/PageRequest"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiPageResponseReportDefinitionView"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "default" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description" : "Error. The code says what went wrong; the message is safe to show."
+          }
+        },
+        "summary" : "The saved report definitions of a template that the caller sees",
+        "tags" : [ "Reports" ]
+      },
+      "post" : {
+        "description" : "PERSONAL is for the caller only and needs the ability to build reports; SHARED is for everyone who may read the template and needs the ability to share reports as well (FORBIDDEN without them). A label is named by its permanent identifier, never by its name. The definition passes its own shape and then the stages of a question against what the caller may read: VALIDATION_ERROR names each problem by place under definition, with the stable codes under fields.code, and repeats nothing typed. CONFLICT for a name already used among the definitions the caller sees for the template, and at the most definitions allowed. Nothing is run and no value is read. Audited by identifier, scope and counts. NOT_FOUND for a template the caller cannot see, a definition that does not exist, one of another application and another person's personal definition (all answer alike), and for the platform host. ",
+        "operationId" : "createReportDefinition",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "templateId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "The application whose records are meant (its API name). It chooses among the sets of records only and proves nothing: NOT_FOUND, in the same words, for an application that does not exist or that the organization does not have.",
+          "in" : "query",
+          "name" : "application",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ReportDefinitionRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseReportDefinitionView"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "default" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description" : "Error. The code says what went wrong; the message is safe to show."
+          }
+        },
+        "summary" : "Save a report definition",
+        "tags" : [ "Reports" ]
+      }
+    },
+    "/api/v1/reports/definitions/{definitionId}" : {
+      "delete" : {
+        "description" : "The version that was read must be given: CONCURRENT_MODIFICATION (409) when the definition has changed since. The same rights as changing it. NOT_FOUND for a template the caller cannot see, a definition that does not exist, one of another application and another person's personal definition (all answer alike), and for the platform host. ",
+        "operationId" : "deleteReportDefinition",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "definitionId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "The application whose records are meant (its API name). It chooses among the sets of records only and proves nothing: NOT_FOUND, in the same words, for an application that does not exist or that the organization does not have.",
+          "in" : "query",
+          "name" : "application",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "version",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK"
+          },
+          "default" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description" : "Error. The code says what went wrong; the message is safe to show."
+          }
+        },
+        "summary" : "Remove a saved report definition",
+        "tags" : [ "Reports" ]
+      },
+      "get" : {
+        "description" : "The choices, the status for this caller (OK or BROKEN, with the reasons) and the measures whose label the Revision in use no longer has. Needs no ability. NOT_FOUND for a template the caller cannot see, a definition that does not exist, one of another application and another person's personal definition (all answer alike), and for the platform host. ",
+        "operationId" : "readReportDefinition",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "definitionId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "The application whose records are meant (its API name). It chooses among the sets of records only and proves nothing: NOT_FOUND, in the same words, for an application that does not exist or that the organization does not have.",
+          "in" : "query",
+          "name" : "application",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseReportDefinitionView"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "default" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description" : "Error. The code says what went wrong; the message is safe to show."
+          }
+        },
+        "summary" : "One saved report definition",
+        "tags" : [ "Reports" ]
+      },
+      "put" : {
+        "description" : "The request carries the version that was read: CONCURRENT_MODIFICATION (409) when the definition has changed since, and nothing is changed. Needs the ability to build reports; a shared definition (or a change to shared) needs the ability to share reports, whoever made it, and only its maker can make it personal again. The same checks as making one. NOT_FOUND for a template the caller cannot see, a definition that does not exist, one of another application and another person's personal definition (all answer alike), and for the platform host. ",
+        "operationId" : "updateReportDefinition",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "definitionId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "The application whose records are meant (its API name). It chooses among the sets of records only and proves nothing: NOT_FOUND, in the same words, for an application that does not exist or that the organization does not have.",
+          "in" : "query",
+          "name" : "application",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ReportDefinitionRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseReportDefinitionView"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "default" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description" : "Error. The code says what went wrong; the message is safe to show."
+          }
+        },
+        "summary" : "Change a saved report definition",
+        "tags" : [ "Reports" ]
+      }
+    },
+    "/api/v1/reports/definitions/{definitionId}/run" : {
+      "post" : {
+        "description" : "Gives the table the definition's choices ask for, exactly as the same question written out to the report endpoint would, counted only over the fill-ins the caller may read. The body may replace the conditions (condition by condition) and the grouping for this run, and carries the page and the place to continue from. A definition that no longer passes the stages is refused with VALIDATION_ERROR in the words of the definition and is never run. missingLabels lists the measures whose label the Revision in use no longer has: their values are still counted, and a screen says so. A post, because the question does not belong in an address. Needs no ability. NOT_FOUND for a template the caller cannot see, a definition that does not exist, one of another application and another person's personal definition (all answer alike), and for the platform host. ",
+        "operationId" : "runReportDefinition",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "definitionId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "The application whose records are meant (its API name). It chooses among the sets of records only and proves nothing: NOT_FOUND, in the same words, for an application that does not exist or that the organization does not have.",
+          "in" : "query",
+          "name" : "application",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ReportDefinitionRun"
+              }
+            }
+          }
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseReportDefinitionRunView"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "default" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description" : "Error. The code says what went wrong; the message is safe to show."
+          }
+        },
+        "summary" : "Run a saved report definition",
+        "tags" : [ "Reports" ]
+      }
+    },
+    "/api/v1/reports/objects/{object}/dataset" : {
+      "get" : {
+        "description" : "The fields of the object the caller may read, each with its type, a role by the type (DIMENSION to group by, MEASURE for a number to total, NONE for a field no report can use), the comparisons a condition on it accepts, the grains of a day or a time and the ways of totalling it is offered for, and the bounds of a question. A field the caller may not read is not offered. NOT_FOUND, in the same words, for an object that does not exist, one the caller may not read, one a platform module owns, the platform host and an application the organization does not have. Needs no ability.",
+        "operationId" : "reportObjectDataset",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "object",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "The application whose records are meant (its API name). It chooses among the sets of records only and proves nothing: NOT_FOUND, in the same words, for an application that does not exist or that the organization does not have. For the objects several applications share (templates, fill-ins, change requests) the answer counts only the records of this application.",
+          "in" : "query",
+          "name" : "application",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseObjectReportDatasetView"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "default" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description" : "Error. The code says what went wrong; the message is safe to show."
+          }
+        },
+        "summary" : "What an object offers a report: its fields, with the role each plays",
+        "tags" : [ "Reports" ]
+      }
+    },
+    "/api/v1/reports/objects/{object}/query" : {
+      "post" : {
+        "description" : "A closed question: one to three keys (a field, a day or a time optionally cut by day, month or year), one to eight totals (COUNT, SUM, AVERAGE, SMALLEST, LARGEST, COUNT_DISTINCT), the filter of a list of records, an order of up to three terms and a page. Every number is counted only over the records the caller may read, by the statement the lists use. A post, because the question does not belong in an address. A number is text, the digits as kept; a group with no value for a total has none (null), never a zero; a group with no records does not exist; the group with no value comes last. A question that reached the bound of one question says atLeast and gives no cursor. VALIDATION_ERROR names each problem by place and its stable code under fields.code; nothing typed is repeated. An object with too many records to read whole without an index is refused with the fields to flag. NOT_FOUND as for the dataset. Needs no ability. No field, filter value, cursor or number is logged or audited.",
+        "operationId" : "reportObjectQuery",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "object",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "The application whose records are meant (its API name). It chooses among the sets of records only and proves nothing: NOT_FOUND, in the same words, for an application that does not exist or that the organization does not have. For the objects several applications share (templates, fill-ins, change requests) the answer counts only the records of this application.",
+          "in" : "query",
+          "name" : "application",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ObjectReportRequest"
+              }
+            }
+          }
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseObjectReportResultView"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "default" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description" : "Error. The code says what went wrong; the message is safe to show."
+          }
+        },
+        "summary" : "Counts and totals the records of an object by group",
+        "tags" : [ "Reports" ]
+      }
+    },
     "/api/v1/reports/templates/{templateId}/dataset" : {
       "get" : {
         "description" : "The dimensions, totals and conditions a question may name, the comparisons each takes, the ways of totalling, the labels of the template (a chain of labels that continue each other is one; a label the Revision in use no longer has is marked removed) with their unit, way of totalling and direction, and the statuses counted when none is named (approved only). All of it comes from the server, so no screen holds a list. A field of the fill-in's header the caller may not read is not offered. NOT_FOUND for a template the caller cannot see, for the platform host and for an application the organization does not have; the same words for each. Needs no ability. Nothing typed is logged or audited.",
@@ -19071,6 +19618,21 @@
         },
         "required" : [ "data", "pagination" ]
       },
+      "ApiPageResponseReportDefinitionView" : {
+        "type" : "object",
+        "properties" : {
+          "data" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/ReportDefinitionView"
+            }
+          },
+          "pagination" : {
+            "$ref" : "#/components/schemas/Pagination"
+          }
+        },
+        "required" : [ "data", "pagination" ]
+      },
       "ApiPageResponseWorkflowExecutionView" : {
         "type" : "object",
         "properties" : {
@@ -19199,6 +19761,24 @@
         "properties" : {
           "data" : {
             "$ref" : "#/components/schemas/ApprovalProcessView"
+          }
+        },
+        "required" : [ "data" ]
+      },
+      "ApiResponseApprovalReportDatasetView" : {
+        "type" : "object",
+        "properties" : {
+          "data" : {
+            "$ref" : "#/components/schemas/ApprovalReportDatasetView"
+          }
+        },
+        "required" : [ "data" ]
+      },
+      "ApiResponseApprovalReportResultView" : {
+        "type" : "object",
+        "properties" : {
+          "data" : {
+            "$ref" : "#/components/schemas/ApprovalReportResultView"
           }
         },
         "required" : [ "data" ]
@@ -20193,6 +20773,18 @@
         },
         "required" : [ "data" ]
       },
+      "ApiResponseListReportDatasetEntryView" : {
+        "type" : "object",
+        "properties" : {
+          "data" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/ReportDatasetEntryView"
+            }
+          }
+        },
+        "required" : [ "data" ]
+      },
       "ApiResponseListRoleView" : {
         "type" : "object",
         "properties" : {
@@ -20529,6 +21121,24 @@
         },
         "required" : [ "data" ]
       },
+      "ApiResponseObjectReportDatasetView" : {
+        "type" : "object",
+        "properties" : {
+          "data" : {
+            "$ref" : "#/components/schemas/ObjectReportDatasetView"
+          }
+        },
+        "required" : [ "data" ]
+      },
+      "ApiResponseObjectReportResultView" : {
+        "type" : "object",
+        "properties" : {
+          "data" : {
+            "$ref" : "#/components/schemas/ObjectReportResultView"
+          }
+        },
+        "required" : [ "data" ]
+      },
       "ApiResponseObjectSharingView" : {
         "type" : "object",
         "properties" : {
@@ -20777,6 +21387,24 @@
         "properties" : {
           "data" : {
             "$ref" : "#/components/schemas/ReportDatasetView"
+          }
+        },
+        "required" : [ "data" ]
+      },
+      "ApiResponseReportDefinitionRunView" : {
+        "type" : "object",
+        "properties" : {
+          "data" : {
+            "$ref" : "#/components/schemas/ReportDefinitionRunView"
+          }
+        },
+        "required" : [ "data" ]
+      },
+      "ApiResponseReportDefinitionView" : {
+        "type" : "object",
+        "properties" : {
+          "data" : {
+            "$ref" : "#/components/schemas/ReportDefinitionView"
           }
         },
         "required" : [ "data" ]
@@ -21799,6 +22427,107 @@
           }
         },
         "required" : [ "toUserId", "version" ]
+      },
+      "ApprovalReportColumnView" : {
+        "type" : "object",
+        "properties" : {
+          "name" : {
+            "type" : "string"
+          },
+          "role" : {
+            "type" : "string"
+          },
+          "type" : {
+            "type" : "string"
+          }
+        }
+      },
+      "ApprovalReportDatasetView" : {
+        "type" : "object",
+        "properties" : {
+          "keys" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/ApprovalReportPartView"
+            }
+          },
+          "maxKeys" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "statuses" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "totals" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/ApprovalReportPartView"
+            }
+          }
+        }
+      },
+      "ApprovalReportPartView" : {
+        "type" : "object",
+        "properties" : {
+          "label" : {
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "type" : {
+            "type" : "string"
+          }
+        }
+      },
+      "ApprovalReportRequest" : {
+        "type" : "object",
+        "properties" : {
+          "keys" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "statuses" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "totals" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          }
+        }
+      },
+      "ApprovalReportResultView" : {
+        "type" : "object",
+        "properties" : {
+          "atLeast" : {
+            "type" : "boolean"
+          },
+          "columns" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/ApprovalReportColumnView"
+            }
+          },
+          "rows" : {
+            "type" : "array",
+            "items" : {
+              "type" : "array",
+              "items" : {
+                "type" : "string"
+              }
+            }
+          }
+        }
       },
       "ApprovalResolutionView" : {
         "type" : "object",
@@ -28489,6 +29218,206 @@
         },
         "required" : [ "children", "manyToMany", "parents" ]
       },
+      "ObjectReportColumnView" : {
+        "type" : "object",
+        "properties" : {
+          "aggregate" : {
+            "type" : "string"
+          },
+          "field" : {
+            "type" : "string"
+          },
+          "grain" : {
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "role" : {
+            "type" : "string"
+          },
+          "type" : {
+            "type" : "string"
+          }
+        }
+      },
+      "ObjectReportDatasetView" : {
+        "type" : "object",
+        "properties" : {
+          "fields" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/ObjectReportFieldView"
+            }
+          },
+          "label" : {
+            "type" : "string"
+          },
+          "limits" : {
+            "$ref" : "#/components/schemas/ObjectReportLimitsView"
+          },
+          "narrowed" : {
+            "type" : "boolean"
+          },
+          "object" : {
+            "type" : "string"
+          },
+          "pluralLabel" : {
+            "type" : "string"
+          }
+        }
+      },
+      "ObjectReportFieldView" : {
+        "type" : "object",
+        "properties" : {
+          "comparisons" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "grains" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "label" : {
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "role" : {
+            "type" : "string"
+          },
+          "totals" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "type" : {
+            "type" : "string"
+          }
+        }
+      },
+      "ObjectReportKeyRequest" : {
+        "type" : "object",
+        "properties" : {
+          "field" : {
+            "type" : "string"
+          },
+          "grain" : {
+            "type" : "string"
+          }
+        }
+      },
+      "ObjectReportLimitsView" : {
+        "type" : "object",
+        "properties" : {
+          "maxKeys" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "maxOrder" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "maxTotals" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }
+      },
+      "ObjectReportOrderRequest" : {
+        "type" : "object",
+        "properties" : {
+          "descending" : {
+            "type" : "boolean"
+          },
+          "index" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "total" : {
+            "type" : "boolean"
+          }
+        }
+      },
+      "ObjectReportRequest" : {
+        "type" : "object",
+        "properties" : {
+          "cursor" : {
+            "type" : "string"
+          },
+          "filter" : {
+            "$ref" : "#/components/schemas/QueryFilterNode"
+          },
+          "keys" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/ObjectReportKeyRequest"
+            }
+          },
+          "limit" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "order" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/ObjectReportOrderRequest"
+            }
+          },
+          "totals" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/ObjectReportTotalRequest"
+            }
+          }
+        }
+      },
+      "ObjectReportResultView" : {
+        "type" : "object",
+        "properties" : {
+          "atLeast" : {
+            "type" : "boolean"
+          },
+          "columns" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/ObjectReportColumnView"
+            }
+          },
+          "more" : {
+            "type" : "boolean"
+          },
+          "next" : {
+            "type" : "string"
+          },
+          "rows" : {
+            "type" : "array",
+            "items" : {
+              "type" : "array",
+              "items" : {
+                "type" : "string"
+              }
+            }
+          }
+        }
+      },
+      "ObjectReportTotalRequest" : {
+        "type" : "object",
+        "properties" : {
+          "aggregate" : {
+            "type" : "string"
+          },
+          "field" : {
+            "type" : "string"
+          }
+        }
+      },
       "ObjectSharingView" : {
         "type" : "object",
         "properties" : {
@@ -28832,6 +29761,22 @@
           }
         },
         "required" : [ "sections" ]
+      },
+      "PageRequest" : {
+        "type" : "object",
+        "properties" : {
+          "cursor" : {
+            "type" : "string",
+            "maxLength" : 512,
+            "minLength" : 0
+          },
+          "limit" : {
+            "type" : "integer",
+            "format" : "int32",
+            "maximum" : 200,
+            "minimum" : 1
+          }
+        }
       },
       "PageTab" : {
         "type" : "object",
@@ -30526,6 +31471,26 @@
         },
         "required" : [ "columns", "versionNo" ]
       },
+      "ReportDatasetEntryView" : {
+        "type" : "object",
+        "properties" : {
+          "datasetPath" : {
+            "type" : "string"
+          },
+          "id" : {
+            "type" : "string"
+          },
+          "kind" : {
+            "type" : "string"
+          },
+          "label" : {
+            "type" : "string"
+          },
+          "queryPath" : {
+            "type" : "string"
+          }
+        }
+      },
       "ReportDatasetView" : {
         "type" : "object",
         "properties" : {
@@ -30570,6 +31535,187 @@
             "items" : {
               "type" : "string"
             }
+          }
+        }
+      },
+      "ReportDefinitionBody" : {
+        "type" : "object",
+        "properties" : {
+          "calculated" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/ReportDefinitionCalculated"
+            }
+          },
+          "conditions" : {
+            "$ref" : "#/components/schemas/ReportFilters"
+          },
+          "dimensions" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "formatVersion" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "measures" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/ReportDefinitionMeasure"
+            }
+          },
+          "sort" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/ReportSort"
+            }
+          }
+        }
+      },
+      "ReportDefinitionCalculated" : {
+        "type" : "object",
+        "properties" : {
+          "formula" : {
+            "type" : "string"
+          },
+          "title" : {
+            "type" : "string"
+          }
+        }
+      },
+      "ReportDefinitionMeasure" : {
+        "type" : "object",
+        "properties" : {
+          "aggregate" : {
+            "type" : "string"
+          },
+          "label" : {
+            "type" : "string"
+          },
+          "part" : {
+            "type" : "string"
+          },
+          "scale" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "title" : {
+            "type" : "string"
+          }
+        }
+      },
+      "ReportDefinitionProblem" : {
+        "type" : "object",
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "place" : {
+            "type" : "string"
+          },
+          "words" : {
+            "type" : "string"
+          }
+        }
+      },
+      "ReportDefinitionRequest" : {
+        "type" : "object",
+        "properties" : {
+          "definition" : {
+            "$ref" : "#/components/schemas/ReportDefinitionBody"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "scope" : {
+            "type" : "string"
+          },
+          "version" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }
+      },
+      "ReportDefinitionRun" : {
+        "type" : "object",
+        "properties" : {
+          "conditions" : {
+            "$ref" : "#/components/schemas/ReportFilters"
+          },
+          "cursor" : {
+            "type" : "string"
+          },
+          "dimensions" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "pageSize" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }
+      },
+      "ReportDefinitionRunView" : {
+        "type" : "object",
+        "properties" : {
+          "missingLabels" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "result" : {
+            "$ref" : "#/components/schemas/ReportResultView"
+          }
+        }
+      },
+      "ReportDefinitionView" : {
+        "type" : "object",
+        "properties" : {
+          "definition" : {
+            "$ref" : "#/components/schemas/ReportDefinitionBody"
+          },
+          "id" : {
+            "type" : "string"
+          },
+          "mine" : {
+            "type" : "boolean"
+          },
+          "missingLabels" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "problems" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/ReportDefinitionProblem"
+            }
+          },
+          "scope" : {
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "string"
+          },
+          "templateId" : {
+            "type" : "string"
+          },
+          "updatedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "version" : {
+            "type" : "integer",
+            "format" : "int64"
           }
         }
       },
@@ -30690,6 +31836,10 @@
           },
           "part" : {
             "type" : "string"
+          },
+          "scale" : {
+            "type" : "integer",
+            "format" : "int32"
           }
         }
       },

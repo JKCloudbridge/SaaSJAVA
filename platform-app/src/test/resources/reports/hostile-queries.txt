@@ -2,7 +2,7 @@
 #   code | reason | spec
 # A spec is a list of  key=value  separated by  ;  with the keys
 #   facts (noplant, noperiod, nostatus: the person may not read that field of the header), kind, dims (comma list),
-#   measure (label:part:aggregate, repeatable, empty parts allowed), plants, from, to, years, labels, revisions, points,
+#   measure (label:part:aggregate[:scale], repeatable, empty parts allowed), plants, from, to, years, labels, revisions, points,
 #   statuses, valueFrom, valueTo (the conditions), sort (KEY or KEY:desc, repeatable), page, cursor (garbage or other).
 # Labels in the test template: lbl00001 (cell, totalled by SUM), lbl00002 (series, AVERAGE), lbl00003 (list, no way to
 # total), lbl00004 (a label that continues nothing and is totalled by LATEST).
@@ -24,6 +24,8 @@ unknown_label | a total of a label that does not exist | measure=lbl99999::SUM
 unknown_label | a condition on a label that does not exist | measure=lbl00001::SUM; labels=lbl99999
 unknown_part | a part that is not one of the two | measure=lbl00001:MIDDLE:SUM
 unknown_aggregate | a way of totalling that is not offered | measure=lbl00001::MEDIAN
+unknown_scale | a scale that is neither 1 nor 100 (R1C) | measure=lbl00001::SUM:7
+scale_on_count | a count with a scale of 100 (R1C) | measure=lbl00001::COUNT:100
 unknown_sort_key | an order by something not in the question | measure=lbl00001::SUM; sort=m5
 unknown_filter | a plant condition on a header the person may not read | facts=noplant; measure=lbl00001::SUM; plants=plant-01
 unknown_filter | a month condition on a header the person may not read | facts=noperiod; measure=lbl00001::SUM; from=2026-01

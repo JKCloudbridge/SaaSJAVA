@@ -25,6 +25,13 @@ final class Findings {
         }
     }
 
+    /** Every problem by place, as a copy (the grouping question reads them to attach its codes). */
+    Map<String, List<String>> asMap() {
+        Map<String, List<String>> copy = new LinkedHashMap<>();
+        problems.forEach((place, texts) -> copy.put(place, List.copyOf(texts)));
+        return copy;
+    }
+
     boolean isEmpty() {
         return problems.isEmpty();
     }

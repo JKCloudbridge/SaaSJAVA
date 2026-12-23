@@ -1,6 +1,8 @@
 package app.platform.data.internal;
 
+import app.platform.data.GroupPlan;
 import app.platform.data.QueryPlan;
+import app.platform.data.RecordGrouping;
 import app.platform.security.Admission;
 import app.platform.security.internal.ReportViewers;
 import app.platform.sharedkernel.reporting.RecordFragment;
@@ -20,6 +22,7 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -497,6 +500,29 @@ public final class ReportsRunner {
         return query(tenantA, statement.sql(), statement.parameters());
     }
 
+    /**
+     * T4 (c) through the record store's grouping (R1D, ADR-0311): the very statement {@code Records.group} runs, for the
+     * question "count by plant and status" of the fill-in header, under the viewer's security condition.
+     */
+    private Outcome engineC(Viewer v) throws SQLException {
+        GroupPlan plan = new GroupPlan("InspectionFill", v.node(),
+                List.of(new GroupPlan.PlanKey(new QueryPlan.Slot("s_text_1", "plant", QueryPlan.ValueKind.TEXT), null),
+                        new GroupPlan.PlanKey(new QueryPlan.Slot("s_text_2", "status", QueryPlan.ValueKind.TEXT),
+                                null)),
+                List.of(new GroupPlan.PlanTotal(RecordGrouping.Aggregate.COUNT, null)),
+                List.of(new GroupPlan.PlanOrder(false, 0, false), new GroupPlan.PlanOrder(false, 1, false)), null,
+                1001);
+        JsonbQuerySql.GroupBuilt built = JsonbQuerySql.buildGroup(plan);
+        String sql = "select * from (select " + built.select() + " from object_record where tenant_id = :tenant "
+                + "and object_api_name = :object and deleted_at is null and (" + built.filter() + ") group by "
+                + built.groupBy() + ") g " + built.after() + " order by " + built.order() + " limit :limit";
+        Map<String, Object> params = new LinkedHashMap<>(built.params());
+        params.put("tenant", tenantA);
+        params.put("object", "InspectionFill");
+        params.put("limit", 1001);
+        return query(tenantA, sql, params);
+    }
+
     /** T3 (b): the table of one plant and one financial year of a yearly template: every label by month. */
     private Outcome engineB(Viewer v, List<UUID> yearly, String plant, int i) throws SQLException {
         UUID template = yearly.get(i % yearly.size());
@@ -557,9 +583,10 @@ public final class ReportsRunner {
             record("e-a", "engine-nosec", "a", v.name(), i -> engineA(v, false, monthly, i));
             record("e-b", "engine", "b", v.name(), i -> engineB(v, yearly, plant, i));
             engineD(v, monthly);
+            record("e-c", "engine", "c", v.name(), i -> engineC(v));
         }
-        log.add("T4 (counts of fill-ins by status and plant) is not answered by the engine in R1: it asks for the "
-                + "header (status as a dimension), which belongs to the object datasets of R1-D. Not measured.");
+        log.add("T4 (counts of fill-ins by status and plant) is answered since R1D by the record store's own grouping "
+                + "(JsonbQuerySql.buildGroup, the statement of Records.group): rows e-c.");
         UUID template = monthly.get(3);
         FillValueReports.Totals totals = new FillValueReports.Totals(scope(template, List.of(labelsOf(template).get(0)),
                 List.of(), LocalDate.of(2022, 1, 1), LocalDate.of(2023, 1, 1), List.of()),

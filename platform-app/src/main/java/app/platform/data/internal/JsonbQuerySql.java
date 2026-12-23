@@ -1,5 +1,6 @@
 package app.platform.data.internal;
 
+import app.platform.data.GroupPlan;
 import app.platform.data.QueryPlan;
 import app.platform.data.QueryPlan.After;
 import app.platform.data.QueryPlan.Column;
@@ -15,6 +16,8 @@ import app.platform.data.QueryPlan.SortKey;
 import app.platform.data.QueryPlan.Source;
 import app.platform.data.QueryPlan.Test;
 import app.platform.data.QueryPlan.ValueKind;
+import app.platform.data.RecordGrouping.Aggregate;
+import app.platform.data.RecordGrouping.Grain;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -86,6 +89,139 @@ final class JsonbQuerySql {
         JsonbQuerySql sql = new JsonbQuerySql();
         String filter = plan.where() == null ? "true" : sql.node(plan.where());
         return new Built(filter, sql.sortSelect(plan.order()), sql.phases(plan.order(), plan.after()), sql.params);
+    }
+
+    // ---- groups (R1D, ADR-0311) ----
+
+    /**
+     * The pieces of a grouping statement. The storage writes the table, the organization and the object around them:
+     * the inner question selects {@code select}, from the records of the organization and the object that are live
+     * and meet {@code filter}, grouped by {@code groupBy}; the outer one reads the inner as {@code g}, adds
+     * {@code after}, then {@code order} and the limit. The keys are columns {@code k0...} and the totals
+     * {@code t0...} of the inner question, so the cursor and the order never repeat an expression (a repeated
+     * parameter would be a different expression to the database).
+     *
+     * @param select the keys and totals with their names
+     * @param filter the condition of the filter and of record security, or {@code true}
+     * @param groupBy the keys by position
+     * @param after the condition that continues after the last group of the previous page, or empty
+     * @param order the order, every term with the missing value last
+     * @param params every parameter by name (the organization, the object and the limit are the storage's)
+     */
+    record GroupBuilt(String select, String filter, String groupBy, String after, String order,
+            Map<String, Object> params) {
+    }
+
+    /** Builds the pieces of the statement for a plan that groups. */
+    static GroupBuilt buildGroup(GroupPlan plan) {
+        JsonbQuerySql sql = new JsonbQuerySql();
+        return sql.group(plan);
+    }
+
+    private GroupBuilt group(GroupPlan plan) {
+        String filter = plan.where() == null ? "true" : node(plan.where());
+        List<String> select = new ArrayList<>();
+        List<String> positions = new ArrayList<>();
+        for (int index = 0; index < plan.keys().size(); index++) {
+            select.add(groupKey(plan.keys().get(index)) + " as k" + index);
+            positions.add(Integer.toString(index + 1));
+        }
+        for (int index = 0; index < plan.totals().size(); index++) {
+            select.add(groupTotal(plan.totals().get(index)) + " as t" + index);
+        }
+        List<String> terms = plan.order().stream().map(term -> (term.total() ? "t" : "k") + term.index()).toList();
+        List<String> order = new ArrayList<>();
+        for (int index = 0; index < plan.order().size(); index++) {
+            order.add("g." + terms.get(index) + (plan.order().get(index).descending() ? " desc" : "") + " nulls last");
+        }
+        return new GroupBuilt(String.join(", ", select), filter, String.join(", ", positions),
+                plan.after() == null ? "" : groupAfter(plan), String.join(", ", order), params);
+    }
+
+    /** The text of a key: a number as a number, every other kind as the text a person reads. */
+    private String groupKey(GroupPlan.PlanKey key) {
+        Source source = key.source();
+        String expression = expression(source);
+        Grain grain = key.grain();
+        return switch (source.kind()) {
+            case TEXT -> expression;
+            case NUMBER -> source instanceof Slot ? "cast(" + expression + " as numeric)" : expression;
+            case UUID, BOOLEAN -> "cast(" + expression + " as text)";
+            case DATE -> "to_char(" + expression + ", '" + dayFormat(grain) + "')";
+            case TIMESTAMP -> "to_char(" + expression + " at time zone 'UTC', '"
+                    + (grain == null ? "YYYY-MM-DD\"T\"HH24:MI:SS.US\"Z\"" : dayFormat(grain)) + "')";
+        };
+    }
+
+    private static String dayFormat(Grain grain) {
+        if (grain == null) {
+            return "YYYY-MM-DD";
+        }
+        return switch (grain) {
+            case DAY -> "YYYY-MM-DD";
+            case MONTH -> "YYYY-MM";
+            case YEAR -> "YYYY";
+        };
+    }
+
+    /** The text of a total. A sum, a smallest and a largest are exact (read from the record's values). */
+    private String groupTotal(GroupPlan.PlanTotal total) {
+        if (total.aggregate() == Aggregate.COUNT) {
+            return "count(*)";
+        }
+        String expression = expression(total.source());
+        return switch (total.aggregate()) {
+            case SUM -> "sum(" + expression + ")";
+            case AVERAGE -> "round(avg(" + expression + "), 10)";
+            case SMALLEST -> "min(" + expression + ")";
+            case LARGEST -> "max(" + expression + ")";
+            case COUNT_DISTINCT -> "count(distinct " + expression + ")";
+            case COUNT -> "count(*)";
+        };
+    }
+
+    /**
+     * The groups after the one the previous page ended with, in the order of the terms, a missing value last: for each
+     * term, "the terms before it are the same and it comes later". A term with no value in the last group has nothing
+     * after it, and one with no value is compared as such.
+     */
+    private String groupAfter(GroupPlan plan) {
+        List<String> terms = new ArrayList<>();
+        for (int index = 0; index < plan.order().size(); index++) {
+            if (plan.after().get(index) == null) {
+                continue;
+            }
+            List<String> parts = new ArrayList<>();
+            for (int before = 0; before < index; before++) {
+                parts.add(groupSame(plan, before));
+            }
+            GroupPlan.PlanOrder term = plan.order().get(index);
+            String column = "g." + (term.total() ? "t" : "k") + term.index();
+            params.put("c" + index, plan.after().get(index));
+            parts.add("(" + column + (term.descending() ? " < " : " > ") + "cast(:c" + index + " as "
+                    + groupType(plan, term) + ") or " + column + " is null)");
+            terms.add("(" + String.join(" and ", parts) + ")");
+        }
+        return "where " + (terms.isEmpty() ? "false" : "(" + String.join(" or ", terms) + ")");
+    }
+
+    private String groupSame(GroupPlan plan, int index) {
+        GroupPlan.PlanOrder term = plan.order().get(index);
+        String column = "g." + (term.total() ? "t" : "k") + term.index();
+        String value = plan.after().get(index);
+        if (value == null) {
+            return column + " is null";
+        }
+        params.put("c" + index, value);
+        return column + " = cast(:c" + index + " as " + groupType(plan, term) + ")";
+    }
+
+    /** What a term holds: a number for a total and for a number key, text for every other key. */
+    private static String groupType(GroupPlan plan, GroupPlan.PlanOrder term) {
+        if (term.total()) {
+            return "numeric";
+        }
+        return plan.keys().get(term.index()).source().kind() == ValueKind.NUMBER ? "numeric" : "text";
     }
 
     // ---- the filter ----

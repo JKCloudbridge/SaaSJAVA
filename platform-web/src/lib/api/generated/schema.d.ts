@@ -5488,6 +5488,178 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/reports/approvals/dataset": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What the approval requests offer a report: what to group by and what to total
+         * @description The closed lists of keys (process, status, the step a request waits at, why nobody can decide, the month sent, the month decided) and totals (requests, records, average and most days waiting, average days to decide), the states and the bounds. The same for everyone: what a person may see is decided when a question is asked. NOT_FOUND for the platform host and an application the organization does not have. Needs no ability.
+         */
+        get: operations["reportApprovalDataset"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reports/approvals/{object}/query": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Counts and averages the approval requests of an object by group
+         * @description A closed question over the requests of the records of one object: up to three keys, at least one total and optionally the states wanted. A request is counted only for the person who submitted it, who holds a task of it, or who may view every approval and can read the record: the approval module's own rule, the same as the inbox shows. An approval grants no access to a record, so no count names or reveals one. For the objects several applications share, only requests whose record the caller can read and that belongs to the application are counted. A number is text; a group with no value for a total has none (null), never a zero. VALIDATION_ERROR names each problem by place and its stable code under fields.code; nothing typed is repeated. An object with no request the caller may see answers with no groups, alike for an object that does not exist. Needs no ability. Nothing typed is logged or audited.
+         */
+        post: operations["reportApprovalQuery"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reports/datasets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The datasets a report can be built on: one for the values of a template's labels, one for each object the caller may read, and the approval requests
+         * @description The closed registry of dataset kinds, each with where its description is read and where its questions are asked, so a screen that builds a report holds no list. It decides no access: each endpoint it points at does. NOT_FOUND for the platform host and an application the organization does not have. Needs no ability.
+         */
+        get: operations["reportDatasets"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reports/definitions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The saved report definitions of a template that the caller sees
+         * @description The shared definitions of the template, then the caller's own personal ones, a page at a time. Each says whether it still passes the stages of a question against the template as it is now and for this caller (status OK or BROKEN, with the reasons), and which of its measures read a label that the Revision in use no longer has. A definition is not a permission: running it counts only what the caller may read. Needs no ability. NOT_FOUND for a template the caller cannot see, a definition that does not exist, one of another application and another person's personal definition (all answer alike), and for the platform host.
+         */
+        get: operations["listReportDefinitions"];
+        put?: never;
+        /**
+         * Save a report definition
+         * @description PERSONAL is for the caller only and needs the ability to build reports; SHARED is for everyone who may read the template and needs the ability to share reports as well (FORBIDDEN without them). A label is named by its permanent identifier, never by its name. The definition passes its own shape and then the stages of a question against what the caller may read: VALIDATION_ERROR names each problem by place under definition, with the stable codes under fields.code, and repeats nothing typed. CONFLICT for a name already used among the definitions the caller sees for the template, and at the most definitions allowed. Nothing is run and no value is read. Audited by identifier, scope and counts. NOT_FOUND for a template the caller cannot see, a definition that does not exist, one of another application and another person's personal definition (all answer alike), and for the platform host.
+         */
+        post: operations["createReportDefinition"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reports/definitions/{definitionId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One saved report definition
+         * @description The choices, the status for this caller (OK or BROKEN, with the reasons) and the measures whose label the Revision in use no longer has. Needs no ability. NOT_FOUND for a template the caller cannot see, a definition that does not exist, one of another application and another person's personal definition (all answer alike), and for the platform host.
+         */
+        get: operations["readReportDefinition"];
+        /**
+         * Change a saved report definition
+         * @description The request carries the version that was read: CONCURRENT_MODIFICATION (409) when the definition has changed since, and nothing is changed. Needs the ability to build reports; a shared definition (or a change to shared) needs the ability to share reports, whoever made it, and only its maker can make it personal again. The same checks as making one. NOT_FOUND for a template the caller cannot see, a definition that does not exist, one of another application and another person's personal definition (all answer alike), and for the platform host.
+         */
+        put: operations["updateReportDefinition"];
+        post?: never;
+        /**
+         * Remove a saved report definition
+         * @description The version that was read must be given: CONCURRENT_MODIFICATION (409) when the definition has changed since. The same rights as changing it. NOT_FOUND for a template the caller cannot see, a definition that does not exist, one of another application and another person's personal definition (all answer alike), and for the platform host.
+         */
+        delete: operations["deleteReportDefinition"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reports/definitions/{definitionId}/run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Run a saved report definition
+         * @description Gives the table the definition's choices ask for, exactly as the same question written out to the report endpoint would, counted only over the fill-ins the caller may read. The body may replace the conditions (condition by condition) and the grouping for this run, and carries the page and the place to continue from. A definition that no longer passes the stages is refused with VALIDATION_ERROR in the words of the definition and is never run. missingLabels lists the measures whose label the Revision in use no longer has: their values are still counted, and a screen says so. A post, because the question does not belong in an address. Needs no ability. NOT_FOUND for a template the caller cannot see, a definition that does not exist, one of another application and another person's personal definition (all answer alike), and for the platform host.
+         */
+        post: operations["runReportDefinition"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reports/objects/{object}/dataset": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What an object offers a report: its fields, with the role each plays
+         * @description The fields of the object the caller may read, each with its type, a role by the type (DIMENSION to group by, MEASURE for a number to total, NONE for a field no report can use), the comparisons a condition on it accepts, the grains of a day or a time and the ways of totalling it is offered for, and the bounds of a question. A field the caller may not read is not offered. NOT_FOUND, in the same words, for an object that does not exist, one the caller may not read, one a platform module owns, the platform host and an application the organization does not have. Needs no ability.
+         */
+        get: operations["reportObjectDataset"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reports/objects/{object}/query": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Counts and totals the records of an object by group
+         * @description A closed question: one to three keys (a field, a day or a time optionally cut by day, month or year), one to eight totals (COUNT, SUM, AVERAGE, SMALLEST, LARGEST, COUNT_DISTINCT), the filter of a list of records, an order of up to three terms and a page. Every number is counted only over the records the caller may read, by the statement the lists use. A post, because the question does not belong in an address. A number is text, the digits as kept; a group with no value for a total has none (null), never a zero; a group with no records does not exist; the group with no value comes last. A question that reached the bound of one question says atLeast and gives no cursor. VALIDATION_ERROR names each problem by place and its stable code under fields.code; nothing typed is repeated. An object with too many records to read whole without an index is refused with the fields to flag. NOT_FOUND as for the dataset. Needs no ability. No field, filter value, cursor or number is logged or audited.
+         */
+        post: operations["reportObjectQuery"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/reports/templates/{templateId}/dataset": {
         parameters: {
             query?: never;
@@ -7158,6 +7330,10 @@ export interface components {
             data: components["schemas"]["RecordView"][];
             pagination: components["schemas"]["Pagination"];
         };
+        ApiPageResponseReportDefinitionView: {
+            data: components["schemas"]["ReportDefinitionView"][];
+            pagination: components["schemas"]["Pagination"];
+        };
         ApiPageResponseWorkflowExecutionView: {
             data: components["schemas"]["WorkflowExecutionView"][];
             pagination: components["schemas"]["Pagination"];
@@ -7200,6 +7376,12 @@ export interface components {
         };
         ApiResponseApprovalProcessView: {
             data: components["schemas"]["ApprovalProcessView"];
+        };
+        ApiResponseApprovalReportDatasetView: {
+            data: components["schemas"]["ApprovalReportDatasetView"];
+        };
+        ApiResponseApprovalReportResultView: {
+            data: components["schemas"]["ApprovalReportResultView"];
         };
         ApiResponseApprovalResolutionView: {
             data: components["schemas"]["ApprovalResolutionView"];
@@ -7483,6 +7665,9 @@ export interface components {
         ApiResponseListReleaseView: {
             data: components["schemas"]["ReleaseView"][];
         };
+        ApiResponseListReportDatasetEntryView: {
+            data: components["schemas"]["ReportDatasetEntryView"][];
+        };
         ApiResponseListRoleView: {
             data: components["schemas"]["RoleView"][];
         };
@@ -7585,6 +7770,12 @@ export interface components {
         ApiResponseObjectRelationshipsView: {
             data: components["schemas"]["ObjectRelationshipsView"];
         };
+        ApiResponseObjectReportDatasetView: {
+            data: components["schemas"]["ObjectReportDatasetView"];
+        };
+        ApiResponseObjectReportResultView: {
+            data: components["schemas"]["ObjectReportResultView"];
+        };
         ApiResponseObjectSharingView: {
             data: components["schemas"]["ObjectSharingView"];
         };
@@ -7668,6 +7859,12 @@ export interface components {
         };
         ApiResponseReportDatasetView: {
             data: components["schemas"]["ReportDatasetView"];
+        };
+        ApiResponseReportDefinitionRunView: {
+            data: components["schemas"]["ReportDefinitionRunView"];
+        };
+        ApiResponseReportDefinitionView: {
+            data: components["schemas"]["ReportDefinitionView"];
         };
         ApiResponseReportResultView: {
             data: components["schemas"]["ReportResultView"];
@@ -8002,6 +8199,33 @@ export interface components {
             toUserId: string;
             /** Format: int64 */
             version: number;
+        };
+        ApprovalReportColumnView: {
+            name?: string;
+            role?: string;
+            type?: string;
+        };
+        ApprovalReportDatasetView: {
+            keys?: components["schemas"]["ApprovalReportPartView"][];
+            /** Format: int32 */
+            maxKeys?: number;
+            statuses?: string[];
+            totals?: components["schemas"]["ApprovalReportPartView"][];
+        };
+        ApprovalReportPartView: {
+            label?: string;
+            name?: string;
+            type?: string;
+        };
+        ApprovalReportRequest: {
+            keys?: string[];
+            statuses?: string[];
+            totals?: string[];
+        };
+        ApprovalReportResultView: {
+            atLeast?: boolean;
+            columns?: components["schemas"]["ApprovalReportColumnView"][];
+            rows?: string[][];
         };
         ApprovalResolutionView: {
             steps: components["schemas"]["ResolvedStep"][];
@@ -10199,6 +10423,69 @@ export interface components {
             manyToMany: components["schemas"]["RelationshipView"][];
             parents: components["schemas"]["RelationshipView"][];
         };
+        ObjectReportColumnView: {
+            aggregate?: string;
+            field?: string;
+            grain?: string;
+            name?: string;
+            role?: string;
+            type?: string;
+        };
+        ObjectReportDatasetView: {
+            fields?: components["schemas"]["ObjectReportFieldView"][];
+            label?: string;
+            limits?: components["schemas"]["ObjectReportLimitsView"];
+            narrowed?: boolean;
+            object?: string;
+            pluralLabel?: string;
+        };
+        ObjectReportFieldView: {
+            comparisons?: string[];
+            grains?: string[];
+            label?: string;
+            name?: string;
+            role?: string;
+            totals?: string[];
+            type?: string;
+        };
+        ObjectReportKeyRequest: {
+            field?: string;
+            grain?: string;
+        };
+        ObjectReportLimitsView: {
+            /** Format: int32 */
+            maxKeys?: number;
+            /** Format: int32 */
+            maxOrder?: number;
+            /** Format: int32 */
+            maxTotals?: number;
+        };
+        ObjectReportOrderRequest: {
+            descending?: boolean;
+            /** Format: int32 */
+            index?: number;
+            total?: boolean;
+        };
+        ObjectReportRequest: {
+            cursor?: string;
+            filter?: components["schemas"]["QueryFilterNode"];
+            keys?: components["schemas"]["ObjectReportKeyRequest"][];
+            /** Format: int32 */
+            limit?: number;
+            order?: components["schemas"]["ObjectReportOrderRequest"][];
+            totals?: components["schemas"]["ObjectReportTotalRequest"][];
+        };
+        ObjectReportResultView: {
+            atLeast?: boolean;
+            columns?: components["schemas"]["ObjectReportColumnView"][];
+            more?: boolean;
+            next?: string;
+            rows?: string[][];
+        };
+        ObjectReportTotalRequest: {
+            aggregate?: string;
+            field?: string;
+        };
         ObjectSharingView: {
             configured?: boolean;
             defaultAccess: string;
@@ -10293,6 +10580,11 @@ export interface components {
         /** @description The structure of a record form: sections with the fields in them, and how each field behaves. */
         PageLayoutDefinition: {
             sections: components["schemas"]["LayoutSection"][];
+        };
+        PageRequest: {
+            cursor?: string;
+            /** Format: int32 */
+            limit?: number;
         };
         PageTab: {
             components: components["schemas"]["TabComponent"][];
@@ -10839,6 +11131,13 @@ export interface components {
             /** Format: int32 */
             versionNo: number;
         };
+        ReportDatasetEntryView: {
+            datasetPath?: string;
+            id?: string;
+            kind?: string;
+            label?: string;
+            queryPath?: string;
+        };
         ReportDatasetView: {
             aggregates?: string[];
             defaultStatuses?: string[];
@@ -10851,6 +11150,65 @@ export interface components {
             /** Format: int32 */
             revision?: number;
             statuses?: string[];
+        };
+        ReportDefinitionBody: {
+            calculated?: components["schemas"]["ReportDefinitionCalculated"][];
+            conditions?: components["schemas"]["ReportFilters"];
+            dimensions?: string[];
+            /** Format: int32 */
+            formatVersion?: number;
+            measures?: components["schemas"]["ReportDefinitionMeasure"][];
+            sort?: components["schemas"]["ReportSort"][];
+        };
+        ReportDefinitionCalculated: {
+            formula?: string;
+            title?: string;
+        };
+        ReportDefinitionMeasure: {
+            aggregate?: string;
+            label?: string;
+            part?: string;
+            /** Format: int32 */
+            scale?: number;
+            title?: string;
+        };
+        ReportDefinitionProblem: {
+            code?: string;
+            place?: string;
+            words?: string;
+        };
+        ReportDefinitionRequest: {
+            definition?: components["schemas"]["ReportDefinitionBody"];
+            name?: string;
+            scope?: string;
+            /** Format: int64 */
+            version?: number;
+        };
+        ReportDefinitionRun: {
+            conditions?: components["schemas"]["ReportFilters"];
+            cursor?: string;
+            dimensions?: string[];
+            /** Format: int32 */
+            pageSize?: number;
+        };
+        ReportDefinitionRunView: {
+            missingLabels?: string[];
+            result?: components["schemas"]["ReportResultView"];
+        };
+        ReportDefinitionView: {
+            definition?: components["schemas"]["ReportDefinitionBody"];
+            id?: string;
+            mine?: boolean;
+            missingLabels?: string[];
+            name?: string;
+            problems?: components["schemas"]["ReportDefinitionProblem"][];
+            scope?: string;
+            status?: string;
+            templateId?: string;
+            /** Format: date-time */
+            updatedAt?: string;
+            /** Format: int64 */
+            version?: number;
         };
         ReportFieldView: {
             comparisons?: string[];
@@ -10885,6 +11243,8 @@ export interface components {
             aggregate?: string;
             label?: string;
             part?: string;
+            /** Format: int32 */
+            scale?: number;
         };
         ReportQuery: {
             cursor?: string;
@@ -23552,6 +23912,394 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApiResponseSummaryView"];
+                };
+            };
+            /** @description Error. The code says what went wrong; the message is safe to show. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
+    reportApprovalDataset: {
+        parameters: {
+            query: {
+                /** @description The application whose records are meant (its API name). It chooses among the sets of records only and proves nothing: NOT_FOUND, in the same words, for an application that does not exist or that the organization does not have. */
+                application: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseApprovalReportDatasetView"];
+                };
+            };
+            /** @description Error. The code says what went wrong; the message is safe to show. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
+    reportApprovalQuery: {
+        parameters: {
+            query: {
+                /** @description The application whose records are meant (its API name). It chooses among the sets of records only and proves nothing: NOT_FOUND, in the same words, for an application that does not exist or that the organization does not have. */
+                application: string;
+            };
+            header?: never;
+            path: {
+                object: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["ApprovalReportRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseApprovalReportResultView"];
+                };
+            };
+            /** @description Error. The code says what went wrong; the message is safe to show. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
+    reportDatasets: {
+        parameters: {
+            query: {
+                /** @description The application whose records are meant (its API name). It chooses among the sets of records only and proves nothing: NOT_FOUND, in the same words, for an application that does not exist or that the organization does not have. */
+                application: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseListReportDatasetEntryView"];
+                };
+            };
+            /** @description Error. The code says what went wrong; the message is safe to show. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
+    listReportDefinitions: {
+        parameters: {
+            query: {
+                templateId: string;
+                /** @description The application whose records are meant (its API name). It chooses among the sets of records only and proves nothing: NOT_FOUND, in the same words, for an application that does not exist or that the organization does not have. */
+                application: string;
+                page: components["schemas"]["PageRequest"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiPageResponseReportDefinitionView"];
+                };
+            };
+            /** @description Error. The code says what went wrong; the message is safe to show. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
+    createReportDefinition: {
+        parameters: {
+            query: {
+                templateId: string;
+                /** @description The application whose records are meant (its API name). It chooses among the sets of records only and proves nothing: NOT_FOUND, in the same words, for an application that does not exist or that the organization does not have. */
+                application: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReportDefinitionRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseReportDefinitionView"];
+                };
+            };
+            /** @description Error. The code says what went wrong; the message is safe to show. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
+    readReportDefinition: {
+        parameters: {
+            query: {
+                /** @description The application whose records are meant (its API name). It chooses among the sets of records only and proves nothing: NOT_FOUND, in the same words, for an application that does not exist or that the organization does not have. */
+                application: string;
+            };
+            header?: never;
+            path: {
+                definitionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseReportDefinitionView"];
+                };
+            };
+            /** @description Error. The code says what went wrong; the message is safe to show. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
+    updateReportDefinition: {
+        parameters: {
+            query: {
+                /** @description The application whose records are meant (its API name). It chooses among the sets of records only and proves nothing: NOT_FOUND, in the same words, for an application that does not exist or that the organization does not have. */
+                application: string;
+            };
+            header?: never;
+            path: {
+                definitionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReportDefinitionRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseReportDefinitionView"];
+                };
+            };
+            /** @description Error. The code says what went wrong; the message is safe to show. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
+    deleteReportDefinition: {
+        parameters: {
+            query: {
+                /** @description The application whose records are meant (its API name). It chooses among the sets of records only and proves nothing: NOT_FOUND, in the same words, for an application that does not exist or that the organization does not have. */
+                application: string;
+                version: number;
+            };
+            header?: never;
+            path: {
+                definitionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error. The code says what went wrong; the message is safe to show. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
+    runReportDefinition: {
+        parameters: {
+            query: {
+                /** @description The application whose records are meant (its API name). It chooses among the sets of records only and proves nothing: NOT_FOUND, in the same words, for an application that does not exist or that the organization does not have. */
+                application: string;
+            };
+            header?: never;
+            path: {
+                definitionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["ReportDefinitionRun"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseReportDefinitionRunView"];
+                };
+            };
+            /** @description Error. The code says what went wrong; the message is safe to show. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
+    reportObjectDataset: {
+        parameters: {
+            query: {
+                /** @description The application whose records are meant (its API name). It chooses among the sets of records only and proves nothing: NOT_FOUND, in the same words, for an application that does not exist or that the organization does not have. For the objects several applications share (templates, fill-ins, change requests) the answer counts only the records of this application. */
+                application: string;
+            };
+            header?: never;
+            path: {
+                object: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseObjectReportDatasetView"];
+                };
+            };
+            /** @description Error. The code says what went wrong; the message is safe to show. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
+    reportObjectQuery: {
+        parameters: {
+            query: {
+                /** @description The application whose records are meant (its API name). It chooses among the sets of records only and proves nothing: NOT_FOUND, in the same words, for an application that does not exist or that the organization does not have. For the objects several applications share (templates, fill-ins, change requests) the answer counts only the records of this application. */
+                application: string;
+            };
+            header?: never;
+            path: {
+                object: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["ObjectReportRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseObjectReportResultView"];
                 };
             };
             /** @description Error. The code says what went wrong; the message is safe to show. */

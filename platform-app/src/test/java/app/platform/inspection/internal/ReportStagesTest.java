@@ -102,7 +102,8 @@ class ReportStagesTest {
                 case "dims" -> dimensions.addAll(List.of(value.split(",")));
                 case "measure" -> {
                     String[] three = value.split(":", -1);
-                    measures.add(new ReportQuery.ReportMeasure(blank(three[0]), blank(three[1]), blank(three[2])));
+                    measures.add(new ReportQuery.ReportMeasure(blank(three[0]), blank(three[1]), blank(three[2]),
+                            three.length > 3 ? Integer.valueOf(three[3]) : null));
                 }
                 case "plants" -> {
                     if ("MANY".equals(value)) {

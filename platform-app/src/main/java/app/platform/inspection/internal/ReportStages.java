@@ -99,8 +99,8 @@ final class ReportStages {
         }
     }
 
-    /** A total after its label and its way of totalling are settled. */
-    record Total(String label, Part part, Aggregate aggregate) {
+    /** A total after its label and its way of totalling are settled; the scale is 1 or 100 (R1C). */
+    record Total(String label, Part part, Aggregate aggregate, int scale) {
     }
 
     /**
@@ -221,6 +221,10 @@ final class ReportStages {
             if (measure.aggregate() != null && aggregate(measure.aggregate()) == null) {
                 problems.add(new Refusal("unknown_aggregate", "measures[" + index + "].aggregate",
                         "This way of totalling is not offered."));
+            }
+            if (measure.scale() != null && measure.scale() != 1 && measure.scale() != 100) {
+                problems.add(new Refusal("unknown_scale", "measures[" + index + "].scale",
+                        "The scale is 1 or 100."));
             }
         }
         List<String> offered = new ArrayList<>(query.dimensions());
@@ -363,8 +367,13 @@ final class ReportStages {
             ReportQuery.ReportMeasure measure = query.measures().get(index);
             Aggregate aggregate = settle(measure, index, facts, scope, problems);
             Family family = measure.label() == null ? null : facts.familyOf(measure.label());
+            int scale = measure.scale() == null ? 1 : measure.scale();
+            if (scale != 1 && (aggregate == Aggregate.COUNT || aggregate == Aggregate.COUNT_DISTINCT)) {
+                problems.add(new Refusal("scale_on_count", "measures[" + index + "].scale",
+                        "A count takes no scale."));
+            }
             totals.add(new Total(family == null ? null : family.root(),
-                    "TARGET".equals(measure.part()) ? Part.TARGET : Part.VALUE, aggregate));
+                    "TARGET".equals(measure.part()) ? Part.TARGET : Part.VALUE, aggregate, scale));
         }
         List<Order> order = new ArrayList<>();
         for (int index = 0; index < query.sort().size(); index++) {

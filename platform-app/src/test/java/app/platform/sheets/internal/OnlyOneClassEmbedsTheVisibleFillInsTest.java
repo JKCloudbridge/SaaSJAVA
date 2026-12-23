@@ -46,9 +46,12 @@ class OnlyOneClassEmbedsTheVisibleFillInsTest {
 
         assertThat(namesOf(all, "RecordFragment")).containsExactlyInAnyOrder("RecordFragment.java",
                 "VisibleRecords.java", "DefaultVisibleRecords.java", "FillValueReports.java",
-                "ReportStatements.java", "DefaultFillValueReports.java", "ReportEngine.java");
+                "ReportStatements.java", "DefaultFillValueReports.java", "ReportEngine.java",
+                "DefaultApprovalFacts.java");
         assertThat(namesOf(all, "v.fill_id in (")).containsExactly("ReportStatements.java");
         assertThat(namesOf(all, "visible.sql()")).containsExactly("ReportStatements.java");
+        // The approval dataset (R1D, ADR-0313) is the one other embedder: the requests of the records a person reads.
+        assertThat(namesOf(all, "embed(readable.get()")).containsExactly("DefaultApprovalFacts.java");
     }
 
     @Test
