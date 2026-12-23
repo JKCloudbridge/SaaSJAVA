@@ -395,7 +395,8 @@ final class SheetImportBuilder {
         List<RawSheet.Place> filesNotPlaced = new ArrayList<>();
         Context context = new Context(raw, f.bodyStart, f.maxRow, f.maxColumn, rowIds, columns, cells, dimension2,
                 formulas, f.accepted, unplaced, new HashSet<>(), filesNotPlaced, key);
-        SheetDocument document = new SheetDocument(List.of(sheet(context, grid)), nameLabels(f, key, notes, labelNames, cells));
+        SheetDocument document = new SheetDocument(List.of(sheet(context, grid)),
+                nameLabels(f, key, notes, labelNames, cells));
         // A cell that became a Yes/No cell with a reason no longer holds its text: the body is the document's.
         grid = document.sheets().get(0).body();
         return new Built(grid, document, new Report(columns.size(), f.lines.size(), f.merges.size(), notes.entries(),
