@@ -3248,6 +3248,19 @@ form + .detail-section {
   color: var(--color-text-muted);
 }
 
+/* The corner mark of a cell that carries a label (L1, ADR-0306): a small triangle in the accent, apart from every other mark. */
+.sheet-label-mark {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 0;
+  height: 0;
+  border-style: solid;
+  border-width: 0 var(--space-2) var(--space-2) 0;
+  border-color: transparent var(--color-accent) transparent transparent;
+  pointer-events: none;
+}
+
 /* The fonts of the closed list: system fonts, nothing is downloaded. The only place a font name is written. */
 .sheet-font-SANS_NEUTRAL { font-family: Arial, Helvetica, "Liberation Sans", sans-serif; }
 .sheet-font-SANS_HUMANIST { font-family: Calibri, Carlito, "Segoe UI", sans-serif; }

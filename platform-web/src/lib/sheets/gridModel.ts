@@ -436,7 +436,7 @@ export function moveColumn(doc: GridDoc, columnId: string, delta: -1 | 1): OpRes
 }
 
 export type ColumnChange = Partial<
-  Pick<GridColumn, "label" | "type" | "required" | "reportable" | "default" | "picklist" | "width">
+  Pick<GridColumn, "label" | "type" | "required" | "default" | "picklist" | "width">
 >;
 
 /**
@@ -494,9 +494,6 @@ function tidyColumn(column: GridColumn): GridColumn {
   const out: GridColumn = { id: column.id, label: column.label, type: column.type };
   if (column.required) {
     out.required = true;
-  }
-  if (column.reportable) {
-    out.reportable = true;
   }
   if (column.default !== undefined && column.default !== null && column.default !== "") {
     out.default = column.default;

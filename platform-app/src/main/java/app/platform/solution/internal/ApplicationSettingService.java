@@ -57,9 +57,25 @@ class ApplicationSettingService implements ApplicationSettings {
         this.audit = audit;
     }
 
-    /** A declared setting with the application and bundle that declare it. */
-    private record Declared(SolutionBundle bundle, SolutionBundle.Application application,
-            SolutionBundle.Setting setting) {
+    /**
+     * The reserved name of the settings that belong to the whole organization rather than to one application (L1,
+     * ADR-0306). It is kept in the same table under this name, so no table changed; no application can be called this
+     * (an application's name is the key of its solution file).
+     */
+    static final String ORGANIZATION = "organization";
+
+    /** The month the financial year starts in, 1 (January) to 12 (December); January until the organization chooses. */
+    static final String FINANCIAL_YEAR_START = "financialYearStart";
+
+    private static final SolutionBundle.Setting FINANCIAL_YEAR = new SolutionBundle.Setting(FINANCIAL_YEAR_START,
+            "First month of the financial year",
+            "The month the financial year starts in, from 1 for January to 12 for December. A fill-in that is "
+                    + "started for a financial year copies this month and keeps it for good, so a change applies "
+                    + "to fill-ins started after it.",
+            SolutionBundle.Setting.Kind.MONTH, 1);
+
+    /** A declared setting with the bundle that declares it; no bundle for a setting of the organization itself. */
+    private record Declared(SolutionBundle bundle, SolutionBundle.Setting setting) {
     }
 
     // ---- what the platform asks ----
@@ -134,18 +150,24 @@ class ApplicationSettingService implements ApplicationSettings {
             for (SolutionBundle.Application application : bundle.applications()) {
                 List<ApplicationSettingView> views = new ArrayList<>();
                 for (SolutionBundle.Setting setting : bundle.settings()) {
-                    Optional<ApplicationSettingStore.Chosen> chosen = store.find(application.apiName(),
-                            setting.key());
-                    views.add(new ApplicationSettingView(setting.key(), setting.label(), setting.description(),
-                            setting.kind().name(), chosen.map(ApplicationSettingStore.Chosen::value)
-                                    .orElse(setting.defaultValue()), setting.defaultValue(),
-                            setting.kind().least(), setting.kind().most(), chosen.isPresent(),
-                            chosen.map(ApplicationSettingStore.Chosen::version).orElse(null)));
+                    views.add(settingView(application.apiName(), setting));
                 }
                 groups.add(new ApplicationSettingsGroupView(application.apiName(), application.label(), views));
             }
         }
+        // The organization's own settings come last, so the order of the applications is what it always was.
+        groups.add(new ApplicationSettingsGroupView(ORGANIZATION, "Organization",
+                List.of(settingView(ORGANIZATION, FINANCIAL_YEAR))));
         return new ApplicationSettingsView(groups);
+    }
+
+    private ApplicationSettingView settingView(String application, SolutionBundle.Setting setting) {
+        Optional<ApplicationSettingStore.Chosen> chosen = store.find(application, setting.key());
+        return new ApplicationSettingView(setting.key(), setting.label(), setting.description(),
+                setting.kind().name(), chosen.map(ApplicationSettingStore.Chosen::value)
+                        .orElse(setting.defaultValue()), setting.defaultValue(), setting.kind().least(),
+                setting.kind().most(), chosen.isPresent(),
+                chosen.map(ApplicationSettingStore.Chosen::version).orElse(null));
     }
 
     /**
@@ -155,6 +177,9 @@ class ApplicationSettingService implements ApplicationSettings {
      */
     private void checkOrder(Declared declared, String application, int value) {
         SolutionBundle.Setting mine = declared.setting();
+        if (declared.bundle() == null) {
+            return; // a setting of the organization itself has no other setting to stay above or below
+        }
         for (SolutionBundle.Setting other : declared.bundle().settings()) {
             if (other.key().equals(mine.below()) && value >= valueOf(application, other)) {
                 throw ApiException.validation("value", "This must be lower than \"" + other.label() + "\".");
@@ -175,6 +200,10 @@ class ApplicationSettingService implements ApplicationSettings {
         if (application == null || key == null) {
             return Optional.empty();
         }
+        if (ORGANIZATION.equals(application)) {
+            return FINANCIAL_YEAR.key().equals(key) ? Optional.of(new Declared(null, FINANCIAL_YEAR))
+                    : Optional.empty();
+        }
         for (SolutionBundle bundle : solutions.bundles()) {
             for (SolutionBundle.Application one : bundle.applications()) {
                 if (!one.apiName().equals(application)) {
@@ -182,7 +211,7 @@ class ApplicationSettingService implements ApplicationSettings {
                 }
                 for (SolutionBundle.Setting setting : bundle.settings()) {
                     if (setting.key().equals(key) && entitlements.enabled(bundle.feature())) {
-                        return Optional.of(new Declared(bundle, one, setting));
+                        return Optional.of(new Declared(bundle, setting));
                     }
                 }
             }

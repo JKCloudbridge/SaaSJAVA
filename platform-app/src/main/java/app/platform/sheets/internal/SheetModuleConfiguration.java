@@ -16,8 +16,8 @@ import tools.jackson.databind.JsonNode;
  * server enforces are one text.
  */
 @Configuration
-@EnableConfigurationProperties({SheetProperties.class, FormulaProperties.class, FillProperties.class,
-        FillArchiveProperties.class, ImportProperties.class, ExportProperties.class})
+@EnableConfigurationProperties({SheetProperties.class, FormulaProperties.class, LabelProperties.class,
+        FillProperties.class, FillArchiveProperties.class, ImportProperties.class, ExportProperties.class})
 class SheetModuleConfiguration {
 
     @Bean
@@ -27,8 +27,8 @@ class SheetModuleConfiguration {
 
     @Bean
     SheetGridValidator sheetGridValidator(SheetProperties properties, FormulaProperties formulas,
-            SheetSchemas schemas) {
-        return new SheetGridValidator(properties.limits(), schemas, formulas.limits());
+            LabelProperties labels, SheetSchemas schemas) {
+        return new SheetGridValidator(properties.limits(), schemas, formulas.limits(), labels.limits());
     }
 
     @Bean

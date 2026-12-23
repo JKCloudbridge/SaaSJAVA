@@ -158,7 +158,7 @@ export function TabsDialog({ editor, usedKeys, onOpen, onClose }: TabsDialogProp
                         refuse(
                           tabEditing.setInformation(one.key, event.target.checked),
                           event.target.checked
-                            ? `"${one.name}" is for information only. Saving is refused while it has input cells stated one by one, a score cell or a reportable column.`
+                            ? `"${one.name}" is for information only. Saving is refused while it has input cells stated one by one or a score cell.`
                             : `"${one.name}" is filled in again.`,
                         )
                       }

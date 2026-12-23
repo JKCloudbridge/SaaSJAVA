@@ -28,7 +28,7 @@ final class BlankGrids {
     static SheetGrid of(int dimension, RowsMode rowsMode) {
         List<Column> columns = new ArrayList<>();
         for (int i = 1; i <= STARTING_SIZE; i++) {
-            columns.add(new Column(identifier("c"), "Column " + i, ColumnType.TEXT, false, null, null, null, false));
+            columns.add(new Column(identifier("c"), "Column " + i, ColumnType.TEXT, false, null, null, null));
         }
         List<Line> rows = new ArrayList<>();
         if (dimension == 2) {

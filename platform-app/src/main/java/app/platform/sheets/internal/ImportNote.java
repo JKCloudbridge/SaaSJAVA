@@ -27,6 +27,22 @@ enum ImportNote {
     PIVOTS(true, "pivot table", "pivot tables", "left out"),
     COMMENT_PARTS(true, "worksheet with comments", "worksheets with comments", "read without the comments"),
     DEFINED_NAMES(true, "defined name", "defined names", "left out"),
+    LABELS_MADE(false, "defined name of one cell or of a column of a list", "defined names of one cell or of "
+            + "a column of a list", "made into labels of the draft (the Labels panel lists them)"),
+    NAMES_OF_LINES(true, "defined name of a row or of a column of a sheet that names its rows", "defined names "
+            + "of a row or of a column of a sheet that names its rows", "left out (a series needs its months or "
+            + "its names: label it from the sheet)"),
+    NAMES_OUTSIDE(true, "defined name of a cell outside the table", "defined names of cells outside the table",
+            "left out (only a cell of the table can be labelled)"),
+    NAMES_ON_TEXT(true, "defined name of a cell that holds fixed text", "defined names of cells that hold fixed "
+            + "text", "left out (a label points at a cell that is filled in or calculated)"),
+    NAMES_UNUSABLE(true, "defined name that cannot be a label's name", "defined names that cannot be a label's "
+            + "name", "left out (a label's name uses lower case letters, digits and underscores, starts with a "
+            + "letter and has at most 40 characters)"),
+    NAMES_TAKEN(true, "defined name that another label already has the name or the cell of", "defined names "
+            + "that another label already has the name or the cell of", "left out"),
+    NAMES_OVER_LIMIT(true, "defined name over the number of labels a template may have", "defined names over "
+            + "the number of labels a template may have", "left out"),
     EMBEDDED_FILES(true, "embedded file", "embedded files",
             "left out (a file inside a workbook is never kept)"),
     SHAPES(true, "drawing shape", "drawing shapes", "left out"),

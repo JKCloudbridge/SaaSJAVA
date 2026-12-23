@@ -28,7 +28,56 @@ final class SheetDocumentReader {
         for (JsonNode sheet : root.path("sheets")) {
             sheets.add(tab(sheet));
         }
-        return new SheetDocument(sheets);
+        return new SheetDocument(sheets, labels(root));
+    }
+
+    /** The labels and the sets of a document (L1, ADR-0306); none gives {@link SheetLabels#NONE}. */
+    private static SheetLabels labels(JsonNode root) {
+        List<SheetLabels.Label> labels = new ArrayList<>();
+        for (JsonNode node : root.path("labels")) {
+            labels.add(label(node));
+        }
+        List<SheetLabels.LabelSet> sets = new ArrayList<>();
+        for (JsonNode node : root.path("labelSets")) {
+            List<String> members = new ArrayList<>();
+            for (JsonNode member : node.path("members")) {
+                members.add(member.asString());
+            }
+            sets.add(new SheetLabels.LabelSet(node.path("id").asString(), node.path("name").asString(),
+                    node.path("display").asString(), members));
+        }
+        return labels.isEmpty() && sets.isEmpty() ? SheetLabels.NONE : new SheetLabels(labels, sets);
+    }
+
+    private static SheetLabels.Label label(JsonNode node) {
+        List<String> points = null;
+        if (node.has("points")) {
+            points = new ArrayList<>();
+            for (JsonNode point : node.path("points")) {
+                points.add(point.asString());
+            }
+        }
+        SheetLabels.Axis axis = null;
+        JsonNode axisNode = node.path("axis");
+        if (axisNode.isObject()) {
+            List<Integer> months = null;
+            if (axisNode.has("months")) {
+                months = new ArrayList<>();
+                for (JsonNode month : axisNode.path("months")) {
+                    months.add(month.asInt());
+                }
+            }
+            axis = new SheetLabels.Axis(SheetLabels.AxisType.of(axisNode.path("type").asString()).orElseThrow(),
+                    months, axisNode.has("names") ? axisNode.path("names").asString() : null);
+        }
+        JsonNode target = node.path("target");
+        String targetLine = !target.isObject() ? null
+                : target.has("row") ? target.path("row").asString() : target.path("column").asString();
+        return new SheetLabels.Label(node.path("id").asString(), node.path("name").asString(),
+                node.path("display").asString(), SheetLabels.Kind.of(node.path("kind").asString()).orElseThrow(),
+                node.path("sheet").asString(), node.has("row") ? node.path("row").asString() : null,
+                node.has("column") ? node.path("column").asString() : null, points, axis, targetLine,
+                node.has("continues") ? node.path("continues").asString() : null);
     }
 
     private static Tab tab(JsonNode node) {

@@ -64,7 +64,12 @@ export function focusTab(doc: GridDoc, key: string): GridDoc {
   if (!target) {
     return doc;
   }
-  const focused = fromApi({ formatVersion: 2, sheets: [target, ...wire.filter((one) => one !== target)] });
+  const focused = fromApi({
+    formatVersion: 2,
+    sheets: [target, ...wire.filter((one) => one !== target)],
+    labels: doc.sheet.labels,
+    labelSets: doc.sheet.labelSets,
+  });
   // fromApi saw the sheets in the order they were given here, which put the target first: the document's order is the one
   // the sheets had before.
   return { ...focused, sheet: { ...focused.sheet, order: wire.map((one) => String(one.key)) } };

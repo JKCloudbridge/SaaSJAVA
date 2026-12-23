@@ -5,7 +5,9 @@ import { TextStyleControls } from "./TextStyleControls";
 import { useMemo, useState } from "react";
 import { canStateInputs, kindWords, KIND_WORDS, readInput } from "@/lib/sheets/inputs";
 import type { FontSize } from "@/lib/sheets/types";
+import { markedCells } from "@/lib/sheets/labels";
 import { FormulaBar } from "./FormulaBar";
+import { LabelDialog } from "./LabelDialog";
 import { InputCellDialog } from "./InputCellDialog";
 import { answerMaps } from "@/lib/sheets/look/sheetLook";
 import { SheetGrid } from "./SheetGrid";
@@ -55,6 +57,9 @@ export function GridView({ editor, readOnly, readOnlyReason, label, footer, serv
   // Whether the kind of a cell can be chosen here (SH5.1): a sheet in the new format that names its rows.
   const stateInputs = canStateInputs(doc);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  // The cell a label is being made for (L1): the secondary click, the context-menu key or the Label… button.
+  const [labelFor, setLabelFor] = useState<{ row: string; column: string } | null>(null);
+  const marks = useMemo(() => markedCells(doc), [doc]);
 
   return (
     <div className="sheet-view" data-testid="grid-view">
@@ -129,6 +134,15 @@ export function GridView({ editor, readOnly, readOnlyReason, label, footer, serv
               {kindWords(doc, focusRow.id, focusColumn.id)}
             </span>
           ) : null}
+          <button
+            type="button"
+            className="button button-secondary"
+            aria-haspopup="dialog"
+            disabled={!focusRow || !focusColumn || focusRow.zone === "blank"}
+            onClick={() => focusRow && focusColumn && setLabelFor({ row: focusRow.id, column: focusColumn.id })}
+          >
+            Label…
+          </button>
           <span className="sheet-toolbar-gap" aria-hidden="true" />
           <button type="button" className="button button-secondary" onClick={editor.undo} disabled={!editor.canUndo}>
             Undo
@@ -169,6 +183,9 @@ export function GridView({ editor, readOnly, readOnlyReason, label, footer, serv
           onClose={() => setSettingsOpen(false)}
         />
       ) : null}
+      {labelFor && !readOnly ? (
+        <LabelDialog editor={editor} rowId={labelFor.row} columnId={labelFor.column} onClose={() => setLabelFor(null)} />
+      ) : null}
       <SheetGrid
         editor={editor}
         readOnly={readOnly}
@@ -176,6 +193,8 @@ export function GridView({ editor, readOnly, readOnlyReason, label, footer, serv
         footer={footer}
         formulaAnswers={formulaAnswers}
         formulaKinds={maps.kinds}
+        cellMarks={marks}
+        onCellContext={readOnly ? undefined : (row, column) => setLabelFor({ row, column })}
         onResizeColumn={readOnly ? undefined : (id, width) => editor.updateColumn(id, { width })}
         onResizeRow={readOnly ? undefined : (id, height) => editor.updateRow(id, { height })}
       />

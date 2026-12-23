@@ -143,3 +143,7 @@ The decision to keep format version 2 only, taken before production, is carried 
 ## Built in SH7 (2026-12-22, Functional track, sheet engine, several sheets)
 
 The "one sheet for now" of this record is lifted by [ADR-0264](0264-several-sheets-in-one-template-one-fill-in-over-all-of-them-and-formulas-across-them.md): a template holds up to eight sheets (`platform.sheets.limits.max-sheets`, default 8), each with a permanent key, its own freeze and page set-up and, kept per key in the child table `sheet_version_tab` (V100), its own shape. The order of the sheets is still part of the hash and a one-sheet document is byte for byte what it was (`SheetFormatTwoGoldenTest`, unchanged). A fill-in holds one entry for each sheet that takes a fill-in. The browser adapter still keeps the sheets after the first in `otherSheets`, and now also remembers their order (`sheet.order`) so that the sheet the editor works on can be any of them.
+
+## Note (L1, ADR-0306)
+
+Format version 2 gained two optional parts of the whole document, `labels` and `labelSets` (the measure set of the template), purely additive: a document with none has the same canonical text and hash, and the golden file did not change. The column flag `reportable` was removed from the format (a list-column label replaces it); a stored draft that still states it is refused as a shape problem when saved again.

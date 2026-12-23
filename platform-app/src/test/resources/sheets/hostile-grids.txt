@@ -67,7 +67,6 @@ shape	merge	{"merges":[{"from":"r1","to":"r1:c2"}]}	a merge end that is not a ce
 shape	merge	{"merges":[{"from":"r1:c1"}]}	a merge without an end
 @@ ---- limits that are settings ----
 too_many_columns	gen	columns-101	one column over the limit
-too_many_reportable	gen	reportable-21	one reportable column over the limit
 too_many_rows	gen	rows-501	one row over the limit
 too_many_header_rows	gen	headers-11	one header row over the limit
 too_many_merges	gen	merges-2001	one merged area over the limit
@@ -203,8 +202,6 @@ duplicate_sheet_key	gen	same-key	two sheets with the same key (validator that al
 duplicate_sheet_title	gen	same-title	two sheets whose titles differ only in capital letters (a workbook takes them for one)
 score_twice	gen	two-scores	two sheets that both mark a score cell (a template has one score)
 score_info_sheet	merge	{"fillable":false,"score":"r1:c1"}	a score marked on an information sheet
-reportable_info_sheet	merge	{"fillable":false,"columns":[{"id":"c1","label":"HOSTILEMARK","type":"text","reportable":true},{"id":"c2","label":"Amount","type":"number"}]}	a reportable column on an information sheet (ED1)
-too_many_reportable	gen	reportable-across-tabs	22 reportable columns spread over two sheets (the limit is for the whole template)
 @@ ---- conditional colours (SH1B, ADR-0255) ----
 condition_unknown_cell	merge	{"conditions":[{"from":"r1:cZ","to":"r1:c2","operator":"GT","value":"1","fill":"#ff0000"}]}	a conditional colour that starts in a column that does not exist
 condition_unknown_cell	merge	{"conditions":[{"from":"r1:c1","to":"r9:c2","operator":"GT","value":"1","fill":"#ff0000"}]}	a conditional colour that ends in a row that does not exist
@@ -264,3 +261,66 @@ input_prompt	merge	{"inputs":{"r1:c1":{"type":"number","prompt":"Asked?"}}}	a pr
 input_prompt	merge	{"inputs":{"r1:c1":{"type":"attachment","prompt":"  "}}}	a prompt of spaces only on an attachment cell
 unsafe_text	merge	{"inputs":{"r1:c1":{"type":"attachment","prompt":"<b>HOSTILEMARK"}}}	markup in the prompt of an attachment cell
 input_preset	merge	{"cells":{"r1:c1":{"value":"Attach it","kind":"input"}},"inputs":{"r1:c1":{"type":"attachment","prompt":"Attach it"}}}	an attachment cell with a prompt that also holds text of its own
+@@ ---- labels (L1, ADR-0306) ----
+@@ Kind "labels": the payload is a merge patch applied to the WHOLE document of LabelDocs.base() (three sheets,
+@@ no label: main names its rows r1 to r3 and has columns c1 to c4, with a fixed text at r2:c1 and an attachment cell at
+@@ r3:c1; t2 is filled by the filler; info is an information sheet). A line sets the parts "labels" and "labelSets".
+shape	labels	{"labels":[{"id":"lbl00001","name":"Bad Name","display":"Shown Bad Name","kind":"cell","sheet":"main","row":"r1","column":"c2"}]}	a label name with a capital letter and a space
+shape	labels	{"labels":[{"id":"lbl00001","name":"1starts_with_digit","display":"Shown 1starts_with_digit","kind":"cell","sheet":"main","row":"r1","column":"c2"}]}	a label name that starts with a digit
+shape	labels	{"labels":[{"id":"short","name":"one","display":"Shown one","kind":"cell","sheet":"main","row":"r1","column":"c2"}]}	a label identifier of five characters
+shape	labels	{"labels":[{"id":"lbl00001","name":"one","display":"Shown one","kind":"cell","sheet":"main","row":"r1","column":"c2","HOSTILEMARK":1}]}	a part of a label that does not exist
+shape	labels	{"labels":[{"id":"lbl00001","name":"one","display":"Shown one","kind":"HOSTILEMARK","sheet":"main","row":"r1","column":"c2"}]}	a label kind that does not exist
+shape	labels	{"labels":[{"id":"lbl00001","name":"one","display":"","kind":"cell","sheet":"main","row":"r1","column":"c2"}]}	an empty text to show
+shape	labels	{"labels":[{"id":"lbl00002","name":"two","display":"Shown two","kind":"series","sheet":"main","row":"r2","points":["c2","c3","c4"],"axis":{"type":"HOSTILEMARK"}}]}	an axis that is neither a period nor a dimension
+shape	labels	{"labels":[{"id":"lbl00002","name":"two","display":"Shown two","kind":"series","sheet":"main","row":"r2","points":["c2"],"axis":{"type":"period","months":[13]}}]}	a month of the period that is 13
+shape	labels	{"labels":[{"id":"lbl00002","name":"two","display":"Shown two","kind":"series","sheet":"main","row":"r2","points":["c2"],"axis":{"type":"period","months":[0]}}]}	a month of the period that is 0
+shape	labels	{"labels":[{"id":"lbl00002","name":"two","display":"Shown two","kind":"series","sheet":"main","row":"r2","points":["c2","c3","c4"],"axis":{"type":"period","months":[1,2,3]},"target":{"row":"r3","column":"c1"}}]}	a target with both a row and a column
+shape	labels	{"labelSets":[{"id":"set00001","name":"Bad","display":"A","members":[]}]}	a set name with a capital letter
+shape	labels	{"labels":"HOSTILEMARK"}	a text where the list of labels belongs
+duplicate_label_id	labels	{"labels":[{"id":"lbl00001","name":"one","display":"Shown one","kind":"cell","sheet":"main","row":"r1","column":"c2"},{"id":"lbl00001","name":"two","display":"Shown two","kind":"cell","sheet":"main","row":"r1","column":"c3"}]}	two labels with one identifier
+duplicate_label_name	labels	{"labels":[{"id":"lbl00001","name":"one","display":"Shown one","kind":"cell","sheet":"main","row":"r1","column":"c2"},{"id":"lbl00002","name":"one","display":"Shown one","kind":"cell","sheet":"main","row":"r1","column":"c3"}]}	two labels with one name
+duplicate_label_set_id	labels	{"labels":[{"id":"lbl00001","name":"one","display":"Shown one","kind":"cell","sheet":"main","row":"r1","column":"c2"}],"labelSets":[{"id":"set00001","name":"a","display":"A","members":[]},{"id":"set00001","name":"b","display":"B","members":[]}]}	two sets with one identifier
+duplicate_label_set_name	labels	{"labels":[{"id":"lbl00001","name":"one","display":"Shown one","kind":"cell","sheet":"main","row":"r1","column":"c2"}],"labelSets":[{"id":"set00001","name":"a","display":"A","members":[]},{"id":"set00002","name":"a","display":"B","members":[]}]}	two sets with one name
+unsafe_text	labels	{"labels":[{"id":"lbl00001","name":"one","display":"HOSTILEMARK <script>alert('x')</script>","kind":"cell","sheet":"main","row":"r1","column":"c2"}]}	markup in the text a label shows
+unsafe_text	labels	{"labels":[{"id":"lbl00001","name":"one","display":"Shown one","kind":"cell","sheet":"main","row":"r1","column":"c2"}],"labelSets":[{"id":"set00001","name":"a","display":"<img src=x onerror=HOSTILEMARK>","members":[]}]}	markup in the text a set shows
+label_display_blank	labels	{"labels":[{"id":"lbl00001","name":"one","display":"   ","kind":"cell","sheet":"main","row":"r1","column":"c2"}]}	a text to show that is only spaces
+label_display_too_long	gen	display-201	a text to show of 201 characters
+too_many_labels	gen	labels-301	one label over the limit
+too_many_label_sets	gen	sets-21	one set over the limit
+too_many_set_members	gen	members-301	one member over the limit of a set
+label_unknown_sheet	labels	{"labels":[{"id":"lbl00001","name":"one","display":"Shown one","kind":"cell","sheet":"nosuchtab","row":"r1","column":"c2"}]}	a label that points into a sheet that does not exist
+label_info_sheet	labels	{"labels":[{"id":"lbl00001","name":"one","display":"Shown one","kind":"cell","sheet":"info","row":"r1","column":"i1"}]}	a label that points into an information sheet
+label_shape	labels	{"labels":[{"id":"lbl00001","name":"one","display":"Shown one","kind":"cell","sheet":"main","row":"r1","column":"c2","points":["c3"]}]}	a cell label that also states points
+label_shape	labels	{"labels":[{"id":"lbl00002","name":"two","display":"Shown two","kind":"series","sheet":"main","row":"r2","points":["c2","c3","c4"],"axis":{"type":"period","months":[1,2,3]},"column":"c1"}]}	a series that states both a row and a column
+label_shape	labels	{"labels":[{"id":"lbl00002","name":"two","display":"Shown two","kind":"series","sheet":"main","row":"r2","points":["c2","c3","c4"]}]}	a series with no axis
+label_shape	labels	{"labels":[{"id":"lbl00001","name":"one","display":"Shown one","kind":"cell","sheet":"main","column":"c2"}]}	a cell label with no row
+label_shape	labels	{"labels":[{"id":"lbl00004","name":"amounts","display":"Shown amounts","kind":"list","sheet":"t2","column":"l1","row":"r1"}]}	a list label that states a row
+label_no_rows	labels	{"labels":[{"id":"lbl00001","name":"one","display":"Shown one","kind":"cell","sheet":"t2","row":"r1","column":"l1"}]}	a cell label on a sheet where the filler adds all the rows
+label_unknown_row	labels	{"labels":[{"id":"lbl00001","name":"one","display":"Shown one","kind":"cell","sheet":"main","row":"nosuchrow","column":"c2"}]}	a cell label on a row that does not exist
+label_unknown_row	labels	{"labels":[{"id":"lbl00002","name":"two","display":"Shown two","kind":"series","sheet":"main","row":"nosuchrow","points":["c2","c3","c4"],"axis":{"type":"period","months":[1,2,3]}}]}	a series along a row that does not exist
+label_header_row	labels	{"labels":[{"id":"lbl00001","name":"one","display":"Shown one","kind":"cell","sheet":"main","row":"h1","column":"c2"}]}	a cell label on a header row
+label_unknown_column	labels	{"labels":[{"id":"lbl00001","name":"one","display":"Shown one","kind":"cell","sheet":"main","row":"r1","column":"nosuchcol"}]}	a cell label on a column that does not exist
+label_unknown_column	labels	{"labels":[{"id":"lbl00004","name":"amounts","display":"Shown amounts","kind":"list","sheet":"t2","column":"nosuchcol"}]}	a list label on a column that does not exist
+label_list_fixed	labels	{"labels":[{"id":"lbl00004","name":"amounts","display":"Shown amounts","kind":"list","sheet":"main","column":"c2"}]}	a list label on a sheet where the filler adds no rows
+label_cell_fixed	labels	{"labels":[{"id":"lbl00001","name":"one","display":"Shown one","kind":"cell","sheet":"main","row":"r2","column":"c1"}]}	a cell label on a cell that holds a fixed text
+label_cell_attachment	labels	{"labels":[{"id":"lbl00001","name":"one","display":"Shown one","kind":"cell","sheet":"main","row":"r3","column":"c1"}]}	a cell label on a cell that takes files
+label_points	labels	{"labels":[{"id":"lbl00002","name":"two","display":"Shown two","kind":"series","sheet":"main","row":"r2","points":["c2","c2"],"axis":{"type":"period","months":[1,2]}}]}	a series whose points repeat a column
+label_points	labels	{"labels":[{"id":"lbl00002","name":"two","display":"Shown two","kind":"series","sheet":"main","row":"r2","points":["c2","nosuchcol"],"axis":{"type":"period","months":[1,2]}}]}	a series with a point that is not a column
+label_target	labels	{"labels":[{"id":"lbl00002","name":"two","display":"Shown two","kind":"series","sheet":"main","row":"r2","points":["c2","c3","c4"],"axis":{"type":"period","months":[1,2,3]},"target":{"row":"r2"}}]}	a series that is its own target
+label_target	labels	{"labels":[{"id":"lbl00002","name":"two","display":"Shown two","kind":"series","sheet":"main","row":"r2","points":["c2","c3","c4"],"axis":{"type":"period","months":[1,2,3]},"target":{"row":"nosuchrow"}}]}	a series whose target row does not exist
+label_axis	labels	{"labels":[{"id":"lbl00002","name":"two","display":"Shown two","kind":"series","sheet":"main","row":"r2","points":["c2","c3","c4"],"axis":{"type":"period","months":[1,2,3],"names":"h1"}}]}	a period axis that also names its points
+label_axis	labels	{"labels":[{"id":"lbl00002","name":"two","display":"Shown two","kind":"series","sheet":"main","row":"r2","points":["c2","c3","c4"],"axis":{"type":"dimension"}}]}	a dimension axis that names nothing
+label_axis	labels	{"labels":[{"id":"lbl00002","name":"two","display":"Shown two","kind":"series","sheet":"main","row":"r2","points":["c2","c3","c4"],"axis":{"type":"dimension","names":"nosuchrow"}}]}	a dimension axis named by a row that does not exist
+label_axis	labels	{"labels":[{"id":"lbl00002","name":"two","display":"Shown two","kind":"series","sheet":"main","row":"r2","points":["c2","c3","c4"],"axis":{"type":"dimension","names":"h1","months":[1,2,3]}}]}	a dimension axis that also gives months
+label_months	labels	{"labels":[{"id":"lbl00002","name":"two","display":"Shown two","kind":"series","sheet":"main","row":"r2","points":["c2","c3","c4"],"axis":{"type":"period","months":[1,2]}}]}	two months for three points
+label_months	labels	{"labels":[{"id":"lbl00002","name":"two","display":"Shown two","kind":"series","sheet":"main","row":"r2","points":["c2","c3","c4"],"axis":{"type":"period","months":[1,2,2]}}]}	a month used by two points
+label_continues_present	labels	{"labels":[{"id":"lbl00001","name":"one","display":"Shown one","kind":"cell","sheet":"main","row":"r1","column":"c2","continues":"lbl00001"}]}	a label that continues itself
+label_continues_present	labels	{"labels":[{"id":"lbl00001","name":"one","display":"Shown one","kind":"cell","sheet":"main","row":"r1","column":"c2"},{"id":"lbl00002","name":"two","display":"Shown two","kind":"cell","sheet":"main","row":"r1","column":"c3","continues":"lbl00001"}]}	a label that continues one that is still in the template
+label_continues_twice	labels	{"labels":[{"id":"lbl00001","name":"one","display":"Shown one","kind":"cell","sheet":"main","row":"r1","column":"c2","continues":"lbl0old01"},{"id":"lbl00002","name":"two","display":"Shown two","kind":"cell","sheet":"main","row":"r1","column":"c3","continues":"lbl0old01"}]}	two labels that continue the same earlier label
+label_overlap	labels	{"labels":[{"id":"lbl00001","name":"one","display":"Shown one","kind":"cell","sheet":"main","row":"r1","column":"c2"},{"id":"lbl00002","name":"two","display":"Shown two","kind":"cell","sheet":"main","row":"r1","column":"c2"}]}	two cell labels on one cell
+label_overlap	labels	{"labels":[{"id":"lbl00002","name":"two","display":"Shown two","kind":"series","sheet":"main","row":"r2","points":["c2","c3","c4"],"axis":{"type":"period","months":[1,2,3]}},{"id":"lbl00001","name":"one","display":"Shown one","kind":"cell","sheet":"main","row":"r2","column":"c3"}]}	a cell label inside a series
+label_overlap	labels	{"labels":[{"id":"lbl00002","name":"two","display":"Shown two","kind":"series","sheet":"main","row":"r2","points":["c2","c3","c4"],"axis":{"type":"period","months":[1,2,3]},"target":{"row":"r3"}},{"id":"lbl00001","name":"one","display":"Shown one","kind":"cell","sheet":"main","row":"r3","column":"c4"}]}	a cell label on the target of a series
+label_overlap	labels	{"labels":[{"id":"lbl00002","name":"two","display":"Shown two","kind":"series","sheet":"main","row":"r2","points":["c2","c3","c4"],"axis":{"type":"period","months":[1,2,3]}},{"id":"lbl00003","name":"three","display":"Shown three","kind":"series","sheet":"main","row":"r2","points":["c4","c3"],"axis":{"type":"dimension","names":"h1"}}]}	two series that share a cell
+label_set_unknown_member	labels	{"labels":[{"id":"lbl00001","name":"one","display":"Shown one","kind":"cell","sheet":"main","row":"r1","column":"c2"}],"labelSets":[{"id":"set00001","name":"a","display":"A","members":["lbl0gone01"]}]}	a set that names a label that does not exist
+label_set_duplicate_member	labels	{"labels":[{"id":"lbl00001","name":"one","display":"Shown one","kind":"cell","sheet":"main","row":"r1","column":"c2"}],"labelSets":[{"id":"set00001","name":"a","display":"A","members":["lbl00001","lbl00001"]}]}	a set that names a label twice
+shape	merge	{"columns":[{"id":"c1","label":"A","type":"text","reportable":true}]}	the flag that made a column reportable before labels (L1), which the format no longer has

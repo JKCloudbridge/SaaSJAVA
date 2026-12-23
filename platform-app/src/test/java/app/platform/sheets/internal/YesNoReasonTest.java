@@ -1,5 +1,6 @@
 package app.platform.sheets.internal;
 
+import app.platform.sheets.FillContext;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import app.platform.sheets.internal.SheetDocument.Tab;
@@ -21,7 +22,7 @@ class YesNoReasonTest {
     private static final FillValidator VALIDATOR = FillFormatThreeTest.VALIDATOR;
 
     /**
-     * A sheet naming r1 to r3 with a yes/no column c1 (reportable) and a text column c2 (reportable): r1:c1 is a
+     * A sheet naming r1 to r3 with a yes/no column c1 and a text column c2: r1:c1 is a
      * required Yes/No cell with a reason, r2:c2 a Yes/No cell with a reason in a text column, and r3:c1 holds a
      * formula that reads the answer of r1:c1.
      */
@@ -30,9 +31,7 @@ class YesNoReasonTest {
         Map<String, Object> document = FormulaDocs.named();
         Map<String, Object> sheet = TwoDocs.sheet(document);
         Map<String, Object> yes = GridDocs.column("c1", "Represented", "boolean");
-        yes.put("reportable", true);
         Map<String, Object> text = GridDocs.column("c2", "Notes", "text");
-        text.put("reportable", true);
         sheet.put("columns", new ArrayList<>(List.of(yes, text)));
         sheet.put("inputs", GridDocs.map(
                 "r1:c1", GridDocs.map("type", "boolean_reason", "required", true, "prompt", PROMPT),
@@ -135,15 +134,22 @@ class YesNoReasonTest {
 
     @Test
     void theReportKeepsTheAnswerInAYesNoColumnAndNeverTheReason() {
-        FillStructures structure = structure();
+        SheetLabels labels = new SheetLabels(List.of(
+                new SheetLabels.Label("lbl00001", "represented", "Represented", SheetLabels.Kind.CELL, "main", "r1",
+                        "c1", null, null, null, null),
+                new SheetLabels.Label("lbl00002", "noted", "Noted", SheetLabels.Kind.CELL, "main", "r2", "c2", null,
+                        null, null, null)), List.of());
+        FillStructures structure = new FillStructures(new SheetDocument(
+                List.of(FormulaDocs.accepted(sheet())), labels));
         FillCells doc = check(row("r1", "\"c1\":{\"answer\":true,\"reason\":\"" + REASON + "\"}") + ","
                 + row("r2", "\"c2\":{\"answer\":false,\"reason\":\"" + REASON + "\"}")).checked().cells();
 
-        List<FillValues.Value> values = FillValues.of(structure.fillable().get(0).grid(), doc.tabs().get(0));
+        List<FillValues.Value> values = FillValues.of(structure, doc, null, FillContext.NONE);
 
-        assertThat(values).hasSize(1);
-        assertThat(values.get(0).kind()).isEqualTo(FillValues.Kind.BOOLEAN);
-        assertThat(values.get(0).flag()).isTrue();
+        // an answer is a value, a no included; the reason is free text and is never kept
+        assertThat(values).hasSize(2);
+        assertThat(values).extracting(FillValues.Value::kind).containsOnly(FillValues.Kind.BOOLEAN);
+        assertThat(values).extracting(FillValues.Value::flag).containsExactly(true, false);
         assertThat(values).extracting(FillValues.Value::text).containsOnlyNulls();
     }
 

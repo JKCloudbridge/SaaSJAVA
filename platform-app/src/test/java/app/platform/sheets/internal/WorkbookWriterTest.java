@@ -59,7 +59,7 @@ class WorkbookWriterTest {
     private final WorkbookWriter writer = new WorkbookWriter(ExportProperties.standard());
 
     private static Column column(String id, String label, Integer width) {
-        return new Column(id, label, ColumnType.TEXT, false, null, null, width, false);
+        return new Column(id, label, ColumnType.TEXT, false, null, null, width);
     }
 
     private static SheetGrid grid(int dimension, List<Column> columns, List<Line> headers, List<Line> rows,

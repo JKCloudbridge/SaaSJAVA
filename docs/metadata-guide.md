@@ -1607,3 +1607,17 @@ Decision: ADR-0305. On the Sheet tab of a draft you may change, press **Tabs**. 
 - **Remove.** **Remove** asks first and says what is lost. It is refused for the last sheet, for a sheet that holds the score cell, for a sheet with a reportable column and for a sheet that a formula of another sheet reads (change that formula first). A removed sheet stays in the revisions that already have it, and **a sheet an earlier revision left out cannot come back**: add a new one instead.
 - **Frozen panes.** For the open sheet: how many rows (header rows first) and columns stay in view while the rest scrolls.
 - Everything in the window is part of the draft: it is kept when you press **Save**. The cell look, the print set-up and the conditional colours of a sheet come from an upload and are kept as they were; an author cannot set them yet.
+
+## 58. Labels, the template context and the Action plan rule (L1)
+
+*For an author and an administrator; decision ADR-0306.*
+
+1. **A label** names a cell, a row or a column that a report will read. Right click a cell (or press the context-menu key, or use Label…) in the Sheet tab of a draft. A label has a name (lower case letters, digits and underscores), a text people read and a permanent identifier; renaming changes the first two only. **Labels** lists them, lets you rename, delete, say that one continues a label of the Revision in use, and group labels in sets. **Label all rows** proposes one label for each named row (nothing is added until you confirm).
+2. **The server judges the draft on save**, with the label named by identifier; one label for a cell; a series needs months or names.
+3. **The context** (Details tab): what identifies a fill-in (nothing or a plant) and its period (none, a month, a financial year). The application gives the default (Management Core: plant and month). Once the first fill-in exists it cannot change.
+4. **The financial year** starts in the month set under Setup, Application settings, Organization (default January). A fill-in copies it when it starts. A year is written `FY2026` after the calendar year it starts in and read `2026-27`.
+5. **Where a plant is chosen** in an application that does not publish to plants: the locations of your departments; every location if you may publish to any location or set the organization up.
+6. **Reporting details** (Details tab): unit, how to total, which way is better, a target label and two thresholds, for each label of the Revision in use. They are not part of the Revision, so they change without an approval.
+7. **The Action plan rule** (Details tab): "when a fill-in is approved and its score is below the limit, an Action plan is needed": the score is a cell label (or the sheet's score), the limit your own or the application's. A template that never chose keeps the score marker and the application's limit. Off writes no score and no result.
+8. **Upload:** a defined name that points at one empty or calculated cell, or at a whole column of a sheet where the filler adds rows, becomes a label; the report counts the rest by reason.
+9. **Limits:** 300 labels, 20 sets, 300 members of a set, 20,000 values for a fill-in (`platform.sheets.labels.*`).

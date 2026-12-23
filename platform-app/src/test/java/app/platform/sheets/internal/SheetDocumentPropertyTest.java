@@ -89,4 +89,34 @@ class SheetDocumentPropertyTest {
         assertThat(changed.problems()).isEmpty();
         assertThat(changed.checked().hash()).isNotEqualTo(first.checked().hash());
     }
+
+    /**
+     * Labels (L1, ADR-0306) are one more optional part, so they follow the rule of the others: the same labels have
+     * the same text and the same hash whatever order their keys, the labels, the members of a set and the points of a
+     * period series arrive in, and the canonical text is a fixed point.
+     */
+    @Property(tries = 60)
+    void theHashOfLabelsDoesNotDependOnTheOrderTheyArriveIn(@ForAll @LongRange(min = 1, max = 1_000_000) long seed) {
+        SheetGridValidator.Result first = VALIDATOR.check(GridDocs.bytes(LabelDocs.valid()));
+        assertThat(first.problems()).isEmpty();
+
+        Random random = new Random(seed);
+        Map<String, Object> document = LabelDocs.valid();
+        java.util.Collections.shuffle(LabelDocs.labels(document), random);
+        java.util.Collections.shuffle(LabelDocs.sets(document), random);
+        for (Map<String, Object> set : LabelDocs.sets(document)) {
+            @SuppressWarnings("unchecked") // built by LabelDocs
+            java.util.List<Object> members = (java.util.List<Object>) set.get("members");
+            java.util.Collections.shuffle(members, random);
+        }
+        Object shuffled = GridDocs.shuffled(document, random);
+
+        SheetGridValidator.Result other = VALIDATOR.check(GridDocs.bytes(shuffled));
+
+        assertThat(other.problems()).isEmpty();
+        assertThat(other.checked().canonical()).isEqualTo(first.checked().canonical());
+        assertThat(other.checked().hash()).isEqualTo(first.checked().hash());
+        SheetGridValidator.Result again = VALIDATOR.check(other.checked().canonical().getBytes(StandardCharsets.UTF_8));
+        assertThat(again.checked().canonical()).isEqualTo(first.checked().canonical());
+    }
 }

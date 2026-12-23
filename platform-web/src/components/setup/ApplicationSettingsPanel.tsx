@@ -72,7 +72,8 @@ function SettingForm({ application, setting, onChanged }: {
   const [value, setValue] = useState(String(setting.value));
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | undefined>();
-  const unit = setting.kind === "PERCENT" ? " (percent)" : setting.kind === "DAYS" ? " (days)" : "";
+  const units: Record<string, string> = { PERCENT: " (percent)", DAYS: " (days)", MONTH: " (month, 1 to 12)" };
+  const unit = units[setting.kind] ?? "";
   const run = async (work: () => Promise<string | undefined>) => {
     setBusy(true);
     setProblem(undefined);
@@ -93,6 +94,7 @@ function SettingForm({ application, setting, onChanged }: {
       setProblem(problemText(result.error, result.response));
       return undefined;
     }
+    if (setting.kind === "MONTH") return "The setting was saved. It applies to fill-ins started from now on.";
     return setting.kind === "DAYS" ? "The setting was saved. It applies at once." : "The setting was saved. It applies to reviews that end from now on.";
   });
   const reset = () => run(async () => {

@@ -110,6 +110,16 @@ export interface SheetGridProps {
   paper?: boolean;
   /** Puts the focus on the grid when it is first drawn, so the keys work at once (the View page). */
   autoFocus?: boolean;
+  /**
+   * The cells that carry a label (L1, ADR-0306), by cell key, with the display names of their labels: a small marker is
+   * drawn on each, and the names are read to a screen reader and shown on hover.
+   */
+  cellMarks?: ReadonlyMap<string, readonly string[]>;
+  /**
+   * Called for the secondary click on a cell, or the context-menu key on the cell that has the focus (the author's grid
+   * only): the cell is selected first. The grid opens no menu of its own; the caller opens what it offers there.
+   */
+  onCellContext?: (rowId: string, columnId: string) => void;
 }
 
 /** The kinds an answer may have; anything else is shown as text. */
@@ -153,6 +163,8 @@ export function SheetGrid({
   openCell,
   paper = false,
   autoFocus = false,
+  cellMarks,
+  onCellContext,
 }: SheetGridProps) {
   const { doc, rows, selection, rect } = editor;
   const gridId = useId();
@@ -522,6 +534,23 @@ export function SheetGrid({
     return element ? { r: Number(element.dataset.r), c: Number(element.dataset.c) } : null;
   };
 
+  // The secondary click, or the context-menu key, on a cell of the sheet (L1): the cell is selected, then the caller acts.
+  const onContextMenu = (event: MouseEvent<HTMLDivElement>) => {
+    const element = (event.target as HTMLElement).closest<HTMLElement>("[data-r]");
+    const r = element ? Number(element.dataset.r) : selection.fr;
+    const c = element ? Number(element.dataset.c) : selection.fc;
+    const row = rows[r];
+    const column = doc.columns[c];
+    if (!row || !column || row.zone === "blank") {
+      return;
+    }
+    event.preventDefault();
+    if (r < rect.r0 || r > rect.r1 || c < rect.c0 || c > rect.c1) {
+      editor.select({ ar: r, ac: c, fr: r, fc: c });
+    }
+    onCellContext?.(row.id, column.id);
+  };
+
   const onMouseDown = (event: MouseEvent<HTMLDivElement>) => {
     const at = positionOf(event);
     if (!at) {
@@ -650,6 +679,7 @@ export function SheetGrid({
           list={list}
           words={words}
           clip={clip && row.zone !== "blank"}
+          mark={cellMarks?.get(key)?.join(", ")}
         />
       );
     }
@@ -807,6 +837,7 @@ export function SheetGrid({
         onPaste={onPaste}
         onCopy={onCopy}
         onMouseDown={onMouseDown}
+        onContextMenu={onCellContext ? onContextMenu : undefined}
         onMouseOver={onMouseOver}
         onPointerUp={onPointerUp}
         onClick={onClick}
@@ -1008,6 +1039,8 @@ interface CellViewProps {
   words: string | null;
   /** An attachment cell (SH5.1): a paperclip before the count, and one click opens the cell's popup. */
   clip: boolean;
+  /** The display names of the labels this cell carries (L1), or nothing. */
+  mark?: string;
 }
 
 /**
@@ -1038,6 +1071,8 @@ const CellView = memo(function CellView(p: CellViewProps) {
       {p.list ? <span className="sheet-list-mark" aria-hidden="true">{"\u25BE"}</span> : null}
       {p.list ? <span className="visually-hidden"> ({p.list})</span> : null}
       {p.words ? <span className="visually-hidden"> ({p.words})</span> : null}
+      {p.mark ? <span className="sheet-label-mark" aria-hidden="true" title={`Label: ${p.mark}`} /> : null}
+      {p.mark ? <span className="visually-hidden"> (label: {p.mark})</span> : null}
     </div>
   );
 });

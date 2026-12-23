@@ -1,5 +1,6 @@
 package app.platform.sheets.internal;
 
+import app.platform.sheets.FillContext;
 import app.platform.sheets.internal.FillValues.Kind;
 import app.platform.sheets.internal.FillValues.Value;
 import app.platform.tenant.TenantContexts;
@@ -10,7 +11,8 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
 /**
- * The values of the reportable columns of fill-ins (FF2, ADR-0193): the only class that names the table. Every
+ * The values of the labels of fill-ins (L1, ADR-0306; the reportable columns of FF2, ADR-0193, before): the only class
+ * that names the table. Every
  * statement is made of fixed fragments chosen by the kind of the column and the shape of the condition, with the
  * organization, the sheet, the column and every value as parameters; no text of a person is ever part of a statement.
  * The kind is written into the statement as a literal because the indexes are partial on it, and a parameter would keep
@@ -32,13 +34,16 @@ class FillValueStore {
     // One round trip for all the rows of a save: the values travel as parallel arrays and are typed in the database.
     private static final String INSERT = "insert into sheet_fill_value (tenant_id, fill_object, fill_id, "
             + "owner_object, owner_id, version_no, sheet_key, row_id, column_id, kind, text_value, number_value, "
-            + "date_value, boolean_value, created_by, updated_by) select :tenant, :object, :fill, :ownerObject, "
-            + ":owner, :no, v.sheet_key, v.row_id, v.column_id, v.kind, v.text_value, "
-            + "cast(v.number_value as numeric), cast(v.date_value as date), cast(v.boolean_value as boolean), "
-            + ":actor, :actor from unnest(cast(:sheets as text[]), cast(:rows as text[]), "
-            + "cast(:columns as text[]), cast(:kinds as text[]), cast(:texts as text[]), "
-            + "cast(:numbers as text[]), cast(:dates as text[]), cast(:flags as text[])) "
-            + "as v(sheet_key, row_id, column_id, kind, text_value, number_value, date_value, boolean_value)";
+            + "date_value, boolean_value, label_id, part, period, point_name, context_dimension, context_period, "
+            + "created_by, updated_by) select :tenant, :object, :fill, :ownerObject, :owner, :no, v.sheet_key, "
+            + "v.row_id, v.column_id, v.kind, v.text_value, cast(v.number_value as numeric), "
+            + "cast(v.date_value as date), cast(v.boolean_value as boolean), v.label_id, v.part, "
+            + "cast(v.period as date), v.point_name, :dimension, :contextPeriod, :actor, :actor "
+            + "from unnest(cast(:sheets as text[]), cast(:rows as text[]), cast(:columns as text[]), "
+            + "cast(:kinds as text[]), cast(:texts as text[]), cast(:numbers as text[]), cast(:dates as text[]), "
+            + "cast(:flags as text[]), cast(:labels as text[]), cast(:parts as text[]), "
+            + "cast(:periods as text[]), cast(:points as text[])) as v(sheet_key, row_id, column_id, kind, "
+            + "text_value, number_value, date_value, boolean_value, label_id, part, period, point_name)";
 
     private static final String COUNT = "select count(*) from sheet_fill_value where tenant_id = :tenant "
             + "and fill_object = :object and fill_id = :fill";
@@ -53,10 +58,11 @@ class FillValueStore {
 
     /**
      * Replaces the values of one fill-in by these, in the caller's transaction (none removes them). The old copy is
-     * deleted as a whole and the new one inserted, so the copy is never a mixture of two saves.
+     * deleted as a whole and the new one inserted, so the copy is never a mixture of two saves. The context of the
+     * fill-in is written on every row, so a total by dimension and period needs no join.
      */
     void replace(String fillObject, UUID fill, String ownerObject, UUID owner, int versionNo, List<Value> values,
-            UUID actor) {
+            FillContext context, UUID actor) {
         jdbc.sql(DELETE).param("tenant", tenant()).param("object", fillObject).param("fill", fill).update();
         if (values.isEmpty()) {
             return;
@@ -69,7 +75,15 @@ class FillValueStore {
         List<String> numbers = new ArrayList<>(values.size());
         List<String> dates = new ArrayList<>(values.size());
         List<String> flags = new ArrayList<>(values.size());
+        List<String> labels = new ArrayList<>(values.size());
+        List<String> parts = new ArrayList<>(values.size());
+        List<String> periods = new ArrayList<>(values.size());
+        List<String> points = new ArrayList<>(values.size());
         for (Value value : values) {
+            labels.add(value.labelId());
+            parts.add(value.part().name());
+            periods.add(value.period() == null ? null : value.period().toString());
+            points.add(value.point());
             sheets.add(value.sheetKey());
             rows.add(value.rowId());
             columns.add(value.columnId());
@@ -83,7 +97,10 @@ class FillValueStore {
                 .param("ownerObject", ownerObject).param("owner", owner).param("no", versionNo)
                 .param("sheets", array(sheets)).param("rows", array(rows)).param("columns", array(columns))
                 .param("kinds", array(kinds)).param("texts", array(texts)).param("numbers", array(numbers))
-                .param("dates", array(dates)).param("flags", array(flags)).param("actor", actor).update();
+                .param("dates", array(dates)).param("flags", array(flags)).param("labels", array(labels))
+                .param("parts", array(parts)).param("periods", array(periods)).param("points", array(points))
+                .param("dimension", context.dimension()).param("contextPeriod", context.period())
+                .param("actor", actor).update();
     }
 
     /** How many values are kept for a fill-in (a test and the archive's check; reads no value). */
@@ -127,7 +144,8 @@ class FillValueStore {
     static String sql(Kind kind, Shape shape, boolean after) {
         return "select fill_id from sheet_fill_value where tenant_id = :tenant and fill_object = :object "
                 + "and owner_object = :ownerObject and owner_id = :owner and version_no = :no "
-                + "and sheet_key = :sheet and column_id = :column and kind = '" + kind.name() + "' and "
+                + "and sheet_key = :sheet and column_id = :column and label_id is not null "
+                + "and kind = '" + kind.name() + "' and "
                 + predicate(kind, shape)
                 + (after ? " and fill_id < :after" : "") + " group by fill_id order by fill_id desc limit :limit";
     }

@@ -16,6 +16,9 @@ function options(extra: Partial<FillInOptions> = {}): FillInOptions {
     monthly: true,
     plants: [{ plant: "PLANT1", label: "Plant 1" }],
     currentPeriod: "2026-05",
+    dimension: "PLANT",
+    grain: "MONTH",
+    currentPeriodLabel: "2026-05",
     ...extra,
   };
 }
@@ -101,5 +104,44 @@ describe("the popup that starts a monthly fill-in", () => {
     fireEvent.click(screen.getByRole("button", { name: "Start" }));
 
     expect(await screen.findByText("A month that has not begun cannot be started.")).toBeInTheDocument();
+  });
+});
+
+describe("the popup of a template whose context asks for a financial year or no plant", () => {
+  it("asks for the year a financial year starts in and sends it as FY and the year", async () => {
+    const started = { fillId: "f-2", templateId: ID, versionNo: 2 };
+    const calls = fakeApi({ [`POST ${PATH}`]: () => json({ data: started }, 201) });
+    const { onStarted } = draw(options({ grain: "YEAR", currentPeriod: "FY2026", currentPeriodLabel: "2026-27" }));
+
+    expect(screen.getByLabelText("Financial year starts in")).toHaveValue(2026);
+    expect(screen.getByText(/The current one is 2026-27/)).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Financial year starts in"), { target: { value: "2025" } });
+    fireEvent.click(screen.getByRole("button", { name: "Start" }));
+
+    await waitFor(() => expect(onStarted).toHaveBeenCalledWith(started));
+    expect(JSON.parse(calls.find((call) => call.key === `POST ${PATH}`)?.body ?? "{}")).toEqual({
+      plant: "PLANT1",
+      period: "FY2025",
+    });
+  });
+
+  it("asks for no plant when the context names none and for no period when it names none", async () => {
+    const started = { fillId: "f-3", templateId: ID, versionNo: 2 };
+    const calls = fakeApi({ [`POST ${PATH}`]: () => json({ data: started }, 201) });
+    const { onStarted } = draw(options({ dimension: "NONE", grain: "YEAR", plants: [], currentPeriod: "FY2026" }));
+
+    expect(screen.queryByText("Plant:")).toBeNull();
+    expect(screen.queryByRole("combobox")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Start" }));
+    await waitFor(() => expect(onStarted).toHaveBeenCalledWith(started));
+    expect(JSON.parse(calls.find((call) => call.key === `POST ${PATH}`)?.body ?? "{}")).toEqual({ period: "FY2026" });
+  });
+
+  it("asks only for the plant when the context has no period", async () => {
+    draw(options({ grain: "NONE", currentPeriod: undefined, currentPeriodLabel: undefined }));
+
+    expect(screen.queryByLabelText("Month")).toBeNull();
+    expect(screen.queryByLabelText("Financial year starts in")).toBeNull();
+    expect(screen.getByRole("button", { name: "Start" })).not.toBeDisabled();
   });
 });

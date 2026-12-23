@@ -4,6 +4,7 @@ import app.platform.sharedkernel.approval.RecordLocks;
 import app.platform.sharedkernel.directory.ReferenceLabels;
 import app.platform.sharedkernel.files.RecordFileDirectory;
 import app.platform.sharedkernel.solution.FillCorrections;
+import app.platform.sheets.FillContext;
 import app.platform.sheets.FillStatus;
 import app.platformapi.ApiException;
 import app.platformapi.ErrorCode;
@@ -58,6 +59,7 @@ class SheetFills {
     private final SheetProperties sheetProperties;
     private final RecordLocks locks;
     private final FillValueStore valueStore;
+    private final LabelProperties labels;
     private final FillArchive archive;
     private final FillCalculations calculations;
     private final FormulaProperties formulas;
@@ -69,7 +71,9 @@ class SheetFills {
     SheetFills(FillOwners owners, SheetFillStore store, SheetVersionStore versions, FillValidator validator,
             FillChanges changes, FillProperties properties, SheetProperties sheetProperties, RecordLocks locks,
             FillValueStore valueStore, FillArchive archive, FillCalculations calculations, FormulaProperties formulas,
-            RecordFileDirectory directory, List<FillCorrections> corrections, List<ReferenceLabels> people) {
+            RecordFileDirectory directory, List<FillCorrections> corrections, List<ReferenceLabels> people,
+            LabelProperties labels) {
+        this.labels = labels;
         this.corrections = List.copyOf(corrections);
         this.people = List.copyOf(people);
         this.owners = owners;
@@ -308,11 +312,10 @@ class SheetFills {
             }
             throw new ApiException(ErrorCode.CONCURRENT_MODIFICATION);
         }
-        if (structure.fillable().stream().anyMatch(one -> !FillValues.reportableColumns(one.grid()).isEmpty())) {
+        if (FillValues.hasLabels(structure)) {
             // In the transaction of the save: the copy a report reads is never ahead of or behind the cells (ADR-0193).
-            // Every sheet is copied in one replacement, so the copy is never a mixture of two saves.
-            valueStore.replace(fillObject, fillId, current.ownerObject(), current.ownerId(), current.versionNo(),
-                    reportableValues(structure, checked.cells()), actor);
+            // Every label is copied in one replacement, so the copy is never a mixture of two saves.
+            keepValues(fillObject, fillId, current, structure, checked.cells(), actor);
         }
         if (review) {
             changes.reviewEdited(actor, fillObject, fillId, saved.version(), checked);
@@ -364,21 +367,22 @@ class SheetFills {
     // ---- helpers ----
 
     /**
-     * The reportable values of every sheet, in the order of the sheets: the typed cells, and the answers of the
-     * calculated columns (the sheets are calculated together, once).
+     * Replaces the copy of the label values of a fill-in (L1, ADR-0306): the sheets are calculated together, once, and
+     * each value is kept with the fill-in's dimension and period. More values than the bound allows refuses the whole
+     * save, so the copy is never a part of a fill-in.
      */
-    private List<FillValues.Value> reportableValues(FillStructures structures, FillCells cells) {
-        Map<String, SheetCalculator.Outcome> answers = calculations.calculate(structures, cells);
-        List<FillValues.Value> values = new ArrayList<>();
-        for (FillStructure structure : structures.fillable()) {
-            FillDoc doc = cells.tab(structure.sheetKey());
-            if (doc == null) {
-                continue;
-            }
-            SheetCalculator.Outcome outcome = answers == null ? null : answers.get(structure.sheetKey());
-            values.addAll(FillValues.of(structure.grid(), doc, outcome == null ? Map.of() : outcome.columns()));
+    private void keepValues(String fillObject, UUID fillId, SheetFillStore.Row current, FillStructures structures,
+            FillCells cells, UUID actor) {
+        FillContext context = store.contextOf(fillObject, fillId);
+        List<FillValues.Value> values = FillValues.of(structures, cells, calculations.calculate(structures, cells),
+                context);
+        if (values.size() > labels.maxValuesPerFill()) {
+            changes.refused("save", "too_many_values");
+            throw ApiException.validation("cells", "This fill-in holds more labelled values than the allowed "
+                    + labels.maxValuesPerFill() + ".");
         }
-        return values;
+        valueStore.replace(fillObject, fillId, current.ownerObject(), current.ownerId(), current.versionNo(), values,
+                context, actor);
     }
 
     private static boolean retired(SheetVersionStore.WithGrid pinned) {

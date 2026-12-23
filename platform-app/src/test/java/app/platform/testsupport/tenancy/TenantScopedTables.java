@@ -1121,6 +1121,42 @@ public final class TenantScopedTables {
                     tenant, UUID.randomUUID(), ActorId.SYSTEM.value(), ActorId.SYSTEM.value()));
 
     /**
+     * The context of a template (L1, ADR-0306). The guard lets a row in only when the transaction setting is on, which
+     * the probe raises in the same statement.
+     */
+    public static final TenantScopedTable INSPECTION_TEMPLATE_CONTEXT = new TenantScopedTable(
+            "inspection_template_context",
+            (connection, tenant) -> TenantFixtures.update(connection,
+                    "with allowed as (select set_config('platform.template_context_write', 'on', true)) "
+                            + "insert into inspection_template_context (tenant_id, template_id, dimension, grain, "
+                            + "created_by, updated_by) select ?, ?, 'NONE', 'NONE', ?, ? from allowed",
+                    tenant, UUID.randomUUID(), ActorId.SYSTEM.value(), ActorId.SYSTEM.value()));
+
+    /**
+     * The reporting details of the labels of a template (L1, ADR-0306). The guard lets a row in only when the
+     * transaction setting is on, which the probe raises in the same statement.
+     */
+    public static final TenantScopedTable INSPECTION_LABEL_DETAIL = new TenantScopedTable(
+            "inspection_label_detail",
+            (connection, tenant) -> TenantFixtures.update(connection,
+                    "with allowed as (select set_config('platform.label_detail_write', 'on', true)) "
+                            + "insert into inspection_label_detail (tenant_id, template_id, label_id, created_by, "
+                            + "updated_by) select ?, ?, 'lbl00001', ?, ? from allowed",
+                    tenant, UUID.randomUUID(), ActorId.SYSTEM.value(), ActorId.SYSTEM.value()));
+
+    /**
+     * The Action plan rule of a template (L1, ADR-0306). The guard lets a row in only when the transaction setting is
+     * on, which the probe raises in the same statement.
+     */
+    public static final TenantScopedTable INSPECTION_ACTION_PLAN_RULE = new TenantScopedTable(
+            "inspection_action_plan_rule",
+            (connection, tenant) -> TenantFixtures.update(connection,
+                    "with allowed as (select set_config('platform.action_plan_rule_write', 'on', true)) "
+                            + "insert into inspection_action_plan_rule (tenant_id, template_id, enabled, created_by, "
+                            + "updated_by) select ?, ?, true, ?, ? from allowed",
+                    tenant, UUID.randomUUID(), ActorId.SYSTEM.value(), ActorId.SYSTEM.value()));
+
+    /**
      * The departments of the person who started a fill-in (FA9). The guard lets a row in only when the transaction
      * setting is on, which the probe raises in the same statement.
      */
@@ -1214,7 +1250,9 @@ public final class TenantScopedTables {
             SHEET_VERSION, SHEET_VERSION_TAB, SHEET_FILL,
             SHEET_FILL_VALUE,
             INSPECTION_PUBLICATION, INSPECTION_CHANGE_REQUEST, INSPECTION_CHANGE_COMMENT,
-            INSPECTION_AUDIENCE_SUGGESTION, INSPECTION_TEMPLATE_OPTION, INSPECTION_CHANGE_REGISTER,
+            INSPECTION_AUDIENCE_SUGGESTION, INSPECTION_TEMPLATE_OPTION, INSPECTION_TEMPLATE_CONTEXT,
+            INSPECTION_LABEL_DETAIL, INSPECTION_ACTION_PLAN_RULE,
+            INSPECTION_CHANGE_REGISTER,
             INSPECTION_FILL_DEPARTMENT, INSPECTION_TEMPLATE_EVENT, INSPECTION_DOCUMENT_ROUTING,
             INSPECTION_PLANT_PUBLICATION, INSPECTION_PLANT_REVIEWER, INSPECTION_FILL_PERIOD,
             APPLICATION_SETTING, INSPECTION_ACTION_PLAN_LINK,

@@ -58,15 +58,22 @@ final class SheetDocumentValidator {
     private final SheetProperties.Limits bodyLimits;
     private final SheetSchemas schemas;
     private final FormulaChecks formulas;
+    private final LabelChecks labelChecks;
 
     SheetDocumentValidator(SheetProperties.Limits limits, SheetSchemas schemas) {
         this(limits, schemas, FormulaLimits.DEFAULTS);
     }
 
     SheetDocumentValidator(SheetProperties.Limits limits, SheetSchemas schemas, FormulaLimits formulaLimits) {
+        this(limits, schemas, formulaLimits, LabelProperties.Limits.DEFAULTS);
+    }
+
+    SheetDocumentValidator(SheetProperties.Limits limits, SheetSchemas schemas, FormulaLimits formulaLimits,
+            LabelProperties.Limits labelLimits) {
         this.limits = limits;
         this.schemas = schemas;
         this.formulas = new FormulaChecks(formulaLimits);
+        this.labelChecks = new LabelChecks(labelLimits, limits.maxLabelChars());
         this.bodyLimits = new SheetProperties.Limits(limits.maxBytes(), limits.maxRows(), limits.maxColumns(),
                 limits.maxHeaderRows(), Math.max(limits.maxCellChars(), limits.maxFixedTextChars()),
                 limits.maxLabelChars(), limits.maxPicklistValues(), limits.maxMerges(), limits.maxDepth(),
@@ -87,7 +94,7 @@ final class SheetDocumentValidator {
         SheetDocument model = SheetDocumentReader.read(document);
         List<Supplier<List<Problem>>> stages = List.of(() -> sheetProblems(model), () -> bodyProblems(model),
                 () -> limitProblems(model), () -> cellProblems(model), () -> formulaProblems(model),
-                () -> sheetExtraProblems(model));
+                () -> sheetExtraProblems(model), () -> labelChecks.check(model));
         for (Supplier<List<Problem>> next : stages) {
             List<Problem> stage = next.get();
             if (!stage.isEmpty()) {
@@ -221,14 +228,6 @@ final class SheetDocumentValidator {
                 }
             }
         }
-        // The limit of reportable columns is one for the whole template (SH7): a report copies these values for every
-        // fill-in, so eight tabs may not each bring their own twenty. One sheet is judged by the shared body rules.
-        long reportable = document.sheets().stream().flatMap(tab -> tab.body().columns().stream())
-                .filter(Column::reportable).count();
-        if (document.sheets().size() > 1 && reportable > SheetGridValidator.MAX_REPORTABLE) {
-            out.add(new Problem("too_many_reportable", "grid.sheets", "More columns are reportable in the whole "
-                    + "template than the allowed " + SheetGridValidator.MAX_REPORTABLE + "."));
-        }
         return out;
     }
 
@@ -323,27 +322,8 @@ final class SheetDocumentValidator {
             inputProblems(tab, place(i), out);
             conditionProblems(tab, place(i), out);
             scoreProblems(tab, place(i), out);
-            reportableProblems(tab, place(i), out);
         }
         return out;
-    }
-
-    /**
-     * An information sheet is never filled in, so no column of it is copied into the report (ED1, ADR-0305). The
-     * places name the columns by position; the words repeat no label. The score and the stated input cells of an
-     * information sheet are refused by their own stages ({@code score_info_sheet}, {@code inputs_on_info_sheet}).
-     */
-    private static void reportableProblems(Tab tab, String place, List<Problem> out) {
-        if (tab.fillable()) {
-            return;
-        }
-        List<Column> columns = tab.body().columns();
-        for (int c = 0; c < columns.size(); c++) {
-            if (columns.get(c).reportable()) {
-                out.add(new Problem("reportable_info_sheet", place + ".columns[" + c + "].reportable",
-                        "An information sheet is not filled in, so none of its columns can be reportable."));
-            }
-        }
     }
 
     /**

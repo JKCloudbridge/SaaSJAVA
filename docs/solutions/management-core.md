@@ -205,3 +205,7 @@ reviewer change is `PlantPublishing` calling `ReviewerShares` and the shared-ker
 ## The tabs (SH_UI)
 
 The strip reads: Home, Plant Review, KPI management (coming soon), Management Review (coming soon), Record Control, Change requests, Report, Department group. Plant Review opens the documents page (page key `templates`, so every link, notice and tile still works); Document Control and Plantwise Review no longer exist here. A page's heading and breadcrumb follow the label of the tab that opened it (`useEntryLabel`); the other applications keep Document Control.
+
+## The context and the Action plan rule (L1)
+
+`monthlyFillIn` keeps its name and now only gives the default context of the application: a plant and a month (ADR-0306). A template may choose another (for example a plant and a financial year, written `FY2026` and read `2026-27`), until its first fill-in fixes it. The dashboards and lists filter on months and never match a year. A template with no Action plan rule of its own keeps the score marker and the application's limit exactly as before; one that chose a rule names a cell label and may give its own limit, and one that switched it off writes no score and no result. The first month of the financial year is an organization setting (Setup, Application settings, Organization).

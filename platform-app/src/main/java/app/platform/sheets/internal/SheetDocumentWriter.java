@@ -69,7 +69,43 @@ final class SheetDocumentWriter {
                     SheetGridNormalizer.normalize(tab.body()), looks, new TreeMap<>(tab.links()), conditions, formulas,
                     columnFormulas, tab.score()));
         }
-        return new SheetDocument(sheets);
+        return new SheetDocument(sheets, normalize(document.labels()));
+    }
+
+    /**
+     * The labels in their one form (L1, ADR-0306): the labels and the sets in the order of their identifiers, the
+     * members of a set in the order of theirs, and the points of a period series in the order of their months. The
+     * order a person made them in means nothing, so it is not part of the text or of the hash. The points of a
+     * dimension series keep their order, which is the order they are read in.
+     */
+    private static SheetLabels normalize(SheetLabels labels) {
+        if (labels.isEmpty()) {
+            return SheetLabels.NONE;
+        }
+        List<SheetLabels.Label> sortedLabels = labels.labels().stream().map(SheetDocumentWriter::normalize)
+                .sorted(java.util.Comparator.comparing(SheetLabels.Label::id)).toList();
+        List<SheetLabels.LabelSet> sortedSets = labels.sets().stream()
+                .map(set -> new SheetLabels.LabelSet(set.id(), set.name(), set.display(),
+                        set.members().stream().sorted().toList()))
+                .sorted(java.util.Comparator.comparing(SheetLabels.LabelSet::id)).toList();
+        return new SheetLabels(sortedLabels, sortedSets);
+    }
+
+    private static SheetLabels.Label normalize(SheetLabels.Label label) {
+        if (label.axis() == null || label.axis().type() != SheetLabels.AxisType.PERIOD || label.points() == null
+                || label.axis().months() == null || label.points().size() != label.axis().months().size()) {
+            return label;
+        }
+        List<Integer> order = new ArrayList<>();
+        for (int i = 0; i < label.points().size(); i++) {
+            order.add(i);
+        }
+        order.sort(java.util.Comparator.comparing(i -> label.axis().months().get(i)));
+        return new SheetLabels.Label(label.id(), label.name(), label.display(), label.kind(), label.sheet(),
+                label.row(), label.column(), order.stream().map(label.points()::get).toList(),
+                new SheetLabels.Axis(SheetLabels.AxisType.PERIOD,
+                        order.stream().map(label.axis().months()::get).toList(), null),
+                label.targetLine(), label.continues());
     }
 
     private static String lower(String colour) {
@@ -96,7 +132,61 @@ final class SheetDocumentWriter {
             sheets.add(sheet(tab));
         }
         root.put("sheets", sheets);
+        if (!document.labels().labels().isEmpty()) {
+            List<Object> labels = new ArrayList<>();
+            document.labels().labels().forEach(label -> labels.add(label(label)));
+            root.put("labels", labels);
+        }
+        if (!document.labels().sets().isEmpty()) {
+            List<Object> sets = new ArrayList<>();
+            for (SheetLabels.LabelSet set : document.labels().sets()) {
+                Map<String, Object> out = new TreeMap<>();
+                out.put("id", set.id());
+                out.put("name", set.name());
+                out.put("display", set.display());
+                out.put("members", set.members());
+                sets.add(out);
+            }
+            root.put("labelSets", sets);
+        }
         return SheetGridWriter.json(root);
+    }
+
+    private static Map<String, Object> label(SheetLabels.Label label) {
+        Map<String, Object> out = new TreeMap<>();
+        out.put("id", label.id());
+        out.put("name", label.name());
+        out.put("display", label.display());
+        out.put("kind", label.kind().json());
+        out.put("sheet", label.sheet());
+        if (label.row() != null) {
+            out.put("row", label.row());
+        }
+        if (label.column() != null) {
+            out.put("column", label.column());
+        }
+        if (label.points() != null) {
+            out.put("points", label.points());
+        }
+        if (label.axis() != null) {
+            Map<String, Object> axis = new TreeMap<>();
+            axis.put("type", label.axis().type().json());
+            if (label.axis().months() != null) {
+                axis.put("months", label.axis().months());
+            }
+            if (label.axis().names() != null) {
+                axis.put("names", label.axis().names());
+            }
+            out.put("axis", axis);
+        }
+        if (label.targetLine() != null) {
+            out.put("target", label.alongRow() ? Map.of("row", label.targetLine())
+                    : Map.of("column", label.targetLine()));
+        }
+        if (label.continues() != null) {
+            out.put("continues", label.continues());
+        }
+        return out;
     }
 
     private static Map<String, Object> sheet(Tab tab) {

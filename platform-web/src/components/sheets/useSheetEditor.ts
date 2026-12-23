@@ -43,6 +43,7 @@ import {
 } from "@/lib/sheets/gridModel";
 import * as hist from "@/lib/sheets/history";
 import { setInputs, type InputSettings } from "@/lib/sheets/inputs";
+import * as labelModel from "@/lib/sheets/labels";
 import { canMarkScore, isScore, setScore } from "@/lib/sheets/score";
 import {
   addTab,
@@ -151,6 +152,21 @@ export interface TabEditing {
   freeze(rows: number, columns: number): string | null;
 }
 
+/**
+ * The author's edits of the labels and sets of the template (L1, ADR-0306). Each is one step of the history and answers the
+ * reason in words when it is refused, otherwise null. The server judges every label again on save.
+ */
+export interface LabelEditing {
+  add(label: labelModel.Label): string | null;
+  addMany(labels: labelModel.Label[]): string | null;
+  rename(id: string, change: { name?: string; display?: string }): string | null;
+  remove(id: string): string | null;
+  setContinues(id: string, continues: string | null): string | null;
+  addSet(set: labelModel.LabelSet): string | null;
+  changeSet(id: string, change: Partial<Omit<labelModel.LabelSet, "id">>): string | null;
+  removeSet(id: string): string | null;
+}
+
 /** What the editor offers a view. Every edit is one step of the history; a refused edit changes nothing. */
 export interface SheetEditor {
   doc: GridDoc;
@@ -223,6 +239,8 @@ export interface SheetEditor {
   focus(key: string): void;
   /** Adds, renames, moves, marks and removes tabs, and freezes panes (ED1). */
   tabEditing: TabEditing;
+  /** Adds, renames, deletes and groups labels (L1). */
+  labelEditing: LabelEditing;
   /** Starts again from a document just loaded: no history, nothing unsaved. */
   reset(doc: GridDoc): void;
   /** The document in the editor is what is stored now: nothing is unsaved. */
@@ -314,6 +332,22 @@ export function useSheetEditor(initial: GridDoc, limits: SheetLimits): SheetEdit
     setInformation: (key, information) => refusal(tabStep((d) => setTabInformation(d, key, information))),
     remove: (key) => refusal(tabStep((d) => removeTab(d, key))),
     freeze: (rowCount, columnCount) => refusal(tabStep((d) => setFreeze(d, rowCount, columnCount))),
+  };
+
+  const labelStep = (op: (d: GridDoc) => OpResult): string | null => {
+    const result = op(doc);
+    dispatch({ type: "run", op });
+    return result.ok ? null : result.error;
+  };
+  const labelEditing: LabelEditing = {
+    add: (label) => labelStep((d) => labelModel.addLabel(d, label)),
+    addMany: (labels) => labelStep((d) => labelModel.addLabels(d, labels)),
+    rename: (id, change) => labelStep((d) => labelModel.renameLabel(d, id, change)),
+    remove: (id) => labelStep((d) => labelModel.removeLabel(d, id)),
+    setContinues: (id, continues) => labelStep((d) => labelModel.setContinues(d, id, continues)),
+    addSet: (set) => labelStep((d) => labelModel.addSet(d, set)),
+    changeSet: (id, change) => labelStep((d) => labelModel.changeSet(d, id, change)),
+    removeSet: (id) => labelStep((d) => labelModel.removeSet(d, id)),
   };
 
   return {
@@ -413,6 +447,7 @@ export function useSheetEditor(initial: GridDoc, limits: SheetLimits): SheetEdit
     tabKey: doc.sheet.key,
     focus: (key) => dispatch({ type: "focus", key }),
     tabEditing,
+    labelEditing,
     reset: (next) => dispatch({ type: "reset", doc: next }),
     markSaved: (next) => dispatch({ type: "saved", doc: next }),
   };

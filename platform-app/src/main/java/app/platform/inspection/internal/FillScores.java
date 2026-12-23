@@ -12,8 +12,10 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.UUID;
+import java.util.function.Function;
 import org.springframework.stereotype.Component;
 
 /**
@@ -72,9 +74,23 @@ class FillScores implements FillCorrections {
     private final FillLifecycle fills;
     private final ApplicationSettings settings;
     private final FillHeaders headers;
+    private final Function<UUID, Optional<ActionPlanRuleStore.Row>> rules;
 
+    @org.springframework.beans.factory.annotation.Autowired
+    FillScores(RecordSets sets, BackgroundRecords records, FillLifecycle fills, ApplicationSettings settings,
+            FillHeaders headers, ActionPlanRuleStore rules) {
+        this(sets, records, fills, settings, headers, rules::find);
+    }
+
+    /** A scorer for a caller that has no rule store: every template keeps the sheet's score marker. */
     FillScores(RecordSets sets, BackgroundRecords records, FillLifecycle fills, ApplicationSettings settings,
             FillHeaders headers) {
+        this(sets, records, fills, settings, headers, template -> Optional.empty());
+    }
+
+    private FillScores(RecordSets sets, BackgroundRecords records, FillLifecycle fills, ApplicationSettings settings,
+            FillHeaders headers, Function<UUID, Optional<ActionPlanRuleStore.Row>> rules) {
+        this.rules = rules;
         this.sets = sets;
         this.records = records;
         this.fills = fills;
@@ -84,15 +100,30 @@ class FillScores implements FillCorrections {
 
     /** Calculates and compares, writing nothing. */
     Judgement judge(String fillObject, DataRecord header) {
-        FillLifecycle.Score found = fills.scoreOf(fillObject, header.id());
+        UUID template = Fills.templateOf(header.fields().get(Fills.TEMPLATE_ID));
+        ActionPlanRuleStore.Row rule = template == null ? null : rules.apply(template).orElse(null);
+        if (rule != null && !rule.enabled()) {
+            // The template switched its rule off (L1, ADR-0306): no score and no result are written for it.
+            return new Judgement(State.NO_SCORE, null, null);
+        }
+        FillLifecycle.Score found = rule != null && rule.labelId() != null
+                ? fills.scoreOfLabel(fillObject, header.id(), rule.labelId()) : fills.scoreOf(fillObject, header.id());
         return switch (found.state()) {
             case NOT_MARKED -> new Judgement(State.NO_SCORE, null, null);
             case NOT_CALCULATED -> new Judgement(State.UNREADABLE, null, null);
-            case CALCULATED -> new Judgement(State.JUDGED, found.percent(), resultFor(header, found.percent()));
+            case CALCULATED -> new Judgement(State.JUDGED, found.percent(),
+                    resultFor(header, found.percent(), rule == null ? null : rule.limit()));
         };
     }
 
-    private String resultFor(DataRecord header, BigDecimal score) {
+    /**
+     * The result of a score: against the template's own limit when its rule has one, else the limit of the application
+     * the fill-in belongs to; no limit gives no result.
+     */
+    private String resultFor(DataRecord header, BigDecimal score, BigDecimal own) {
+        if (own != null) {
+            return score.compareTo(own) < 0 ? Fills.ACTION_PLAN : Fills.PASS;
+        }
         Object application = header.fields().get(RecordSets.APPLICATION_FIELD);
         if (!(application instanceof String name) || name.isBlank()) {
             return null;

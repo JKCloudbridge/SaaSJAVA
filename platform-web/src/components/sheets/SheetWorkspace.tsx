@@ -22,6 +22,7 @@ import { tabDocs, tabNames } from "@/lib/sheets/tabs";
 import type { GridDoc, Problem, SheetLimits } from "@/lib/sheets/types";
 import { FormView } from "./FormView";
 import { GridView } from "./GridView";
+import { LabelsPanel, type EarlierLabel } from "./LabelsPanel";
 import { SheetPrintView, type PrintTab } from "./SheetPrintView";
 import { SheetTabStrip, stripTabId } from "./SheetTabStrip";
 import { TabsDialog } from "./TabsDialog";
@@ -76,6 +77,12 @@ export interface SheetWorkspaceProps {
   footer?: string | ((versionNo: number) => string);
   /** Extra buttons beside View for the revision that is open (a download, for a caller that offers one). */
   actions?: (open: { versionNo: number }) => ReactNode;
+  /** The labels of the Revision in use, for "continues the label" in the Labels panel (L1); the caller knows them. */
+  earlierLabels?: readonly EarlierLabel[];
+  /** The unit each label has now, by identifier, for the Labels panel (L1). */
+  labelUnits?: Readonly<Record<string, string | null | undefined>>;
+  /** The first month of the financial year the organization has now (1 to 12), for the helper that labels many rows (L1). */
+  financialYearStart?: number;
   /**
    * False hides every way to start a new draft by hand: a sheet whose owner takes its new revisions from somewhere else
    * (a change request, FA8) offers none, and the server refuses one anyway. The first draft of a sheet that has none is
@@ -130,6 +137,9 @@ export function SheetWorkspace({
   onVersionsChanged,
   sheet,
   onSheet,
+  earlierLabels,
+  labelUnits,
+  financialYearStart,
 }: SheetWorkspaceProps) {
   const owner = useMemo<SheetOwner>(() => ({ object: given.object, id: given.id }), [given.object, given.id]);
   const { state, reload } = useVersions(owner);
@@ -372,6 +382,9 @@ export function SheetWorkspace({
           onSheet={onSheet}
           tabFacts={version.version.tabs}
           usedKeys={state.view.usedSheetKeys}
+          earlierLabels={earlierLabels}
+          labelUnits={labelUnits}
+          financialYearStart={financialYearStart}
         />
       ) : null}
     </section>
@@ -398,7 +411,13 @@ function VersionEditor({
   onSheet,
   tabFacts,
   usedKeys,
+  earlierLabels,
+  labelUnits,
+  financialYearStart,
 }: {
+  earlierLabels?: readonly EarlierLabel[];
+  labelUnits?: Readonly<Record<string, string | null | undefined>>;
+  financialYearStart?: number;
   /** Every tab key any version of this template ever stored (ED1): a new tab never gets one of them again. */
   usedKeys?: readonly string[];
   sheet?: string;
@@ -477,6 +496,7 @@ function VersionEditor({
   }, [tabKey, sheet, names, onSheet]);
   const chooseSheet = (key: string) => (onSheet ? onSheet(key) : focus(key));
   const [managing, setManaging] = useState(false);
+  const [labelling, setLabelling] = useState(false);
   // The tabs after the one open are drawn by the print view, with the server's answers asked for only while it is open.
   const otherKeys = useMemo(() => names.filter((one) => one.key !== tabKey).map((one) => one.key), [names, tabKey]);
   const otherAnswers = useOtherTabAnswers(owner, summary.versionNo, summary.version, otherKeys, viewing && several);
@@ -635,6 +655,15 @@ function VersionEditor({
             Tabs
           </button>
         ) : null}
+        <button
+          type="button"
+          className="button button-secondary"
+          onClick={() => setLabelling(true)}
+          data-testid="sheet-labels-open"
+          aria-haspopup="dialog"
+        >
+          Labels
+        </button>
         {actions ? actions({ versionNo: summary.versionNo }) : null}
         {draft && summary.held && canChangeHeld ? (
           <UploadSheet
@@ -730,6 +759,16 @@ function VersionEditor({
       {!narrow && tab === "grid" ? strip : null}
       {managing ? (
         <TabsDialog editor={editor} usedKeys={usedKeys ?? []} onOpen={chooseSheet} onClose={() => setManaging(false)} />
+      ) : null}
+      {labelling ? (
+        <LabelsPanel
+          editor={editor}
+          canEdit={draft && !readOnly}
+          earlier={earlierLabels}
+          units={labelUnits}
+          startMonth={financialYearStart}
+          onClose={() => setLabelling(false)}
+        />
       ) : null}
       {viewing ? (
         <SheetPrintView

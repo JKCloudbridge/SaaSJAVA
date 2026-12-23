@@ -269,18 +269,6 @@ describe("removing a tab", () => {
     expect(!outcome.ok && outcome.error).toContain("holds the score");
   });
 
-  it("refuses a tab with a reportable column", () => {
-    const wire = toApi(twoTabs()).sheets;
-    const reportable = fromApi({
-      formatVersion: 2,
-      sheets: [wire[0], { ...wire[1], columns: [{ id: "k1", label: "Supplier", type: "text", reportable: true }] }],
-    });
-
-    const outcome = removeTab(reportable, "t2");
-
-    expect(!outcome.ok && outcome.error).toContain("reportable");
-  });
-
   it("refuses a tab that a formula of another tab reads, and allows it once the formula is gone", () => {
     const wire = toApi(twoTabs()).sheets;
     const first = wire[0] as Record<string, unknown>;

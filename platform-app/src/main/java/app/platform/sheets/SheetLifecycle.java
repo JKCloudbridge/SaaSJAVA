@@ -5,6 +5,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -165,6 +166,41 @@ public interface SheetLifecycle {
      * @return the places; empty when the sheet has no such version or the version has no such tab
      */
     Optional<Layout> layoutOf(String ownerObject, UUID ownerId, int versionNo, String sheetKey);
+
+    /**
+     * The labels of one version (L1, ADR-0306), in the document's own order. Reads the grid of that one version and
+     * returns identifiers, names and kinds only. Empty when the sheet has no such version (and for a stand-in that
+     * holds no sheets).
+     */
+    default List<LabelInfo> labelsOf(String ownerObject, UUID ownerId, int versionNo) {
+        return List.of();
+    }
+
+    /**
+     * The identifiers of every label a Revision of this sheet that was in use had (a draft takes no part): the labels
+     * a template's reporting details may speak of.
+     */
+    default Set<String> labelIdsEverUsed(String ownerObject, UUID ownerId) {
+        return Set.of();
+    }
+
+    /**
+     * One label as a screen or a rule needs to name it.
+     *
+     * @param id the permanent identifier
+     * @param name the label's name, unique in the template
+     * @param display what people read
+     * @param kind {@code CELL}, {@code SERIES} or {@code LIST}
+     * @param sheetKey the permanent key of the tab the label points into
+     */
+    record LabelInfo(String id, String name, String display, String kind, String sheetKey) {
+
+        /** Prints the identifier only: the other parts are the organization's text. */
+        @Override
+        public String toString() {
+            return "LabelInfo[" + id + "]";
+        }
+    }
 
     /**
      * The places of a version.

@@ -15,7 +15,8 @@ import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * Finds fill-ins by a value in a reportable column (FF2, ADR-0193).
+ * Finds fill-ins by a value in a list column that has a label (L1, ADR-0306; the reportable flag of FF2, ADR-0193,
+ * before).
  *
  * <p>The structure comes from the version the fill-ins are pinned to, which a reader sees only once it is in use or was
  * (the same rule as every read of a version). The condition is checked against the type of the column before any
@@ -46,18 +47,28 @@ class DefaultFillReports implements FillReports {
     public List<ReportColumn> columns(String ownerObject, UUID ownerId, int versionNo) {
         List<ReportColumn> out = new ArrayList<>();
         document(ownerObject, ownerId, versionNo).ifPresent(document -> {
+            // In the order of the tabs and of their columns, whatever order the labels were made in.
             for (SheetDocument.Tab tab : document.sheets()) {
-                // A sheet that is not filled in holds no value to report.
-                if (!tab.fillable()) {
-                    continue;
-                }
-                for (Column column : FillValues.reportableColumns(tab.body())) {
-                    out.add(new ReportColumn(tab.key(), tab.title(), column.id(), column.label(),
-                            column.type().json(), column.picklist() == null ? List.of() : column.picklist()));
+                for (Column column : tab.body().columns()) {
+                    listLabel(document, tab, column).ifPresent(label -> out.add(new ReportColumn(tab.key(),
+                            tab.title(), column.id(), label.display(), column.type().json(),
+                            column.picklist() == null ? List.of() : column.picklist())));
                 }
             }
         });
         return out;
+    }
+
+    /** The list label on a column of a sheet that is filled in, if it has one: what a report may search. */
+    private static Optional<SheetLabels.Label> listLabel(SheetDocument document, SheetDocument.Tab tab,
+            Column column) {
+        if (!tab.fillable()) {
+            return Optional.empty();
+        }
+        return document.labels().labels().stream()
+                .filter(label -> label.kind() == SheetLabels.Kind.LIST && label.sheet().equals(tab.key())
+                        && label.column().equals(column.id()))
+                .findFirst();
     }
 
     @Override
@@ -68,15 +79,17 @@ class DefaultFillReports implements FillReports {
         }
         SheetDocument document = document(ownerObject, ownerId, versionNo)
                 .orElseThrow(() -> ApiException.validation("column", COLUMN));
-        // The column is on one tab: the one named, else the first tab that has a reportable column of that id.
+        // The column is on one tab: the one named, else the first tab that has a labelled column of that id.
         SheetDocument.Tab tab = null;
         Column column = null;
         for (SheetDocument.Tab one : document.sheets()) {
-            if (!one.fillable() || sheetKey != null && !one.key().equals(sheetKey)) {
+            if (sheetKey != null && !one.key().equals(sheetKey)) {
                 continue;
             }
-            Column found = FillValues.reportableColumns(one.body()).stream()
-                    .filter(candidate -> candidate.id().equals(columnId)).findFirst().orElse(null);
+            Column found = one.body().columns().stream()
+                    .filter(candidate -> candidate.id().equals(columnId)
+                            && listLabel(document, one, candidate).isPresent())
+                    .findFirst().orElse(null);
             if (found != null) {
                 tab = one;
                 column = found;

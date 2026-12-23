@@ -829,3 +829,15 @@ Decision: [ADR-0305](../adr/0305-the-author-editor-for-tabs-add-rename-move-mark
 - **Address.** `SheetWorkspace` reads `?sheet=` when it changes and makes the address follow an open tab that changed on its own (the open tab removed, an undo).
 - **Tests:** `tabEdit.test.ts`, `TabsDialog.test.tsx`, `SheetWorkspaceTabs.test.tsx`; `ReturnedKeyRuleTest`, `SheetTabKeysIT`, `SheetFormatTwoValidatorTest`, `SheetHostileCorpusTest`.
 - **Not built:** the cell look, print set-up and conditional colours by hand (they come from an upload and are kept untouched), copying a tab, a cell moved between tabs, an undo that crosses tabs.
+
+## Labels, the template context and the Action plan rule (L1)
+
+Decision ADR-0306; the administrator's view is [metadata-guide.md](../metadata-guide.md) section 58.
+
+- **Labels** (`labels`, `labelSets` of the document, format version 2): `SheetLabels`, `LabelChecks` in `sheets/internal`; the editor is `lib/sheets/labels.ts`, `LabelDialog`, `LabelsPanel`, a marker in `SheetGrid` (`.sheet-label-mark`). The server judges every label (27 codes, each a line in `hostile-grids.txt`).
+- **Values** (V101): `FillValues` derives them, `FillValueStore` is the only class that names `sheet_fill_value`; `sheet_fill` keeps the context. The Report page lists list-column labels (`DefaultFillReports`).
+- **Context** (V102): `TemplateContexts` (`effective`, `fix` at the start, `view`, `change`), `TemplateContextStore` (the only class that names `inspection_template_context`), `FinancialYears` (`FY2026`), `FillIns` (`chosen`, `choosePlant`, `choosePeriod`, `locations`). `GET` and `PUT /api/v1/templates/{id}/context`. The setting is `organization` / `financialYearStart` in `ApplicationSettingService`.
+- **Details and rule** (V103): `TemplateReporting`, `LabelDetailStore`, `ActionPlanRuleStore`; `GET /templates/{id}/reporting`, `PUT /templates/{id}/labels/{labelId}/details`, `PUT /templates/{id}/action-plan-rule`. `FillScores` reads the rule; `FillLifecycle.scoreOfLabel` reads a label.
+- **Upload:** `WorkbookReader.nameRef`, `RawSheet.definedNames`, `SheetImportBuilder.nameLabels`; the notes `LABELS_MADE`, `NAMES_*`.
+- **Never log, audit or put in a metric** a label name, a display text, a unit, a plant, a period, a limit or a number.
+- **Tests:** `SheetLabelsTest`, `FillValuesTest`, `ContinuesRuleTest`, `FinancialYearsTest`, `ScoreReadingNumberTest`, `DefinedNamesToLabelsTest`, `OnlyTheContextStoreNamesTheTableTest`; `LabelValuesIT`, `TemplateContextIT`, `TemplateReportingIT`; web `labels.test.ts`, `LabelsPanel.test.tsx`, `TemplateReporting.test.tsx`, `StartFillIn.test.tsx`.

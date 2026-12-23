@@ -15769,6 +15769,63 @@
         "tags" : [ "Templates" ]
       }
     },
+    "/api/v1/templates/{templateId}/action-plan-rule" : {
+      "put" : {
+        "description" : "Needs the right to change the template (FORBIDDEN otherwise). enabled false switches the rule off: no score and no result are written for the template. enabled true with a labelId uses that cell label of the revision in use as the score (VALIDATION_ERROR for any other); without one the sheet's score marker is used. limit is the template's own limit in percent points, left out for the application's. actionTemplateId names the Action plan form, a document of the same application the caller can read. Audited by identifiers and yes or no values, never by a label, a limit or a document. NOT_FOUND for a template the caller cannot see, for one that does not exist and on the platform host (all alike). A template is visible by the rules of every record: the object permission, the private default of a template, and the shares. ",
+        "operationId" : "setTemplateActionPlanRule",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "templateId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "The application whose records are meant (its API name). It chooses among the sets of records only and proves nothing: NOT_FOUND, in the same words, for an application that does not exist, one the organization does not have and the platform host. What the caller may do inside the set is decided by the same rights as ever.",
+          "in" : "query",
+          "name" : "application",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ChangeActionPlanRuleRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseTemplateReportingView"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "default" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description" : "Error. The code says what went wrong; the message is safe to show."
+          }
+        },
+        "summary" : "Set the Action plan rule of a template",
+        "tags" : [ "Templates" ]
+      }
+    },
     "/api/v1/templates/{templateId}/change-requests" : {
       "get" : {
         "description" : "Each request with its comments, newest first. canReview says whether the caller may see all requests and canRequest whether the screen may offer to ask for a change (a revision is in use, the template is not retired and no other change is in progress); inProgress says that one is. The flags only hide buttons. status narrows the list (OPEN, DECLINED or DONE). A comment says whether its place is still in the revision in use. NOT_FOUND for a template the caller cannot read, for one that does not exist and on the platform host (all alike), and for a request the caller may not see. A person sees their own requests; a person who may change the template sees all of them. ",
@@ -16399,6 +16456,108 @@
         "tags" : [ "Template change requests" ]
       }
     },
+    "/api/v1/templates/{templateId}/context" : {
+      "get" : {
+        "description" : "dimension (NONE or PLANT) and grain (NONE, MONTH or YEAR) say how a fill-in of the template is identified and for which period; fromApplication says the template still has the default of its application; locked says the first fill-in was started, so the context never changes. canChange is true for a person who may change the template while it is not locked. NOT_FOUND for a template the caller cannot see, for one that does not exist and on the platform host (all alike). A template is visible by the rules of every record: the object permission, the private default of a template, and the shares. ",
+        "operationId" : "getTemplateContext",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "templateId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "The application whose records are meant (its API name). It chooses among the sets of records only and proves nothing: NOT_FOUND, in the same words, for an application that does not exist, one the organization does not have and the platform host. What the caller may do inside the set is decided by the same rights as ever.",
+          "in" : "query",
+          "name" : "application",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseTemplateContextView"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "default" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description" : "Error. The code says what went wrong; the message is safe to show."
+          }
+        },
+        "summary" : "The context of a template: what identifies one fill-in of it and its period",
+        "tags" : [ "Templates" ]
+      },
+      "put" : {
+        "description" : "Needs the right to change the template. FORBIDDEN, in fixed words, without it. CONFLICT once a fill-in exists on the template (the context is fixed for good). Audited by the template's identifier and the two words, never by a name. NOT_FOUND for a template the caller cannot see, for one that does not exist and on the platform host (all alike). A template is visible by the rules of every record: the object permission, the private default of a template, and the shares. ",
+        "operationId" : "setTemplateContext",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "templateId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "The application whose records are meant (its API name). It chooses among the sets of records only and proves nothing: NOT_FOUND, in the same words, for an application that does not exist, one the organization does not have and the platform host. What the caller may do inside the set is decided by the same rights as ever.",
+          "in" : "query",
+          "name" : "application",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ChangeContextRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseTemplateContextView"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "default" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description" : "Error. The code says what went wrong; the message is safe to show."
+          }
+        },
+        "summary" : "Set the context of a template",
+        "tags" : [ "Templates" ]
+      }
+    },
     "/api/v1/templates/{templateId}/download" : {
       "get" : {
         "description" : "The revision in use, or the one named by versionNo (a stored number) when the caller may read it, as an .xlsx file named after the template number and the revision. The file holds the sheet as people read it with the input cells empty and a footer row with the template number and the revision at its right. Every cell is text, never a formula. FORBIDDEN, in fixed words, when download is not allowed for the template and the caller may not publish: the option is checked here and a hidden button is not the rule. Audited by the template's identifier, the revision number and the size. NOT_FOUND for a template the caller cannot see, for one that does not exist and on the platform host (all alike). A template is visible by the rules of every record: the object permission, the private default of a template, and the shares. ",
@@ -16556,6 +16715,71 @@
         },
         "summary" : "Start a fill-in on the version of a template that is in use",
         "tags" : [ "Fill-ins" ]
+      }
+    },
+    "/api/v1/templates/{templateId}/labels/{labelId}/details" : {
+      "put" : {
+        "description" : "Needs the right to change the template (FORBIDDEN otherwise). The label is one the template had in a revision that was in use (NOT_FOUND otherwise). Every part may be left out and a part left out is cleared. No new revision is made. Audited by the template's and the label's identifiers and the number of parts set, never by a value. NOT_FOUND for a template the caller cannot see, for one that does not exist and on the platform host (all alike). A template is visible by the rules of every record: the object permission, the private default of a template, and the shares. ",
+        "operationId" : "setTemplateLabelDetails",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "templateId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "in" : "path",
+          "name" : "labelId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "pattern" : "[a-z][a-z0-9]{7,19}"
+          }
+        }, {
+          "description" : "The application whose records are meant (its API name). It chooses among the sets of records only and proves nothing: NOT_FOUND, in the same words, for an application that does not exist, one the organization does not have and the platform host. What the caller may do inside the set is decided by the same rights as ever.",
+          "in" : "query",
+          "name" : "application",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ChangeLabelDetailRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseTemplateReportingView"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "default" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description" : "Error. The code says what went wrong; the message is safe to show."
+          }
+        },
+        "summary" : "Set the reporting details of one label of a template",
+        "tags" : [ "Templates" ]
       }
     },
     "/api/v1/templates/{templateId}/lifecycle" : {
@@ -17024,6 +17248,53 @@
           }
         },
         "summary" : "Publish an approved version to the people of departments",
+        "tags" : [ "Templates" ]
+      }
+    },
+    "/api/v1/templates/{templateId}/reporting" : {
+      "get" : {
+        "description" : "The labels of the revision in use with what the template says about each for a report (unit, how to total, which way is better, a target label, two thresholds), and the Action plan rule: chosen is false for a template that keeps the sheet's score marker and the application's limit. The details and the rule belong to the template, not to a revision. canChange is true for a person who may change the template. NOT_FOUND for a template the caller cannot see, for one that does not exist and on the platform host (all alike). A template is visible by the rules of every record: the object permission, the private default of a template, and the shares. ",
+        "operationId" : "getTemplateReporting",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "templateId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "The application whose records are meant (its API name). It chooses among the sets of records only and proves nothing: NOT_FOUND, in the same words, for an application that does not exist, one the organization does not have and the platform host. What the caller may do inside the set is decided by the same rights as ever.",
+          "in" : "query",
+          "name" : "application",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseTemplateReportingView"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "default" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description" : "Error. The code says what went wrong; the message is safe to show."
+          }
+        },
+        "summary" : "The labels of a template with their reporting details, and its Action plan rule",
         "tags" : [ "Templates" ]
       }
     },
@@ -18361,6 +18632,32 @@
           }
         },
         "required" : [ "available", "canChange", "choices" ]
+      },
+      "ActionPlanRuleView" : {
+        "type" : "object",
+        "properties" : {
+          "actionTemplateId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "applicationLimit" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "chosen" : {
+            "type" : "boolean"
+          },
+          "enabled" : {
+            "type" : "boolean"
+          },
+          "labelId" : {
+            "type" : "string"
+          },
+          "limit" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "chosen", "enabled" ]
       },
       "ActionPlanStateView" : {
         "type" : "object",
@@ -20516,6 +20813,15 @@
         },
         "required" : [ "data" ]
       },
+      "ApiResponseTemplateContextView" : {
+        "type" : "object",
+        "properties" : {
+          "data" : {
+            "$ref" : "#/components/schemas/TemplateContextView"
+          }
+        },
+        "required" : [ "data" ]
+      },
       "ApiResponseTemplateLifecycleView" : {
         "type" : "object",
         "properties" : {
@@ -20530,6 +20836,15 @@
         "properties" : {
           "data" : {
             "$ref" : "#/components/schemas/TemplatePage"
+          }
+        },
+        "required" : [ "data" ]
+      },
+      "ApiResponseTemplateReportingView" : {
+        "type" : "object",
+        "properties" : {
+          "data" : {
+            "$ref" : "#/components/schemas/TemplateReportingView"
           }
         },
         "required" : [ "data" ]
@@ -22095,6 +22410,27 @@
         },
         "required" : [ "kind", "phase", "properties", "scheduled", "summary" ]
       },
+      "ChangeActionPlanRuleRequest" : {
+        "type" : "object",
+        "properties" : {
+          "actionTemplateId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "enabled" : {
+            "type" : "boolean"
+          },
+          "labelId" : {
+            "type" : "string",
+            "pattern" : "[a-z][a-z0-9]{7,19}"
+          },
+          "limit" : {
+            "type" : "string",
+            "pattern" : "[0-9]{1,3}(\\.[0-9]{1,2})?"
+          }
+        },
+        "required" : [ "enabled" ]
+      },
       "ChangeCommentView" : {
         "type" : "object",
         "properties" : {
@@ -22135,6 +22471,50 @@
           }
         },
         "required" : [ "createdAt", "id", "inActiveVersion", "kind", "label", "mine", "text" ]
+      },
+      "ChangeContextRequest" : {
+        "type" : "object",
+        "properties" : {
+          "dimension" : {
+            "type" : "string",
+            "pattern" : "NONE|PLANT"
+          },
+          "grain" : {
+            "type" : "string",
+            "pattern" : "NONE|MONTH|YEAR"
+          }
+        },
+        "required" : [ "dimension", "grain" ]
+      },
+      "ChangeLabelDetailRequest" : {
+        "type" : "object",
+        "properties" : {
+          "better" : {
+            "type" : "string",
+            "pattern" : "UP|DOWN"
+          },
+          "targetLabelId" : {
+            "type" : "string",
+            "pattern" : "[a-z][a-z0-9]{7,19}"
+          },
+          "thresholdHigh" : {
+            "type" : "string",
+            "pattern" : "-?[0-9]{1,13}(\\.[0-9]{1,6})?"
+          },
+          "thresholdLow" : {
+            "type" : "string",
+            "pattern" : "-?[0-9]{1,13}(\\.[0-9]{1,6})?"
+          },
+          "totalBy" : {
+            "type" : "string",
+            "pattern" : "SUM|AVERAGE|MIN|MAX|LATEST"
+          },
+          "unit" : {
+            "type" : "string",
+            "maxLength" : 40,
+            "minLength" : 0
+          }
+        }
       },
       "ChangeOwnerRequest" : {
         "type" : "object",
@@ -24715,6 +25095,15 @@
           "currentPeriod" : {
             "type" : "string"
           },
+          "currentPeriodLabel" : {
+            "type" : "string"
+          },
+          "dimension" : {
+            "type" : "string"
+          },
+          "grain" : {
+            "type" : "string"
+          },
           "monthly" : {
             "type" : "boolean"
           },
@@ -24728,7 +25117,7 @@
             "type" : "string"
           }
         },
-        "required" : [ "activeVersion", "canStart", "monthly", "plants" ]
+        "required" : [ "activeVersion", "canStart", "dimension", "grain", "monthly", "plants" ]
       },
       "FillInPage" : {
         "type" : "object",
@@ -24827,6 +25216,9 @@
             "type" : "string"
           },
           "period" : {
+            "type" : "string"
+          },
+          "periodLabel" : {
             "type" : "string"
           },
           "plant" : {
@@ -25750,6 +26142,45 @@
           }
         },
         "required" : [ "email" ]
+      },
+      "LabelDetailView" : {
+        "type" : "object",
+        "properties" : {
+          "better" : {
+            "type" : "string"
+          },
+          "display" : {
+            "type" : "string"
+          },
+          "kind" : {
+            "type" : "string"
+          },
+          "labelId" : {
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "sheetKey" : {
+            "type" : "string"
+          },
+          "targetLabelId" : {
+            "type" : "string"
+          },
+          "thresholdHigh" : {
+            "type" : "string"
+          },
+          "thresholdLow" : {
+            "type" : "string"
+          },
+          "totalBy" : {
+            "type" : "string"
+          },
+          "unit" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "display", "kind", "labelId", "name", "sheetKey" ]
       },
       "LastTest" : {
         "type" : "object",
@@ -31072,6 +31503,22 @@
             "const" : 2,
             "description" : "The format of this document."
           },
+          "labelSets" : {
+            "type" : "array",
+            "description" : "Groups of labels, for example all the KPI rows of a sheet. Absent means none.",
+            "items" : {
+              "$ref" : "#/components/schemas/SheetLabelSet"
+            },
+            "maxItems" : 200
+          },
+          "labels" : {
+            "type" : "array",
+            "description" : "The labels of the template (L1, ADR-0306): the names an author gives to the cells that matter, which are the template's measure set. Absent means none. A label may point into any sheet.",
+            "items" : {
+              "$ref" : "#/components/schemas/SheetLabel"
+            },
+            "maxItems" : 1000
+          },
           "sheets" : {
             "type" : "array",
             "items" : {
@@ -31557,6 +32004,137 @@
           }
         }
       },
+      "SheetLabel" : {
+        "type" : "object",
+        "additionalProperties" : false,
+        "description" : "A label: a name for one cell, for a series (a row or a column whose other axis is a period or a dimension) or for a list column (a column of a sheet where the filler adds rows). The place is always the permanent identifiers of the sheet's rows and columns. Which parts go with which kind, and everything that must be true of the place, is checked on save.",
+        "properties" : {
+          "axis" : {
+            "$ref" : "#/components/schemas/SheetLabelAxis"
+          },
+          "column" : {
+            "$ref" : "#/components/schemas/SheetId",
+            "description" : "The column of a cell label or a list label, or the line of a series that runs along a column."
+          },
+          "continues" : {
+            "$ref" : "#/components/schemas/SheetLabelId",
+            "description" : "The identifier of a label of an earlier Revision that this one continues, so that a chart over months stays one line when a label was deleted and made again."
+          },
+          "display" : {
+            "type" : "string",
+            "description" : "The text a person reads; free to change. The limit of this installation is lower (platform.sheets.limits.max-label-chars).",
+            "maxLength" : 1000,
+            "minLength" : 1
+          },
+          "id" : {
+            "$ref" : "#/components/schemas/SheetLabelId"
+          },
+          "kind" : {
+            "type" : "string",
+            "description" : "A cell is one value, a series a row or a column of values over a period or a dimension, a list a column the filler adds rows to.",
+            "enum" : [ "cell", "series", "list" ]
+          },
+          "name" : {
+            "type" : "string",
+            "description" : "The name a report and a formula use, unique in the template.",
+            "pattern" : "^[a-z][a-z0-9_]{0,39}$"
+          },
+          "points" : {
+            "type" : "array",
+            "description" : "A series only: the columns (for a series along a row) or the rows (for a series along a column) that are its points, in order.",
+            "items" : {
+              "$ref" : "#/components/schemas/SheetId"
+            },
+            "maxItems" : 500,
+            "minItems" : 1
+          },
+          "row" : {
+            "$ref" : "#/components/schemas/SheetId",
+            "description" : "The row of a cell label, or the line of a series that runs along a row."
+          },
+          "sheet" : {
+            "type" : "string",
+            "description" : "The key of the sheet the label points into.",
+            "pattern" : "^[a-z0-9][a-z0-9_-]{0,39}$"
+          },
+          "target" : {
+            "type" : "object",
+            "additionalProperties" : false,
+            "description" : "A series only: the line of its target series, over the same points. A row when the series runs along a row, a column when it runs along a column.",
+            "maxProperties" : 1,
+            "minProperties" : 1,
+            "properties" : {
+              "column" : {
+                "$ref" : "#/components/schemas/SheetId"
+              },
+              "row" : {
+                "$ref" : "#/components/schemas/SheetId"
+              }
+            }
+          }
+        },
+        "required" : [ "display", "id", "kind", "name", "sheet" ]
+      },
+      "SheetLabelAxis" : {
+        "type" : "object",
+        "additionalProperties" : false,
+        "properties" : {
+          "months" : {
+            "type" : "array",
+            "description" : "A period axis: the month of the period of each point, in the order of the points. Month 1 is the first month of the period, not a calendar month, so one template serves every year.",
+            "items" : {
+              "type" : "integer",
+              "maximum" : 12,
+              "minimum" : 1
+            },
+            "maxItems" : 12
+          },
+          "names" : {
+            "$ref" : "#/components/schemas/SheetId",
+            "description" : "A dimension axis: the row (for a series along a row) or the column (for a series along a column) whose cells name the points."
+          },
+          "type" : {
+            "type" : "string",
+            "description" : "A period: each point is a month of the period of the fill-in. A dimension: each point has a name.",
+            "enum" : [ "period", "dimension" ]
+          }
+        },
+        "required" : [ "type" ]
+      },
+      "SheetLabelId" : {
+        "type" : "string",
+        "description" : "The permanent identifier of a label or a set, made when it is created. A report, a dashboard or a formula that points at a label stores this, never its name, so renaming a label breaks nothing. Never reused.",
+        "pattern" : "^[a-z][a-z0-9]{7,19}$"
+      },
+      "SheetLabelSet" : {
+        "type" : "object",
+        "additionalProperties" : false,
+        "properties" : {
+          "display" : {
+            "type" : "string",
+            "description" : "The text a person reads.",
+            "maxLength" : 1000,
+            "minLength" : 1
+          },
+          "id" : {
+            "$ref" : "#/components/schemas/SheetLabelId"
+          },
+          "members" : {
+            "type" : "array",
+            "description" : "The identifiers of the labels in the set.",
+            "items" : {
+              "$ref" : "#/components/schemas/SheetLabelId"
+            },
+            "maxItems" : 1000
+          },
+          "name" : {
+            "type" : "string",
+            "description" : "The name of the set, unique among the sets of the template.",
+            "pattern" : "^[a-z][a-z0-9_]{0,39}$"
+          }
+        },
+        "required" : [ "display", "id", "members", "name" ]
+      },
       "SheetLimitsView" : {
         "type" : "object",
         "properties" : {
@@ -31922,9 +32500,6 @@
             },
             "required" : [ "values" ]
           },
-          "reportable" : {
-            "type" : "boolean"
-          },
           "required" : {
             "type" : "boolean"
           },
@@ -32125,7 +32700,7 @@
         "properties" : {
           "period" : {
             "type" : "string",
-            "pattern" : "[0-9]{4}-[0-9]{2}"
+            "pattern" : "([0-9]{4}-[0-9]{2}|FY[0-9]{4})"
           },
           "plant" : {
             "type" : "string",
@@ -32577,6 +33152,34 @@
         },
         "required" : [ "department", "departmentLabel", "groupAvailable", "location", "locationLabel", "publishedAt", "versionNo" ]
       },
+      "TemplateContextView" : {
+        "type" : "object",
+        "properties" : {
+          "canChange" : {
+            "type" : "boolean"
+          },
+          "dimension" : {
+            "type" : "string"
+          },
+          "financialYearStartMonth" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "fromApplication" : {
+            "type" : "boolean"
+          },
+          "grain" : {
+            "type" : "string"
+          },
+          "locked" : {
+            "type" : "boolean"
+          },
+          "reason" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "canChange", "dimension", "financialYearStartMonth", "fromApplication", "grain", "locked" ]
+      },
       "TemplateCount" : {
         "type" : "object",
         "properties" : {
@@ -32782,6 +33385,28 @@
             "minLength" : 0
           }
         }
+      },
+      "TemplateReportingView" : {
+        "type" : "object",
+        "properties" : {
+          "activeVersion" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "canChange" : {
+            "type" : "boolean"
+          },
+          "labels" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/LabelDetailView"
+            }
+          },
+          "rule" : {
+            "$ref" : "#/components/schemas/ActionPlanRuleView"
+          }
+        },
+        "required" : [ "activeVersion", "canChange", "labels", "rule" ]
       },
       "TemplateRow" : {
         "type" : "object",

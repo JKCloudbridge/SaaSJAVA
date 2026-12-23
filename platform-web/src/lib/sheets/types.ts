@@ -21,8 +21,6 @@ export interface GridColumn {
   label: string;
   type: ColumnType;
   required?: boolean;
-  /** Copied, when a fill-in is saved, to the table a report reads (FF2). Absent means no. */
-  reportable?: boolean;
   default?: string | boolean | null;
   picklist?: { values: string[] } | null;
   width?: number;
@@ -97,6 +95,14 @@ export interface SheetExtras {
    * is written: the order of the tabs is part of the document's hash.
    */
   order?: string[];
+  /**
+   * The labels of the template and their sets (L1, ADR-0306), parts of the whole document that sit beside its sheets.
+   * The editor holds them verbatim and writes them back as they were: the server judges every label, and a label whose
+   * place an edit removed is refused at save with the label named. They travel with the extras of whichever sheet the
+   * editor works on, so choosing another tab moves them across.
+   */
+  labels?: unknown[];
+  labelSets?: unknown[];
 }
 
 export interface GridDoc {
