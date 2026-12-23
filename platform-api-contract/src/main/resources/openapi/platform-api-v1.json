@@ -14350,6 +14350,109 @@
         "tags" : [ "Quality home" ]
       }
     },
+    "/api/v1/reports/templates/{templateId}/dataset" : {
+      "get" : {
+        "description" : "The dimensions, totals and conditions a question may name, the comparisons each takes, the ways of totalling, the labels of the template (a chain of labels that continue each other is one; a label the Revision in use no longer has is marked removed) with their unit, way of totalling and direction, and the statuses counted when none is named (approved only). All of it comes from the server, so no screen holds a list. A field of the fill-in's header the caller may not read is not offered. NOT_FOUND for a template the caller cannot see, for the platform host and for an application the organization does not have; the same words for each. Needs no ability. Nothing typed is logged or audited.",
+        "operationId" : "reportTemplateDataset",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "templateId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "The application whose records are meant (its API name). It chooses among the sets of records only and proves nothing: NOT_FOUND, in the same words, for an application that does not exist or that the organization does not have.",
+          "in" : "query",
+          "name" : "application",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseReportDatasetView"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "default" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description" : "Error. The code says what went wrong; the message is safe to show."
+          }
+        },
+        "summary" : "What a template offers a report: its fields, its labels with their details, the conditions",
+        "tags" : [ "Reports" ]
+      }
+    },
+    "/api/v1/reports/templates/{templateId}/query" : {
+      "post" : {
+        "description" : "A closed question: TOTALS (dimensions, totals, conditions, at most two order keys) or ROWS (the values one by one in the order of their month). Every number is counted only over the fill-ins the caller may read, by the statement the lists use, and only those with the status asked for (approved when none is named). A post, because the question does not belong in an address. The page is bounded and says whether another follows; a question that reached the bound of one question says atLeast and never cuts in silence. A number is text, the digits as kept; a group with no value for a total has none (null), never a zero. VALIDATION_ERROR names each problem by place and its stable code under fields.code; the first stage that finds problems answers alone and nothing typed is repeated. NOT_FOUND for a template the caller cannot see, an object they cannot read and the platform host. Needs no ability. No filter value, label, plant, month, cursor or number is logged or audited.",
+        "operationId" : "reportTemplateQuery",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "templateId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "The application whose records are meant (its API name). It chooses among the sets of records only and proves nothing: NOT_FOUND, in the same words, for an application that does not exist or that the organization does not have.",
+          "in" : "query",
+          "name" : "application",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ReportQuery"
+              }
+            }
+          }
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseReportResultView"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "default" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description" : "Error. The code says what went wrong; the message is safe to show."
+          }
+        },
+        "summary" : "Totals of the labels of a template's fill-ins by plant, month, label or point, or its values",
+        "tags" : [ "Reports" ]
+      }
+    },
     "/api/v1/roles" : {
       "get" : {
         "description" : "The hierarchy as a flat list with each role's parent. For members who manage access, invite members or see members. NOT_FOUND on the platform host, FORBIDDEN without one of those abilities.",
@@ -20669,6 +20772,24 @@
         },
         "required" : [ "data" ]
       },
+      "ApiResponseReportDatasetView" : {
+        "type" : "object",
+        "properties" : {
+          "data" : {
+            "$ref" : "#/components/schemas/ReportDatasetView"
+          }
+        },
+        "required" : [ "data" ]
+      },
+      "ApiResponseReportResultView" : {
+        "type" : "object",
+        "properties" : {
+          "data" : {
+            "$ref" : "#/components/schemas/ReportResultView"
+          }
+        },
+        "required" : [ "data" ]
+      },
       "ApiResponseRequestAccepted" : {
         "type" : "object",
         "properties" : {
@@ -24461,6 +24582,29 @@
           }
         },
         "required" : [ "fields", "key", "label", "retained" ]
+      },
+      "DatasetColumnView" : {
+        "type" : "object",
+        "properties" : {
+          "aggregate" : {
+            "type" : "string"
+          },
+          "label" : {
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "part" : {
+            "type" : "string"
+          },
+          "role" : {
+            "type" : "string"
+          },
+          "type" : {
+            "type" : "string"
+          }
+        }
       },
       "DayCount" : {
         "type" : "object",
@@ -30381,6 +30525,249 @@
           }
         },
         "required" : [ "columns", "versionNo" ]
+      },
+      "ReportDatasetView" : {
+        "type" : "object",
+        "properties" : {
+          "aggregates" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "defaultStatuses" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "fields" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/ReportFieldView"
+            }
+          },
+          "labels" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/ReportLabelView"
+            }
+          },
+          "maxGroups" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "maxPageSize" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "revision" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "statuses" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          }
+        }
+      },
+      "ReportFieldView" : {
+        "type" : "object",
+        "properties" : {
+          "comparisons" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "role" : {
+            "type" : "string"
+          },
+          "type" : {
+            "type" : "string"
+          }
+        }
+      },
+      "ReportFilters" : {
+        "type" : "object",
+        "properties" : {
+          "financialYears" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "fromMonth" : {
+            "type" : "string"
+          },
+          "labels" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "plants" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "points" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "revisions" : {
+            "type" : "array",
+            "items" : {
+              "type" : "integer",
+              "format" : "int32"
+            }
+          },
+          "statuses" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "toMonth" : {
+            "type" : "string"
+          },
+          "valueFrom" : {
+            "type" : "string"
+          },
+          "valueTo" : {
+            "type" : "string"
+          }
+        }
+      },
+      "ReportLabelView" : {
+        "type" : "object",
+        "properties" : {
+          "better" : {
+            "type" : "string"
+          },
+          "display" : {
+            "type" : "string"
+          },
+          "id" : {
+            "type" : "string"
+          },
+          "kind" : {
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "removed" : {
+            "type" : "boolean"
+          },
+          "targetLabel" : {
+            "type" : "string"
+          },
+          "totalBy" : {
+            "type" : "string"
+          },
+          "unit" : {
+            "type" : "string"
+          }
+        }
+      },
+      "ReportMeasure" : {
+        "type" : "object",
+        "properties" : {
+          "aggregate" : {
+            "type" : "string"
+          },
+          "label" : {
+            "type" : "string"
+          },
+          "part" : {
+            "type" : "string"
+          }
+        }
+      },
+      "ReportQuery" : {
+        "type" : "object",
+        "properties" : {
+          "cursor" : {
+            "type" : "string"
+          },
+          "dimensions" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "filters" : {
+            "$ref" : "#/components/schemas/ReportFilters"
+          },
+          "kind" : {
+            "type" : "string"
+          },
+          "measures" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/ReportMeasure"
+            }
+          },
+          "pageSize" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "sort" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/ReportSort"
+            }
+          }
+        }
+      },
+      "ReportResultView" : {
+        "type" : "object",
+        "properties" : {
+          "atLeast" : {
+            "type" : "boolean"
+          },
+          "columns" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/DatasetColumnView"
+            }
+          },
+          "more" : {
+            "type" : "boolean"
+          },
+          "next" : {
+            "type" : "string"
+          },
+          "rows" : {
+            "type" : "array",
+            "items" : {
+              "type" : "array",
+              "items" : {
+                "type" : "string"
+              }
+            }
+          }
+        }
+      },
+      "ReportSort" : {
+        "type" : "object",
+        "properties" : {
+          "descending" : {
+            "type" : "boolean"
+          },
+          "key" : {
+            "type" : "string"
+          }
+        }
       },
       "RequestAccepted" : {
         "type" : "object",

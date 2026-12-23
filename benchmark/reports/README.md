@@ -20,6 +20,7 @@ those classes change shape the harness stops compiling; it can not drift silentl
 .\benchmark\reports\run-reports-benchmark.ps1 -Phase Run -Mode custom   # the driver without reusable plans
 .\benchmark\reports\run-reports-benchmark.ps1 -Phase Advised    # adds the two scratch indexes of sql/30 and runs again
 .\benchmark\reports\run-reports-benchmark.ps1 -Phase Rollup     # candidate D (scratch triggers) and T10; changes data: run last
+.\benchmark\reports\run-reports-benchmark.ps1 -Phase Engine     # Sprint R1: T1 to T8 again through the report engine's own statements (applies V104 first; changes the scratch data a little)
 .\benchmark\reports\run-reports-benchmark.ps1 -Phase Cleanup    # remove the container and its data
 ```
 Data is generated (generated names only: `tenant-a`, `plant-01`, ...). The scratch container publishes PostgreSQL on

@@ -3,6 +3,9 @@ package app.platform.data.internal;
 import app.platform.data.QueryPlan;
 import app.platform.security.Admission;
 import app.platform.security.internal.ReportViewers;
+import app.platform.sharedkernel.reporting.RecordFragment;
+import app.platform.sheets.FillValueReports;
+import app.platform.sheets.internal.EngineBridge;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -54,7 +57,7 @@ public final class ReportsRunner {
     private final UUID tenantB;
 
     /** A viewer: the name, and the condition of the statement or null when the viewer reaches every record. */
-    record Viewer(String name, JsonbQuerySql.Condition condition) {
+    record Viewer(String name, JsonbQuerySql.Condition condition, QueryPlan.Node node) {
     }
 
     /** What one measured call produced. */
@@ -326,6 +329,10 @@ public final class ReportsRunner {
         }
     }
 
+    private QueryPlan.Node node(Admission admission) {
+        return new AdmissionPlans(null, null, null).conditionOf(null, admission).orElse(null);
+    }
+
     private JsonbQuerySql.Condition condition(Admission admission) {
         java.util.Optional<QueryPlan.Node> node = new AdmissionPlans(null, null, null).conditionOf(null, admission);
         return node.map(JsonbQuerySql::condition).orElse(null);
@@ -354,8 +361,8 @@ public final class ReportsRunner {
         Admission a3 = ReportViewers.read(u3, g3, r.get(3), Set.of(r.get(3), r.get(2), r.get(1), r.get(0)),
                 Set.of(uuid("select r0_user(1, 90002)"), uuid("select r0_user(1, 90003)")), true);
         Admission a4 = ReportViewers.read(u4, g4, r.get(5), Set.of(r.get(5), r.get(1), r.get(0)), Set.of(), true);
-        List<Viewer> viewers = List.of(new Viewer("V1", null), new Viewer("V2", condition(a2)),
-                new Viewer("V3", condition(a3)), new Viewer("V4", condition(a4)));
+        List<Viewer> viewers = List.of(new Viewer("V1", null, null), new Viewer("V2", condition(a2), node(a2)),
+                new Viewer("V3", condition(a3), node(a3)), new Viewer("V4", condition(a4), node(a4)));
         for (Viewer v : viewers) {
             log.add(v.name() + " statement: " + (v.condition() == null ? "(no condition: view-all)" : v.condition().sql()));
         }
@@ -390,8 +397,16 @@ public final class ReportsRunner {
         if (only.contains("rollup")) {
             rollup(monthly, yearly);
         }
+        if (only.contains("engine")) {
+            engine(viewers, monthly, yearly, plant);
+        }
+        if (only.contains("t7e")) {
+            concurrency(viewers.get(1), "engine", i -> engineA(viewers.get(1), true, monthly, i));
+        }
         if (only.contains("t7")) {
-            concurrency(viewers.get(1), monthly, plant);
+            JsonbQuerySql.Condition c = viewers.get(1).condition();
+            String semi = SELECT_A + VALUES_OF_LABEL + " and v.fill_id in (" + visible(c, true, "r.id") + ")" + GROUP_A;
+            concurrency(viewers.get(1), "A-semi", i -> query(tenantA, semi, aParams(c, monthly, i, plant)));
         }
         for (String line : log) {
             System.out.println(line.length() > 300 ? line.substring(0, 300) + "..." : line);
@@ -419,6 +434,142 @@ public final class ReportsRunner {
                 throw new IllegalStateException(e);
             }
         });
+    }
+
+    // ------------------------------------------------------------------------ Sprint R1: through the engine
+
+    private final Map<UUID, List<String>> labelCache = new HashMap<>();
+
+    /** The labels a template's values carry (read as the owner; the measured statements run as the application role). */
+    private List<String> labelsOf(UUID template) {
+        return labelCache.computeIfAbsent(template, key -> {
+            List<String> labels = new ArrayList<>();
+            try (ResultSet rs = owner.createStatement().executeQuery("select distinct label_id from sheet_fill_value "
+                    + "where owner_id = '" + key + "' and label_id is not null order by 1")) {
+                while (rs.next()) {
+                    labels.add(rs.getString(1));
+                }
+            } catch (SQLException e) {
+                throw new IllegalStateException(e);
+            }
+            return labels;
+        });
+    }
+
+    /** The fill-ins a viewer may read, as the product's own fragment makes it (approved only, as the platform asks). */
+    private RecordFragment fragment(Viewer v, boolean secured) {
+        List<QueryPlan.Node> parts = new ArrayList<>();
+        parts.add(new QueryPlan.Test(new QueryPlan.Slot("s_text_2", "status", QueryPlan.ValueKind.TEXT),
+                QueryPlan.Compare.IN, List.of("APPROVED")));
+        if (secured && v.node() != null) {
+            parts.add(v.node());
+        }
+        return DefaultVisibleRecords.fragment("InspectionFill", tenantA, parts);
+    }
+
+    private static FillValueReports.Scope scope(UUID template, List<String> labels, List<String> contexts,
+            LocalDate from, LocalDate before, List<Integer> years) {
+        return new FillValueReports.Scope("InspectionFill", "InspectionTemplate", template,
+                labels.stream().map(id -> new FillValueReports.LabelRef(id, id)).toList(), contexts, from, before,
+                years, List.of(), List.of(), null, null);
+    }
+
+    /** The scope of a question that reads every label of the template (the engine then drops the label condition). */
+    private FillValueReports.Scope everyLabel(UUID template, List<String> contexts, LocalDate from, LocalDate before) {
+        return new FillValueReports.Scope("InspectionFill", "InspectionTemplate", template,
+                labelsOf(template).stream().map(id -> new FillValueReports.LabelRef(id, id)).toList(), contexts, from,
+                before, List.of(), List.of(), List.of(), null, null, true);
+    }
+
+    /** T1, T2, T6, T7, T8 (a): one label by plant and month for one year. */
+    private Outcome engineA(Viewer v, boolean secured, List<UUID> templates, int i) throws SQLException {
+        int year = 2019 + (i % 8);
+        UUID template = templates.get(i % templates.size());
+        List<String> labels = labelsOf(template);
+        String label = labels.get(((i * 7) % 40) % labels.size());
+        FillValueReports.Totals totals = new FillValueReports.Totals(scope(template, List.of(label), List.of(),
+                LocalDate.of(year, 1, 1), LocalDate.of(year + 1, 1, 1), List.of()),
+                List.of(FillValueReports.Dimension.CONTEXT, FillValueReports.Dimension.MONTH),
+                List.of(new FillValueReports.Measure(null, FillValueReports.Part.VALUE, FillValueReports.Aggregate.SUM),
+                        new FillValueReports.Measure(null, FillValueReports.Part.VALUE,
+                                FillValueReports.Aggregate.COUNT)), List.of(), 1000, null);
+        EngineBridge.Statement statement = EngineBridge.totals(totals, fragment(v, secured), tenantA);
+        return query(tenantA, statement.sql(), statement.parameters());
+    }
+
+    /** T3 (b): the table of one plant and one financial year of a yearly template: every label by month. */
+    private Outcome engineB(Viewer v, List<UUID> yearly, String plant, int i) throws SQLException {
+        UUID template = yearly.get(i % yearly.size());
+        FillValueReports.Totals totals = new FillValueReports.Totals(scope(template, labelsOf(template),
+                List.of(plant), null, null, List.of(2017 + (i % 10))),
+                List.of(FillValueReports.Dimension.LABEL, FillValueReports.Dimension.MONTH),
+                List.of(new FillValueReports.Measure(null, FillValueReports.Part.VALUE, FillValueReports.Aggregate.SUM),
+                        new FillValueReports.Measure(null, FillValueReports.Part.TARGET,
+                                FillValueReports.Aggregate.SUM)), List.of(), 1000, null);
+        EngineBridge.Statement statement = EngineBridge.totals(totals, fragment(v, true), tenantA);
+        return query(tenantA, statement.sql(), statement.parameters());
+    }
+
+    /** T5 (d): the first page of the points list and pages 2 to 20, by the engine's keyset. */
+    private void engineD(Viewer v, List<UUID> monthly) throws SQLException {
+        List<Double> first = new ArrayList<>();
+        List<Double> later = new ArrayList<>();
+        int sessions = Math.max(5, runs / 4);
+        for (int s = -2; s < sessions; s++) {
+            UUID template = monthly.get(Math.abs(s) % monthly.size());
+            LocalDate afterPeriod = null;
+            UUID afterId = null;
+            for (int page = 0; page < 20; page++) {
+                FillValueReports.Rows rows = new FillValueReports.Rows(everyLabel(template, List.of(),
+                        null, null), FillValueReports.Part.VALUE, PAGE, afterPeriod, afterId, false);
+                EngineBridge.Statement statement = EngineBridge.rows(rows, fragment(v, true), tenantA);
+                long t0 = System.nanoTime();
+                String[] last = inTenant(tenantA, con -> {
+                    String period = null;
+                    String id = null;
+                    try (PreparedStatement ps = bind(con, statement.sql(), statement.parameters());
+                            ResultSet rs = ps.executeQuery()) {
+                        while (rs.next()) {
+                            period = rs.getString(3);
+                            id = rs.getString(9);
+                        }
+                    }
+                    return new String[] {period, id};
+                });
+                double ms = (System.nanoTime() - t0) / 1e6;
+                if (s >= 0) {
+                    (page == 0 ? first : later).add(ms);
+                }
+                if (last[0] == null || ms > 5000) {
+                    break;
+                }
+                afterPeriod = LocalDate.parse(last[0]);
+                afterId = UUID.fromString(last[1]);
+            }
+        }
+        addPageStats("engine", v.name(), first, later);
+    }
+
+    /** The thresholds T1 to T8 asked of the engine's own statements (T4, counts by status, is not an engine question). */
+    private void engine(List<Viewer> viewers, List<UUID> monthly, List<UUID> yearly, String plant) throws SQLException {
+        for (Viewer v : viewers) {
+            record("e-a", "engine", "a", v.name(), i -> engineA(v, true, monthly, i));
+            record("e-a", "engine-nosec", "a", v.name(), i -> engineA(v, false, monthly, i));
+            record("e-b", "engine", "b", v.name(), i -> engineB(v, yearly, plant, i));
+            engineD(v, monthly);
+        }
+        log.add("T4 (counts of fill-ins by status and plant) is not answered by the engine in R1: it asks for the "
+                + "header (status as a dimension), which belongs to the object datasets of R1-D. Not measured.");
+        UUID template = monthly.get(3);
+        FillValueReports.Totals totals = new FillValueReports.Totals(scope(template, List.of(labelsOf(template).get(0)),
+                List.of(), LocalDate.of(2022, 1, 1), LocalDate.of(2023, 1, 1), List.of()),
+                List.of(FillValueReports.Dimension.CONTEXT, FillValueReports.Dimension.MONTH),
+                List.of(new FillValueReports.Measure(null, FillValueReports.Part.VALUE,
+                        FillValueReports.Aggregate.SUM)), List.of(), 1000, null);
+        for (Viewer v : viewers) {
+            EngineBridge.Statement statement = EngineBridge.totals(totals, fragment(v, true), tenantA);
+            explain("e-a/engine/" + v.name(), tenantA, statement.sql(), statement.parameters());
+        }
     }
 
     private static final String GROUP_A = " group by 1, 2 order by 1, 2";
@@ -810,11 +961,10 @@ public final class ReportsRunner {
     }
 
     /** T7: query (a) of the plant head, alone and then while 20 sessions save fill-ins. */
-    private void concurrency(Viewer v, List<UUID> templates, String plant) throws SQLException, InterruptedException {
+    private void concurrency(Viewer v, String tag, Call read)
+            throws SQLException, InterruptedException {
         runs = Math.max(runs, 1000);
-        JsonbQuerySql.Condition c = v.condition();
-        String semi = SELECT_A + VALUES_OF_LABEL + " and v.fill_id in (" + visible(c, true, "r.id") + ")" + GROUP_A;
-        Stats idle = record("t7", "A-semi-idle", "a", v.name(), i -> query(tenantA, semi, aParams(c, templates, i, plant)));
+        Stats idle = record("t7", tag + "-idle", "a", v.name(), read);
         List<UUID> targets = uuids("select id from r0_fill where k = 1 and shape = 'M' order by seq limit 20000");
         AtomicBoolean stop = new AtomicBoolean();
         AtomicLong saves = new AtomicLong();
@@ -857,7 +1007,7 @@ public final class ReportsRunner {
         Thread.sleep(4000);
         long start = saves.get();
         long t0 = System.nanoTime();
-        Stats loaded = record("t7", "A-semi-loaded", "a", v.name(), i -> query(tenantA, semi, aParams(c, templates, i, plant)));
+        Stats loaded = record("t7", tag + "-loaded", "a", v.name(), read);
         double seconds = (System.nanoTime() - t0) / 1e9;
         stop.set(true);
         for (Thread th : threads) {

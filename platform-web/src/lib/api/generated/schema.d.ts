@@ -5488,6 +5488,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/reports/templates/{templateId}/dataset": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What a template offers a report: its fields, its labels with their details, the conditions
+         * @description The dimensions, totals and conditions a question may name, the comparisons each takes, the ways of totalling, the labels of the template (a chain of labels that continue each other is one; a label the Revision in use no longer has is marked removed) with their unit, way of totalling and direction, and the statuses counted when none is named (approved only). All of it comes from the server, so no screen holds a list. A field of the fill-in's header the caller may not read is not offered. NOT_FOUND for a template the caller cannot see, for the platform host and for an application the organization does not have; the same words for each. Needs no ability. Nothing typed is logged or audited.
+         */
+        get: operations["reportTemplateDataset"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reports/templates/{templateId}/query": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Totals of the labels of a template's fill-ins by plant, month, label or point, or its values
+         * @description A closed question: TOTALS (dimensions, totals, conditions, at most two order keys) or ROWS (the values one by one in the order of their month). Every number is counted only over the fill-ins the caller may read, by the statement the lists use, and only those with the status asked for (approved when none is named). A post, because the question does not belong in an address. The page is bounded and says whether another follows; a question that reached the bound of one question says atLeast and never cuts in silence. A number is text, the digits as kept; a group with no value for a total has none (null), never a zero. VALIDATION_ERROR names each problem by place and its stable code under fields.code; the first stage that finds problems answers alone and nothing typed is repeated. NOT_FOUND for a template the caller cannot see, an object they cannot read and the platform host. Needs no ability. No filter value, label, plant, month, cursor or number is logged or audited.
+         */
+        post: operations["reportTemplateQuery"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/roles": {
         parameters: {
             query?: never;
@@ -7626,6 +7666,12 @@ export interface components {
         ApiResponseReportColumnsView: {
             data: components["schemas"]["ReportColumnsView"];
         };
+        ApiResponseReportDatasetView: {
+            data: components["schemas"]["ReportDatasetView"];
+        };
+        ApiResponseReportResultView: {
+            data: components["schemas"]["ReportResultView"];
+        };
         ApiResponseRequestAccepted: {
             data: components["schemas"]["RequestAccepted"];
         };
@@ -8832,6 +8878,14 @@ export interface components {
             key: string;
             label: string;
             retained: boolean;
+        };
+        DatasetColumnView: {
+            aggregate?: string;
+            label?: string;
+            name?: string;
+            part?: string;
+            role?: string;
+            type?: string;
         };
         DayCount: {
             /** Format: int64 */
@@ -10784,6 +10838,74 @@ export interface components {
             columns: components["schemas"]["ReportColumnView"][];
             /** Format: int32 */
             versionNo: number;
+        };
+        ReportDatasetView: {
+            aggregates?: string[];
+            defaultStatuses?: string[];
+            fields?: components["schemas"]["ReportFieldView"][];
+            labels?: components["schemas"]["ReportLabelView"][];
+            /** Format: int32 */
+            maxGroups?: number;
+            /** Format: int32 */
+            maxPageSize?: number;
+            /** Format: int32 */
+            revision?: number;
+            statuses?: string[];
+        };
+        ReportFieldView: {
+            comparisons?: string[];
+            name?: string;
+            role?: string;
+            type?: string;
+        };
+        ReportFilters: {
+            financialYears?: string[];
+            fromMonth?: string;
+            labels?: string[];
+            plants?: string[];
+            points?: string[];
+            revisions?: number[];
+            statuses?: string[];
+            toMonth?: string;
+            valueFrom?: string;
+            valueTo?: string;
+        };
+        ReportLabelView: {
+            better?: string;
+            display?: string;
+            id?: string;
+            kind?: string;
+            name?: string;
+            removed?: boolean;
+            targetLabel?: string;
+            totalBy?: string;
+            unit?: string;
+        };
+        ReportMeasure: {
+            aggregate?: string;
+            label?: string;
+            part?: string;
+        };
+        ReportQuery: {
+            cursor?: string;
+            dimensions?: string[];
+            filters?: components["schemas"]["ReportFilters"];
+            kind?: string;
+            measures?: components["schemas"]["ReportMeasure"][];
+            /** Format: int32 */
+            pageSize?: number;
+            sort?: components["schemas"]["ReportSort"][];
+        };
+        ReportResultView: {
+            atLeast?: boolean;
+            columns?: components["schemas"]["DatasetColumnView"][];
+            more?: boolean;
+            next?: string;
+            rows?: string[][];
+        };
+        ReportSort: {
+            descending?: boolean;
+            key?: string;
         };
         RequestAccepted: {
             message: string;
@@ -23430,6 +23552,78 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApiResponseSummaryView"];
+                };
+            };
+            /** @description Error. The code says what went wrong; the message is safe to show. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
+    reportTemplateDataset: {
+        parameters: {
+            query: {
+                /** @description The application whose records are meant (its API name). It chooses among the sets of records only and proves nothing: NOT_FOUND, in the same words, for an application that does not exist or that the organization does not have. */
+                application: string;
+            };
+            header?: never;
+            path: {
+                templateId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseReportDatasetView"];
+                };
+            };
+            /** @description Error. The code says what went wrong; the message is safe to show. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
+    reportTemplateQuery: {
+        parameters: {
+            query: {
+                /** @description The application whose records are meant (its API name). It chooses among the sets of records only and proves nothing: NOT_FOUND, in the same words, for an application that does not exist or that the organization does not have. */
+                application: string;
+            };
+            header?: never;
+            path: {
+                templateId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["ReportQuery"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseReportResultView"];
                 };
             };
             /** @description Error. The code says what went wrong; the message is safe to show. */

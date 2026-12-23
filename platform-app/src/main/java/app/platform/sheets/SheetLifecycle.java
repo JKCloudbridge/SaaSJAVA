@@ -185,6 +185,15 @@ public interface SheetLifecycle {
     }
 
     /**
+     * Every label that a Revision of this sheet in use had, with the label it continues, or null for none (R1,
+     * ADR-0308): what a report follows so that one series stays one across Revisions. Identifiers only; no grid is
+     * handed over.
+     */
+    default Map<String, String> labelChains(String ownerObject, UUID ownerId) {
+        return Map.of();
+    }
+
+    /**
      * One label as a screen or a rule needs to name it.
      *
      * @param id the permanent identifier

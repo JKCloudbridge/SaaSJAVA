@@ -190,6 +190,15 @@ class SheetVersionStore {
             + "and v.owner_object = :object and v.owner_id = :owner and v.deleted_at is null "
             + "and v.revision_no is not null";
 
+    // The same labels with the one each continues (R1, ADR-0308): what a report follows to keep one series across
+    // Revisions. Only identifiers are read, in the database, never a grid.
+    private static final String SELECT_LABEL_CHAINS = "select distinct l.value->>'id' as label_id, "
+            + "l.value->>'continues' as continues from sheet_version v "
+            + "cross join lateral jsonb_array_elements(case when jsonb_typeof(v.grid->'labels') = 'array' "
+            + "then v.grid->'labels' else '[]'::jsonb end) as l(value) where v.tenant_id = :tenant "
+            + "and v.owner_object = :object and v.owner_id = :owner and v.deleted_at is null "
+            + "and v.revision_no is not null";
+
     // The keys of a revision that was in use and that the latest revision in use no longer has (ED1, ADR-0305). A
     // draft, a rejected or a withdrawn version has no revision number and takes no part.
     private static final String SELECT_LEFT_OUT_KEYS = "select distinct t.sheet_key from sheet_version_tab t "
@@ -423,6 +432,22 @@ class SheetVersionStore {
     java.util.Set<String> labelIdsInUse(String object, UUID owner) {
         return new java.util.HashSet<>(jdbc.sql(SELECT_LABEL_IDS).param("tenant", tenant()).param("object", object)
                 .param("owner", owner).query((rs, row) -> rs.getString("label_id")).list());
+    }
+
+    /** Every label any revision that was in use had, with the label it continues (null for none). */
+    java.util.Map<String, String> labelChains(String object, UUID owner) {
+        java.util.Map<String, String> chains = new java.util.HashMap<>();
+        jdbc.sql(SELECT_LABEL_CHAINS).param("tenant", tenant()).param("object", object).param("owner", owner)
+                .query((rs, row) -> {
+                    // The same label may continue nothing in one revision and something in another: keep the link.
+                    String id = rs.getString("label_id");
+                    String continues = rs.getString("continues");
+                    if (continues != null || !chains.containsKey(id)) {
+                        chains.put(id, continues);
+                    }
+                    return id;
+                }).list();
+        return chains;
     }
 
     private void writeTabs(String object, UUID owner, int versionNo, SheetGridValidator.Checked checked, UUID actor) {
