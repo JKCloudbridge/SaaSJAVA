@@ -182,7 +182,8 @@ final class WorkbookReader {
             empty = 0;
         }
         RawSheet first = read.get(0);
-        finish(first, parts, book, visible, first.worksheet, read.stream().mapToInt(one -> one.definedNames.size()).sum());
+        finish(first, parts, book, visible, first.worksheet,
+                read.stream().mapToInt(one -> one.definedNames.size()).sum());
         first.notes.remove(ImportNote.OTHER_SHEETS);
         first.notes.add(ImportNote.EMPTY_SHEETS, empty);
         first.notes.add(ImportNote.HIDDEN_READS, hiddenReads(read, book.hiddenNames()));
@@ -389,17 +390,20 @@ final class WorkbookReader {
         java.util.regex.Matcher cell = CELL_REF.matcher(ref);
         if (cell.matches()) {
             int[] at = reference(cell.group(1) + cell.group(2));
-            return at == null ? null : new NameRef(sheet, new RawSheet.DefinedName(name, RawSheet.DefinedName.Kind.CELL, at[0], at[1]));
+            return at == null ? null : new NameRef(sheet,
+                    new RawSheet.DefinedName(name, RawSheet.DefinedName.Kind.CELL, at[0], at[1]));
         }
         java.util.regex.Matcher column = COLUMN_REF.matcher(ref);
         if (column.matches() && column.group(1).equals(column.group(2))) {
             int[] at = reference(column.group(1) + "1");
-            return at == null ? null : new NameRef(sheet, new RawSheet.DefinedName(name, RawSheet.DefinedName.Kind.COLUMN, -1, at[1]));
+            return at == null ? null : new NameRef(sheet,
+                    new RawSheet.DefinedName(name, RawSheet.DefinedName.Kind.COLUMN, -1, at[1]));
         }
         java.util.regex.Matcher row = ROW_REF.matcher(ref);
         if (row.matches() && row.group(1).equals(row.group(2))) {
             int[] at = reference("A" + row.group(1));
-            return at == null ? null : new NameRef(sheet, new RawSheet.DefinedName(name, RawSheet.DefinedName.Kind.ROW, at[0], -1));
+            return at == null ? null : new NameRef(sheet,
+                    new RawSheet.DefinedName(name, RawSheet.DefinedName.Kind.ROW, at[0], -1));
         }
         return null;
     }
