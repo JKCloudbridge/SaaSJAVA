@@ -1,0 +1,51 @@
+# The hostile corpus of the report engine (R1, ADR-0308). One refusal per line:
+#   code | reason | spec
+# A spec is a list of  key=value  separated by  ;  with the keys
+#   facts (noplant, noperiod, nostatus: the person may not read that field of the header), kind, dims (comma list),
+#   measure (label:part:aggregate[:scale], repeatable, empty parts allowed), plants, from, to, years, labels, revisions, points,
+#   statuses, valueFrom, valueTo (the conditions), sort (KEY or KEY:desc, repeatable), page, cursor (garbage or other).
+# Labels in the test template: lbl00001 (cell, totalled by SUM), lbl00002 (series, AVERAGE), lbl00003 (list, no way to
+# total), lbl00004 (a label that continues nothing and is totalled by LATEST).
+# A refusal must carry the code of its line, in the place stage it belongs to, and repeat nothing that was typed.
+unknown_kind | a kind that is neither of the two | kind=PIVOT; measure=lbl00001::SUM
+rows_take_no_totals | rows with a dimension | kind=ROWS; dims=PLANT
+no_measure | totals with no total | dims=PLANT
+too_many_dimensions | four dimensions | dims=PLANT,MONTH,LABEL,POINT; measure=lbl00001::SUM
+too_many_measures | nine totals | measure=lbl00001::SUM; measure=lbl00001::SUM; measure=lbl00001::SUM; measure=lbl00001::SUM; measure=lbl00001::SUM; measure=lbl00001::SUM; measure=lbl00001::SUM; measure=lbl00001::SUM; measure=lbl00001::SUM
+too_many_sorts | three keys | dims=PLANT,MONTH; measure=lbl00001::SUM; sort=PLANT; sort=MONTH; sort=m0
+repeated_dimension | a dimension twice | dims=PLANT,PLANT; measure=lbl00001::SUM
+bad_page_size | a page of nothing | measure=lbl00001::SUM; page=0
+bad_page_size | a page over the bound | measure=lbl00001::SUM; page=100000
+too_many_values | more values than a condition takes | measure=lbl00001::SUM; plants=MANY
+unknown_dimension | a dimension that does not exist | dims=SECRET; measure=lbl00001::SUM
+unknown_dimension | a dimension of a field the person may not read | facts=noplant; dims=PLANT; measure=lbl00001::SUM
+unknown_dimension | the period of a header the person may not read | facts=noperiod; dims=MONTH; measure=lbl00001::SUM
+unknown_label | a total of a label that does not exist | measure=lbl99999::SUM
+unknown_label | a condition on a label that does not exist | measure=lbl00001::SUM; labels=lbl99999
+unknown_part | a part that is not one of the two | measure=lbl00001:MIDDLE:SUM
+unknown_aggregate | a way of totalling that is not offered | measure=lbl00001::MEDIAN
+unknown_scale | a scale that is neither 1 nor 100 (R1C) | measure=lbl00001::SUM:7
+scale_on_count | a count with a scale of 100 (R1C) | measure=lbl00001::COUNT:100
+unknown_sort_key | an order by something not in the question | measure=lbl00001::SUM; sort=m5
+unknown_filter | a plant condition on a header the person may not read | facts=noplant; measure=lbl00001::SUM; plants=plant-01
+unknown_filter | a month condition on a header the person may not read | facts=noperiod; measure=lbl00001::SUM; from=2026-01
+unknown_filter | a status condition on a header the person may not read | facts=nostatus; measure=lbl00001::SUM; statuses=APPROVED
+bad_month | a month written as a date | measure=lbl00001::SUM; from=2026-01-01
+bad_month | a month that is not one | measure=lbl00001::SUM; to=2026-13
+month_range | the first month after the last | measure=lbl00001::SUM; from=2026-06; to=2026-01
+bad_financial_year | a year not written FY | measure=lbl00001::SUM; years=2026
+bad_revision | a Revision of nothing | measure=lbl00001::SUM; revisions=0
+bad_point | a point that is empty | measure=lbl00001::SUM; points=EMPTY
+bad_plant | a plant with a quote in it | measure=lbl00001::SUM; plants=x'y
+bad_status | a status that is not offered | measure=lbl00001::SUM; statuses=DONE
+bad_number | a number with letters | measure=lbl00001::SUM; valueFrom=12abc
+bad_number | a number with too many digits | measure=lbl00001::SUM; valueTo=1234567890123456789012345678901
+number_range | the smallest above the largest | measure=lbl00001::SUM; valueFrom=10; valueTo=1
+too_many_labels | more labels than the question may read | facts=manylabels; measure=::SUM
+no_totalling | a label whose details say nothing and no way asked | measure=lbl00003::
+mixed_totalling | labels totalled in different ways with no way asked | measure=::; labels=lbl00001,lbl00002
+sort_not_ordered | an order by a latest value | measure=lbl00004::; sort=m0
+unknown_sort_key | an order by a dimension the groups are not made by | measure=lbl00001::SUM; sort=PLANT
+bad_cursor | a cursor nobody gave | measure=lbl00001::SUM; cursor=garbage
+cursor_other_question | a cursor of another question | measure=lbl00001::SUM; cursor=other
+repeated_sort_key | the same key twice | dims=PLANT; measure=lbl00001::SUM; sort=PLANT; sort=PLANT:desc

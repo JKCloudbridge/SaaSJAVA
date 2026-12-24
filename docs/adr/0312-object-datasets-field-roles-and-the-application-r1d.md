@@ -1,0 +1,23 @@
+# ADR-0312: Object datasets, the roles of fields and the application (R1D, slice B)
+
+- **Status:** Accepted (slice B built; what ran and what did not is in `Sprint R1D.md`)
+- **Date:** 2026-12-23
+- **Track:** Functional track, sheet engine and reporting, eighth step of the enhanced spreadsheet roadmap (`docs/enhanced_spreadsheet.md`, Addition 1, D4). Not a numbered sprint. API only, no screen.
+- **Related:** [ADR-0311](0311-totals-and-grouping-in-the-record-store-r1d.md) (the grouping this draws on), [ADR-0308](0308-the-report-engine-over-fill-in-values-the-seam-the-closed-question-and-the-proof-r1.md), [ADR-0226](0226-applications-of-one-kind-on-shared-code-with-their-own-objects.md) (the sets of records and the application), [ADR-0129](0129-record-screens-the-members-description-names-and-validation.md) (the description of an object).
+
+## Context
+
+The dashboards also count documents, change requests and fill-in headers by status. Those are records of objects, not values of labels. With the grouping of ADR-0311 every object the record store holds can be a dataset, if the engine says what an object offers and takes the application into account for the objects several applications share.
+
+## Decision
+
+1. **Every object the record store holds is a dataset, with no setup.** `GET /api/v1/reports/objects/{object}/dataset` and `POST .../query`, both with the required `application` parameter, in module `inspection` next to R1's reports (no new module edge: `inspection` already depends on `data`). Organization hosts only; no new ability; viewing needs nothing because every number is counted under the caller's own access (ADR-0311). An unknown object, one the caller may not read and one a platform module owns (a user) answer `NOT_FOUND` in the same words, as does the platform host and an application the organization does not have.
+2. **What an object offers is the description the forms use** (`ObjectDescriptions.describe`): the fields the caller may read, never one they may not. Each gets a **role by its type**, as the roadmap (D4) says: a number, decimal, currency, percent or a formula that gives a number is a `MEASURE`; text, picklist, day, time, yes or no and link are `DIMENSION`; a field with no comparison (a long text) is `NONE`. The role is advice for a screen, not a limit: the engine accepts any comparable field as a key. A day or a time offers the grains day, month and year; a measure offers sum, average, smallest, largest and count of values; any other usable field offers count of values. The server holds all of it, so no screen holds a list.
+3. **The application.** The objects several applications share (the template, fill-in and change-request objects of the set the application names) are narrowed by `RecordSet.narrow`, the rule every list of them uses ("a new place that lists or counts these records must narrow", ADR-0226); any other object is not narrowed and the dataset says so (`narrowed`). The parameter chooses among the sets of records and proves nothing: rights inside the set are decided as always.
+4. **The question is the grouping of ADR-0311 in the words of the API:** keys (a field and a grain), totals (a way and a field), the filter of a list of records, an order and a page. A way of totalling or a grain that is not offered is refused with its own stable code (`unknown_aggregate`, `unknown_grain`) before the stages; everything else is the stages of ADR-0311, whose codes come back under `fields.code`. Nothing typed is repeated, logged, audited or put in a metric: the counter and the timer carry the result only (`ObjectReportsLogsAreCleanIT`).
+5. **Settings:** the kill switch and the bounds of R1 (`platform.reports.*`) apply; the grouping's own bound is `platform.data.query.max-groups`.
+6. **Left out:** a field of a linked record as a key, a second level of totals, a status worked out from the clock, saving an object question as a definition (R1C's definitions are over one template), and the lists (a list stays the list's job).
+
+## The proof
+
+For view-all, an approver and two plant heads, the engine reproduces the chart "fill-ins by month and status" of the Management Core Home page (the dashboard shows 0 for a month with nothing and the engine has no group for it; the test fills in the zeros) and, for the owner, view-all and an approver, the chart "templates by level and document type" of the Quality Management System page. A fill-in of another application is never counted. T4 of R0 (count of fill-ins by status and plant) is re-run through the engine's own statement on the R0 data with the thresholds as frozen; the numbers are in `Sprint R1D.md`.

@@ -163,6 +163,29 @@ public interface StorageStrategy {
      */
     List<StoredRow> query(QueryPlan plan);
 
+    /**
+     * One group of the answer to a grouping question, as the database gave it: each key and total as text, a missing
+     * value as null.
+     *
+     * @param keys the value of each key
+     * @param totals the value of each total
+     */
+    record StoredGroup(List<String> keys, List<String> totals) {
+
+        /** Copies the lists (they may hold nulls). */
+        public StoredGroup {
+            keys = java.util.Collections.unmodifiableList(new java.util.ArrayList<>(keys));
+            totals = java.util.Collections.unmodifiableList(new java.util.ArrayList<>(totals));
+        }
+    }
+
+    /**
+     * Counts and totals the live records the plan describes, group by group, in the order the plan names, at most
+     * {@code plan.limit()} groups, after the position the plan names (R1D, ADR-0311). One statement: it holds no name
+     * and no value, they are parameters. A group with no records does not exist.
+     */
+    List<StoredGroup> group(GroupPlan plan);
+
     /** The live records of the object that have these identifiers; others (deleted, of another object) are absent. */
     List<DataRecord> liveRecords(String objectApiName, Collection<UUID> ids);
 

@@ -106,6 +106,20 @@ public interface Records {
     QueryResult query(String objectApiName, RecordQuery query);
 
     /**
+     * Counts and totals the records of the object that the caller may read, group by group (R1D, ADR-0311). The
+     * question is a closed model that passes the same stages as {@link #query}: a field the caller may not read is a
+     * field that does not exist, the condition of record-level security is the very one a list adds (so a count never
+     * includes a record the caller may not read), a field with no complete index is allowed only on an object small
+     * enough to be read whole (ADR-0105), and nothing a person sends is ever spliced into a statement. Records in the
+     * recycle bin are never counted; a group with no records does not exist; the group with no value comes last.
+     *
+     * @throws app.platformapi.ApiException {@code NOT_FOUND} for an object the caller may not use or that the store
+     *         does not hold, {@code VALIDATION_ERROR} listing every problem of the first stage that found any, each
+     *         with its place, and the stable codes under the place {@code code}
+     */
+    GroupResult group(String objectApiName, RecordGrouping grouping);
+
+    /**
      * Searches the words of the object's searchable fields (Sprint 17, ADR-0124): a record must have every word of
      * the text, the last word counts as a beginning, the best matches come first, one page at a time. Only the
      * searchable fields the caller may read are searched, only the records the caller may reach are found, and the

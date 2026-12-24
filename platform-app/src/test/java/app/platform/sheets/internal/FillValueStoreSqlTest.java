@@ -48,6 +48,22 @@ class FillValueStoreSqlTest {
     }
 
     @Test
+    void everyStatementRepeatsTheConditionsOfThePartialIndexesItReliesOn() {
+        assertThat(FillValueStore.readings()).hasSizeGreaterThan(30);
+        for (FillValueStore.Reading reading : FillValueStore.readings()) {
+            for (String condition : reading.repeats()) {
+                assertThat(reading.sql()).as(reading.name() + " repeats " + condition).contains(condition);
+            }
+        }
+    }
+
+    @Test
+    void theDeleteAndTheCountCannotLoseTheLiveRowsCondition() {
+        assertThat(FillValueStore.DELETE).endsWith("and deleted_at is null");
+        assertThat(FillValueStore.COUNT).endsWith("and deleted_at is null");
+    }
+
+    @Test
     void anArrayQuotesEscapesAndKeepsNulls() {
         assertThat(FillValueStore.array(Arrays.asList("a\"b", null, "c\\d")))
                 .isEqualTo("{\"a\\\"b\",NULL,\"c\\\\d\"}");

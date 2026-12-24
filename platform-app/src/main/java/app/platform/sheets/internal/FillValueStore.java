@@ -28,25 +28,34 @@ class FillValueStore {
         EQUALS, ONE_OF, FROM, TO, BOTH
     }
 
-    private static final String DELETE = "delete from sheet_fill_value where tenant_id = :tenant "
-            + "and fill_object = :object and fill_id = :fill";
+    /**
+     * What a statement must repeat of the partial index it relies on. PostgreSQL uses a partial index only when the
+     * statement repeats its condition; without it the statement scans the whole table (R0, ADR-0307: about 0.9 s a save
+     * at 8.9 million rows).
+     */
+    static final String LIVE_ROWS = "deleted_at is null";
+    static final String LABELLED_ROWS = "label_id is not null";
+
+    // The unique index sheet_fill_value_tab_cell is partial on live rows, so the statement says so.
+    static final String DELETE = "delete from sheet_fill_value where tenant_id = :tenant "
+            + "and fill_object = :object and fill_id = :fill and " + LIVE_ROWS;
 
     // One round trip for all the rows of a save: the values travel as parallel arrays and are typed in the database.
     private static final String INSERT = "insert into sheet_fill_value (tenant_id, fill_object, fill_id, "
             + "owner_object, owner_id, version_no, sheet_key, row_id, column_id, kind, text_value, number_value, "
             + "date_value, boolean_value, label_id, part, period, point_name, context_dimension, context_period, "
-            + "created_by, updated_by) select :tenant, :object, :fill, :ownerObject, :owner, :no, v.sheet_key, "
-            + "v.row_id, v.column_id, v.kind, v.text_value, cast(v.number_value as numeric), "
+            + "period_start_month, created_by, updated_by) select :tenant, :object, :fill, :ownerObject, :owner, :no, "
+            + "v.sheet_key, v.row_id, v.column_id, v.kind, v.text_value, cast(v.number_value as numeric), "
             + "cast(v.date_value as date), cast(v.boolean_value as boolean), v.label_id, v.part, "
-            + "cast(v.period as date), v.point_name, :dimension, :contextPeriod, :actor, :actor "
+            + "cast(v.period as date), v.point_name, :dimension, :contextPeriod, :startMonth, :actor, :actor "
             + "from unnest(cast(:sheets as text[]), cast(:rows as text[]), cast(:columns as text[]), "
             + "cast(:kinds as text[]), cast(:texts as text[]), cast(:numbers as text[]), cast(:dates as text[]), "
             + "cast(:flags as text[]), cast(:labels as text[]), cast(:parts as text[]), "
             + "cast(:periods as text[]), cast(:points as text[])) as v(sheet_key, row_id, column_id, kind, "
             + "text_value, number_value, date_value, boolean_value, label_id, part, period, point_name)";
 
-    private static final String COUNT = "select count(*) from sheet_fill_value where tenant_id = :tenant "
-            + "and fill_object = :object and fill_id = :fill";
+    static final String COUNT = "select count(*) from sheet_fill_value where tenant_id = :tenant "
+            + "and fill_object = :object and fill_id = :fill and " + LIVE_ROWS;
 
     private final JdbcClient jdbc;
     private final TenantContexts contexts;
@@ -100,6 +109,7 @@ class FillValueStore {
                 .param("dates", array(dates)).param("flags", array(flags)).param("labels", array(labels))
                 .param("parts", array(parts)).param("periods", array(periods)).param("points", array(points))
                 .param("dimension", context.dimension()).param("contextPeriod", context.period())
+                .param("startMonth", context.periodStartMonth(), java.sql.Types.SMALLINT)
                 .param("actor", actor).update();
     }
 
@@ -141,10 +151,36 @@ class FillValueStore {
 
     // ---- the statements ----
 
+    /**
+     * A statement of this class that reads or deletes rows, and the conditions of the partial indexes it relies on.
+     *
+     * @param name what it is
+     * @param sql the statement
+     * @param repeats the conditions it must repeat to be able to use those indexes
+     */
+    record Reading(String name, String sql, List<String> repeats) {
+    }
+
+    /** Every such statement, for the test that holds each to repeating its index conditions. */
+    static List<Reading> readings() {
+        List<Reading> all = new ArrayList<>();
+        all.add(new Reading("delete the copy of a fill-in", DELETE, List.of(LIVE_ROWS)));
+        all.add(new Reading("count the copy of a fill-in", COUNT, List.of(LIVE_ROWS)));
+        for (Kind kind : Kind.values()) {
+            for (Shape shape : Shape.values()) {
+                for (boolean after : new boolean[] {false, true}) {
+                    all.add(new Reading("find " + kind + " " + shape + (after ? " after" : ""),
+                            sql(kind, shape, after), List.of(LABELLED_ROWS, "kind = '" + kind.name() + "'")));
+                }
+            }
+        }
+        return all;
+    }
+
     static String sql(Kind kind, Shape shape, boolean after) {
         return "select fill_id from sheet_fill_value where tenant_id = :tenant and fill_object = :object "
                 + "and owner_object = :ownerObject and owner_id = :owner and version_no = :no "
-                + "and sheet_key = :sheet and column_id = :column and label_id is not null "
+                + "and sheet_key = :sheet and column_id = :column and " + LABELLED_ROWS + " "
                 + "and kind = '" + kind.name() + "' and "
                 + predicate(kind, shape)
                 + (after ? " and fill_id < :after" : "") + " group by fill_id order by fill_id desc limit :limit";

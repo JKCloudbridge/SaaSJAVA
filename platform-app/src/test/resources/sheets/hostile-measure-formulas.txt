@@ -1,0 +1,36 @@
+# The hostile corpus of the formulas over the totals of a report group (R1C, ADR-0310). One refusal per line:
+#   code | reason | totals:formula
+# "totals" is how many totals the definition has (so @{m0} .. @{m<n-1>} exist). The formula is written as the person
+# typed it; three words stand for texts too long to write here:
+#   LONG (over the 400 characters of the bound), DEEP (nine brackets inside each other, over the bound of eight) and
+#   BUSY (more parts than the bound of 100).
+# A refusal must carry the code of its line, and neither its code nor its words may repeat anything that was typed.
+# The codes that begin with formula_ are the reasons of the sheet formulas' own parser, told in its own words.
+reads_no_total | a formula that reads nothing | 2:1+1
+reads_no_total | a formula of constants only, however clever | 2:IF(TRUE,1,2)*7
+range_not_allowed | a range of totals | 2:SUM(@{m0}:@{m1})
+reference_not_allowed | a cell of a row | 2:@{m0,r1}+1
+reference_not_allowed | the whole body of a column | 2:SUM(@{m0,*})
+reference_not_allowed | a cell of another sheet | 2:@{m0,r1,,main}+1
+reference_not_allowed | an absolute total | 2:@{m0,,c}+1
+reference_not_a_total | a column that is not a total | 2:@{x1}+1
+reference_not_a_total | a label named in the place of a total | 2:@{scorelbl1}+1
+unknown_total | a total the definition does not have | 2:@{m5}+1
+unknown_total | a total written with a leading zero | 12:@{m09}+1
+formula_function_not_allowed | a function that is not on the list | 2:SYSTEM(@{m0})
+formula_function_not_allowed | a function that needs a range | 2:SUMIF(@{m0},">0")
+formula_function_not_allowed | a call of something that looks like code | 2:EXEC(@{m0})+OPEN(@{m1})
+formula_name_not_allowed | a name | 2:budget+@{m0}
+formula_name_not_allowed | a total written as a name, not a reference | 2:m0+m1
+formula_wrong_argument_count | a function with too many arguments | 2:ROUND(@{m0},2,3)
+formula_character_not_allowed | joining text with an ampersand | 2:@{m0}&@{m1}
+formula_unclosed_text | a text that is not closed | 2:IF(@{m0}>1,"unfinished,2)
+formula_unexpected_end | a formula that stops half way | 2:@{m0}+
+formula_unexpected_token | a formula that makes no sense | 2:@{m0}@{m1}
+formula_missing_bracket | a bracket that is never closed | 2:ROUND(@{m0},2
+formula_empty_argument | an empty argument | 2:ROUND(@{m0},)
+formula_bad_reference_token | a reference that is written wrong | 2:@{m0,,,,}+1
+formula_empty_formula | no formula at all | 2:
+formula_too_long | a formula over the bound of characters | 2:LONG
+formula_too_deep | brackets inside brackets over the bound | 2:DEEP
+formula_too_complex | more parts than the bound | 2:BUSY

@@ -9,11 +9,12 @@
     .\run-reports-benchmark.ps1 -Phase Run -Mode custom
     .\run-reports-benchmark.ps1 -Phase Advised    # adds the two scratch indexes, then runs again into results\<time>-advised
     .\run-reports-benchmark.ps1 -Phase Rollup     # installs candidate D (scratch triggers) and measures it
+    .\run-reports-benchmark.ps1 -Phase Engine     # Sprint R1: the same questions through the report engine's own statements
     .\run-reports-benchmark.ps1 -Phase Cleanup    # removes the container and its data
 #>
 [CmdletBinding()]
 param(
-    [ValidateSet('Setup', 'Run', 'Advised', 'Rollup', 'Cleanup')][string]$Phase = 'Run',
+    [ValidateSet('Setup', 'Run', 'Advised', 'Rollup', 'Engine', 'Cleanup')][string]$Phase = 'Run',
     [ValidateSet('default', 'custom')][string]$Mode = 'default',
     [int]$Runs = 50,
     [string]$Only = 'a,b,c,d,list,t7',
@@ -82,8 +83,20 @@ try {
     $suffix = ''
     if ($Phase -eq 'Advised') { Psql '-f /r0/sql/30-advised-indexes.sql'; $suffix = '-advised' }
     if ($Phase -eq 'Rollup') { & docker exec $Container psql -X -q -U postgres -d bench -v ON_ERROR_STOP=1 -f /r0/sql/20-candidate-d.sql; $Only = 'rollup'; $suffix = '-rollup' }
+    $extra = @()
+    if ($Phase -eq 'Engine') {
+        # Sprint R1: migration V104 of the repository, then the yearly shape gets the first month of its financial year
+        # (scratch data, the calendar year; the triggers are off for this one update).
+        $has = (& docker exec $Container psql -X -A -t -U postgres -d bench -c "select count(*) from information_schema.columns where table_name = 'sheet_fill_value' and column_name = 'period_start_month'").Trim()
+        if ($has -eq '0') {
+            Get-Content -Raw (Join-Path $Repo 'platform-app/src/main/resources/db/migration/V104__add_period_start_month_to_fill_values.sql') | & docker exec -i $Container psql -X -q -U postgres -d bench -v ON_ERROR_STOP=1
+            Say 'Giving the yearly values the first month of their financial year'
+            & docker exec $Container psql -X -q -U postgres -d bench -v ON_ERROR_STOP=1 -c "set session_replication_role = replica; update sheet_fill_value set period_start_month = 1 where context_period like 'FY%'; analyze sheet_fill_value"
+        }
+        $Only = 'engine,t7e'; $suffix = '-engine'; $extra = @('savefix=on')
+    }
     $out = Join-Path $Root "results/$stamp$suffix"
     Say "Running ($Mode, $Runs runs, $Only) into $out"
-    & java -Duser.timezone=UTC -Xmx2g -cp "$classes;$cp" app.platform.data.internal.ReportsRunner $out "mode=$Mode" "runs=$Runs" "only=$Only"
+    & java '-Duser.timezone=UTC' '-Xmx2g' -cp "$classes;$cp" app.platform.data.internal.ReportsRunner $out "mode=$Mode" "runs=$Runs" "only=$Only" @extra
 }
 finally { Pop-Location }

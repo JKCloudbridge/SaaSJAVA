@@ -1,6 +1,7 @@
 package app.platform.data.internal;
 
 import app.platform.data.DataRecord;
+import app.platform.data.GroupPlan;
 import app.platform.data.QueryPlan;
 import app.platform.data.SlotCopy;
 import app.platform.data.StorageStrategy;
@@ -452,6 +453,33 @@ class JsonbRecordStorage implements StorageStrategy {
             rows.addAll(spec.query((rs, row) -> new StoredRow(map(rs, row), sortValues(rs, keys))).list());
         }
         return rows;
+    }
+
+    @Override
+    public List<StoredGroup> group(GroupPlan plan) {
+        JsonbQuerySql.GroupBuilt built = JsonbQuerySql.buildGroup(plan);
+        String statement = "select * from (select " + built.select() + " from object_record "
+                + "where tenant_id = :tenant and object_api_name = :object and deleted_at is null and ("
+                + built.filter() + ") group by " + built.groupBy() + ") g " + built.after() + " order by "
+                + built.order() + " limit :limit";
+        JdbcClient.StatementSpec spec = jdbc.sql(statement).param("tenant", tenant())
+                .param("object", plan.objectApiName()).param("limit", plan.limit());
+        for (Map.Entry<String, Object> parameter : built.params().entrySet()) {
+            spec = spec.param(parameter.getKey(), parameter.getValue());
+        }
+        int keys = plan.keys().size();
+        int totals = plan.totals().size();
+        return spec.query((rs, row) -> {
+            List<String> keyValues = new ArrayList<>();
+            for (int index = 0; index < keys; index++) {
+                keyValues.add(rs.getString("k" + index));
+            }
+            List<String> totalValues = new ArrayList<>();
+            for (int index = 0; index < totals; index++) {
+                totalValues.add(rs.getString("t" + index));
+            }
+            return new StoredGroup(keyValues, totalValues);
+        }).list();
     }
 
     @Override

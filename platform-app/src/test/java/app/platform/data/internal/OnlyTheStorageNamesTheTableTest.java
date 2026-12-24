@@ -18,6 +18,13 @@ import org.junit.jupiter.api.Test;
 class OnlyTheStorageNamesTheTableTest {
 
     private static final Path DATA = Path.of("src/main/java/app/platform/data");
+    /**
+     * The storage, and the one class that writes the head of the fragment of the report engine's seam (R1, ADR-0307
+     * decision 2: {@code VisibleRecords} gives the identifiers a person may read as text another module embeds; the
+     * fragment starts with the record table, the organization and the object). It runs no statement of its own.
+     */
+    private static final java.util.Set<String> ALLOWED = java.util.Set.of("JsonbRecordStorage.java",
+            "DefaultVisibleRecords.java");
     private static final Pattern STATEMENT = Pattern.compile(
             "(?i)(from|join|into|update|delete\\s+from|table)\\s+object_record\\b");
 
@@ -26,7 +33,7 @@ class OnlyTheStorageNamesTheTableTest {
         List<Path> offenders;
         try (Stream<Path> files = Files.walk(DATA)) {
             offenders = files.filter(path -> path.toString().endsWith(".java"))
-                    .filter(path -> !path.getFileName().toString().equals("JsonbRecordStorage.java"))
+                    .filter(path -> !ALLOWED.contains(path.getFileName().toString()))
                     .filter(path -> {
                         try {
                             return STATEMENT.matcher(Files.readString(path)).find();

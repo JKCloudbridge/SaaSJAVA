@@ -264,6 +264,12 @@ class DefaultSheetLifecycle implements SheetLifecycle {
         return store.labelIdsInUse(ownerObject, ownerId);
     }
 
+    @Override
+    @Transactional(readOnly = true)
+    public Map<String, String> labelChains(String ownerObject, UUID ownerId) {
+        return store.labelChains(ownerObject, ownerId);
+    }
+
     private static String label(String text) {
         return text == null ? "" : text;
     }

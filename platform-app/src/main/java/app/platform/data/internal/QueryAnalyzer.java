@@ -194,6 +194,11 @@ class QueryAnalyzer {
     // ---- stage 1: shape ----
 
     private void shape(RecordQuery query) {
+        shapeFindings(query).throwIfAny();
+    }
+
+    /** What the shape stage finds in a query; the grouping question (R1D) joins it with its own shape problems. */
+    Findings shapeFindings(RecordQuery query) {
         Findings findings = new Findings();
         int[] nodes = {0};
         if (query.filter() != null) {
@@ -234,7 +239,7 @@ class QueryAnalyzer {
         if (query.limit() < 0 || query.limit() > limits.maxPageSize()) {
             findings.add("limit", "Ask for a page of 1 to " + limits.maxPageSize() + " records.");
         }
-        findings.throwIfAny();
+        return findings;
     }
 
     private static boolean blank(String name) {
@@ -296,6 +301,16 @@ class QueryAnalyzer {
     // ---- stage 2: the fields, against the metadata and the member's field permissions together ----
 
     private Map<String, Ref> fields(ObjectDefinition object, ObjectAccess access, RecordQuery query) {
+        return fields(object, access, query, Map.of());
+    }
+
+    /**
+     * The same stage with more names to resolve, each at its own place (the keys and totals of a grouping question,
+     * R1D): they are judged against the metadata and the member's field permissions together with the filter's, in one
+     * step, so no answer can tell a field the member may not read from one that does not exist.
+     */
+    private Map<String, Ref> fields(ObjectDefinition object, ObjectAccess access, RecordQuery query,
+            Map<String, String> more) {
         Findings findings = new Findings();
         Map<String, Ref> refs = new LinkedHashMap<>();
         if (query.filter() != null) {
@@ -313,8 +328,33 @@ class QueryAnalyzer {
             resolve(object, access, query.resolve().get(index).field(), "resolve[" + index + "].field", refs,
                     findings);
         }
+        more.forEach((place, name) -> resolve(object, access, name, place, refs, findings));
         findings.throwIfAny();
         return refs;
+    }
+
+    /**
+     * What the first three stages give for a grouping question (R1D): the checked filter and every field the question
+     * names, with how each is read.
+     *
+     * @param filter the filter after the three stages (no order, no projection)
+     * @param refs the fields by API name
+     */
+    record Grouped(Analyzed filter, Map<String, Ref> refs) {
+    }
+
+    /**
+     * Runs the fields stage for the filter and the names of the keys and totals together, then the operators and
+     * values of the filter. The shape stage was already run by the caller (it joins the filter's shape problems with
+     * the grouping's own).
+     *
+     * @param names place to field name of every key and total
+     */
+    Grouped analyzeGrouping(ObjectDefinition object, ObjectAccess access, QueryFilter filter,
+            Map<String, String> names, BooleanSupplier formulasCurrent) {
+        RecordQuery query = new RecordQuery(filter, List.of(), List.of(), List.of(), 0, null);
+        Map<String, Ref> refs = fields(object, access, query, names);
+        return new Grouped(operators(object, refs, query, new Freshness(formulasCurrent)), refs);
     }
 
     private void fieldsOfNode(ObjectDefinition object, ObjectAccess access, QueryFilter node, String place,

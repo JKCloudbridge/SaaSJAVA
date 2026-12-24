@@ -152,7 +152,7 @@ class QueryService {
     }
 
     /** The words that tell a person what to do: which fields to flag, what to wait for, what to add. */
-    private static String refusal(ObjectDefinition object, List<QueryPlanner.Blame> blame) {
+    static String refusal(ObjectDefinition object, List<QueryPlanner.Blame> blame) {
         List<String> advice = new ArrayList<>();
         for (QueryPlanner.Blame one : blame) {
             FieldDefinition field = object.field(one.field()).orElse(null);

@@ -1,0 +1,51 @@
+# The hostile corpus of the grouping question of the record store (R1D, ADR-0311). One refusal per line:
+#   code | reason | spec
+# A spec is a list of  key=value  separated by  ;  with the keys
+#   keys     comma list of  field  or  field:GRAIN  (~blank is a blank name)
+#   totals   comma list of  AGGREGATE  or  AGGREGATE:field  (NONE is no aggregate)
+#   order    comma list of  k0  t1  k0:desc  (a key or a total by position)
+#   filter   one condition  field:OP  or  field:OP:value  (EMPTYGROUP is a group with no condition)
+#   limit    the page size
+#   cursor   garbage, or other (a cursor of another question)
+#   facts    stale (the stored formula results are not current)
+# The test object (QueryTestSupport.thing): name__c, stage__c, code__c (text), qty__c (number), due__c (day),
+# seen__c (time), done__c (yes/no), owner__c (link), notes__c (long text), calc__c (formula giving a number), and
+# secret__c, which the person may not read.
+# A refusal must carry the code of its line, answer at the stage it belongs to, and repeat nothing that was typed.
+# too_many_records is answered by the plan stage with a real store: SQL-level tests (RecordGroupingIT) hold it.
+no_key | a question with no key | totals=COUNT
+too_many_keys | four keys | keys=name__c,stage__c,code__c,done__c; totals=COUNT
+no_total | a question with no total | keys=name__c
+too_many_totals | nine totals | keys=name__c; totals=COUNT,COUNT,COUNT,COUNT,COUNT,COUNT,COUNT,COUNT,COUNT
+blank_field | a key with no name | keys=~blank; totals=COUNT
+blank_field | a total with no name | keys=name__c; totals=SUM:~blank
+repeated_key | a field twice with the same grain | keys=name__c,name__c; totals=COUNT
+repeated_key | a day twice with the same grain | keys=due__c:MONTH,due__c:MONTH; totals=COUNT
+unknown_aggregate | a total with no way of totalling | keys=name__c; totals=NONE:qty__c
+count_takes_no_field | a count of a field | keys=name__c; totals=COUNT:qty__c
+total_needs_field | a sum of nothing | keys=name__c; totals=SUM
+too_many_orders | four terms | keys=name__c,stage__c,code__c; totals=COUNT; order=k0,k1,k2,t0
+unknown_order_term | a key that is not there | keys=name__c; totals=COUNT; order=k5
+unknown_order_term | a negative position | keys=name__c; totals=COUNT; order=t-1
+repeated_order | a term twice | keys=name__c; totals=COUNT; order=k0,k0:desc
+bad_page_size | a page over the bound | keys=name__c; totals=COUNT; limit=100000
+bad_page_size | a page below nothing | keys=name__c; totals=COUNT; limit=-1
+bad_filter | a group with no condition | keys=name__c; totals=COUNT; filter=EMPTYGROUP
+bad_filter | a comparison that does not fit a number | keys=name__c; totals=COUNT; filter=qty__c:CONTAINS:1
+bad_filter | a value that is not a number | keys=name__c; totals=COUNT; filter=qty__c:EQ:abc
+unknown_key_field | a key that is not a field | keys=nothing__c; totals=COUNT
+unknown_key_field | a key the person may not read | keys=secret__c; totals=COUNT
+unknown_total_field | a total of a field that is not there | keys=name__c; totals=SUM:nothing__c
+unknown_total_field | a total of a field the person may not read | keys=name__c; totals=SUM:secret__c
+unknown_filter_field | a condition on a field the person may not read | keys=name__c; totals=COUNT; filter=secret__c:EQ:x
+key_not_groupable | a long text as a key | keys=notes__c; totals=COUNT
+grain_on_other_kind | a month of a text | keys=name__c:MONTH; totals=COUNT
+grain_on_other_kind | a year of a number | keys=qty__c:YEAR; totals=COUNT
+total_not_a_number | a sum of a text | keys=name__c; totals=SUM:stage__c
+total_not_a_number | an average of a day | keys=name__c; totals=AVERAGE:due__c
+total_not_a_number | a largest of a yes or no | keys=name__c; totals=LARGEST:done__c
+total_not_comparable | distinct values of a long text | keys=name__c; totals=COUNT_DISTINCT:notes__c
+formula_not_current | a formula as a key while its results are stale | facts=stale; keys=calc__c; totals=COUNT
+formula_not_current | a formula as a total while its results are stale | facts=stale; keys=name__c; totals=SUM:calc__c
+bad_cursor | a cursor nobody gave | keys=name__c; totals=COUNT; cursor=garbage
+cursor_other_question | a cursor of another question | keys=name__c; totals=COUNT; cursor=other

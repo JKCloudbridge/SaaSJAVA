@@ -1,0 +1,29 @@
+# The hostile corpus of the saved report definitions (R1C, ADR-0309). One refusal per line:
+#   code | reason | spec
+# A spec is a list of  key=value  separated by  ;  with the keys
+#   name (EMPTY, LONG, CONTROL, or a name), scope (PERSONAL, SHARED, anything else is refused), format (a number, NONE for
+#   no format), body (NONE for a request with no definition at all), measure (label:part:aggregate:scale:title,
+#   repeatable, NULL for an empty entry), dim (repeatable, NULL for an empty entry), sort (KEY, repeatable, NULL for an
+#   empty entry), calc (formula or formula@@title, repeatable, NULL for an empty entry), calcs (a number of simple calculated
+#   measures).
+# A refusal must carry the code of its line at the place its code belongs to, and repeat nothing that was typed.
+bad_name | a name that is empty | name=EMPTY; scope=PERSONAL; format=1; measure=lbl00001::SUM::
+bad_name | a name over 80 characters | name=LONG; scope=PERSONAL; format=1; measure=lbl00001::SUM::
+bad_name | a name with a control character | name=CONTROL; scope=PERSONAL; format=1; measure=lbl00001::SUM::
+bad_scope | a scope that is neither of the two | name=Mine; scope=EVERYONE; format=1; measure=lbl00001::SUM::
+bad_scope | no scope | name=Mine; scope=NONE; format=1; measure=lbl00001::SUM::
+definition_missing | a request that carries no definition | name=Mine; scope=PERSONAL; body=NONE
+definition_format | a format that does not exist | name=Mine; scope=PERSONAL; format=2; measure=lbl00001::SUM::
+definition_format | no format | name=Mine; scope=PERSONAL; format=NONE; measure=lbl00001::SUM::
+measure_missing | an empty entry in the measures | name=Mine; scope=PERSONAL; format=1; measure=NULL
+bad_title | a title with a space in front | name=Mine; scope=PERSONAL; format=1; measure=lbl00001::SUM::%20Hidden
+bad_title | a title that is empty | name=Mine; scope=PERSONAL; format=1; measure=lbl00001::SUM::EMPTY
+bad_title | a title over 80 characters | name=Mine; scope=PERSONAL; format=1; measure=lbl00001::SUM::LONG
+bad_title | a title with a control character | name=Mine; scope=PERSONAL; format=1; measure=lbl00001::SUM::CONTROL
+sort_missing | an empty entry in the order | name=Mine; scope=PERSONAL; format=1; measure=lbl00001::SUM::; sort=NULL
+dimension_missing | an empty entry in the dimensions | name=Mine; scope=PERSONAL; format=1; measure=lbl00001::SUM::; dim=NULL
+too_many_calculated | nine calculated measures (R1C slice B) | name=Mine; scope=PERSONAL; format=1; measure=lbl00001::SUM::; calcs=9
+calculated_missing | an empty entry in the calculated measures | name=Mine; scope=PERSONAL; format=1; measure=lbl00001::SUM::; calc=NULL
+bad_title | a title of a calculated measure with a space in front | name=Mine; scope=PERSONAL; format=1; measure=lbl00001::SUM::; calc=@{m0}+1@@%20Hidden
+bad_title | a title of a calculated measure over 80 characters | name=Mine; scope=PERSONAL; format=1; measure=lbl00001::SUM::; calc=@{m0}+1@@LONG
+sort_calculated | an order by a calculated measure | name=Mine; scope=PERSONAL; format=1; measure=lbl00001::SUM::; calc=@{m0}+1; sort=c0

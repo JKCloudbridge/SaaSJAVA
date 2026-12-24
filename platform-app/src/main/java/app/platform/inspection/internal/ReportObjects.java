@@ -1,0 +1,214 @@
+package app.platform.inspection.internal;
+
+import app.platform.data.GroupResult;
+import app.platform.data.ObjectDescriptions;
+import app.platform.data.QueryFilter;
+import app.platform.data.QueryFilterNodes;
+import app.platform.data.RecordGrouping;
+import app.platform.data.RecordGrouping.Aggregate;
+import app.platform.data.RecordGrouping.Grain;
+import app.platform.data.Records;
+import app.platform.inspection.internal.ObjectReportViews.ObjectReportColumnView;
+import app.platform.inspection.internal.ObjectReportViews.ObjectReportDatasetView;
+import app.platform.inspection.internal.ObjectReportViews.ObjectReportFieldView;
+import app.platform.inspection.internal.ObjectReportViews.ObjectReportKeyRequest;
+import app.platform.inspection.internal.ObjectReportViews.ObjectReportLimitsView;
+import app.platform.inspection.internal.ObjectReportViews.ObjectReportOrderRequest;
+import app.platform.inspection.internal.ObjectReportViews.ObjectReportRequest;
+import app.platform.inspection.internal.ObjectReportViews.ObjectReportResultView;
+import app.platform.inspection.internal.ObjectReportViews.ObjectReportTotalRequest;
+import app.platformapi.ApiException;
+import app.platformapi.FormFieldView;
+import app.platformapi.ObjectFormView;
+import io.micrometer.core.instrument.MeterRegistry;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * The object datasets of the report engine (R1D, ADR-0312): every object the record store holds is a dataset, asked
+ * through {@link Records#group} for the signed-in member. There is no rule of this class about who may see a record or
+ * a field: the object, the fields and the records are exactly what the member's lists show, because the question goes
+ * through the same stages (ADR-0311). An unknown object, one the member may not read and one a platform module owns all
+ * answer {@code NOT_FOUND} in the same words.
+ *
+ * <p><strong>The application.</strong> The objects several applications share (templates, fill-ins, change requests)
+ * are narrowed to the application asked, by {@link RecordSet#narrow}, the very rule of every list of these objects, so
+ * a record of another application is never counted. Another object is not narrowed.
+ *
+ * <p>Nothing typed (a field, a filter value, a cursor, a number) reaches a log, an audit record or a metric: the
+ * counter and the timer carry the result only.
+ */
+@Service
+@Transactional(readOnly = true)
+class ReportObjects {
+
+    private static final String NOT_FOUND = "This object does not exist.";
+    private static final int MAX_ORDER = 3;
+    private static final Set<String> NUMBERS = Set.of("NUMBER", "DECIMAL", "CURRENCY", "PERCENT");
+    private static final Set<String> DAYS = Set.of("DATE", "DATETIME");
+
+    private final Records records;
+    private final ObjectDescriptions descriptions;
+    private final ReportProperties properties;
+    private final MeterRegistry meters;
+
+    ReportObjects(Records records, ObjectDescriptions descriptions, ReportProperties properties,
+            MeterRegistry meters) {
+        this.records = records;
+        this.descriptions = descriptions;
+        this.properties = properties;
+        this.meters = meters;
+    }
+
+    /** What the object offers a report, for the member: its fields with their roles. */
+    ObjectReportDatasetView describe(RecordSet set, String object) {
+        open();
+        ObjectFormView form = descriptions.describe(object);
+        List<ObjectReportFieldView> fields = new ArrayList<>();
+        for (FormFieldView field : form.fields()) {
+            fields.add(field(field));
+        }
+        return new ObjectReportDatasetView(form.objectApiName(), form.label(), form.pluralLabel(),
+                narrows(set, object), fields,
+                new ObjectReportLimitsView(properties.maxDimensions(), properties.maxMeasures(), MAX_ORDER));
+    }
+
+    private static ObjectReportFieldView field(FormFieldView field) {
+        String effective = "FORMULA".equals(field.type()) && field.resultType() != null ? field.resultType()
+                : field.type();
+        boolean usable = !field.filterOperators().isEmpty();
+        String role = !usable ? "NONE" : NUMBERS.contains(effective) ? "MEASURE" : "DIMENSION";
+        List<String> totals = !usable ? List.of() : "MEASURE".equals(role)
+                ? List.of("SUM", "AVERAGE", "SMALLEST", "LARGEST", "COUNT_DISTINCT") : List.of("COUNT_DISTINCT");
+        List<String> grains = usable && DAYS.contains(effective) ? List.of("DAY", "MONTH", "YEAR") : List.of();
+        return new ObjectReportFieldView(field.apiName(), field.label(), field.type(), role,
+                field.filterOperators(), grains, totals);
+    }
+
+    /** Counts and totals the records of the object the member may read, narrowed to the application when shared. */
+    ObjectReportResultView run(RecordSet set, String object, ObjectReportRequest request) {
+        long started = System.nanoTime();
+        String result = "refused";
+        try {
+            open();
+            ObjectReportResultView view = work(set, object, request == null
+                    ? new ObjectReportRequest(null, null, null, null, null, null) : request);
+            result = "ok";
+            return view;
+        } finally {
+            meters.counter("platform.reports.objects", "result", result).increment();
+            meters.timer("platform.reports.objects.duration").record(Duration.ofNanos(System.nanoTime() - started));
+        }
+    }
+
+    private ObjectReportResultView work(RecordSet set, String object, ObjectReportRequest request) {
+        List<RecordGrouping.Key> keys = new ArrayList<>();
+        Map<String, List<String>> problems = new LinkedHashMap<>();
+        List<String> codes = new ArrayList<>();
+        List<ObjectReportKeyRequest> askedKeys = request.keys() == null ? List.of() : request.keys();
+        for (int index = 0; index < askedKeys.size(); index++) {
+            ObjectReportKeyRequest key = askedKeys.get(index);
+            Grain grain = null;
+            if (key == null) {
+                problems.put("keys[" + index + "]", List.of("Name a field."));
+                codes.add("blank_field");
+                continue;
+            }
+            if (key.grain() != null) {
+                grain = grainOf(key.grain());
+                if (grain == null) {
+                    problems.put("keys[" + index + "].grain", List.of("Choose day, month or year."));
+                    codes.add("unknown_grain");
+                }
+            }
+            keys.add(new RecordGrouping.Key(key.field(), grain));
+        }
+        List<RecordGrouping.Total> totals = new ArrayList<>();
+        List<ObjectReportTotalRequest> askedTotals = request.totals() == null ? List.of() : request.totals();
+        for (int index = 0; index < askedTotals.size(); index++) {
+            ObjectReportTotalRequest total = askedTotals.get(index);
+            Aggregate aggregate = total == null ? null : aggregateOf(total.aggregate());
+            if (aggregate == null) {
+                problems.put("totals[" + index + "].aggregate", List.of("Choose how to total."));
+                codes.add("unknown_aggregate");
+                continue;
+            }
+            totals.add(new RecordGrouping.Total(total.field(), aggregate));
+        }
+        List<RecordGrouping.Order> order = new ArrayList<>();
+        List<ObjectReportOrderRequest> askedOrder = request.order() == null ? List.of() : request.order();
+        for (ObjectReportOrderRequest term : askedOrder) {
+            order.add(new RecordGrouping.Order(term != null && Boolean.TRUE.equals(term.total()),
+                    term == null || term.index() == null ? -1 : term.index(),
+                    term != null && Boolean.TRUE.equals(term.descending())));
+        }
+        if (!problems.isEmpty()) {
+            problems.put("code", List.copyOf(new java.util.LinkedHashSet<>(codes)));
+            throw ApiException.validation(problems);
+        }
+        QueryFilter filter = request.filter() == null ? null : QueryFilterNodes.toFilter(request.filter(), "filter");
+        if (narrows(set, object)) {
+            filter = set.narrow(filter);
+        }
+        GroupResult answer = records.group(object, new RecordGrouping(filter, keys, totals, order,
+                request.limit() == null ? 0 : request.limit(), request.cursor()));
+
+        List<List<String>> rows = new ArrayList<>();
+        answer.groups().forEach(group -> {
+            List<String> row = new ArrayList<>(group.keys());
+            row.addAll(group.totals());
+            rows.add(row);
+        });
+        return new ObjectReportResultView(columns(keys, totals), rows, answer.nextCursor() != null,
+                answer.nextCursor(), answer.atLeast());
+    }
+
+    private List<ObjectReportColumnView> columns(List<RecordGrouping.Key> keys, List<RecordGrouping.Total> totals) {
+        List<ObjectReportColumnView> columns = new ArrayList<>();
+        for (int index = 0; index < keys.size(); index++) {
+            RecordGrouping.Key key = keys.get(index);
+            columns.add(new ObjectReportColumnView("k" + index, "KEY", key.field(), "TEXT",
+                    key.grain() == null ? null : key.grain().name(), null));
+        }
+        for (int index = 0; index < totals.size(); index++) {
+            RecordGrouping.Total total = totals.get(index);
+            columns.add(new ObjectReportColumnView("t" + index, "TOTAL", total.field(), "NUMBER", null,
+                    total.aggregate().name()));
+        }
+        return columns;
+    }
+
+    /** Whether the object is one of the three several applications share, so its records are narrowed. */
+    private static boolean narrows(RecordSet set, String object) {
+        return set.application() != null && (object.equals(set.template()) || object.equals(set.fill())
+                || object.equals(set.request()));
+    }
+
+    private void open() {
+        if (!properties.enabled()) {
+            throw ApiException.notFound(NOT_FOUND);
+        }
+    }
+
+    private static Grain grainOf(String text) {
+        try {
+            return Grain.valueOf(text);
+        } catch (IllegalArgumentException e) {
+            return null;
+        }
+    }
+
+    private static Aggregate aggregateOf(String text) {
+        try {
+            return text == null ? null : Aggregate.valueOf(text);
+        } catch (IllegalArgumentException e) {
+            return null;
+        }
+    }
+}
