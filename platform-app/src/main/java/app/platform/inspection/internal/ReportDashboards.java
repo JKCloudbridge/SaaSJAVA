@@ -45,11 +45,12 @@ import tools.jackson.databind.json.JsonMapper;
  * The saved dashboards of the report engine (R3, ADR-0316): a grid of tiles that name saved reports by identifier, text
  * tiles, and the plant and period filters the dashboard offers.
  *
- * <p><strong>A dashboard is data, and it grants nothing.</strong> A tile is a reference to a saved report, never a copy:
- * one edit of the report shows on every dashboard that holds it. Opening a dashboard judges each tile for the person who
- * opens it, by the very rule that decides whether they can open the report on its own ({@link ReportDefinitions}); the
- * numbers are made when a tile is run, by the same code and for the same person. So a shared dashboard opened by a
- * second person shows that person's numbers and leaves out the tiles they cannot open.
+ * <p><strong>A dashboard is data, and it grants nothing.</strong> A tile is a reference to a saved report, never a
+ * copy: one edit of the report shows on every dashboard that holds it. Opening a dashboard judges each tile for the
+ * person who opens it, by the very rule that decides whether they can open the report on its own
+ * ({@link ReportDefinitions}); the numbers are made when a tile is run, by the same code and for the same person. So
+ * a shared dashboard opened by a second person shows that person's numbers and leaves out the tiles they cannot
+ * open.
  *
  * <p>A removed report and a report the person cannot open are the same answer: the tile is left out for people who only
  * look, and shown as {@code UNAVAILABLE} (in the same words for both) to people who may change the dashboard, so that
@@ -63,7 +64,7 @@ import tools.jackson.databind.json.JsonMapper;
  * <li>Making, changing and removing needs {@link Ability#DASHBOARDS_BUILD}. A <em>shared</em> dashboard also needs
  * {@link Ability#DASHBOARDS_SHARE}, whoever made it. Only the maker can make a shared dashboard personal again, because
  * it would otherwise vanish from everyone but them.</li>
- * <li>A shared dashboard holds shared reports only: a personal report would be invisible to everyone but its maker.</li>
+ * <li>A shared dashboard holds shared reports only: a personal report would be invisible to all but its maker.</li>
  * </ul>
  *
  * <p>The name, the titles, the texts and the starting values of filters are the organization's text: the audit records
@@ -295,7 +296,7 @@ class ReportDashboards {
         return new Reached(caller, row);
     }
 
-    /** Whether this person may change or remove the dashboard: the abilities, and for a personal one, being its maker. */
+    /** Whether this person may change or remove the dashboard: the abilities and, if personal, being its maker. */
     private static boolean editable(DashboardStore.Row row, TemplateAccess.Caller caller, boolean build,
             boolean share) {
         if (!build) {
@@ -328,10 +329,10 @@ class ReportDashboards {
 
     /**
      * The name to store, after the dashboard's own shape and after the reports it names proved to be ones the saver may
-     * open (and, for a shared dashboard, shared). A report already on the dashboard is not asked again unless every tile
-     * must be checked (the dashboard is becoming shared or is new): a person who cannot open a report must still be able
-     * to save the rest, because the tile was never theirs to lose. Problems are reported at {@code definition.<place>}
-     * with their stable codes under {@code code}.
+     * open (and, for a shared dashboard, shared). A report already on the dashboard is not asked again unless every
+     * tile must be checked (the dashboard is becoming shared or is new): a person who cannot open a report must still
+     * be able to save the rest, because the tile was never theirs to lose. Problems are reported at
+     * {@code definition.<place>} with their stable codes under {@code code}.
      */
     private String checked(RecordSet set, String application, String scope, ReportDashboardRequest body,
             ReportDashboardBody before, boolean everyTile) {
