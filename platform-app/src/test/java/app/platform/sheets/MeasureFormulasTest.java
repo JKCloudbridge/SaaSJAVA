@@ -31,8 +31,8 @@ import org.junit.jupiter.params.provider.MethodSource;
 
 /**
  * The formulas over the totals of a report group (R1C, ADR-0310) held to the hostile corpus
- * {@code sheets/hostile-measure-formulas.txt}, to the rules of the answer (no value in, no value out; a division by zero
- * is no value, never zero) and to a reference interpreter over random formulas. No database. The pattern of
+ * {@code sheets/hostile-measure-formulas.txt}, to the rules of the answer (no value in, no value out; a division by
+ * zero is no value, never zero) and to a reference interpreter over random formulas. No database. The pattern of
  * {@code SheetHostileCorpusTest}.
  */
 class MeasureFormulasTest {

@@ -32,17 +32,17 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * The object datasets of the report engine (R1D, ADR-0312): every object the record store holds is a dataset, asked
- * through {@link Records#group} for the signed-in member. There is no rule of this class about who may see a record or a
- * field: the object, the fields and the records are exactly what the member's lists show, because the question goes
+ * through {@link Records#group} for the signed-in member. There is no rule of this class about who may see a record or
+ * a field: the object, the fields and the records are exactly what the member's lists show, because the question goes
  * through the same stages (ADR-0311). An unknown object, one the member may not read and one a platform module owns all
  * answer {@code NOT_FOUND} in the same words.
  *
  * <p><strong>The application.</strong> The objects several applications share (templates, fill-ins, change requests)
- * are narrowed to the application asked, by {@link RecordSet#narrow}, the very rule of every list of these objects, so a
- * record of another application is never counted. Another object is not narrowed.
+ * are narrowed to the application asked, by {@link RecordSet#narrow}, the very rule of every list of these objects, so
+ * a record of another application is never counted. Another object is not narrowed.
  *
- * <p>Nothing typed (a field, a filter value, a cursor, a number) reaches a log, an audit record or a metric: the counter
- * and the timer carry the result only.
+ * <p>Nothing typed (a field, a filter value, a cursor, a number) reaches a log, an audit record or a metric: the
+ * counter and the timer carry the result only.
  */
 @Service
 @Transactional(readOnly = true)

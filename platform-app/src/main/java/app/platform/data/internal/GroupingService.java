@@ -38,8 +38,8 @@ import org.springframework.stereotype.Component;
  *
  * <p>A question that would read a large object without an index to narrow it, or group or total a field with no
  * complete index on one, is refused with the fields to flag, as a list is (ADR-0105). A page ends at the bound on the
- * groups one question may return over all its pages ({@code platform.data.query.max-groups}) and says "at least" when more
- * existed: nothing is cut in silence. Numbers are returned as their digits with no trailing zeros.
+ * groups one question may return over all its pages ({@code platform.data.query.max-groups}) and says "at least" when
+ * more existed: nothing is cut in silence. Numbers are returned as their digits with no trailing zeros.
  */
 @Component
 class GroupingService {

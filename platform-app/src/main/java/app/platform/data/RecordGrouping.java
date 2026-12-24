@@ -17,7 +17,8 @@ import java.util.List;
  * @param filter the conditions, as for a query, or null for every record the person may read
  * @param keys one to three fields to group by
  * @param totals one to eight totals worked out for each group
- * @param order the order of the groups, up to three terms; the keys not named follow in their own order, so the order is
+ * @param order the order of the groups, up to three terms; the keys not named follow in their own order, so the order
+ * is
  *        always total; empty means the keys in the order given
  * @param limit the page size; 0 for the default
  * @param cursor the cursor of the previous page of this same question, or null for the first page

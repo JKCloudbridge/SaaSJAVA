@@ -74,10 +74,10 @@ class GroupAnalyzer {
 
     /** Every code the stages can answer with (a test holds the corpus to it). */
     static final Set<String> CODES = Set.of(NO_KEY, TOO_MANY_KEYS, NO_TOTAL, TOO_MANY_TOTALS, BLANK_FIELD,
-            REPEATED_KEY, UNKNOWN_AGGREGATE, COUNT_TAKES_NO_FIELD, TOTAL_NEEDS_FIELD, TOO_MANY_ORDERS, UNKNOWN_ORDER_TERM,
-            REPEATED_ORDER, BAD_PAGE_SIZE, BAD_FILTER, UNKNOWN_KEY_FIELD, UNKNOWN_TOTAL_FIELD, UNKNOWN_FILTER_FIELD,
-            KEY_NOT_GROUPABLE, GRAIN_ON_OTHER_KIND, TOTAL_NOT_A_NUMBER, TOTAL_NOT_COMPARABLE, FORMULA_NOT_CURRENT,
-            BAD_CURSOR, CURSOR_OTHER_QUESTION, TOO_MANY_RECORDS);
+            REPEATED_KEY, UNKNOWN_AGGREGATE, COUNT_TAKES_NO_FIELD, TOTAL_NEEDS_FIELD, TOO_MANY_ORDERS,
+            UNKNOWN_ORDER_TERM, REPEATED_ORDER, BAD_PAGE_SIZE, BAD_FILTER, UNKNOWN_KEY_FIELD, UNKNOWN_TOTAL_FIELD,
+            UNKNOWN_FILTER_FIELD, KEY_NOT_GROUPABLE, GRAIN_ON_OTHER_KIND, TOTAL_NOT_A_NUMBER, TOTAL_NOT_COMPARABLE,
+            FORMULA_NOT_CURRENT, BAD_CURSOR, CURSOR_OTHER_QUESTION, TOO_MANY_RECORDS);
 
     private static final Set<Aggregate> NEEDS_NUMBER = EnumSet.of(Aggregate.SUM, Aggregate.AVERAGE,
             Aggregate.SMALLEST, Aggregate.LARGEST);
@@ -233,7 +233,8 @@ class GroupAnalyzer {
             Order term = grouping.order().get(index);
             int size = term.total() ? grouping.totals().size() : grouping.keys().size();
             if (term.index() < 0 || term.index() >= size) {
-                refusals.add(UNKNOWN_ORDER_TERM, "order[" + index + "]", "This is not a key or a total of the question.");
+                refusals.add(UNKNOWN_ORDER_TERM, "order[" + index + "]",
+                        "This is not a key or a total of the question.");
             } else if (!ordered.add(term.total() + ":" + term.index())) {
                 refusals.add(REPEATED_ORDER, "order[" + index + "]", "Each term can be used once in the order.");
             }

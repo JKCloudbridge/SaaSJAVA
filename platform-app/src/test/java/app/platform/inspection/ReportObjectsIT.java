@@ -185,7 +185,8 @@ class ReportObjectsIT extends ReportsSupport {
                 .contains("SUM", "AVERAGE", "SMALLEST", "LARGEST", "COUNT_DISTINCT");
         assertThat(JsonPath.<List<String>>read(dataset.body(), "$.data.fields[?(@.name=='period')].role").get(0))
                 .isEqualTo("DIMENSION");
-        assertThat(JsonPath.<List<List<String>>>read(dataset.body(), "$.data.fields[?(@.name=='createdAt')].grains").get(0))
+        assertThat(JsonPath.<List<List<String>>>read(dataset.body(),
+                "$.data.fields[?(@.name=='createdAt')].grains").get(0))
                 .containsExactly("DAY", "MONTH", "YEAR");
         assertThat(JsonPath.<Number>read(dataset.body(), "$.data.limits.maxKeys").intValue()).isEqualTo(3);
         assertThat(JsonPath.<Boolean>read(dataset.body(), "$.data.narrowed")).isTrue();

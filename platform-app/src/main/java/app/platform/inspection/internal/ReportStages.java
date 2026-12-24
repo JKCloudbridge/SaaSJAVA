@@ -418,7 +418,8 @@ final class ReportStages {
             }
         }
         return new Outcome(List.of(), new Checked(rows, dimensions, totals, order, pageSize, scope, plants, from,
-                before, sortedYears, revisions, points, least, most, statuses, signature, cursor, scope.size() == facts.families().size()));
+                before, sortedYears, revisions, points, least, most, statuses, signature, cursor,
+                scope.size() == facts.families().size()));
     }
 
     private static Outcome refused(String code, String place, String words) {

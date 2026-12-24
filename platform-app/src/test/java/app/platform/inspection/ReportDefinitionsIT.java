@@ -505,8 +505,8 @@ class ReportDefinitionsIT extends ReportDefinitionsSupport {
         Response aRange = browser.postJson(definitionsOf(template),
                 request("D", "PERSONAL", withCalculated(base, "SUM(@{m0}:@{m0})"), null));
         Response sorted = browser.postJson(definitionsOf(template), request("E", "PERSONAL",
-                withCalculated(base, "@{m0}+1").replace("\"conditions\"", "\"sort\":[{\"key\":\"c0\",\"descending\":false}],"
-                        + "\"conditions\""), null));
+                withCalculated(base, "@{m0}+1").replace("\"conditions\"",
+                        "\"sort\":[{\"key\":\"c0\",\"descending\":false}],\"conditions\""), null));
         Response many = browser.postJson(definitionsOf(template), request("F", "PERSONAL",
                 withCalculated(base, "@{m0}+1", "@{m0}+2", "@{m0}+3", "@{m0}+4", "@{m0}+5", "@{m0}+6", "@{m0}+7",
                         "@{m0}+8", "@{m0}+9"), null));

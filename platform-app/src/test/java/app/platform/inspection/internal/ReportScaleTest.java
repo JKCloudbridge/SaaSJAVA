@@ -42,7 +42,8 @@ class ReportScaleTest {
 
             String scaled = ReportEngine.scaled(digits, 100);
 
-            assertThat(new BigDecimal(scaled)).as(digits).isEqualByComparingTo(number.multiply(BigDecimal.valueOf(100)));
+            assertThat(new BigDecimal(scaled)).as(digits)
+                    .isEqualByComparingTo(number.multiply(BigDecimal.valueOf(100)));
             assertThat(scaled).doesNotContain("E");
         }
     }

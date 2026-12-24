@@ -133,8 +133,9 @@ class ReportStagesTest {
                 default -> throw new IllegalArgumentException("Unknown key in the corpus: " + pair[0]);
             }
         }
-        return new ReportQuery(kind, dimensions, measures, new ReportQuery.ReportFilters(plants, from, to, years, labels,
-                revisions, points, statuses, valueFrom, valueTo), sort, page, cursor);
+        return new ReportQuery(kind, dimensions, measures,
+                new ReportQuery.ReportFilters(plants, from, to, years, labels, revisions, points, statuses, valueFrom,
+                        valueTo), sort, page, cursor);
     }
 
     private static String blank(String text) {

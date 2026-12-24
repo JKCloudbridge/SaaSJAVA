@@ -71,9 +71,9 @@ class ReportStatementsTest {
         List<Built> all = new ArrayList<>();
         for (Aggregate aggregate : Aggregate.values()) {
             all.add(ReportStatements.totals(totals(aggregate, null), VISIBLE, TENANT, 51));
-            all.add(ReportStatements.totals(totals(aggregate, aggregate.ordered() ? List.of("12.5", HOSTILE, "2026-05-01")
-                    : List.of(HOSTILE, "2026-05-01")), VISIBLE,
-                    TENANT, 51));
+            List<String> values = aggregate.ordered() ? List.of("12.5", HOSTILE, "2026-05-01")
+                    : List.of(HOSTILE, "2026-05-01");
+            all.add(ReportStatements.totals(totals(aggregate, values), VISIBLE, TENANT, 51));
         }
         all.add(ReportStatements.rows(new Rows(scope(HOSTILE), Part.TARGET, 10, LocalDate.of(2026, 5, 1),
                 UUID.randomUUID(), false), VISIBLE, TENANT, Phase.DATED, 11));

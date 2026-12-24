@@ -9,10 +9,11 @@ import java.util.List;
  *
  * <p><strong>Who may see a request is the approval module's own rule, not a second one</strong> (ADR-0146), the one
  * of the list of requests: whoever holds the ability to view every approval, or to manage them, sees the requests of
- * the records they can read; everyone else sees the requests they submitted or hold a task of. An approval grants no access to the record, so a count never names or reveals one. When a question
- * names an application, it narrows the requests of the records a person can read (the application is a fact of the
- * record, which the approval module does not keep); the requests a person sees only because they submitted them or
- * hold a task of them are theirs whatever the application, as the inbox shows them.
+ * the records they can read; everyone else sees the requests they submitted or hold a task of. An approval grants no
+ * access to the record, so a count never names or reveals one. When a question names an application, it narrows the
+ * requests of the records a person can read (the application is a fact of the record, which the approval module does
+ * not keep); the requests a person sees only because they submitted them or hold a task of them are theirs whatever
+ * the application, as the inbox shows them.
  *
  * <p>The dimensions and totals are closed lists ({@link Key}, {@link Total}): a new one is code, never data. Nothing
  * here is a value, a comment or a name of a person.
@@ -41,7 +42,7 @@ public interface ApprovalFacts {
         COUNT,
         /** The different records the requests are about. */
         RECORDS,
-        /** The average days the pending requests have waited since they were sent, to two decimals; none without one. */
+        /** The average days the pending requests have waited since they were sent, to two places; none without one. */
         AVERAGE_WAITING_DAYS,
         /** The most days a pending request has waited. */
         LARGEST_WAITING_DAYS,

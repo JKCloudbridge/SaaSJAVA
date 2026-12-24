@@ -13,8 +13,8 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 
 /**
- * Calculated measures worked out after the totals of a page (R1C, ADR-0310): the columns and rows they add, a group with
- * no value or a division by zero, and the page's own parts that they never touch. No database.
+ * Calculated measures worked out after the totals of a page (R1C, ADR-0310): the columns and rows they add, a group
+ * with no value or a division by zero, and the page's own parts that they never touch. No database.
  */
 class ReportCalculationsTest {
 

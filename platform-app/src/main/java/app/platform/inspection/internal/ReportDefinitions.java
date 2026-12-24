@@ -247,7 +247,8 @@ class ReportDefinitions {
         if (held >= most) {
             throw new ApiException(ErrorCode.CONFLICT, SHARED.equals(scope)
                     ? "This template has the most shared report definitions it can have. Remove one first."
-                    : "You have the most personal report definitions you can have for this template. Remove one first.");
+                    : "You have the most personal report definitions you can have for this template. "
+                    + "Remove one first.");
         }
     }
 

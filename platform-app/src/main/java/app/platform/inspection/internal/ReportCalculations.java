@@ -9,14 +9,14 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Calculated measures worked out <strong>after</strong> the totals of a page (R1C, ADR-0310): for each group of the page
- * the formula reads the totals of that group, as the page shows them (a scale is already applied), and gives one more
- * number, or none.
+ * Calculated measures worked out <strong>after</strong> the totals of a page (R1C, ADR-0310): for each group of the
+ * page the formula reads the totals of that group, as the page shows them (a scale is already applied), and gives one
+ * more number, or none.
  *
  * <p>Why after, and what follows from it: the statement has no calculated measure, so the groups are chosen, ordered
- * and paged exactly as for a question without one; a calculated measure can therefore be shown and never be a key of the
- * order or of a cursor (the definition refuses it). A group with no value for a total a formula reads has no value for
- * the formula, a division by zero has none, and none is never zero.
+ * and paged exactly as for a question without one; a calculated measure can therefore be shown and never be a key of
+ * the order or of a cursor (the definition refuses it). A group with no value for a total a formula reads has no value
+ * for the formula, a division by zero has none, and none is never zero.
  *
  * <p>Pure: the formulas are the checked ones of {@link MeasureFormulas}, fed only with the formula text of a definition
  * that passed {@link ReportDefinitionStages}; nothing here reads a database or prints a value.

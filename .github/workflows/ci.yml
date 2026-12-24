@@ -23,7 +23,10 @@ jobs:
   build-and-test:
     name: Build and test
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    # The integration tests alone took about 56 minutes of the earlier 60 (R1C and R1D run, 3,230 tests). They share
+    # one JVM and grow by a few minutes each sprint, so the limit leaves room; split them into parallel jobs when this
+    # one passes 75 minutes.
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v7.0.1
 

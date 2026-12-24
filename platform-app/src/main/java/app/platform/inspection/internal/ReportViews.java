@@ -69,7 +69,8 @@ public final class ReportViews {
      * @param part {@code VALUE} or {@code TARGET} for a total, or null
      * @param aggregate the way the total was made, or null for a dimension
      */
-    public record DatasetColumnView(String name, String role, String type, String label, String part, String aggregate) {
+    public record DatasetColumnView(String name, String role, String type, String label, String part,
+            String aggregate) {
     }
 
     /**

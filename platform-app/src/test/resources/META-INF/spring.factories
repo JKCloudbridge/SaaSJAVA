@@ -1,0 +1,3 @@
+# Each test context that names its own log file gets it (see the class).
+org.springframework.context.ApplicationListener=\
+app.platform.testsupport.FreshLoggingPerLogFile

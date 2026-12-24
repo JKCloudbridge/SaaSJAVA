@@ -209,13 +209,15 @@ class ReportTotalsOracleIT {
         Map<String, String> roots = scope.labels().stream().collect(Collectors.toMap(LabelRef::id, LabelRef::root));
         return rows.stream().filter(row -> roots.containsKey(row.label()))
                 .filter(row -> row.revision() % 2 == question.parity())
-                .filter(row -> scope.contexts().isEmpty() || (row.plant() != null && scope.contexts().contains(row.plant())))
+                .filter(row -> scope.contexts().isEmpty()
+                        || (row.plant() != null && scope.contexts().contains(row.plant())))
                 .filter(row -> scope.from() == null || (row.period() != null && !row.period().isBefore(scope.from())))
                 .filter(row -> scope.before() == null
                         || (row.period() != null && row.period().isBefore(scope.before())))
                 .filter(row -> scope.years().isEmpty() || (row.year() != null && scope.years().contains(row.year())))
                 .filter(row -> scope.revisions().isEmpty() || scope.revisions().contains(row.revision()))
-                .filter(row -> scope.points().isEmpty() || (row.point() != null && scope.points().contains(row.point())))
+                .filter(row -> scope.points().isEmpty()
+                        || (row.point() != null && scope.points().contains(row.point())))
                 .filter(row -> scope.least() == null
                         || (row.number() != null && row.number().compareTo(scope.least()) >= 0))
                 .filter(row -> scope.most() == null
