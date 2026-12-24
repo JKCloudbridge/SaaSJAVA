@@ -122,6 +122,85 @@ class ReportDefinitionLogsAreCleanIT extends ReportDefinitionsSupport {
         }
     }
 
+    @Test
+    void noTitleNameFilterOrTextOfAReportOnAnObjectOrOnApprovalsIsLoggedAuditedPublishedOrEchoed()
+            throws IOException {
+        Labelled world = labelled();
+        var setting = world.plants().world().setting();
+        Person sharer = maker(setting, "reports.build", "reports.share");
+        TestBrowser reader = holding(setting, "Observer").browser();
+        String name = typed("objname");
+        String title = typed("charttitle");
+        String subtitle = typed("subtitle");
+        String xTitle = typed("xtitle");
+        String yTitle = typed("ytitle");
+        String filterWord = typed("filterword");
+        String junkTitle = typed("badtitle");
+        String junkField = typed("nofield");
+        String chart = "\"chart\":{\"kind\":\"STACKED_BAR\",\"title\":\"" + title + "\",\"subtitle\":\"" + subtitle
+                + "\",\"xTitle\":\"" + xTitle + "\",\"yTitle\":\"" + yTitle + "\",\"axis\":\"k0\",\"split\":\"k1\","
+                + "\"bars\":[\"t0\"],\"colours\":{\"t0\":2}}";
+        String choices = "{\"formatVersion\":1,\"dataset\":{\"kind\":\"OBJECT\",\"object\":\"InspectionFill\"},"
+                + "\"objectQuestion\":{\"filter\":{\"op\":\"EQ\",\"field\":\"period\",\"values\":[\"" + filterWord
+                + "\"]},\"keys\":[{\"field\":\"period\"},{\"field\":\"status\"}],\"totals\":[{\"aggregate\":"
+                + "\"COUNT\"}]}," + chart + "}";
+        String approvals = "{\"formatVersion\":1,\"dataset\":{\"kind\":\"APPROVAL\",\"object\":\"InspectionFill\"},"
+                + "\"approvalQuestion\":{\"keys\":[\"STATUS\"],\"totals\":[\"COUNT\"]},\"chart\":{\"kind\":"
+                + "\"BAR\",\"title\":\"" + title + "\",\"axis\":\"STATUS\",\"bars\":[\"COUNT\"]}}";
+        String list = "/api/v1/reports/definitions?application=" + CORE;
+
+        Response made = sharer.browser().postJson(list, request(name, "SHARED", choices, null));
+        assertThat(made.status()).as(made.body()).isEqualTo(201);
+        String id = JsonPathId.of(made);
+        Response madeApprovals = sharer.browser().postJson(list, request(typed("apprname"), "PERSONAL", approvals,
+                null));
+        assertThat(madeApprovals.status()).as(madeApprovals.body()).isEqualTo(201);
+        List<Response> answers = new ArrayList<>();
+        answers.add(sharer.browser().get(list));
+        answers.add(sharer.browser().get(definition(id)));
+        answers.add(reader.postJson(running(id), "{}"));
+        answers.add(reader.postJson(list.replace("definitions?", "definitions/preview?"), "{\"definition\":" + choices
+                + "}"));
+        answers.add(reader.postJson(running(JsonPathId.of(madeApprovals)), "{}")); // not theirs: a personal one
+        List<Response> refusals = new ArrayList<>();
+        refusals.add(sharer.browser().postJson(list, request(typed("other"), "PERSONAL", choices.replace("\"split\":"
+                + "\"k1\"", "\"split\":\"k0\"").replace(title, junkTitle), null)));
+        refusals.add(reader.postJson(list.replace("definitions?", "definitions/preview?"), "{\"definition\":"
+                + choices.replace("\"field\":\"status\"", "\"field\":\"" + junkField + "\"").replace(title, junkTitle)
+                + "}"));
+
+        String log = Files.readString(Path.of(LOG_FILE));
+        var organization = setting.organization().id().value();
+        String trail = String.join(" ", owner("select string_agg(attributes::text, ' ') from audit_record where "
+                + "context_tenant_id = ?", organization));
+        String actions = String.join(" ", owner("select string_agg(event_type, ' ') from audit_record where "
+                + "context_tenant_id = ?", organization));
+        String events = String.join(" ", owner("select payload::text from outbox_event where tenant_id = ?",
+                organization));
+        String notices = String.join(" ", owner("select facts::text from notification where tenant_id = ?",
+                organization));
+
+        assertThat(answers.get(0).status()).isEqualTo(200);
+        assertThat(answers.get(2).status()).isEqualTo(200);
+        assertThat(answers.get(3).status()).isEqualTo(200);
+        assertThat(answers.get(4).status()).as("someone else's personal report does not exist for them")
+                .isEqualTo(404);
+        assertThat(actions).as("the acts are audited").contains("inspection.report.definition.created");
+        for (Response refused : refusals) {
+            assertThat(refused.status()).as(refused.body()).isEqualTo(400);
+            String withoutIds = refused.body().replaceAll("\"(requestId|traceId)\":\"[^\"]*\"", "");
+            for (String text : List.of(junkTitle, junkField, filterWord)) {
+                assertThat(withoutIds).as("a refusal does not echo: " + text).doesNotContain(text);
+            }
+        }
+        for (String text : List.of(name, title, subtitle, xTitle, yTitle, filterWord, junkTitle, junkField)) {
+            assertThat(log).as("not logged: " + text).doesNotContain(text);
+            assertThat(trail).as("not in the audit trail: " + text).doesNotContain(text);
+            assertThat(events).as("not in an event: " + text).doesNotContain(text);
+            assertThat(notices).as("not in a notice: " + text).doesNotContain(text);
+        }
+    }
+
     /** The identifier of a definition just made. */
     private static final class JsonPathId {
 

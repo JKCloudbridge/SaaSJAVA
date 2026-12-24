@@ -167,12 +167,6 @@ export function dayLabel(day: string): string {
   return `${Number(date)} ${MONTHS[Number(month) - 1] ?? ""}`;
 }
 
-/** "Oct 26" for {@code 2026-10}. */
-export function monthLabel(month: string): string {
-  const [year = "", number = "1"] = month.split("-");
-  return `${MONTHS[Number(number) - 1] ?? ""} ${year.slice(2)}`;
-}
-
 /** Which of the days get a label on the axis: at most {@code most}, evenly, always the first and the last. */
 export function axisIndexes(count: number, most: number): number[] {
   if (count <= 0) {
@@ -286,13 +280,7 @@ export function shareOf(part: number, whole: number): number {
   return whole <= 0 ? 0 : Math.round((part / whole) * 100);
 }
 
-/** The number of the series colour for the n-th series: 1 to 6, wrapping. */
-export function seriesNumber(index: number): number {
-  return (index % 6) + 1;
-}
-
-/** The pattern of the n-th series, so two series never differ by colour alone. */
-export const PATTERNS = ["solid", "stripes", "dots", "cross", "wave", "grid"] as const;
+export { PATTERNS, seriesNumber, monthLabel } from "@/components/ui/charts/series";
 
 // ---- where a number leads ----
 

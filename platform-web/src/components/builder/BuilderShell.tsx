@@ -22,6 +22,7 @@ export function BuilderShell({
   busy,
   saveLabel,
   onSave,
+  canSave = true,
   actions,
   children,
   testId,
@@ -33,6 +34,8 @@ export function BuilderShell({
   busy: boolean;
   saveLabel: string;
   onSave: () => void;
+  /** False when the API's list of the person's abilities rules saving out: the button is not drawn (the API still decides). */
+  canSave?: boolean;
   /** Extra buttons before Cancel and Save (for example Preview). */
   actions?: ReactNode;
   children: ReactNode;
@@ -96,9 +99,11 @@ export function BuilderShell({
                 Back
               </Link>
             )}
-            <button type="button" className="button" disabled={busy} onClick={onSave}>
-              {saveLabel}
-            </button>
+            {canSave ? (
+              <button type="button" className="button" disabled={busy} onClick={onSave}>
+                {saveLabel}
+              </button>
+            ) : null}
           </div>
         </div>
       </header>

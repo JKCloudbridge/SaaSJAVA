@@ -62,6 +62,9 @@ class ReportDefinitionStagesTest {
         List<String> dimensions = new ArrayList<>();
         List<ReportSort> sort = new ArrayList<>();
         List<ReportDefinitionCalculated> calculated = new ArrayList<>();
+        ReportDefinitionViews.ReportDefinitionDataset dataset = null;
+        boolean objectQuestion = false;
+        boolean approvalQuestion = false;
         for (String part : text.split(";")) {
             String[] pair = part.trim().split("=", 2);
             if (pair.length < 2) {
@@ -82,6 +85,12 @@ class ReportDefinitionStagesTest {
                 case "dim" -> dimensions.add("NULL".equals(value) ? null : value);
                 case "sort" -> sort.add("NULL".equals(value) ? null : new ReportSort(value, false));
                 case "calc" -> calculated.add("NULL".equals(value) ? null : calculation(value));
+                case "dataset" -> {
+                    String[] two = value.split(":", 2);
+                    dataset = new ReportDefinitionViews.ReportDefinitionDataset(two[0], two.length < 2 ? null : two[1]);
+                }
+                case "objq" -> objectQuestion = true;
+                case "appq" -> approvalQuestion = true;
                 case "calcs" -> {
                     for (int count = 0; count < Integer.parseInt(value); count++) {
                         calculated.add(new ReportDefinitionCalculated("@{m0}+" + count, null));
@@ -91,7 +100,11 @@ class ReportDefinitionStagesTest {
             }
         }
         ReportDefinitionBody body = noBody ? null
-                : new ReportDefinitionBody(format, dimensions, measures, calculated, null, sort);
+                : new ReportDefinitionBody(format, dimensions, measures, calculated, null, sort, dataset,
+                        objectQuestion ? new ReportDefinitionViews.ReportDefinitionObjectQuestion(null, null, null,
+                                null) : null,
+                        approvalQuestion ? new ReportDefinitionViews.ReportDefinitionApprovalQuestion(null, null,
+                                null) : null, null);
         return new Spec(name, scope, body);
     }
 

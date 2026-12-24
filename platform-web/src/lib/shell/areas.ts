@@ -106,6 +106,7 @@ const HOME_ENTRIES: readonly RailEntry[] = [
   link("/setup/connected-apps", "Connected applications", "clients.view"),
   link("/setup/usage", "API usage", "usage.view"),
   link("/setup/webhooks", "Webhooks", "webhooks.view"),
+  link("/reports", "Reports"),
 ];
 
 /** The tabs of one object, in the order of its rail (UA3, ADR-0170). The group "Pages" holds three of them. */
