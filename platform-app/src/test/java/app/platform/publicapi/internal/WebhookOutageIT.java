@@ -53,11 +53,15 @@ class WebhookOutageIT extends WebhookSupport {
         await("the ordinary delivery", () -> count(admin, hook, "DONE") == 1);
         receiver.clear();
         UUID delivery = UUID.randomUUID();
-        // The state a killed instance leaves: sending, one attempt made, a lease that ended a minute ago.
+        // The state a killed instance leaves: sending, one attempt made, a lease that ended a minute ago. The database
+        // only lets a delivery start queued, so it starts not yet due (an hour ahead): the running worker
+        // cannot claim it as a first attempt between the insert and the update below, which would skip the recovery
+        // this test proves.
         sql(organization, "insert into webhook_delivery (id, tenant_id, subscription_id, event_id, event_type, "
-                + "object_api_name, record_id, created_by, updated_by) values (?, ?, ?, ?, 'record.created', "
-                + "'Employee__c', ?, ?, ?)", delivery, organization.id().value(), UUID.fromString(hook.id()),
-                UUID.randomUUID(), UUID.fromString(employee), ActorId.SYSTEM.value(), ActorId.SYSTEM.value());
+                + "object_api_name, record_id, run_at, created_by, updated_by) values (?, ?, ?, ?, 'record.created', "
+                + "'Employee__c', ?, now() + interval '1 hour', ?, ?)", delivery, organization.id().value(),
+                UUID.fromString(hook.id()), UUID.randomUUID(), UUID.fromString(employee), ActorId.SYSTEM.value(),
+                ActorId.SYSTEM.value());
         sql(organization, "update webhook_delivery set state = 'SENDING', attempts = 1, run_at = now() - interval "
                 + "'2 minutes', locked_until = now() - interval '1 minute', last_attempt_at = now() - interval "
                 + "'1 minute', version = version + 1, updated_by = ? where id = ?", ActorId.SYSTEM.value(), delivery);
