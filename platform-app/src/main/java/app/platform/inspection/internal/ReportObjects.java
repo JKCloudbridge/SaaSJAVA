@@ -109,7 +109,6 @@ class ReportObjects {
 
     private ObjectReportResultView work(RecordSet set, String object, ObjectReportRequest request) {
         List<RecordGrouping.Key> keys = new ArrayList<>();
-        List<ObjectReportColumnView> columns = new ArrayList<>();
         Map<String, List<String>> problems = new LinkedHashMap<>();
         List<String> codes = new ArrayList<>();
         List<ObjectReportKeyRequest> askedKeys = request.keys() == null ? List.of() : request.keys();

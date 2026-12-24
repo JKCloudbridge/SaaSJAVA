@@ -88,6 +88,13 @@ public interface ApprovalFacts {
             rows = rows.stream().map(row -> java.util.Collections.unmodifiableList(
                     new java.util.ArrayList<>(row))).toList();
         }
+
+        /** A copy of the rows, so a caller can never change the answer (a cell may be null). */
+        @Override
+        public List<List<String>> rows() {
+            return rows.stream().map(row -> java.util.Collections.unmodifiableList(
+                    new java.util.ArrayList<>(row))).toList();
+        }
     }
 
     /**

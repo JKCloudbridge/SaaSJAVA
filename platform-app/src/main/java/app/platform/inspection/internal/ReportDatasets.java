@@ -49,6 +49,7 @@ class ReportDatasets {
                 case APPROVAL -> entries.add(new ReportDatasetEntryView("APPROVAL", null,
                         "The approval requests of an object", BASE + "/approvals/dataset",
                         BASE + "/approvals/{object}/query"));
+                default -> throw new IllegalStateException("A kind of dataset without a description");
             }
         }
         return entries;

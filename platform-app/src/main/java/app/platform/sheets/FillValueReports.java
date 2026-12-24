@@ -204,9 +204,9 @@ public interface FillValueReports {
                     || measures.isEmpty() || measures.size() > 8 || order.size() > 2 || limit < 1 || limit > 1_000) {
                 throw new IllegalArgumentException("The question is outside its bounds.");
             }
-            Set<Object> seen = new HashSet<>();
+            Set<String> seen = new HashSet<>();
             for (Order key : order) {
-                Object id = key.dimension() != null ? key.dimension() : Integer.valueOf(key.measure());
+                String id = key.dimension() != null ? "d:" + key.dimension() : "m:" + key.measure();
                 if (!seen.add(id)) {
                     throw new IllegalArgumentException("A key is named once.");
                 }

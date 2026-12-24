@@ -18,7 +18,6 @@ import app.platform.data.StorageStrategy;
 import app.platform.data.StorageStrategy.StoredGroup;
 import app.platform.metadata.ObjectDefinition;
 import app.platform.security.ObjectAccess;
-import app.platformapi.ApiException;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;

@@ -46,10 +46,13 @@ record TemplateContext(Dimension dimension, Grain grain) {
 
     /** The context for the two words a request or a row holds, or empty when either is not a closed word. */
     static Optional<TemplateContext> of(String dimension, String grain) {
+        if (dimension == null || grain == null) {
+            return Optional.empty();
+        }
         try {
             return Optional.of(new TemplateContext(Dimension.valueOf(dimension.toUpperCase(Locale.ROOT)),
                     Grain.valueOf(grain.toUpperCase(Locale.ROOT))));
-        } catch (IllegalArgumentException | NullPointerException unknown) {
+        } catch (IllegalArgumentException unknown) {
             return Optional.empty();
         }
     }
