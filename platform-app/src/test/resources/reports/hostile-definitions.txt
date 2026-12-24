@@ -27,3 +27,14 @@ calculated_missing | an empty entry in the calculated measures | name=Mine; scop
 bad_title | a title of a calculated measure with a space in front | name=Mine; scope=PERSONAL; format=1; measure=lbl00001::SUM::; calc=@{m0}+1@@%20Hidden
 bad_title | a title of a calculated measure over 80 characters | name=Mine; scope=PERSONAL; format=1; measure=lbl00001::SUM::; calc=@{m0}+1@@LONG
 sort_calculated | an order by a calculated measure | name=Mine; scope=PERSONAL; format=1; measure=lbl00001::SUM::; calc=@{m0}+1; sort=c0
+dataset_kind | a dataset that is not one of the three (R2, ADR-0315) | name=Mine; scope=PERSONAL; format=1; dataset=FILES
+dataset_kind | a dataset with no kind named | name=Mine; scope=PERSONAL; format=1; dataset=NULL:Thing; objq=1
+dataset_object | a template report that names an object | name=Mine; scope=PERSONAL; format=1; dataset=TEMPLATE:Thing; measure=lbl00001::SUM::
+dataset_object | an object report that names no object | name=Mine; scope=PERSONAL; format=1; dataset=OBJECT; objq=1
+dataset_object | an object name that is not an API name | name=Mine; scope=PERSONAL; format=1; dataset=OBJECT:Not a name; objq=1
+dataset_object | an approval report with an object that starts with a digit | name=Mine; scope=PERSONAL; format=1; dataset=APPROVAL:9Thing; appq=1
+dataset_question_missing | an object report with no question | name=Mine; scope=PERSONAL; format=1; dataset=OBJECT:Thing
+dataset_question_missing | an approval report with no question | name=Mine; scope=PERSONAL; format=1; dataset=APPROVAL:Thing
+dataset_question_extra | an object report that also carries the approval question | name=Mine; scope=PERSONAL; format=1; dataset=OBJECT:Thing; objq=1; appq=1
+dataset_question_extra | an object report that carries the totals of a template | name=Mine; scope=PERSONAL; format=1; dataset=OBJECT:Thing; objq=1; measure=lbl00001::SUM::
+dataset_question_extra | a template report that carries an object question | name=Mine; scope=PERSONAL; format=1; measure=lbl00001::SUM::; objq=1

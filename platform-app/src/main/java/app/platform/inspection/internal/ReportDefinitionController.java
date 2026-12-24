@@ -1,5 +1,7 @@
 package app.platform.inspection.internal;
 
+import app.platform.inspection.internal.ReportDefinitionViews.ReportChartKindsView;
+import app.platform.inspection.internal.ReportDefinitionViews.ReportDefinitionPreviewRequest;
 import app.platform.inspection.internal.ReportDefinitionViews.ReportDefinitionRequest;
 import app.platform.inspection.internal.ReportDefinitionViews.ReportDefinitionRun;
 import app.platform.inspection.internal.ReportDefinitionViews.ReportDefinitionRunView;
@@ -49,18 +51,56 @@ class ReportDefinitionController {
         this.sets = sets;
     }
 
+    @GetMapping(ApiPaths.V1 + "/reports/chart-kinds")
+    @Operation(
+            operationId = "reportChartKinds",
+            summary = "The kinds of chart a report can be drawn as, with what each needs",
+            description = "The closed registry of chart kinds (actual against target, bar, line, stacked bar, number "
+                    + "tile, table): for each its key, the fewest and most things to group by and to total, and which "
+                    + "parts of a chart description it uses; and the bounds of a description (the longest text, the "
+                    + "number of series colours, the most decimals). A screen holds the drawing of each kind by its "
+                    + "key and nothing else about it. The same for everyone. NOT_FOUND for the platform host and an "
+                    + "application the organization does not have. Needs no ability.")
+    ApiResponse<ReportChartKindsView> chartKinds(@RequestParam @Parameter(description = APPLICATION)
+            String application) {
+        sets.require(application);
+        return ApiResponse.of(ReportChartKinds.view());
+    }
+
     @GetMapping(PATH)
     @Operation(
             operationId = "listReportDefinitions",
-            summary = "The saved report definitions of a template that the caller sees",
-            description = "The shared definitions of the template, then the caller's own personal ones, a page at a "
-                    + "time. Each says whether it still passes the stages of a question against the template as it is "
-                    + "now and for this caller (status OK or BROKEN, with the reasons), and which of its measures "
-                    + "read a label that the Revision in use no longer has. A definition is not a permission: "
-                    + "running it counts only what the caller may read. Needs no ability. " + UNKNOWN)
-    ApiPageResponse<ReportDefinitionView> list(@RequestParam UUID templateId,
+            summary = "The saved report definitions of an application that the caller sees, of one template or of "
+                    + "every dataset",
+            description = "The shared definitions, then the caller's own personal ones, a page at a time. With a "
+                    + "template named: the definitions of that template. Without: every definition of the application "
+                    + "whatever it stands on (a template, the records of an object, the approval requests of an "
+                    + "object), leaving out those whose template or object the caller cannot read (they answer as if "
+                    + "they did not exist). Each says what it stands on (definition.dataset), whether it still passes "
+                    + "the stages of a question for this caller (status OK or BROKEN, with the reasons; a report on "
+                    + "an object or on approval requests is judged when it is opened or run, not in a list), and which "
+                    + "of a template report's measures read a label that the Revision in use no longer has. A "
+                    + "definition is not a permission: running it counts only what the caller may read. Needs no "
+                    + "ability. " + UNKNOWN)
+    ApiPageResponse<ReportDefinitionView> list(@RequestParam(required = false) UUID templateId,
             @RequestParam @Parameter(description = APPLICATION) String application, PageRequest page) {
         return definitions.list(sets.require(application), application, templateId, page);
+    }
+
+    @PostMapping(PATH + "/preview")
+    @Operation(
+            operationId = "previewReportDefinition",
+            summary = "Look at a report that is not saved",
+            description = "Takes the choices a builder is holding, in the shape a saved definition has, and answers "
+                    + "them by the very code that runs a saved definition, for the caller: the same stages, the same "
+                    + "answer, the same refusals in the words of the definition. Anyone who may read the dataset may "
+                    + "explore; nothing is stored and no ability is needed. A template report names its template; "
+                    + "an object or approval report names none (its object is in the definition). A post, because "
+                    + "the question does not belong in an address. Nothing typed is logged or audited. " + UNKNOWN)
+    ApiResponse<ReportDefinitionRunView> preview(
+            @RequestParam @Parameter(description = APPLICATION) String application,
+            @RequestBody ReportDefinitionPreviewRequest body) {
+        return ApiResponse.of(definitions.preview(sets.require(application), body));
     }
 
     @GetMapping(PATH + "/{definitionId}")
@@ -80,13 +120,15 @@ class ReportDefinitionController {
             summary = "Save a report definition",
             description = "PERSONAL is for the caller only and needs the ability to build reports; SHARED is for "
                     + "everyone who may read the template and needs the ability to share reports as well "
-                    + "(FORBIDDEN without them). A label is named by its permanent identifier, never by its name. The "
+                    + "(FORBIDDEN without them). A template report names its template (templateId); a report on the "
+                    + "records or approval requests of an object names none, its object is in the definition. A label "
+                    + "is named by its permanent identifier, never by its name. The "
                     + "definition passes its own shape and then the stages of a question against what the caller may "
                     + "read: VALIDATION_ERROR names each problem by place under definition, with the stable codes "
                     + "under fields.code, and repeats nothing typed. CONFLICT for a name already used among the "
                     + "definitions the caller sees for the template, and at the most definitions allowed. Nothing is "
                     + "run and no value is read. Audited by identifier, scope and counts. " + UNKNOWN)
-    ResponseEntity<ApiResponse<ReportDefinitionView>> create(@RequestParam UUID templateId,
+    ResponseEntity<ApiResponse<ReportDefinitionView>> create(@RequestParam(required = false) UUID templateId,
             @RequestParam @Parameter(description = APPLICATION) String application,
             @RequestBody ReportDefinitionRequest body) {
         return ResponseEntity.status(HttpStatus.CREATED).header(HttpHeaders.CACHE_CONTROL, "no-store")

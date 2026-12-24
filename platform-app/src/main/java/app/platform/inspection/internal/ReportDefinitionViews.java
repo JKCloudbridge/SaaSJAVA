@@ -58,21 +58,142 @@ public final class ReportDefinitionViews {
     }
 
     /**
+     * What a definition stands on (R2, ADR-0315).
+     *
+     * @param kind {@code TEMPLATE} (the values the labels of one template keep: the template is named beside the
+     *        definition, not in it), {@code OBJECT} (the records of one object) or {@code APPROVAL} (the approval
+     *        requests of one object); missing means {@code TEMPLATE}, as every definition made before R2
+     * @param object the API name of the object of an {@code OBJECT} or {@code APPROVAL} definition; none for a template
+     */
+    public record ReportDefinitionDataset(String kind, String object) {
+
+        /** The dataset of a definition made before R2: one template. */
+        static final ReportDefinitionDataset TEMPLATE = new ReportDefinitionDataset("TEMPLATE", null);
+
+        /** Prints the kind only: an object's name is the organization's. */
+        @Override
+        public String toString() {
+            return "ReportDefinitionDataset[" + kind + "]";
+        }
+    }
+
+    /**
+     * The question of an {@code OBJECT} definition: the grouping of the record store in the words of the API
+     * (R1D, ADR-0312), without the page and the place to continue from, which belong to a run.
+     *
+     * @param filter the conditions, as for a list of records, or null
+     * @param keys one to three fields to group by
+     * @param totals one to eight totals
+     * @param order up to three terms; the keys not named follow
+     */
+    public record ReportDefinitionObjectQuestion(app.platformapi.QueryFilterNode filter,
+            List<ObjectReportViews.ObjectReportKeyRequest> keys,
+            List<ObjectReportViews.ObjectReportTotalRequest> totals,
+            List<ObjectReportViews.ObjectReportOrderRequest> order) {
+
+        /** Copies the lists. */
+        public ReportDefinitionObjectQuestion {
+            keys = keys == null ? List.of() : java.util.Collections.unmodifiableList(new java.util.ArrayList<>(keys));
+            totals = totals == null ? List.of() : java.util.Collections.unmodifiableList(
+                    new java.util.ArrayList<>(totals));
+            order = order == null ? List.of() : java.util.Collections.unmodifiableList(
+                    new java.util.ArrayList<>(order));
+        }
+
+        /** Prints a marker: a filter value is the organization's. */
+        @Override
+        public String toString() {
+            return "ReportDefinitionObjectQuestion[redacted]";
+        }
+    }
+
+    /**
+     * The question of an {@code APPROVAL} definition (R1D, ADR-0313).
+     *
+     * @param statuses only requests in these states, or none for all
+     * @param keys what to group by, none for one row
+     * @param totals at least one
+     */
+    public record ReportDefinitionApprovalQuestion(List<String> statuses, List<String> keys, List<String> totals) {
+
+        /** Copies the lists. */
+        public ReportDefinitionApprovalQuestion {
+            statuses = statuses == null ? List.of() : java.util.Collections.unmodifiableList(
+                    new java.util.ArrayList<>(statuses));
+            keys = keys == null ? List.of() : java.util.Collections.unmodifiableList(new java.util.ArrayList<>(keys));
+            totals = totals == null ? List.of() : java.util.Collections.unmodifiableList(
+                    new java.util.ArrayList<>(totals));
+        }
+
+        /** Prints a marker. */
+        @Override
+        public String toString() {
+            return "ReportDefinitionApprovalQuestion[redacted]";
+        }
+    }
+
+    /**
+     * How a definition is drawn (R2, ADR-0314): our own closed description of a chart, never a library's options. Every
+     * column is named as the answer names it ({@code PLANT}, {@code m0}, {@code c0}, {@code k0}, {@code t0}, a key of
+     * the approval dataset). A colour is a token number 1 to 6, never a colour. Every text is data, drawn as text.
+     *
+     * @param kind a key of the registry {@code GET /api/v1/reports/chart-kinds}
+     * @param title the title, or null
+     * @param subtitle a line under the title, or null
+     * @param xTitle the text under the axis, or null
+     * @param yTitle the text beside the values, or null
+     * @param axis the dimension column on the axis, for the kinds that have one
+     * @param split the dimension column whose values make the series, or null
+     * @param bars the total columns drawn as bars
+     * @param lines the total columns drawn as lines
+     * @param target the total column drawn as the target line
+     * @param value the total column a number tile shows
+     * @param colours the token number (1 to 6) of a total column; a column not named takes the next free one
+     * @param decimals how many decimals the labels at the marks show (0 to 4), or null for the digits as they are; the
+     *        tooltip and the table always show the digits the server sent
+     */
+    public record ReportDefinitionChart(String kind, String title, String subtitle, String xTitle, String yTitle,
+            String axis, String split, List<String> bars, List<String> lines, String target, String value,
+            java.util.Map<String, Integer> colours, Integer decimals) {
+
+        /** Copies the lists and the map; a missing one is empty. */
+        public ReportDefinitionChart {
+            bars = bars == null ? List.of() : java.util.Collections.unmodifiableList(new java.util.ArrayList<>(bars));
+            lines = lines == null ? List.of() : java.util.Collections.unmodifiableList(
+                    new java.util.ArrayList<>(lines));
+            colours = colours == null ? java.util.Map.of() : java.util.Collections.unmodifiableMap(
+                    new java.util.LinkedHashMap<>(colours));
+        }
+
+        /** Prints the kind only: the texts are the organization's. */
+        @Override
+        public String toString() {
+            return "ReportDefinitionChart[" + kind + "]";
+        }
+    }
+
+    /**
      * The choices a definition keeps.
      *
      * @param formatVersion {@code 1}
-     * @param dimensions what a report starts grouping by (at most 3)
-     * @param measures what a report starts totalling
+     * @param dimensions what a report starts grouping by (at most 3); a {@code TEMPLATE} definition only
+     * @param measures what a report starts totalling; a {@code TEMPLATE} definition only
      * @param calculated what a report works out from the totals of each group (at most 8); a definition made before
-     *        calculated measures has none
+     *        calculated measures has none; a {@code TEMPLATE} definition only
      * @param conditions the standard conditions a report starts with; none means every one the engine's default gives
      * @param sort the starting order, at most two keys: a dimension or {@code m0}, {@code m1}...
+     * @param dataset what the definition stands on; missing means one template
+     * @param objectQuestion the question of an {@code OBJECT} definition, none for another
+     * @param approvalQuestion the question of an {@code APPROVAL} definition, none for another
+     * @param chart how it is drawn, or none for a report that is only a table
      */
     public record ReportDefinitionBody(Integer formatVersion, List<String> dimensions,
             List<ReportDefinitionMeasure> measures, List<ReportDefinitionCalculated> calculated,
-            ReportFilters conditions, List<ReportSort> sort) {
+            ReportFilters conditions, List<ReportSort> sort, ReportDefinitionDataset dataset,
+            ReportDefinitionObjectQuestion objectQuestion, ReportDefinitionApprovalQuestion approvalQuestion,
+            ReportDefinitionChart chart) {
 
-        /** Copies the lists; a missing list is empty and a missing condition is none. */
+        /** Copies the lists; a missing list is empty, a missing condition is none and a missing dataset a template. */
         public ReportDefinitionBody {
             dimensions = dimensions == null ? List.of() : java.util.Collections.unmodifiableList(
                     new java.util.ArrayList<>(dimensions));
@@ -82,6 +203,13 @@ public final class ReportDefinitionViews {
                     new java.util.ArrayList<>(calculated));
             sort = sort == null ? List.of() : java.util.Collections.unmodifiableList(new java.util.ArrayList<>(sort));
             conditions = conditions == null ? ReportFilters.NONE : conditions;
+            dataset = dataset == null ? ReportDefinitionDataset.TEMPLATE : dataset;
+        }
+
+        /** A template definition with no dataset, question or chart part, as R1C wrote it. */
+        ReportDefinitionBody(Integer formatVersion, List<String> dimensions, List<ReportDefinitionMeasure> measures,
+                List<ReportDefinitionCalculated> calculated, ReportFilters conditions, List<ReportSort> sort) {
+            this(formatVersion, dimensions, measures, calculated, conditions, sort, null, null, null, null);
         }
 
         /** A definition with no calculated measure, as slice A wrote it. */
@@ -194,6 +322,62 @@ public final class ReportDefinitionViews {
         /** Copies the list. */
         public ReportDefinitionRunView {
             missingLabels = List.copyOf(missingLabels);
+        }
+    }
+
+    /**
+     * What a person sends to look at a report that is not saved (R2, ADR-0315): the choices a builder is holding, and
+     * the same replacements a run takes. It is run by the very code a saved definition is, for the person who asks.
+     *
+     * @param templateId the template of a {@code TEMPLATE} definition; none for another kind
+     * @param definition the choices, in the shape a saved definition has
+     * @param run replaces conditions or grouping for this look, and carries the page and the place to continue from
+     */
+    public record ReportDefinitionPreviewRequest(java.util.UUID templateId, ReportDefinitionBody definition,
+            ReportDefinitionRun run) {
+
+        /** Prints a marker: the choices are the organization's. */
+        @Override
+        public String toString() {
+            return "ReportDefinitionPreviewRequest[redacted]";
+        }
+    }
+
+    /**
+     * One kind of chart a report can be drawn as (R2, ADR-0314): what it needs, so a screen holds no list.
+     *
+     * @param key the key a chart description names
+     * @param label what people read
+     * @param minDimensions the fewest dimension columns a question needs for this kind
+     * @param maxDimensions the most
+     * @param minMeasures the fewest total columns (calculated ones included)
+     * @param maxMeasures the most
+     * @param roles which parts of the description the kind uses, from {@code AXIS}, {@code SPLIT}, {@code BARS},
+     *        {@code LINES}, {@code TARGET}, {@code VALUE}
+     */
+    public record ReportChartKindView(String key, String label, int minDimensions, int maxDimensions, int minMeasures,
+            int maxMeasures, List<String> roles) {
+
+        /** Copies the list. */
+        public ReportChartKindView {
+            roles = List.copyOf(roles);
+        }
+    }
+
+    /**
+     * The registry of chart kinds with the bounds of a description.
+     *
+     * @param kinds every kind, in the order a gallery shows them
+     * @param maxTextChars the most characters of a title or an axis text
+     * @param seriesColours how many series colours there are; a seventh series is not drawn
+     * @param maxDecimals the most decimals of a label at a mark
+     */
+    public record ReportChartKindsView(List<ReportChartKindView> kinds, int maxTextChars, int seriesColours,
+            int maxDecimals) {
+
+        /** Copies the list. */
+        public ReportChartKindsView {
+            kinds = List.copyOf(kinds);
         }
     }
 }

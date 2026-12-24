@@ -9,7 +9,8 @@
     "sheet-look": "node sheet-look.mjs",
     "application-grid": "node application-grid.mjs",
     "user-app-cookies": "node user-app-cookies.mjs",
-    "sheet-tabs": "node sheet-tabs.mjs"
+    "sheet-tabs": "node sheet-tabs.mjs",
+    "report-builder": "node report-builder.mjs"
   },
   "devDependencies": {
     "playwright-core": "1.55.0"

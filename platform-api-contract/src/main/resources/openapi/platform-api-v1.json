@@ -14444,6 +14444,45 @@
         "tags" : [ "Reports" ]
       }
     },
+    "/api/v1/reports/chart-kinds" : {
+      "get" : {
+        "description" : "The closed registry of chart kinds (actual against target, bar, line, stacked bar, number tile, table): for each its key, the fewest and most things to group by and to total, and which parts of a chart description it uses; and the bounds of a description (the longest text, the number of series colours, the most decimals). A screen holds the drawing of each kind by its key and nothing else about it. The same for everyone. NOT_FOUND for the platform host and an application the organization does not have. Needs no ability.",
+        "operationId" : "reportChartKinds",
+        "parameters" : [ {
+          "description" : "The application whose records are meant (its API name). It chooses among the sets of records only and proves nothing: NOT_FOUND, in the same words, for an application that does not exist or that the organization does not have.",
+          "in" : "query",
+          "name" : "application",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseReportChartKindsView"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "default" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description" : "Error. The code says what went wrong; the message is safe to show."
+          }
+        },
+        "summary" : "The kinds of chart a report can be drawn as, with what each needs",
+        "tags" : [ "Reports" ]
+      }
+    },
     "/api/v1/reports/datasets" : {
       "get" : {
         "description" : "The closed registry of dataset kinds, each with where its description is read and where its questions are asked, so a screen that builds a report holds no list. It decides no access: each endpoint it points at does. NOT_FOUND for the platform host and an application the organization does not have. Needs no ability.",
@@ -14485,12 +14524,12 @@
     },
     "/api/v1/reports/definitions" : {
       "get" : {
-        "description" : "The shared definitions of the template, then the caller's own personal ones, a page at a time. Each says whether it still passes the stages of a question against the template as it is now and for this caller (status OK or BROKEN, with the reasons), and which of its measures read a label that the Revision in use no longer has. A definition is not a permission: running it counts only what the caller may read. Needs no ability. NOT_FOUND for a template the caller cannot see, a definition that does not exist, one of another application and another person's personal definition (all answer alike), and for the platform host. ",
+        "description" : "The shared definitions, then the caller's own personal ones, a page at a time. With a template named: the definitions of that template. Without: every definition of the application whatever it stands on (a template, the records of an object, the approval requests of an object), leaving out those whose template or object the caller cannot read (they answer as if they did not exist). Each says what it stands on (definition.dataset), whether it still passes the stages of a question for this caller (status OK or BROKEN, with the reasons; a report on an object or on approval requests is judged when it is opened or run, not in a list), and which of a template report's measures read a label that the Revision in use no longer has. A definition is not a permission: running it counts only what the caller may read. Needs no ability. NOT_FOUND for a template the caller cannot see, a definition that does not exist, one of another application and another person's personal definition (all answer alike), and for the platform host. ",
         "operationId" : "listReportDefinitions",
         "parameters" : [ {
           "in" : "query",
           "name" : "templateId",
-          "required" : true,
+          "required" : false,
           "schema" : {
             "type" : "string",
             "format" : "uuid"
@@ -14533,16 +14572,16 @@
             "description" : "Error. The code says what went wrong; the message is safe to show."
           }
         },
-        "summary" : "The saved report definitions of a template that the caller sees",
+        "summary" : "The saved report definitions of an application that the caller sees, of one template or of every dataset",
         "tags" : [ "Reports" ]
       },
       "post" : {
-        "description" : "PERSONAL is for the caller only and needs the ability to build reports; SHARED is for everyone who may read the template and needs the ability to share reports as well (FORBIDDEN without them). A label is named by its permanent identifier, never by its name. The definition passes its own shape and then the stages of a question against what the caller may read: VALIDATION_ERROR names each problem by place under definition, with the stable codes under fields.code, and repeats nothing typed. CONFLICT for a name already used among the definitions the caller sees for the template, and at the most definitions allowed. Nothing is run and no value is read. Audited by identifier, scope and counts. NOT_FOUND for a template the caller cannot see, a definition that does not exist, one of another application and another person's personal definition (all answer alike), and for the platform host. ",
+        "description" : "PERSONAL is for the caller only and needs the ability to build reports; SHARED is for everyone who may read the template and needs the ability to share reports as well (FORBIDDEN without them). A template report names its template (templateId); a report on the records or approval requests of an object names none, its object is in the definition. A label is named by its permanent identifier, never by its name. The definition passes its own shape and then the stages of a question against what the caller may read: VALIDATION_ERROR names each problem by place under definition, with the stable codes under fields.code, and repeats nothing typed. CONFLICT for a name already used among the definitions the caller sees for the template, and at the most definitions allowed. Nothing is run and no value is read. Audited by identifier, scope and counts. NOT_FOUND for a template the caller cannot see, a definition that does not exist, one of another application and another person's personal definition (all answer alike), and for the platform host. ",
         "operationId" : "createReportDefinition",
         "parameters" : [ {
           "in" : "query",
           "name" : "templateId",
-          "required" : true,
+          "required" : false,
           "schema" : {
             "type" : "string",
             "format" : "uuid"
@@ -14589,6 +14628,55 @@
           }
         },
         "summary" : "Save a report definition",
+        "tags" : [ "Reports" ]
+      }
+    },
+    "/api/v1/reports/definitions/preview" : {
+      "post" : {
+        "description" : "Takes the choices a builder is holding, in the shape a saved definition has, and answers them by the very code that runs a saved definition, for the caller: the same stages, the same answer, the same refusals in the words of the definition. Anyone who may read the dataset may explore; nothing is stored and no ability is needed. A template report names its template; an object or approval report names none (its object is in the definition). A post, because the question does not belong in an address. Nothing typed is logged or audited. NOT_FOUND for a template the caller cannot see, a definition that does not exist, one of another application and another person's personal definition (all answer alike), and for the platform host. ",
+        "operationId" : "previewReportDefinition",
+        "parameters" : [ {
+          "description" : "The application whose records are meant (its API name). It chooses among the sets of records only and proves nothing: NOT_FOUND, in the same words, for an application that does not exist or that the organization does not have.",
+          "in" : "query",
+          "name" : "application",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ReportDefinitionPreviewRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseReportDefinitionRunView"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "default" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description" : "Error. The code says what went wrong; the message is safe to show."
+          }
+        },
+        "summary" : "Look at a report that is not saved",
         "tags" : [ "Reports" ]
       }
     },
@@ -21369,6 +21457,15 @@
         "properties" : {
           "data" : {
             "$ref" : "#/components/schemas/ReplayView"
+          }
+        },
+        "required" : [ "data" ]
+      },
+      "ApiResponseReportChartKindsView" : {
+        "type" : "object",
+        "properties" : {
+          "data" : {
+            "$ref" : "#/components/schemas/ReportChartKindsView"
           }
         },
         "required" : [ "data" ]
@@ -31428,6 +31525,62 @@
         },
         "required" : [ "remaining", "replayed" ]
       },
+      "ReportChartKindView" : {
+        "type" : "object",
+        "properties" : {
+          "key" : {
+            "type" : "string"
+          },
+          "label" : {
+            "type" : "string"
+          },
+          "maxDimensions" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "maxMeasures" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "minDimensions" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "minMeasures" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "roles" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          }
+        }
+      },
+      "ReportChartKindsView" : {
+        "type" : "object",
+        "properties" : {
+          "kinds" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/ReportChartKindView"
+            }
+          },
+          "maxDecimals" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "maxTextChars" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "seriesColours" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }
+      },
       "ReportColumnView" : {
         "type" : "object",
         "properties" : {
@@ -31538,17 +31691,49 @@
           }
         }
       },
+      "ReportDefinitionApprovalQuestion" : {
+        "type" : "object",
+        "properties" : {
+          "keys" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "statuses" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "totals" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          }
+        }
+      },
       "ReportDefinitionBody" : {
         "type" : "object",
         "properties" : {
+          "approvalQuestion" : {
+            "$ref" : "#/components/schemas/ReportDefinitionApprovalQuestion"
+          },
           "calculated" : {
             "type" : "array",
             "items" : {
               "$ref" : "#/components/schemas/ReportDefinitionCalculated"
             }
           },
+          "chart" : {
+            "$ref" : "#/components/schemas/ReportDefinitionChart"
+          },
           "conditions" : {
             "$ref" : "#/components/schemas/ReportFilters"
+          },
+          "dataset" : {
+            "$ref" : "#/components/schemas/ReportDefinitionDataset"
           },
           "dimensions" : {
             "type" : "array",
@@ -31566,6 +31751,9 @@
               "$ref" : "#/components/schemas/ReportDefinitionMeasure"
             }
           },
+          "objectQuestion" : {
+            "$ref" : "#/components/schemas/ReportDefinitionObjectQuestion"
+          },
           "sort" : {
             "type" : "array",
             "items" : {
@@ -31581,6 +31769,72 @@
             "type" : "string"
           },
           "title" : {
+            "type" : "string"
+          }
+        }
+      },
+      "ReportDefinitionChart" : {
+        "type" : "object",
+        "properties" : {
+          "axis" : {
+            "type" : "string"
+          },
+          "bars" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "colours" : {
+            "type" : "object",
+            "additionalProperties" : {
+              "type" : "integer",
+              "format" : "int32"
+            }
+          },
+          "decimals" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "kind" : {
+            "type" : "string"
+          },
+          "lines" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "split" : {
+            "type" : "string"
+          },
+          "subtitle" : {
+            "type" : "string"
+          },
+          "target" : {
+            "type" : "string"
+          },
+          "title" : {
+            "type" : "string"
+          },
+          "value" : {
+            "type" : "string"
+          },
+          "xTitle" : {
+            "type" : "string"
+          },
+          "yTitle" : {
+            "type" : "string"
+          }
+        }
+      },
+      "ReportDefinitionDataset" : {
+        "type" : "object",
+        "properties" : {
+          "kind" : {
+            "type" : "string"
+          },
+          "object" : {
             "type" : "string"
           }
         }
@@ -31603,6 +31857,47 @@
           },
           "title" : {
             "type" : "string"
+          }
+        }
+      },
+      "ReportDefinitionObjectQuestion" : {
+        "type" : "object",
+        "properties" : {
+          "filter" : {
+            "$ref" : "#/components/schemas/QueryFilterNode"
+          },
+          "keys" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/ObjectReportKeyRequest"
+            }
+          },
+          "order" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/ObjectReportOrderRequest"
+            }
+          },
+          "totals" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/ObjectReportTotalRequest"
+            }
+          }
+        }
+      },
+      "ReportDefinitionPreviewRequest" : {
+        "type" : "object",
+        "properties" : {
+          "definition" : {
+            "$ref" : "#/components/schemas/ReportDefinitionBody"
+          },
+          "run" : {
+            "$ref" : "#/components/schemas/ReportDefinitionRun"
+          },
+          "templateId" : {
+            "type" : "string",
+            "format" : "uuid"
           }
         }
       },

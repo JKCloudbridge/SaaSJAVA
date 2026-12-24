@@ -33,6 +33,7 @@ export function UserMenu() {
             {state.user.displayName}
           </span>
           {platform.isPlatformHost === true ? <Link href="/organizations/new">Create an organization</Link> : null}
+          {platform.isPlatformHost === false ? <Link href="/reports">Reports</Link> : null}
           {platform.isPlatformHost === false ? (
             <Link href="/authorised-applications">Authorised applications</Link>
           ) : null}

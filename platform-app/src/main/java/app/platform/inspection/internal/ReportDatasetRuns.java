@@ -1,0 +1,148 @@
+package app.platform.inspection.internal;
+
+import app.platform.inspection.internal.ApprovalReportViews.ApprovalReportColumnView;
+import app.platform.inspection.internal.ApprovalReportViews.ApprovalReportRequest;
+import app.platform.inspection.internal.ApprovalReportViews.ApprovalReportResultView;
+import app.platform.inspection.internal.ObjectReportViews.ObjectReportColumnView;
+import app.platform.inspection.internal.ObjectReportViews.ObjectReportRequest;
+import app.platform.inspection.internal.ObjectReportViews.ObjectReportResultView;
+import app.platform.inspection.internal.ReportDefinitionViews.ReportDefinitionApprovalQuestion;
+import app.platform.inspection.internal.ReportDefinitionViews.ReportDefinitionBody;
+import app.platform.inspection.internal.ReportDefinitionViews.ReportDefinitionObjectQuestion;
+import app.platform.inspection.internal.ReportDefinitionViews.ReportDefinitionRun;
+import app.platform.inspection.internal.ReportStages.Refusal;
+import app.platform.inspection.internal.ReportViews.DatasetColumnView;
+import app.platform.inspection.internal.ReportViews.ReportResultView;
+import app.platformapi.ApiException;
+import app.platformapi.ErrorCode;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * Runs a saved report that stands on the records of an object or on its approval requests (R2, ADR-0315), through the
+ * very services the endpoints of those datasets use ({@link ReportObjects}, {@link ReportApprovals}), and gives the
+ * answer as the one table every dataset kind gives a saved report ({@link ReportResultView}), so a screen holds one
+ * code path. This class adds no rule about who may see a record or a request and writes no statement.
+ *
+ * <p>A refusal of the question is turned into the words of the definition: {@code keys[0]} of the question is
+ * {@code definition.objectQuestion.keys[0]}. Nothing typed is repeated, logged or audited.
+ */
+@Service
+@Transactional(readOnly = true)
+class ReportDatasetRuns {
+
+    private final ReportObjects objects;
+    private final ReportApprovals approvals;
+
+    ReportDatasetRuns(ReportObjects objects, ReportApprovals approvals) {
+        this.objects = objects;
+        this.approvals = approvals;
+    }
+
+    /**
+     * Answers an {@code OBJECT} or {@code APPROVAL} definition for the person asking; a page and a place to continue
+     * from come from the run.
+     */
+    ReportResultView run(RecordSet set, ReportDefinitionBody body, ReportDefinitionRun run) {
+        return answer(set, body, run == null ? null : run.pageSize(), run == null ? null : run.cursor());
+    }
+
+    /**
+     * What the question would be refused for, as the stages of the dataset say it: the question is asked for one
+     * group, so nothing more than the stages and one small page is read. Empty when it passes. An object the person may
+     * not read is {@code NOT_FOUND}, as everywhere.
+     */
+    List<Refusal> check(RecordSet set, ReportDefinitionBody body) {
+        try {
+            answer(set, body, 1, null);
+            return List.of();
+        } catch (ApiException e) {
+            List<Refusal> refusals = inWords(e, body);
+            if (refusals.isEmpty()) {
+                throw e;
+            }
+            return refusals;
+        }
+    }
+
+    private ReportResultView answer(RecordSet set, ReportDefinitionBody body, Integer pageSize, String cursor) {
+        try {
+            if ("OBJECT".equals(body.dataset().kind())) {
+                ReportDefinitionObjectQuestion question = body.objectQuestion();
+                return fromObject(objects.run(set, body.dataset().object(), new ObjectReportRequest(question.filter(),
+                        question.keys(), question.totals(), question.order(), pageSize, cursor)));
+            }
+            ReportDefinitionApprovalQuestion question = body.approvalQuestion();
+            return fromApproval(approvals.run(set, body.dataset().object(), new ApprovalReportRequest(
+                    question.statuses(), question.keys(), question.totals())));
+        } catch (ApiException e) {
+            List<Refusal> refusals = inWords(e, body);
+            if (refusals.isEmpty()) {
+                throw e;
+            }
+            throw ReportEngine.refusal(refusals);
+        }
+    }
+
+    /** The places of a validation refusal in the words of the definition; empty for any other refusal. */
+    private static List<Refusal> inWords(ApiException e, ReportDefinitionBody body) {
+        if (e.code() != ErrorCode.VALIDATION_ERROR || e.fields().isEmpty()) {
+            return List.of();
+        }
+        String prefix = "OBJECT".equals(body.dataset().kind()) ? "definition.objectQuestion"
+                : "definition.approvalQuestion";
+        List<String> codes = e.fields().getOrDefault("code", List.of());
+        List<Refusal> refusals = new ArrayList<>();
+        int at = 0;
+        for (Map.Entry<String, List<String>> field : e.fields().entrySet()) {
+            if ("code".equals(field.getKey())) {
+                continue;
+            }
+            for (String words : field.getValue()) {
+                String code = at < codes.size() ? codes.get(at) : "invalid";
+                at++;
+                refusals.add(new Refusal(code, place(prefix, field.getKey()), words));
+            }
+        }
+        return refusals;
+    }
+
+    private static String place(String prefix, String place) {
+        return place.startsWith("cursor") || place.startsWith("limit") || place.startsWith("pageSize") ? place
+                : prefix + "." + place;
+    }
+
+    // ---- one table for every kind ----
+
+    /** An object's answer as the table of a saved report: keys are dimensions, a month cut is typed {@code MONTH}. */
+    static ReportResultView fromObject(ObjectReportResultView view) {
+        List<DatasetColumnView> columns = new ArrayList<>();
+        for (ObjectReportColumnView column : view.columns()) {
+            if ("KEY".equals(column.role())) {
+                columns.add(new DatasetColumnView(column.name(), "DIMENSION", "MONTH".equals(column.grain())
+                        ? "MONTH" : "TEXT", column.field(), null, null));
+            } else {
+                columns.add(new DatasetColumnView(column.name(), "TOTAL", "NUMBER", column.field(), null,
+                        column.aggregate()));
+            }
+        }
+        return new ReportResultView(columns, view.rows(), view.more(), view.next(), view.atLeast());
+    }
+
+    /** The approval answer as the table of a saved report: the keys are dimensions, the two month keys are months. */
+    static ReportResultView fromApproval(ApprovalReportResultView view) {
+        List<DatasetColumnView> columns = new ArrayList<>();
+        for (ApprovalReportColumnView column : view.columns()) {
+            if ("KEY".equals(column.role())) {
+                columns.add(new DatasetColumnView(column.name(), "DIMENSION",
+                        column.name().endsWith("_MONTH") ? "MONTH" : "TEXT", null, null, null));
+            } else {
+                columns.add(new DatasetColumnView(column.name(), "TOTAL", "NUMBER", null, null, null));
+            }
+        }
+        return new ReportResultView(columns, view.rows(), false, null, view.atLeast());
+    }
+}

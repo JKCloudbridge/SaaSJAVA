@@ -211,6 +211,11 @@
   --chart-tip-offset: 0.625rem;
   --chart-chart-min-width: 22rem;
 
+  /* the report builder (R2, ADR-0314) */
+  --report-pane-min: 14rem;
+  --report-pane-wide: 18rem;
+  --report-tip-min: 9rem;
+
   /* sizes of the board look (FA13C) */
   --board-tile-min: 10rem;
   --board-chart-min: 18rem;

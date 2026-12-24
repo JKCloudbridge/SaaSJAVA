@@ -42,6 +42,7 @@ describe("the Home rail", () => {
       "Automation",
       "Releases",
       "Audit trail",
+      "Reports",
     ]);
     const group = (key: string) => rail.find((entry) => entry.kind === "group" && entry.key === key);
     expect(labels(linksOf([group("access")!]))).toEqual(["Profiles", "Access policies", "Roles", "Groups"]);
@@ -76,6 +77,7 @@ describe("the Home rail", () => {
       "/setup/changes",
       "/setup/history",
       "/audit",
+      "/reports",
     ]);
   });
 
@@ -93,14 +95,14 @@ describe("the Home rail", () => {
   it("draws an entry only when the API lists the ability the page needs", () => {
     const rail = homeRail(["workflows.view", "audit.view"]);
 
-    expect(linksOf(rail).map((link) => link.label)).toEqual(["General", "Workflows", "Workflow runs", "Audit trail"]);
+    expect(linksOf(rail).map((link) => link.label)).toEqual(["General", "Workflows", "Workflow runs", "Audit trail", "Reports"]);
   });
 
   it("does not draw a group that has nothing the person may open", () => {
     const rail = homeRail(["members.view", "metadata.view"]);
 
     // Access needs the ability to manage access, which this person lacks; Automation has one page left for them.
-    expect(labels(rail)).toEqual(["General", "Members", "Applications", "Automation", "Releases"]);
+    expect(labels(rail)).toEqual(["General", "Members", "Applications", "Automation", "Releases", "Reports"]);
     expect(rail.some((entry) => entry.kind === "group" && entry.key === "access")).toBe(false);
     expect(homeRail(["members.view"]).some((entry) => entry.kind === "group")).toBe(false);
   });

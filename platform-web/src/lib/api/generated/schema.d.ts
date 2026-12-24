@@ -5528,6 +5528,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/reports/chart-kinds": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The kinds of chart a report can be drawn as, with what each needs
+         * @description The closed registry of chart kinds (actual against target, bar, line, stacked bar, number tile, table): for each its key, the fewest and most things to group by and to total, and which parts of a chart description it uses; and the bounds of a description (the longest text, the number of series colours, the most decimals). A screen holds the drawing of each kind by its key and nothing else about it. The same for everyone. NOT_FOUND for the platform host and an application the organization does not have. Needs no ability.
+         */
+        get: operations["reportChartKinds"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/reports/datasets": {
         parameters: {
             query?: never;
@@ -5556,16 +5576,36 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * The saved report definitions of a template that the caller sees
-         * @description The shared definitions of the template, then the caller's own personal ones, a page at a time. Each says whether it still passes the stages of a question against the template as it is now and for this caller (status OK or BROKEN, with the reasons), and which of its measures read a label that the Revision in use no longer has. A definition is not a permission: running it counts only what the caller may read. Needs no ability. NOT_FOUND for a template the caller cannot see, a definition that does not exist, one of another application and another person's personal definition (all answer alike), and for the platform host.
+         * The saved report definitions of an application that the caller sees, of one template or of every dataset
+         * @description The shared definitions, then the caller's own personal ones, a page at a time. With a template named: the definitions of that template. Without: every definition of the application whatever it stands on (a template, the records of an object, the approval requests of an object), leaving out those whose template or object the caller cannot read (they answer as if they did not exist). Each says what it stands on (definition.dataset), whether it still passes the stages of a question for this caller (status OK or BROKEN, with the reasons; a report on an object or on approval requests is judged when it is opened or run, not in a list), and which of a template report's measures read a label that the Revision in use no longer has. A definition is not a permission: running it counts only what the caller may read. Needs no ability. NOT_FOUND for a template the caller cannot see, a definition that does not exist, one of another application and another person's personal definition (all answer alike), and for the platform host.
          */
         get: operations["listReportDefinitions"];
         put?: never;
         /**
          * Save a report definition
-         * @description PERSONAL is for the caller only and needs the ability to build reports; SHARED is for everyone who may read the template and needs the ability to share reports as well (FORBIDDEN without them). A label is named by its permanent identifier, never by its name. The definition passes its own shape and then the stages of a question against what the caller may read: VALIDATION_ERROR names each problem by place under definition, with the stable codes under fields.code, and repeats nothing typed. CONFLICT for a name already used among the definitions the caller sees for the template, and at the most definitions allowed. Nothing is run and no value is read. Audited by identifier, scope and counts. NOT_FOUND for a template the caller cannot see, a definition that does not exist, one of another application and another person's personal definition (all answer alike), and for the platform host.
+         * @description PERSONAL is for the caller only and needs the ability to build reports; SHARED is for everyone who may read the template and needs the ability to share reports as well (FORBIDDEN without them). A template report names its template (templateId); a report on the records or approval requests of an object names none, its object is in the definition. A label is named by its permanent identifier, never by its name. The definition passes its own shape and then the stages of a question against what the caller may read: VALIDATION_ERROR names each problem by place under definition, with the stable codes under fields.code, and repeats nothing typed. CONFLICT for a name already used among the definitions the caller sees for the template, and at the most definitions allowed. Nothing is run and no value is read. Audited by identifier, scope and counts. NOT_FOUND for a template the caller cannot see, a definition that does not exist, one of another application and another person's personal definition (all answer alike), and for the platform host.
          */
         post: operations["createReportDefinition"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reports/definitions/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Look at a report that is not saved
+         * @description Takes the choices a builder is holding, in the shape a saved definition has, and answers them by the very code that runs a saved definition, for the caller: the same stages, the same answer, the same refusals in the words of the definition. Anyone who may read the dataset may explore; nothing is stored and no ability is needed. A template report names its template; an object or approval report names none (its object is in the definition). A post, because the question does not belong in an address. Nothing typed is logged or audited. NOT_FOUND for a template the caller cannot see, a definition that does not exist, one of another application and another person's personal definition (all answer alike), and for the platform host.
+         */
+        post: operations["previewReportDefinition"];
         delete?: never;
         options?: never;
         head?: never;
@@ -7853,6 +7893,9 @@ export interface components {
         };
         ApiResponseReplayView: {
             data: components["schemas"]["ReplayView"];
+        };
+        ApiResponseReportChartKindsView: {
+            data: components["schemas"]["ReportChartKindsView"];
         };
         ApiResponseReportColumnsView: {
             data: components["schemas"]["ReportColumnsView"];
@@ -11118,6 +11161,28 @@ export interface components {
             /** Format: int32 */
             replayed: number;
         };
+        ReportChartKindView: {
+            key?: string;
+            label?: string;
+            /** Format: int32 */
+            maxDimensions?: number;
+            /** Format: int32 */
+            maxMeasures?: number;
+            /** Format: int32 */
+            minDimensions?: number;
+            /** Format: int32 */
+            minMeasures?: number;
+            roles?: string[];
+        };
+        ReportChartKindsView: {
+            kinds?: components["schemas"]["ReportChartKindView"][];
+            /** Format: int32 */
+            maxDecimals?: number;
+            /** Format: int32 */
+            maxTextChars?: number;
+            /** Format: int32 */
+            seriesColours?: number;
+        };
         ReportColumnView: {
             id: string;
             label: string;
@@ -11151,18 +11216,49 @@ export interface components {
             revision?: number;
             statuses?: string[];
         };
+        ReportDefinitionApprovalQuestion: {
+            keys?: string[];
+            statuses?: string[];
+            totals?: string[];
+        };
         ReportDefinitionBody: {
+            approvalQuestion?: components["schemas"]["ReportDefinitionApprovalQuestion"];
             calculated?: components["schemas"]["ReportDefinitionCalculated"][];
+            chart?: components["schemas"]["ReportDefinitionChart"];
             conditions?: components["schemas"]["ReportFilters"];
+            dataset?: components["schemas"]["ReportDefinitionDataset"];
             dimensions?: string[];
             /** Format: int32 */
             formatVersion?: number;
             measures?: components["schemas"]["ReportDefinitionMeasure"][];
+            objectQuestion?: components["schemas"]["ReportDefinitionObjectQuestion"];
             sort?: components["schemas"]["ReportSort"][];
         };
         ReportDefinitionCalculated: {
             formula?: string;
             title?: string;
+        };
+        ReportDefinitionChart: {
+            axis?: string;
+            bars?: string[];
+            colours?: {
+                [key: string]: number;
+            };
+            /** Format: int32 */
+            decimals?: number;
+            kind?: string;
+            lines?: string[];
+            split?: string;
+            subtitle?: string;
+            target?: string;
+            title?: string;
+            value?: string;
+            xTitle?: string;
+            yTitle?: string;
+        };
+        ReportDefinitionDataset: {
+            kind?: string;
+            object?: string;
         };
         ReportDefinitionMeasure: {
             aggregate?: string;
@@ -11171,6 +11267,18 @@ export interface components {
             /** Format: int32 */
             scale?: number;
             title?: string;
+        };
+        ReportDefinitionObjectQuestion: {
+            filter?: components["schemas"]["QueryFilterNode"];
+            keys?: components["schemas"]["ObjectReportKeyRequest"][];
+            order?: components["schemas"]["ObjectReportOrderRequest"][];
+            totals?: components["schemas"]["ObjectReportTotalRequest"][];
+        };
+        ReportDefinitionPreviewRequest: {
+            definition?: components["schemas"]["ReportDefinitionBody"];
+            run?: components["schemas"]["ReportDefinitionRun"];
+            /** Format: uuid */
+            templateId?: string;
         };
         ReportDefinitionProblem: {
             code?: string;
@@ -23995,6 +24103,38 @@ export interface operations {
             };
         };
     };
+    reportChartKinds: {
+        parameters: {
+            query: {
+                /** @description The application whose records are meant (its API name). It chooses among the sets of records only and proves nothing: NOT_FOUND, in the same words, for an application that does not exist or that the organization does not have. */
+                application: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseReportChartKindsView"];
+                };
+            };
+            /** @description Error. The code says what went wrong; the message is safe to show. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
     reportDatasets: {
         parameters: {
             query: {
@@ -24030,7 +24170,7 @@ export interface operations {
     listReportDefinitions: {
         parameters: {
             query: {
-                templateId: string;
+                templateId?: string;
                 /** @description The application whose records are meant (its API name). It chooses among the sets of records only and proves nothing: NOT_FOUND, in the same words, for an application that does not exist or that the organization does not have. */
                 application: string;
                 page: components["schemas"]["PageRequest"];
@@ -24064,7 +24204,7 @@ export interface operations {
     createReportDefinition: {
         parameters: {
             query: {
-                templateId: string;
+                templateId?: string;
                 /** @description The application whose records are meant (its API name). It chooses among the sets of records only and proves nothing: NOT_FOUND, in the same words, for an application that does not exist or that the organization does not have. */
                 application: string;
             };
@@ -24085,6 +24225,42 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApiResponseReportDefinitionView"];
+                };
+            };
+            /** @description Error. The code says what went wrong; the message is safe to show. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
+    previewReportDefinition: {
+        parameters: {
+            query: {
+                /** @description The application whose records are meant (its API name). It chooses among the sets of records only and proves nothing: NOT_FOUND, in the same words, for an application that does not exist or that the organization does not have. */
+                application: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReportDefinitionPreviewRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseReportDefinitionRunView"];
                 };
             };
             /** @description Error. The code says what went wrong; the message is safe to show. */

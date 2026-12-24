@@ -1,0 +1,47 @@
+# The hostile corpus of the chart part of a saved report (R2, ADR-0314). One refusal per line:
+#   code | reason | spec
+# A spec is a list of  key=value  separated by  ;  with the keys
+#   cols (the columns the question has, as NAME:D for a dimension or NAME:T for a total, separated by commas; the default is
+#   PLANT:D,MONTH:D,m0:T,m1:T), kind, axis, split, bars (names separated by commas), lines (same), target, value,
+#   title, subtitle, xtitle, ytitle (EMPTY, LONG, CONTROL, SPACE for a space in front, BIDI for a direction mark, or a text),
+#   colour (NAME:NUMBER, repeatable), decimals (a number).
+# A refusal must carry the code of its line, begin at definition.chart, and repeat nothing that was typed.
+chart_kind | a kind that is not in the registry | kind=PIE; axis=MONTH; bars=m0
+chart_kind | no kind at all | kind=NONE; axis=MONTH; bars=m0
+chart_dimensions | a bar of no dimension | kind=BAR; cols=m0:T; bars=m0; axis=MONTH
+chart_dimensions | a bar of three dimensions | kind=BAR; cols=PLANT:D,MONTH:D,LABEL:D,m0:T; axis=MONTH; bars=m0
+chart_dimensions | a number tile that groups by something | kind=NUMBER_TILE; cols=PLANT:D,m0:T; value=m0
+chart_measures | a bar of no total | kind=BAR; cols=PLANT:D; axis=PLANT; bars=m0
+chart_measures | actual against target with three totals | kind=ACTUAL_VS_TARGET; cols=MONTH:D,m0:T,m1:T,m2:T; axis=MONTH; bars=m0; target=m1
+chart_role_unused | a target on a plain bar | kind=BAR; axis=MONTH; bars=m0; target=m1
+chart_role_unused | lines on a bar | kind=BAR; axis=MONTH; bars=m0; lines=m1
+chart_role_unused | an axis on a number tile | kind=NUMBER_TILE; cols=m0:T; value=m0; axis=m0
+chart_role_missing | a bar with no axis | kind=BAR; bars=m0
+chart_role_missing | a bar that draws no total | kind=BAR; axis=MONTH
+chart_role_missing | a line that draws no total | kind=LINE; axis=MONTH
+chart_role_missing | actual against target with no target | kind=ACTUAL_VS_TARGET; axis=MONTH; bars=m0
+chart_role_missing | a number tile with no value | kind=NUMBER_TILE; cols=m0:T
+chart_column | an axis that is a total | kind=BAR; axis=m0; bars=m1
+chart_column | an axis that the question does not have | kind=BAR; axis=SOMETHING; bars=m0
+chart_column | a split that is a total | kind=BAR; axis=MONTH; split=m0; bars=m1
+chart_column | a bar that is a dimension | kind=BAR; axis=MONTH; bars=PLANT
+chart_column | a bar that the question does not have | kind=BAR; axis=MONTH; bars=m9
+chart_column | a target that is a dimension | kind=ACTUAL_VS_TARGET; axis=MONTH; bars=m0; target=PLANT
+chart_column | a value that the question does not have | kind=NUMBER_TILE; cols=m0:T; value=m5
+chart_axis_split | the same thing as axis and series | kind=BAR; axis=MONTH; split=MONTH; bars=m0
+chart_repeat | a total drawn twice as bars | kind=BAR; axis=MONTH; bars=m0,m0
+chart_repeat | a total drawn as a bar and a target | kind=ACTUAL_VS_TARGET; axis=MONTH; bars=m0; target=m0
+chart_split_measures | series made by a dimension and two totals | kind=BAR; axis=MONTH; split=PLANT; bars=m0,m1
+chart_split_measures | series made by a dimension and no bar | kind=BAR; axis=MONTH; split=PLANT
+chart_bars_count | actual against target with two bars | kind=ACTUAL_VS_TARGET; cols=MONTH:D,m0:T,m1:T,m2:T; axis=MONTH; bars=m0,m1; target=m2
+chart_text | a title that is empty | kind=BAR; axis=MONTH; bars=m0; title=EMPTY
+chart_text | a title over the bound | kind=BAR; axis=MONTH; bars=m0; title=LONG
+chart_text | a subtitle with a control character | kind=BAR; axis=MONTH; bars=m0; subtitle=CONTROL
+chart_text | an axis text with a space in front | kind=BAR; axis=MONTH; bars=m0; xtitle=SPACE
+chart_text | a text with a direction mark | kind=BAR; axis=MONTH; bars=m0; ytitle=BIDI
+chart_colour | a colour number of seven | kind=BAR; axis=MONTH; bars=m0; colour=m0:7
+chart_colour | a colour number of zero | kind=BAR; axis=MONTH; bars=m0; colour=m0:0
+chart_colour | a colour for a dimension | kind=BAR; axis=MONTH; bars=m0; colour=PLANT:2
+chart_colour | a colour for a column the question does not have | kind=BAR; axis=MONTH; bars=m0; colour=m9:2
+chart_decimals | five decimals | kind=BAR; axis=MONTH; bars=m0; decimals=5
+chart_decimals | a negative number of decimals | kind=BAR; axis=MONTH; bars=m0; decimals=-1

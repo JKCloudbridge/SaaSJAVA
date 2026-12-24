@@ -1,7 +1,10 @@
 package app.platform.inspection.internal;
 
 import app.platform.inspection.internal.ReportDefinitionViews.ReportDefinitionBody;
+import app.platform.inspection.internal.ReportDefinitionViews.ReportDefinitionApprovalQuestion;
 import app.platform.inspection.internal.ReportDefinitionViews.ReportDefinitionCalculated;
+import app.platform.inspection.internal.ReportDefinitionViews.ReportDefinitionDataset;
+import app.platform.inspection.internal.ReportDefinitionViews.ReportDefinitionObjectQuestion;
 import app.platform.inspection.internal.ReportDefinitionViews.ReportDefinitionMeasure;
 import app.platform.inspection.internal.ReportDefinitionViews.ReportDefinitionRun;
 import app.platform.inspection.internal.ReportQuery.ReportFilters;
@@ -33,6 +36,7 @@ final class ReportDefinitionStages {
     private static final int MOST_CHARS = 80;
     private static final Pattern FILTERS_PLACE = Pattern.compile("^filters(.*)$");
     private static final Pattern CALCULATED = Pattern.compile("c[0-9]{1,2}");
+    private static final Pattern OBJECT_NAME = Pattern.compile("[A-Za-z][A-Za-z0-9_]{0,99}");
 
     private ReportDefinitionStages() {
     }
@@ -102,10 +106,96 @@ final class ReportDefinitionStages {
                 problems.add(new Refusal(refused.code(), place + ".formula", refused.words()));
             }
         }
-        if (body.dimensions().contains(null)) {
+        if (body.dimensions().stream().anyMatch(java.util.Objects::isNull)) {
             problems.add(new Refusal("dimension_missing", "definition.dimensions", "A dimension is not empty."));
         }
+        List<Refusal> dataset = dataset(body);
+        problems.addAll(dataset);
+        if (dataset.isEmpty() && problems.isEmpty()) {
+            problems.addAll(ReportChartStages.check(body.chart(), columns(body)));
+        }
         return problems;
+    }
+
+    /** The dataset part and the question part that goes with it (R2, ADR-0315); a kind has its own and no other. */
+    private static List<Refusal> dataset(ReportDefinitionBody body) {
+        List<Refusal> problems = new ArrayList<>();
+        ReportDefinitionDataset dataset = body.dataset();
+        boolean templateParts = !body.dimensions().isEmpty() || !body.measures().isEmpty()
+                || !body.calculated().isEmpty() || !body.sort().isEmpty()
+                || !ReportFilters.NONE.equals(body.conditions());
+        String kind = dataset.kind();
+        if ("TEMPLATE".equals(kind)) {
+            if (dataset.object() != null) {
+                problems.add(new Refusal("dataset_object", "definition.dataset.object",
+                        "A template report names no object."));
+            }
+            if (body.objectQuestion() != null || body.approvalQuestion() != null) {
+                problems.add(new Refusal("dataset_question_extra", "definition.dataset",
+                        "A template report has only the questions of a template."));
+            }
+        } else if ("OBJECT".equals(kind) || "APPROVAL".equals(kind)) {
+            boolean object = "OBJECT".equals(kind);
+            if (dataset.object() == null || !OBJECT_NAME.matcher(dataset.object()).matches()) {
+                problems.add(new Refusal("dataset_object", "definition.dataset.object",
+                        "Name the object by its API name."));
+            }
+            if (object ? body.objectQuestion() == null : body.approvalQuestion() == null) {
+                problems.add(new Refusal("dataset_question_missing", object ? "definition.objectQuestion"
+                        : "definition.approvalQuestion", "Send the question of this kind of report."));
+            }
+            if ((object ? body.approvalQuestion() : body.objectQuestion()) != null || templateParts) {
+                problems.add(new Refusal("dataset_question_extra", "definition.dataset",
+                        "This kind of report has only its own question."));
+            }
+        } else {
+            problems.add(new Refusal("dataset_kind", "definition.dataset.kind",
+                    "Choose TEMPLATE, OBJECT or APPROVAL."));
+        }
+        return problems;
+    }
+
+    /**
+     * The columns the answer of a definition has, named as the answer names them: for a template the dimensions as
+     * given, {@code m0}.. for the totals and {@code c0}.. for the calculated measures; for an object {@code k0}.. and
+     * {@code t0}..; for the approval requests the keys and totals by their own names. The chart names these and no
+     * other.
+     */
+    static List<ReportChartStages.Column> columns(ReportDefinitionBody body) {
+        List<ReportChartStages.Column> columns = new ArrayList<>();
+        switch (String.valueOf(body.dataset().kind())) {
+            case "OBJECT" -> {
+                ReportDefinitionObjectQuestion question = body.objectQuestion();
+                int keys = question == null ? 0 : question.keys().size();
+                int totals = question == null ? 0 : question.totals().size();
+                for (int index = 0; index < keys; index++) {
+                    columns.add(new ReportChartStages.Column("k" + index, true));
+                }
+                for (int index = 0; index < totals; index++) {
+                    columns.add(new ReportChartStages.Column("t" + index, false));
+                }
+            }
+            case "APPROVAL" -> {
+                ReportDefinitionApprovalQuestion question = body.approvalQuestion();
+                if (question != null) {
+                    question.keys().stream().filter(java.util.Objects::nonNull)
+                            .forEach(key -> columns.add(new ReportChartStages.Column(key, true)));
+                    question.totals().stream().filter(java.util.Objects::nonNull)
+                            .forEach(total -> columns.add(new ReportChartStages.Column(total, false)));
+                }
+            }
+            default -> {
+                body.dimensions().stream().filter(java.util.Objects::nonNull)
+                        .forEach(dimension -> columns.add(new ReportChartStages.Column(dimension, true)));
+                for (int index = 0; index < body.measures().size(); index++) {
+                    columns.add(new ReportChartStages.Column("m" + index, false));
+                }
+                for (int index = 0; index < body.calculated().size(); index++) {
+                    columns.add(new ReportChartStages.Column("c" + index, false));
+                }
+            }
+        }
+        return columns;
     }
 
     /** A text of 1 to 80 characters with no control character. */

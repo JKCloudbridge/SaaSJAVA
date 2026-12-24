@@ -1,0 +1,228 @@
+import { describe, expect, it } from "vitest";
+import { stringifyBody } from "@/lib/records/json";
+import {
+  addDimension,
+  addMeasure,
+  chartOf,
+  columnsOf,
+  emptyState,
+  fits,
+  fromView,
+  moveMeasure,
+  reconcileKind,
+  removeDimension,
+  removeMeasure,
+  toBody,
+  valueKindOf,
+  type BuilderState,
+} from "./builderState";
+import type { ReportChartKind, ReportDefinitionView } from "./types";
+
+const kinds: ReportChartKind[] = [
+  { key: "ACTUAL_VS_TARGET", label: "Actual against target", minDimensions: 1, maxDimensions: 2, minMeasures: 2, maxMeasures: 2, roles: ["AXIS", "SPLIT", "BARS", "TARGET"] },
+  { key: "BAR", label: "Bar", minDimensions: 1, maxDimensions: 2, minMeasures: 1, maxMeasures: 16, roles: ["AXIS", "SPLIT", "BARS"] },
+  { key: "LINE", label: "Line", minDimensions: 1, maxDimensions: 2, minMeasures: 1, maxMeasures: 16, roles: ["AXIS", "SPLIT", "LINES"] },
+  { key: "STACKED_BAR", label: "Stacked bar", minDimensions: 1, maxDimensions: 2, minMeasures: 1, maxMeasures: 16, roles: ["AXIS", "SPLIT", "BARS"] },
+  { key: "NUMBER_TILE", label: "Number tile", minDimensions: 0, maxDimensions: 0, minMeasures: 1, maxMeasures: 1, roles: ["VALUE"] },
+  { key: "TABLE", label: "Table", minDimensions: 0, maxDimensions: 3, minMeasures: 0, maxMeasures: 16, roles: [] },
+];
+
+function template(): BuilderState {
+  return {
+    ...emptyState({ kind: "TEMPLATE", templateId: "t-1" }),
+    name: "Score",
+    scope: "SHARED",
+    dimensions: [{ field: "MONTH" }, { field: "PLANT" }],
+    measures: [{ ref: "lbl1", part: "VALUE", aggregate: "AVERAGE", scale: 100, title: "Actual" }, { ref: "lbl1", part: "TARGET" }],
+    filters: { plants: ["plant-01"], fromMonth: "2026-04" },
+    order: { column: "m0", descending: true },
+    chart: { kind: "ACTUAL_VS_TARGET", title: " Score ", subtitle: "", xTitle: "Month", yTitle: "", axis: "MONTH", colours: { m0: 3 }, decimals: 1 },
+  };
+}
+
+function viewOf(state: BuilderState, templateId?: string): ReportDefinitionView {
+  return {
+    id: "r-1",
+    name: state.name,
+    scope: state.scope,
+    status: "OK",
+    version: 4,
+    templateId,
+    definition: JSON.parse(stringifyBody(toBody(state, kinds))),
+  };
+}
+
+describe("a template report", () => {
+  it("is written as the body of the API and read back as the same choices", () => {
+    const state = template();
+    const body = toBody(state, kinds);
+
+    expect(body.dataset).toEqual({ kind: "TEMPLATE" });
+    expect(body.dimensions).toEqual(["MONTH", "PLANT"]);
+    expect(body.measures).toEqual([
+      { label: "lbl1", part: undefined, aggregate: "AVERAGE", scale: 100, title: "Actual" },
+      { label: "lbl1", part: "TARGET", aggregate: undefined, scale: undefined, title: undefined },
+    ]);
+    expect(body.sort).toEqual([{ key: "m0", descending: true }]);
+
+    const again = fromView(viewOf(state, "t-1"));
+    expect(again.dataset).toEqual({ kind: "TEMPLATE", templateId: "t-1" });
+    expect(again.id).toBe("r-1");
+    expect(again.version).toBe(4);
+    expect(toBody(again, kinds)).toEqual(JSON.parse(stringifyBody(toBody(state, kinds))));
+  });
+
+  it("describes the chart with the roles of its kind and trims what was typed", () => {
+    const chart = chartOf(template(), kinds);
+
+    expect(chart).toMatchObject({ kind: "ACTUAL_VS_TARGET", title: "Score", subtitle: undefined, axis: "MONTH", split: "PLANT", bars: ["m0"], target: "m1", decimals: 1 });
+    expect(chart?.colours).toEqual({ m0: 3 });
+  });
+});
+
+describe("an object report", () => {
+  function object(): BuilderState {
+    return {
+      ...emptyState({ kind: "OBJECT", object: "InspectionFill" }),
+      name: "Fill-ins",
+      dimensions: [{ field: "period", grain: undefined }, { field: "createdAt", grain: "MONTH" }],
+      measures: [{ ref: "", aggregate: "COUNT" }, { ref: "score", aggregate: "SUM" }],
+      rows: [
+        { field: "status", op: "EQ", text: "APPROVED", text2: "", valueKind: "text" },
+        { field: "score", op: "BETWEEN", text: "10", text2: "99.5", valueKind: "number" },
+        { field: "retired", op: "EQ", text: "false", text2: "", valueKind: "boolean" },
+        { field: "note", op: "IS_EMPTY", text: "", text2: "", valueKind: "text" },
+      ],
+      order: { column: "t0", descending: true },
+      chart: { kind: "STACKED_BAR", title: "", subtitle: "", xTitle: "", yTitle: "", axis: "", colours: {}, decimals: null },
+    };
+  }
+
+  it("keys by k0.., totals by t0.. and keeps the order and the conditions", () => {
+    const state = object();
+    const body = toBody(state, kinds);
+
+    expect(columnsOf(state).map((column) => column.name)).toEqual(["k0", "k1", "t0", "t1"]);
+    expect(body.objectQuestion?.keys).toEqual([{ field: "period", grain: undefined }, { field: "createdAt", grain: "MONTH" }]);
+    expect(body.objectQuestion?.totals).toEqual([{ field: undefined, aggregate: "COUNT" }, { field: "score", aggregate: "SUM" }]);
+    expect(body.objectQuestion?.order).toEqual([{ total: true, index: 0, descending: true }]);
+    expect(body.chart).toMatchObject({ kind: "STACKED_BAR", axis: "k0", split: "k1", bars: ["t0", "t1"].slice(0, 1) });
+  });
+
+  it("writes a number in a condition with exactly its digits and a yes or no as a boolean", () => {
+    const text = stringifyBody(toBody(object(), kinds));
+
+    expect(text).toContain('"values":[10,99.5]');
+    expect(text).toContain('"values":[false]');
+    expect(text).toContain('"values":["APPROVED"]');
+    expect(text).toContain('"op":"IS_EMPTY"');
+    expect(text).toContain('"values":[]');
+  });
+
+  it("reads a saved report back into the same conditions, and keeps one it cannot edit", () => {
+    const state = object();
+    const fields = [{ name: "score", role: "MEASURE" }, { name: "status", role: "DIMENSION" }, { name: "retired", role: "DIMENSION", type: "BOOLEAN" }, { name: "note", role: "DIMENSION" }];
+    const again = fromView(viewOf(state), fields);
+
+    expect(again.rows.map((row) => [row.field, row.op, row.text, row.text2, row.valueKind])).toEqual([
+      ["status", "EQ", "APPROVED", "", "text"],
+      ["score", "BETWEEN", "10", "99.5", "number"],
+      ["retired", "EQ", "false", "", "boolean"],
+      ["note", "IS_EMPTY", "", "", "text"],
+    ]);
+    expect(again.order).toEqual({ column: "t0", descending: true });
+
+    const either = viewOf({ ...state, rows: [] });
+    either.definition!.objectQuestion!.filter = { op: "OR", items: [{ op: "EQ", field: "a", values: ["x"] }, { op: "EQ", field: "b", values: ["y"] }] };
+    const kept = fromView(either);
+    expect(kept.rows).toEqual([]);
+    expect(kept.rawFilter?.op).toBe("OR");
+    expect(toBody(kept, kinds).objectQuestion?.filter?.op).toBe("OR");
+  });
+
+  it("knows how to write a typed value from what the dataset says of the field", () => {
+    expect(valueKindOf({ role: "MEASURE" })).toBe("number");
+    expect(valueKindOf({ role: "DIMENSION", type: "BOOLEAN" })).toBe("boolean");
+    expect(valueKindOf({ role: "DIMENSION", type: "TEXT" })).toBe("text");
+    expect(valueKindOf(undefined)).toBe("text");
+  });
+});
+
+describe("an approval report", () => {
+  it("is the states, the keys and the totals by their own names", () => {
+    const state: BuilderState = {
+      ...emptyState({ kind: "APPROVAL", object: "InspectionFill" }),
+      name: "Waiting",
+      dimensions: [{ field: "STATUS" }],
+      measures: [{ ref: "COUNT" }],
+      statuses: ["PENDING"],
+      chart: { kind: "BAR", title: "", subtitle: "", xTitle: "", yTitle: "", axis: "", colours: {}, decimals: null },
+    };
+    const body = toBody(state, kinds);
+
+    expect(body.approvalQuestion).toEqual({ statuses: ["PENDING"], keys: ["STATUS"], totals: ["COUNT"] });
+    expect(body.chart).toMatchObject({ axis: "STATUS", bars: ["COUNT"] });
+    expect(toBody(fromView(viewOf(state)), kinds)).toEqual(body);
+  });
+});
+
+describe("the kind of chart", () => {
+  const withCounts = (dimensions: number, measures: number, second?: "TARGET"): BuilderState => ({
+    ...emptyState({ kind: "TEMPLATE", templateId: "t" }),
+    dimensions: Array.from({ length: dimensions }, (_, at) => ({ field: `D${at}` })),
+    measures: Array.from({ length: measures }, (_, at) => ({ ref: `l${at}`, part: at === 1 && second ? second : "VALUE" })),
+  });
+
+  it("keeps the one chosen while it fits and changes it, without losing choices, when it does not", () => {
+    const state = { ...withCounts(1, 1), chart: { ...emptyState().chart, kind: "LINE" } };
+    expect(reconcileKind(state, kinds)).toBe("LINE");
+    expect(reconcileKind(withCounts(0, 1), kinds)).toBe("NUMBER_TILE");
+    expect(reconcileKind(withCounts(1, 1), kinds)).toBe("BAR");
+    expect(reconcileKind(withCounts(1, 2), kinds)).toBe("BAR");
+    expect(reconcileKind(withCounts(1, 2, "TARGET"), kinds)).toBe("ACTUAL_VS_TARGET");
+    expect(reconcileKind(withCounts(3, 1), kinds)).toBe("TABLE");
+    expect(fits(kinds[4]!, columnsOf(withCounts(2, 1)))).toBe(false);
+  });
+
+  it("gives a second dimension to the series and lets the person swap the axis", () => {
+    const state = { ...withCounts(2, 1), chart: { ...emptyState().chart, kind: "BAR" } };
+    expect(chartOf(state, kinds)).toMatchObject({ axis: "D0", split: "D1", bars: ["m0"] });
+    expect(chartOf({ ...state, chart: { ...state.chart, axis: "D1" } }, kinds)).toMatchObject({ axis: "D1", split: "D0" });
+  });
+
+  it("draws several totals side by side when nothing makes the series, and a tile or a table with no axis", () => {
+    expect(chartOf({ ...withCounts(1, 2), chart: { ...emptyState().chart, kind: "BAR" } }, kinds)?.bars).toEqual(["m0", "m1"]);
+    expect(chartOf({ ...withCounts(0, 1), chart: { ...emptyState().chart, kind: "NUMBER_TILE" } }, kinds)).toMatchObject({ value: "m0", axis: undefined });
+    expect(chartOf({ ...withCounts(1, 1), chart: { ...emptyState().chart, kind: "TABLE" } }, kinds)).toMatchObject({ kind: "TABLE", axis: undefined, bars: undefined });
+    expect(chartOf(withCounts(1, 1), kinds)).toBeUndefined();
+  });
+});
+
+describe("changing what is chosen", () => {
+  it("adds up to the most and never twice the same dimension", () => {
+    let state = emptyState({ kind: "TEMPLATE", templateId: "t" });
+    state = addDimension(state, { field: "PLANT" }, 2);
+    state = addDimension(state, { field: "PLANT" }, 2);
+    state = addDimension(state, { field: "MONTH" }, 2);
+    state = addDimension(state, { field: "LABEL" }, 2);
+    expect(state.dimensions.map((pick) => pick.field)).toEqual(["PLANT", "MONTH"]);
+    state = addMeasure(state, { ref: "a" }, 1);
+    state = addMeasure(state, { ref: "a" }, 1);
+    expect(state.measures).toHaveLength(1);
+  });
+
+  it("drops an order, an axis and a colour that named a column that is gone, and keeps the others", () => {
+    const state = { ...template(), measures: [...template().measures, { ref: "lbl2" }], order: { column: "m2", descending: false }, chart: { ...template().chart, colours: { m0: 1, m2: 4 } } };
+
+    const without = removeMeasure(state, 2);
+    expect(without.order).toBeNull();
+    expect(without.chart.colours).toEqual({ m0: 1 });
+
+    const moved = moveMeasure(state, 0, 1);
+    expect(moved.measures[1]?.title).toBe("Actual");
+    expect(moved.order).toEqual({ column: "m2", descending: false });
+
+    const lessDimensions = removeDimension({ ...template(), chart: { ...template().chart, axis: "k5" } }, 0);
+    expect(lessDimensions.chart.axis).toBe("");
+  });
+});
