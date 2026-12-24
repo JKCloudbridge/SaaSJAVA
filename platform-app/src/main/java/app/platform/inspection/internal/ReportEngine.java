@@ -1,5 +1,7 @@
 package app.platform.inspection.internal;
 
+import app.platform.inspection.internal.ReportDefinitionViews.ReportNarrowed;
+import app.platform.inspection.internal.ReportDefinitionViews.ReportNarrowing;
 import app.platform.inspection.internal.ReportStages.Checked;
 import app.platform.inspection.internal.ReportStages.Facts;
 import app.platform.inspection.internal.ReportStages.Family;
@@ -144,8 +146,14 @@ class ReportEngine {
      *
      * @param view the table
      * @param missing the keys ({@code m0}, {@code m1}...) of the totals whose label is gone from the Revision in use
+     * @param narrowed what the filters of a dashboard did to the question (R3), nothing when none was asked
      */
-    record Ran(ReportResultView view, List<String> missing) {
+    record Ran(ReportResultView view, List<String> missing, ReportNarrowed narrowed) {
+
+        /** An answer no dashboard filter touched. */
+        Ran(ReportResultView view, List<String> missing) {
+            this(view, missing, ReportNarrowed.NONE);
+        }
     }
 
     /**
@@ -176,21 +184,44 @@ class ReportEngine {
      * {@code definition.measures[0].label} where the plain question says {@code measures[0].label}.
      */
     Ran execute(RecordSet set, UUID templateId, ReportQuery query, java.util.function.UnaryOperator<String> places) {
+        return execute(set, templateId, query, places, null);
+    }
+
+    /**
+     * Answers a question with the filters of a dashboard added to its conditions (R3, ADR-0316). The filters were
+     * checked for shape by {@link DashboardFilters#check} already. A filter whose dimension the person cannot read on
+     * this template is not applied and is named in the answer; a filter that leaves nothing in common with the
+     * question's own conditions gives an empty table with the columns of the question, never every plant.
+     */
+    Ran execute(RecordSet set, UUID templateId, ReportQuery query, java.util.function.UnaryOperator<String> places,
+            ReportNarrowing narrowing) {
         String kind = "ROWS".equals(query.kind()) ? "ROWS" : TOTALS;
         long started = System.nanoTime();
         String result = "refused";
         try {
             TemplateAccess.Caller caller = open(set, templateId);
             Facts facts = facts(set, templateId, caller);
-            Outcome outcome = ReportStages.check(query, facts, properties);
+            ReportNarrowed narrowed = ReportNarrowed.NONE;
+            ReportQuery effective = query;
+            if (DashboardFilters.asked(narrowing)) {
+                DashboardFilters.ForTemplate combined = DashboardFilters.forTemplate(query.filters(), narrowing,
+                        facts.readableHeaderFields().contains(Fills.PLANT),
+                        facts.readableHeaderFields().contains(Fills.PERIOD));
+                narrowed = combined.narrowed();
+                effective = new ReportQuery(query.kind(), query.dimensions(), query.measures(), combined.filters(),
+                        query.sort(), query.pageSize(), query.cursor());
+            }
+            Outcome outcome = ReportStages.check(effective, facts, properties);
             if (!outcome.problems().isEmpty()) {
                 throw refusal(outcome.problems().stream()
                         .map(problem -> new Refusal(problem.code(), places.apply(problem.place()), problem.words()))
                         .toList());
             }
-            ReportResultView view = answer(set, templateId, outcome.checked());
+            ReportResultView view = narrowed.noData()
+                    ? new ReportResultView(columns(outcome.checked()), List.of(), false, null, false)
+                    : answer(set, templateId, outcome.checked());
             result = "ok";
-            return new Ran(view, missing(query, facts));
+            return new Ran(view, missing(query, facts), narrowed);
         } finally {
             meters.counter("platform.reports.queries", "kind", kind, "result", result).increment();
             meters.timer("platform.reports.query.duration", "kind", kind)

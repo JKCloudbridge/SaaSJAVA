@@ -589,6 +589,15 @@ public final class TenantScopedTables {
                             + "cast('{}' as jsonb), ?, ?)",
                     tenant, UUID.randomUUID(), probeName("D"), ActorId.SYSTEM.value(), ActorId.SYSTEM.value()));
 
+    /** A saved dashboard of the report engine (R3, ADR-0316). */
+    public static final TenantScopedTable INSPECTION_REPORT_DASHBOARD = new TenantScopedTable(
+            "inspection_report_dashboard",
+            (connection, tenant) -> TenantFixtures.update(connection,
+                    "insert into inspection_report_dashboard (tenant_id, application, name, scope, definition, "
+                            + "created_by, updated_by) values (?, 'probe-application', ?, 'SHARED', "
+                            + "cast('{}' as jsonb), ?, ?)",
+                    tenant, probeName("B"), ActorId.SYSTEM.value(), ActorId.SYSTEM.value()));
+
     /** The workflows of organizations (Sprint 22). A probe row needs a custom object, which it creates. */
     public static final TenantScopedTable WORKFLOW = new TenantScopedTable("workflow",
             (connection, tenant) -> probeWorkflow(connection, tenant));
@@ -1261,6 +1270,7 @@ public final class TenantScopedTables {
             INSPECTION_PUBLICATION, INSPECTION_CHANGE_REQUEST, INSPECTION_CHANGE_COMMENT,
             INSPECTION_AUDIENCE_SUGGESTION, INSPECTION_TEMPLATE_OPTION, INSPECTION_TEMPLATE_CONTEXT,
             INSPECTION_LABEL_DETAIL, INSPECTION_ACTION_PLAN_RULE, INSPECTION_REPORT_DEFINITION,
+            INSPECTION_REPORT_DASHBOARD,
             INSPECTION_CHANGE_REGISTER,
             INSPECTION_FILL_DEPARTMENT, INSPECTION_TEMPLATE_EVENT, INSPECTION_DOCUMENT_ROUTING,
             INSPECTION_PLANT_PUBLICATION, INSPECTION_PLANT_REVIEWER, INSPECTION_FILL_PERIOD,

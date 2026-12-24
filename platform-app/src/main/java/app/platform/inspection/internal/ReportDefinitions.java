@@ -8,6 +8,7 @@ import app.platform.inspection.internal.ReportDefinitionViews.ReportDefinitionRu
 import app.platform.inspection.internal.ReportDefinitionViews.ReportDefinitionRunView;
 import app.platform.inspection.internal.ReportDefinitionViews.ReportDefinitionRequest;
 import app.platform.inspection.internal.ReportDefinitionViews.ReportDefinitionView;
+import app.platform.inspection.internal.ReportDefinitionViews.ReportNarrowing;
 import app.platform.inspection.internal.ReportEngine.Ran;
 import app.platform.inspection.internal.ReportEngine.Verdict;
 import app.platform.inspection.internal.ReportViews.ReportResultView;
@@ -30,6 +31,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import org.springframework.dao.DuplicateKeyException;
@@ -93,10 +95,13 @@ class ReportDefinitions {
     private final TenantContexts contexts;
     private final MeterRegistry meters;
     private final MeasureFormulas formulas;
+    private final DashboardProperties dashboards;
 
     ReportDefinitions(TemplateAccess access, ReportEngine engine, ReportDatasetRuns runs,
             ObjectDescriptions descriptions, ReportDefinitionStore store, ReportProperties properties,
-            AuditRecorder audit, TenantContexts contexts, MeterRegistry meters, MeasureFormulas formulas) {
+            AuditRecorder audit, TenantContexts contexts, MeterRegistry meters, MeasureFormulas formulas,
+            DashboardProperties dashboards) {
+        this.dashboards = dashboards;
         this.formulas = formulas;
         this.access = access;
         this.engine = engine;
@@ -301,14 +306,47 @@ class ReportDefinitions {
 
     private ReportDefinitionRunView execute(RecordSet set, Dataset dataset, ReportDefinitionBody body,
             ReportDefinitionRun run) {
+        // What a dashboard adds (R3, ADR-0316): judged for shape here, combined with the report's own conditions by the
+        // dataset's own code, and said back in the answer.
+        ReportNarrowing narrowing = run == null ? null : run.narrowing();
+        List<Refusal> asked = DashboardFilters.check(narrowing, dashboards.maxMonthSpan());
+        if (!asked.isEmpty()) {
+            throw ReportEngine.refusal(asked);
+        }
         if (!dataset.template()) {
-            return new ReportDefinitionRunView(runs.run(set, body, run), List.of());
+            ReportDatasetRuns.Narrowed ran = runs.runNarrowed(set, body, run);
+            return new ReportDefinitionRunView(ran.view(), List.of(), ran.narrowed());
         }
         Ran ran = engine.execute(set, dataset.templateId(), ReportDefinitionStages.query(body, run),
-                ReportDefinitionStages::place);
+                ReportDefinitionStages::place, narrowing);
         ReportResultView table = ReportCalculations.add(ran.view(), ReportCalculations.compile(body.calculated(),
                 body.measures().size(), properties, formulas));
-        return new ReportDefinitionRunView(table, ran.missing());
+        return new ReportDefinitionRunView(table, ran.missing(), ran.narrowed());
+    }
+
+    /**
+     * The saved report of this application, as this person sees it, or nothing: one they cannot open, one that was
+     * removed, one of another application and one that never existed are all the same answer (D7: a dashboard never
+     * tells a person that a report exists when they cannot open it). Used to judge the tiles of a dashboard.
+     */
+    @Transactional(readOnly = true)
+    Optional<ReportDefinitionView> openable(RecordSet set, String application, UUID id) {
+        try {
+            Reached reached = reach(set, application, id);
+            return Optional.of(view(set, reached.row(), reached.caller().userId(), false));
+        } catch (ApiException e) {
+            return Optional.empty();
+        }
+    }
+
+    /** The scope of a report this person can open, for the rule that a shared dashboard holds shared reports only. */
+    @Transactional(readOnly = true)
+    Optional<String> scopeOfOpenable(RecordSet set, String application, UUID id) {
+        try {
+            return Optional.of(reach(set, application, id).row().scope());
+        } catch (ApiException e) {
+            return Optional.empty();
+        }
     }
 
     // ---- rules ----

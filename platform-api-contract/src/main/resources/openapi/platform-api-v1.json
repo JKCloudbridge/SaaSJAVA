@@ -14483,6 +14483,286 @@
         "tags" : [ "Reports" ]
       }
     },
+    "/api/v1/reports/dashboards" : {
+      "get" : {
+        "description" : "The shared dashboards, then the caller's own personal ones, a page at a time. Each says whether the caller made it, whether they may change it and how many tiles it holds. Needs no ability. NOT_FOUND for a dashboard that does not exist, one of another application and another person's personal dashboard (all answer alike), and for the platform host. ",
+        "operationId" : "listReportDashboards",
+        "parameters" : [ {
+          "description" : "The application whose dashboards are meant (its API name). It chooses among the sets of records only and proves nothing: NOT_FOUND, in the same words, for an application that does not exist or that the organization does not have.",
+          "in" : "query",
+          "name" : "application",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "page",
+          "required" : true,
+          "schema" : {
+            "$ref" : "#/components/schemas/PageRequest"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiPageResponseReportDashboardListView"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "default" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description" : "Error. The code says what went wrong; the message is safe to show."
+          }
+        },
+        "summary" : "The dashboards of an application that the caller sees",
+        "tags" : [ "Reports" ]
+      },
+      "post" : {
+        "description" : "PERSONAL is for the caller only and needs the ability to build dashboards; SHARED is for everyone in the application and needs the ability to share dashboards as well (FORBIDDEN without them). The dashboard passes its own closed shape (a grid of 12 columns, tiles that do not cover one another, bounded texts, filters from the server's list, each once): VALIDATION_ERROR names each problem by place under definition, with the stable codes under fields.code, and repeats nothing typed. A report tile must name a saved report the caller can open, and a shared dashboard holds shared reports only. CONFLICT for a name already used among the dashboards the caller sees and at the most dashboards allowed. Nothing is run. Audited by identifier, scope and counts. NOT_FOUND for a dashboard that does not exist, one of another application and another person's personal dashboard (all answer alike), and for the platform host. ",
+        "operationId" : "createReportDashboard",
+        "parameters" : [ {
+          "description" : "The application whose dashboards are meant (its API name). It chooses among the sets of records only and proves nothing: NOT_FOUND, in the same words, for an application that does not exist or that the organization does not have.",
+          "in" : "query",
+          "name" : "application",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ReportDashboardRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseReportDashboardOpenView"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "default" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description" : "Error. The code says what went wrong; the message is safe to show."
+          }
+        },
+        "summary" : "Save a dashboard",
+        "tags" : [ "Reports" ]
+      }
+    },
+    "/api/v1/reports/dashboards/filters" : {
+      "get" : {
+        "description" : "The plant filter (the plants of the fill-ins the caller may read, counted under their own access, so a plant they have nothing to look at in is not offered), the period filter (a first and a last month) and the bounds of a dashboard (the most months of a period, the most tiles, the columns of the grid and the most rows of a tile). A screen holds no list of its own. Needs no ability. NOT_FOUND for the platform host and an application the organization does not have.",
+        "operationId" : "reportDashboardFilters",
+        "parameters" : [ {
+          "description" : "The application whose dashboards are meant (its API name). It chooses among the sets of records only and proves nothing: NOT_FOUND, in the same words, for an application that does not exist or that the organization does not have.",
+          "in" : "query",
+          "name" : "application",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseReportDashboardFiltersView"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "default" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description" : "Error. The code says what went wrong; the message is safe to show."
+          }
+        },
+        "summary" : "The filters a dashboard may offer, with the values the caller can choose",
+        "tags" : [ "Reports" ]
+      }
+    },
+    "/api/v1/reports/dashboards/{dashboardId}" : {
+      "delete" : {
+        "description" : "The version that was read must be given: CONCURRENT_MODIFICATION (409) when the dashboard has changed since. The same rights as changing it. The reports on it are not touched. NOT_FOUND for a dashboard that does not exist, one of another application and another person's personal dashboard (all answer alike), and for the platform host. ",
+        "operationId" : "deleteReportDashboard",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "dashboardId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "The application whose dashboards are meant (its API name). It chooses among the sets of records only and proves nothing: NOT_FOUND, in the same words, for an application that does not exist or that the organization does not have.",
+          "in" : "query",
+          "name" : "application",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "version",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK"
+          },
+          "default" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description" : "Error. The code says what went wrong; the message is safe to show."
+          }
+        },
+        "summary" : "Remove a dashboard",
+        "tags" : [ "Reports" ]
+      },
+      "get" : {
+        "description" : "The tiles in the order they were saved, each judged for the caller: a text, or a saved report the caller can open with its name, chart and status (a report that no longer passes is BROKEN with its reasons). A tile whose report was removed or that the caller cannot open is left out, in the same way for both, unless the caller may change the dashboard: they get it as UNAVAILABLE so that saving never drops it. The filters the dashboard offers and their starting values, and the version a change must carry. Nothing is run: a tile is run by the report endpoint, with the dashboard's filters in its body. Needs no ability. NOT_FOUND for a dashboard that does not exist, one of another application and another person's personal dashboard (all answer alike), and for the platform host. ",
+        "operationId" : "readReportDashboard",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "dashboardId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "The application whose dashboards are meant (its API name). It chooses among the sets of records only and proves nothing: NOT_FOUND, in the same words, for an application that does not exist or that the organization does not have.",
+          "in" : "query",
+          "name" : "application",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseReportDashboardOpenView"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "default" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description" : "Error. The code says what went wrong; the message is safe to show."
+          }
+        },
+        "summary" : "One dashboard, as the caller sees it",
+        "tags" : [ "Reports" ]
+      },
+      "put" : {
+        "description" : "The request carries the version that was read: CONCURRENT_MODIFICATION (409) when the dashboard has changed since, and nothing is changed. Needs the ability to build dashboards; a shared dashboard (or a change to shared) needs the ability to share them, whoever made it, and only its maker can make it personal again. A report already on the dashboard is not asked about again, so a person who cannot open it can still save the rest. The same checks as making one. NOT_FOUND for a dashboard that does not exist, one of another application and another person's personal dashboard (all answer alike), and for the platform host. ",
+        "operationId" : "updateReportDashboard",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "dashboardId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "The application whose dashboards are meant (its API name). It chooses among the sets of records only and proves nothing: NOT_FOUND, in the same words, for an application that does not exist or that the organization does not have.",
+          "in" : "query",
+          "name" : "application",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ReportDashboardRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseReportDashboardOpenView"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "default" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description" : "Error. The code says what went wrong; the message is safe to show."
+          }
+        },
+        "summary" : "Change a dashboard",
+        "tags" : [ "Reports" ]
+      }
+    },
     "/api/v1/reports/datasets" : {
       "get" : {
         "description" : "The closed registry of dataset kinds, each with where its description is read and where its questions are asked, so a screen that builds a report holds no list. It decides no access: each endpoint it points at does. NOT_FOUND for the platform host and an application the organization does not have. Needs no ability.",
@@ -19706,6 +19986,21 @@
         },
         "required" : [ "data", "pagination" ]
       },
+      "ApiPageResponseReportDashboardListView" : {
+        "type" : "object",
+        "properties" : {
+          "data" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/ReportDashboardListView"
+            }
+          },
+          "pagination" : {
+            "$ref" : "#/components/schemas/Pagination"
+          }
+        },
+        "required" : [ "data", "pagination" ]
+      },
       "ApiPageResponseReportDefinitionView" : {
         "type" : "object",
         "properties" : {
@@ -21475,6 +21770,24 @@
         "properties" : {
           "data" : {
             "$ref" : "#/components/schemas/ReportColumnsView"
+          }
+        },
+        "required" : [ "data" ]
+      },
+      "ApiResponseReportDashboardFiltersView" : {
+        "type" : "object",
+        "properties" : {
+          "data" : {
+            "$ref" : "#/components/schemas/ReportDashboardFiltersView"
+          }
+        },
+        "required" : [ "data" ]
+      },
+      "ApiResponseReportDashboardOpenView" : {
+        "type" : "object",
+        "properties" : {
+          "data" : {
+            "$ref" : "#/components/schemas/ReportDashboardOpenView"
           }
         },
         "required" : [ "data" ]
@@ -31624,6 +31937,252 @@
         },
         "required" : [ "columns", "versionNo" ]
       },
+      "ReportDashboardBody" : {
+        "type" : "object",
+        "properties" : {
+          "filters" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/ReportDashboardFilter"
+            }
+          },
+          "formatVersion" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "tiles" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/ReportDashboardTile"
+            }
+          }
+        }
+      },
+      "ReportDashboardFilter" : {
+        "type" : "object",
+        "properties" : {
+          "dimension" : {
+            "type" : "string"
+          },
+          "fromMonth" : {
+            "type" : "string"
+          },
+          "plants" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "toMonth" : {
+            "type" : "string"
+          }
+        }
+      },
+      "ReportDashboardFilterView" : {
+        "type" : "object",
+        "properties" : {
+          "key" : {
+            "type" : "string"
+          },
+          "kind" : {
+            "type" : "string"
+          },
+          "label" : {
+            "type" : "string"
+          },
+          "options" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/ReportDashboardOption"
+            }
+          }
+        }
+      },
+      "ReportDashboardFiltersView" : {
+        "type" : "object",
+        "properties" : {
+          "columns" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "filters" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/ReportDashboardFilterView"
+            }
+          },
+          "maxMonthSpan" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "maxTileRows" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "maxTiles" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }
+      },
+      "ReportDashboardListView" : {
+        "type" : "object",
+        "properties" : {
+          "editable" : {
+            "type" : "boolean"
+          },
+          "id" : {
+            "type" : "string"
+          },
+          "mine" : {
+            "type" : "boolean"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "scope" : {
+            "type" : "string"
+          },
+          "tiles" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "updatedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "version" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }
+      },
+      "ReportDashboardOpenView" : {
+        "type" : "object",
+        "properties" : {
+          "editable" : {
+            "type" : "boolean"
+          },
+          "filters" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/ReportDashboardFilter"
+            }
+          },
+          "formatVersion" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "id" : {
+            "type" : "string"
+          },
+          "mine" : {
+            "type" : "boolean"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "scope" : {
+            "type" : "string"
+          },
+          "tiles" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/ReportDashboardTileView"
+            }
+          },
+          "updatedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "version" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }
+      },
+      "ReportDashboardOption" : {
+        "type" : "object",
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "label" : {
+            "type" : "string"
+          }
+        }
+      },
+      "ReportDashboardRequest" : {
+        "type" : "object",
+        "properties" : {
+          "definition" : {
+            "$ref" : "#/components/schemas/ReportDashboardBody"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "scope" : {
+            "type" : "string"
+          },
+          "version" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }
+      },
+      "ReportDashboardTile" : {
+        "type" : "object",
+        "properties" : {
+          "h" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "key" : {
+            "type" : "string"
+          },
+          "kind" : {
+            "type" : "string"
+          },
+          "reportId" : {
+            "type" : "string"
+          },
+          "style" : {
+            "type" : "string"
+          },
+          "text" : {
+            "type" : "string"
+          },
+          "title" : {
+            "type" : "string"
+          },
+          "w" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "x" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "y" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }
+      },
+      "ReportDashboardTileView" : {
+        "type" : "object",
+        "properties" : {
+          "report" : {
+            "$ref" : "#/components/schemas/ReportDefinitionView"
+          },
+          "state" : {
+            "type" : "string"
+          },
+          "tile" : {
+            "$ref" : "#/components/schemas/ReportDashboardTile"
+          }
+        }
+      },
       "ReportDatasetEntryView" : {
         "type" : "object",
         "properties" : {
@@ -31948,6 +32507,9 @@
               "type" : "string"
             }
           },
+          "narrowing" : {
+            "$ref" : "#/components/schemas/ReportNarrowing"
+          },
           "pageSize" : {
             "type" : "integer",
             "format" : "int32"
@@ -31962,6 +32524,9 @@
             "items" : {
               "type" : "string"
             }
+          },
+          "narrowed" : {
+            "$ref" : "#/components/schemas/ReportNarrowed"
           },
           "result" : {
             "$ref" : "#/components/schemas/ReportResultView"
@@ -32135,6 +32700,43 @@
           "scale" : {
             "type" : "integer",
             "format" : "int32"
+          }
+        }
+      },
+      "ReportNarrowed" : {
+        "type" : "object",
+        "properties" : {
+          "applied" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "noData" : {
+            "type" : "boolean"
+          },
+          "notApplied" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          }
+        }
+      },
+      "ReportNarrowing" : {
+        "type" : "object",
+        "properties" : {
+          "fromMonth" : {
+            "type" : "string"
+          },
+          "plants" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "toMonth" : {
+            "type" : "string"
           }
         }
       },

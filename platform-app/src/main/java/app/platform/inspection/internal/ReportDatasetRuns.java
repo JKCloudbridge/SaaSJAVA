@@ -10,14 +10,18 @@ import app.platform.inspection.internal.ReportDefinitionViews.ReportDefinitionAp
 import app.platform.inspection.internal.ReportDefinitionViews.ReportDefinitionBody;
 import app.platform.inspection.internal.ReportDefinitionViews.ReportDefinitionObjectQuestion;
 import app.platform.inspection.internal.ReportDefinitionViews.ReportDefinitionRun;
+import app.platform.inspection.internal.ReportDefinitionViews.ReportNarrowed;
+import app.platform.inspection.internal.ReportDefinitionViews.ReportNarrowing;
 import app.platform.inspection.internal.ReportStages.Refusal;
 import app.platform.inspection.internal.ReportViews.DatasetColumnView;
 import app.platform.inspection.internal.ReportViews.ReportResultView;
 import app.platformapi.ApiException;
 import app.platformapi.ErrorCode;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -48,6 +52,42 @@ class ReportDatasetRuns {
      */
     ReportResultView run(RecordSet set, ReportDefinitionBody body, ReportDefinitionRun run) {
         return answer(set, body, run == null ? null : run.pageSize(), run == null ? null : run.cursor());
+    }
+
+    /** What a run gave and what the filters of a dashboard did to it (R3, ADR-0316). */
+    record Narrowed(ReportResultView view, ReportNarrowed narrowed) {
+    }
+
+    /**
+     * Answers an {@code OBJECT} or {@code APPROVAL} definition with the filters of a dashboard added (R3, ADR-0316).
+     * The plant and the months narrow the records of the set's fill-in object when the person can read those fields
+     * there; another object and the approval requests have no such dimension, so they are not narrowed and the answer
+     * says so. The filters become one more condition of the question, judged by the very stages of the dataset.
+     */
+    Narrowed runNarrowed(RecordSet set, ReportDefinitionBody body, ReportDefinitionRun run) {
+        ReportNarrowing narrowing = run == null ? null : run.narrowing();
+        if (!DashboardFilters.asked(narrowing)) {
+            return new Narrowed(run(set, body, run), ReportNarrowed.NONE);
+        }
+        if (!"OBJECT".equals(body.dataset().kind())) {
+            return new Narrowed(run(set, body, run), DashboardFilters.notNarrowable(narrowing));
+        }
+        String object = body.dataset().object();
+        ReportDefinitionObjectQuestion question = body.objectQuestion();
+        boolean fills = object.equals(set.fill());
+        Set<String> usable = new HashSet<>();
+        if (fills) {
+            objects.describe(set, object).fields().stream().filter(field -> !"NONE".equals(field.role()))
+                    .forEach(field -> usable.add(field.name()));
+        }
+        DashboardFilters.ForObject combined = DashboardFilters.forObject(question.filter(), narrowing,
+                usable.contains(Fills.PLANT), usable.contains(Fills.PERIOD));
+        ReportDefinitionObjectQuestion narrowed = new ReportDefinitionObjectQuestion(combined.filter(),
+                question.keys(), question.totals(), question.order());
+        ReportDefinitionBody asked = new ReportDefinitionBody(body.formatVersion(), body.dimensions(),
+                body.measures(), body.calculated(), body.conditions(), body.sort(), body.dataset(), narrowed,
+                body.approvalQuestion(), body.chart());
+        return new Narrowed(run(set, asked, run), combined.narrowed());
     }
 
     /**

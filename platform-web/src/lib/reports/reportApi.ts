@@ -9,6 +9,8 @@ import type {
   ReportDefinitionBody,
   ReportDefinitionRequest,
   ReportDefinitionView,
+  ReportNarrowed,
+  ReportNarrowing,
   ReportResult,
   ReportTable,
   TemplateDataset,
@@ -129,6 +131,8 @@ export function removeReport(application: string, definitionId: string, version:
 export interface RunPage {
   result: ReportResult;
   missing: string[];
+  /** What the filters of a dashboard did to this answer (none asked: nothing). */
+  narrowed?: ReportNarrowed;
 }
 
 /** Looks at choices that are not saved: the same answer a saved report gives, for the person who asks. */
@@ -149,19 +153,24 @@ export async function previewPage(
 }
 
 /** Runs a saved report: the same answer as writing its question out, for the person who runs it. */
-export async function runPage(application: string, definitionId: string, cursor?: string): Promise<Outcome<RunPage>> {
+export async function runPage(
+  application: string,
+  definitionId: string,
+  cursor?: string,
+  narrowing?: ReportNarrowing,
+): Promise<Outcome<RunPage>> {
   const outcome = await call(() =>
     api.POST("/api/v1/reports/definitions/{definitionId}/run", {
       params: { path: { definitionId }, query: app(application) },
-      body: { pageSize: PAGE_SIZE, cursor },
+      body: { pageSize: PAGE_SIZE, cursor, ...(narrowing ? { narrowing } : {}) },
       ...JSON_BODY,
     }),
   );
   return outcome.ok ? { ok: true, data: runPageOf(outcome.data.data) } : outcome;
 }
 
-function runPageOf(view: { result?: ReportResult; missingLabels?: string[] }): RunPage {
-  return { result: view.result ?? { columns: [], rows: [] }, missing: view.missingLabels ?? [] };
+function runPageOf(view: { result?: ReportResult; missingLabels?: string[]; narrowed?: ReportNarrowed }): RunPage {
+  return { result: view.result ?? { columns: [], rows: [] }, missing: view.missingLabels ?? [], narrowed: view.narrowed };
 }
 
 /** Everything a chart draws: the rows of as many pages as the bound allows, and what is left out of them. */
@@ -171,6 +180,7 @@ export interface Collected {
   /** More rows exist than are drawn (past the bound, or the engine's own bound was reached). */
   incomplete: boolean;
   atLeast: boolean;
+  narrowed?: ReportNarrowed;
 }
 
 /**
@@ -186,6 +196,7 @@ export async function collectPages(
   const rows: (string | null)[][] = [];
   let columns: ReportResult["columns"] = [];
   let missing: string[] = [];
+  let narrowed: ReportNarrowed | undefined;
   let cursor: string | undefined;
   for (;;) {
     const page = await fetchPage(cursor);
@@ -195,6 +206,7 @@ export async function collectPages(
     const result = page.data.result;
     columns = result.columns ?? columns;
     missing = page.data.missing;
+    narrowed = page.data.narrowed;
     rows.push(...(result.rows ?? []));
     if (rows.length >= bound || !result.more || !result.next) {
       const cut = rows.length > bound || (rows.length >= bound && Boolean(result.more));
@@ -205,6 +217,7 @@ export async function collectPages(
           missing,
           incomplete: cut || Boolean(result.atLeast),
           atLeast: Boolean(result.atLeast),
+          narrowed,
         },
       };
     }

@@ -57,6 +57,7 @@ describe("UserMenu and creating an organization", () => {
     );
     // The page of reports is open to everyone who may read (R2).
     expect(screen.getByRole("link", { name: "Reports" })).toHaveAttribute("href", "/reports");
+    expect(screen.getByRole("link", { name: "Dashboards" })).toHaveAttribute("href", "/dashboards");
     view.unmount();
 
     shellApi({ platformHost: true });
@@ -65,6 +66,7 @@ describe("UserMenu and creating an organization", () => {
     await waitFor(() => expect(screen.getByRole("link", { name: "Create an organization" })).toBeInTheDocument());
     expect(screen.queryByRole("link", { name: "Authorised applications" })).toBeNull();
     expect(screen.queryByRole("link", { name: "Reports" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Dashboards" })).toBeNull();
   });
 
   it("offers it to nobody who is not signed in", async () => {

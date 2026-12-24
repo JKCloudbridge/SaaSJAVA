@@ -1634,3 +1634,21 @@ Short form; the decisions are ADR-0314 (the chart) and ADR-0315 (one saved repor
 6. **Percent.** A number kept as 0.90 is shown as 90 with the box "As percent" on that measure (a template report only).
 7. **Opening, renaming and removing.** **Open a report** lists every report you may see for the application (the shared ones and your own); one that can no longer be drawn is marked and says why in the server's words. A name is changed in the Name box and saved. Remove asks first.
 8. **Not built here:** dashboards (R3), pie, gauge, rating and tracker charts, one chart for each KPI of a set, an average of averages, and a status worked out from the clock (their cost is in ADR-0315).
+
+## 60. Building and sharing a dashboard (R3)
+
+A dashboard is a grid of tiles on one page: saved reports and short texts. It holds **references** to your saved reports, never copies, so changing a report changes every dashboard that shows it.
+
+**Who can do what.** Anyone in the application can open the dashboards shared with them and their own. Making, changing and removing your own needs the ability *Build dashboards*; a dashboard everyone can open also needs *Share dashboards*. No shipped access policy grants either: an administrator makes an access policy with them and gives it to the people. The numbers on a dashboard are always the numbers of the person looking, so a shared dashboard shows each person what they may see, and a report a person cannot open is simply not there for them.
+
+**Opening the page.** Choose *Dashboards* in the user menu or in the Home list, then the application. The list shows the shared dashboards first, then your own.
+
+**Building one.** *New dashboard*. On the left, add a report you can open or a heading or a note (a button, or drag it onto the page). Each tile is placed in the first free place on a grid of 12 columns. Move a tile with the four arrow keys or the arrow buttons; make it wider, narrower, taller or shorter with Shift and the arrow keys, the buttons or the two numbers on the right; take it out with Delete or the cross. Give a report tile its own title, if you want one. A dashboard holds up to 24 tiles. On a narrow screen the tiles are stacked in reading order: top to bottom, then left to right.
+
+**Filters.** Tick *Plant* or *Period* to offer them, and choose what the dashboard starts with. A person who opens it can change them for themselves; what they choose is not saved but it is in the address, so a filtered dashboard can be linked to. A filter **adds** to what a report already counts and never widens it: a report made for plant A stays plant A. A report that has no plant or month (the approval requests) is shown whole and says so under the tile. A period is a first and a last month, at most 36 months.
+
+**Sharing.** Choose *Everyone in the application*. A shared dashboard can hold shared reports only (a personal report would be empty for everyone else); the screen says so if you try. Only the person who made a shared dashboard can make it personal again.
+
+**When a report is removed.** The tile stays on the dashboard. People who can change the dashboard see "This report is not available. It was removed, or you cannot open it." in its place and can take it out; everyone else sees no tile. Saving the dashboard keeps such a tile, so nobody loses a place by not being able to read it.
+
+**Making a copy.** *Make a copy* makes a personal dashboard of what you can see, named "… copy".

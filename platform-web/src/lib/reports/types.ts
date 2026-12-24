@@ -15,6 +15,8 @@ export type TemplateDataset = components["schemas"]["ReportDatasetView"];
 export type ObjectDataset = components["schemas"]["ObjectReportDatasetView"];
 export type ObjectField = components["schemas"]["ObjectReportFieldView"];
 export type ApprovalDataset = components["schemas"]["ApprovalReportDatasetView"];
+export type ReportNarrowing = components["schemas"]["ReportNarrowing"];
+export type ReportNarrowed = components["schemas"]["ReportNarrowed"];
 export type QueryFilterNode = components["schemas"]["QueryFilterNode"];
 
 /** The table a report gives: the columns as the server names them and the rows as the digits the server sent. */
