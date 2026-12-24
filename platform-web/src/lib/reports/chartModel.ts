@@ -1,4 +1,4 @@
-import { monthLabel } from "@/solutions/inspection/home/model";
+import { monthLabel } from "@/components/ui/charts/series";
 import { placing } from "./decimals";
 import { isDrawn } from "./kinds";
 import type { ReportChartDescription, ReportTable } from "./types";

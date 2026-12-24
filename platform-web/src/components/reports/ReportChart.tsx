@@ -5,7 +5,7 @@ import { markLabel } from "@/lib/reports/decimals";
 import { buildChart, defaultTitle, type ChartModel, type ChartSeries } from "@/lib/reports/chartModel";
 import { axisScale, scaleValues, stackOf, yOf } from "@/lib/reports/geometry";
 import type { ReportChartDescription, ReportTable } from "@/lib/reports/types";
-import { ChartCard, ChartPatterns, Swatch } from "@/solutions/inspection/home/ChartCard";
+import { ChartCard, ChartPatterns, Swatch } from "@/components/ui/charts/ChartCard";
 
 /**
  * A chart of a report (R2, ADR-0314): a description and the rows of an answer in, the drawing out. It knows nothing of the

@@ -1,7 +1,7 @@
 "use client";
 
 import { columnsOf, fits, type BuilderState, type ChartChoices } from "@/lib/reports/builderState";
-import { Swatch } from "@/solutions/inspection/home/ChartCard";
+import { Swatch } from "@/components/ui/charts/ChartCard";
 import type { ReportChartKinds } from "@/lib/reports/types";
 
 /**
