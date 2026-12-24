@@ -1,0 +1,64 @@
+# The hostile corpus of the saved dashboard (R3, ADR-0316). One refusal per line:
+#   code | reason | spec
+# A spec is a list of  key=value  separated by  ;  with the keys
+#   name, scope (the default is a good dashboard: a name, PERSONAL, format 1), format (a number, or NONE), body (NONE for no
+#   body at all), tiles (MANY: one more tile than a dashboard may hold, each of one cell),
+#   tile (repeatable): key,kind,x,y,w,h and then any of report=, text=, style=, title= as name=value; a REPORT tile starts with
+#   a good report identifier and no text, a TEXT tile with a good heading and no report; NONE removes a part,
+#   filter (repeatable): dimension and then any of plants= (names separated by +), from=, to= as name=value.
+# A value may be EMPTY, LONG, CONTROL, SPACE (a space in front), BIDI (a direction mark), NONE, or a text.
+# A refusal must carry the code of its line, begin at name, scope or definition, and repeat nothing that was typed.
+dash_name | a name that is empty | name=EMPTY
+dash_name | a name with a control character | name=CONTROL
+dash_name | a name that is too long | name=LONG
+dash_scope | a scope that is neither personal nor shared | scope=EVERYONE
+dash_missing | no choices at all | body=NONE
+dash_format | a format that does not exist | format=2
+dash_format | no format | format=NONE
+dash_tiles_many | one tile more than a dashboard holds | tiles=MANY
+dash_tile_missing | a tile that is empty | tile=NULL
+dash_tile_key | a key in capitals | tile=T1,TEXT,0,0,3,1
+dash_tile_key | a key with a space | tile=t 1,TEXT,0,0,3,1
+dash_tile_key | a key that is empty | tile=EMPTY,TEXT,0,0,3,1
+dash_tile_key_repeat | two tiles with the same key | tile=t1,TEXT,0,0,3,1; tile=t1,TEXT,3,0,3,1
+dash_tile_kind | a kind that is not known | tile=t1,CHART,0,0,3,1
+dash_tile_kind | no kind | tile=t1,NONE,0,0,3,1
+dash_tile_report | a report tile with no report | tile=t1,REPORT,0,0,3,2,report=NONE
+dash_tile_report | a report that is not an identifier | tile=t1,REPORT,0,0,3,2,report=BAD
+dash_tile_extra | a report tile with a text | tile=t1,REPORT,0,0,3,2,text=Hello
+dash_tile_extra | a text tile that names a report | tile=t1,TEXT,0,0,3,1,report=GOOD
+dash_tile_text | a text that is empty | tile=t1,TEXT,0,0,3,1,text=EMPTY
+dash_tile_text | a heading that is too long | tile=t1,TEXT,0,0,3,1,text=LONG
+dash_tile_text | a text with a control character | tile=t1,TEXT,0,0,3,1,text=CONTROL
+dash_tile_text | a text with a direction mark | tile=t1,TEXT,0,0,3,1,text=BIDI
+dash_tile_text | a text with a space at the front | tile=t1,TEXT,0,0,3,1,text=SPACE
+dash_tile_style | a text tile with no style | tile=t1,TEXT,0,0,3,1,style=NONE
+dash_tile_style | a style that is not known | tile=t1,TEXT,0,0,3,1,style=BOLD
+dash_tile_title | a title that is empty | tile=t1,REPORT,0,0,3,2,title=EMPTY
+dash_tile_title | a title that is too long | tile=t1,REPORT,0,0,3,2,title=LONG
+dash_tile_title | a title with a space at the front | tile=t1,REPORT,0,0,3,2,title=SPACE
+dash_tile_position | a tile that starts before the first column | tile=t1,TEXT,-1,0,3,1
+dash_tile_position | a tile that starts past the last column | tile=t1,TEXT,12,0,1,1
+dash_tile_position | a tile that starts before the first row | tile=t1,TEXT,0,-1,3,1
+dash_tile_position | a tile that starts far below | tile=t1,TEXT,0,5000,3,1
+dash_tile_position | a tile with no place | tile=t1,TEXT,NONE,NONE,3,1
+dash_tile_size | a tile that is no columns wide | tile=t1,TEXT,0,0,0,1
+dash_tile_size | a tile that is too many rows high | tile=t1,TEXT,0,0,3,9
+dash_tile_size | a tile that is wider than the grid | tile=t1,TEXT,0,0,13,1
+dash_tile_size | a tile with no size | tile=t1,TEXT,0,0,NONE,NONE
+dash_tile_edge | a tile that runs past the last column | tile=t1,TEXT,10,0,4,1
+dash_tile_overlap | a tile on top of another | tile=t1,TEXT,0,0,6,2; tile=t2,TEXT,5,1,3,2
+dash_tile_overlap | a tile inside another | tile=t1,TEXT,0,0,12,4; tile=t2,TEXT,3,1,2,1
+dash_filter_dimension | a filter that is not known | filter=COLOUR
+dash_filter_repeat | the same filter twice | filter=PLANT,plants=a; filter=PLANT,plants=b
+dash_filter_extra | a plant filter that starts with months | filter=PLANT,from=2026-01,to=2026-02
+dash_filter_extra | a period filter that starts with plants | filter=PERIOD,plants=a
+narrow_plants | a plant filter that names too many plants | filter=PLANT,plants=MANY
+narrow_plant | a plant that is not written as a code | filter=PLANT,plants=a b
+narrow_plant | a plant with a quote in it | filter=PLANT,plants=a'b
+narrow_period_both | a first month with no last month | filter=PERIOD,from=2026-01
+narrow_period_both | a last month with no first month | filter=PERIOD,to=2026-01
+narrow_month | a month that is not a month | filter=PERIOD,from=2026-13,to=2026-14
+narrow_month | a month written another way | filter=PERIOD,from=Jan 2026,to=Feb 2026
+narrow_range | a first month after the last | filter=PERIOD,from=2026-05,to=2026-01
+narrow_span | a period of more months than allowed | filter=PERIOD,from=2020-01,to=2026-01

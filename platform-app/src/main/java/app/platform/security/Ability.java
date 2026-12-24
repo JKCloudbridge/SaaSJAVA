@@ -107,6 +107,23 @@ public enum Ability {
             "Save a dataset definition for everyone who may read the template, and change or remove the shared "
                     + "definitions that other members made."),
 
+    /**
+     * Save, change and remove one's own dashboards of saved reports (R3, ADR-0316). Apart from the ability to build
+     * reports: a dashboard is a different thing to grant. Opening a dashboard needs no ability; every tile counts only
+     * what the person looking may already read.
+     */
+    DASHBOARDS_BUILD("dashboards.build", "Build dashboards",
+            "Save, change and remove personal dashboards: which saved reports are placed where, the text on them and "
+                    + "the plant and period filters they start with."),
+
+    /**
+     * Save a dashboard for everyone in the application, and change or remove the shared dashboards that other members
+     * made (R3, ADR-0316). Needs {@link #DASHBOARDS_BUILD} as well.
+     */
+    DASHBOARDS_SHARE("dashboards.share", "Share dashboards",
+            "Save a dashboard for everyone in the application, and change or remove the shared dashboards that other "
+                    + "members made."),
+
     /** See the workflows of the organization and the history of their executions (Sprint 22, ADR-0136). */
     WORKFLOWS_VIEW("workflows.view", "View workflows",
             "See the workflows of the organization and the history of what they ran, with the reason an execution "

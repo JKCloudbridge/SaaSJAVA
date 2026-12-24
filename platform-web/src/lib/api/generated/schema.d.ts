@@ -5548,6 +5548,78 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/reports/dashboards": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The dashboards of an application that the caller sees
+         * @description The shared dashboards, then the caller's own personal ones, a page at a time. Each says whether the caller made it, whether they may change it and how many tiles it holds. Needs no ability. NOT_FOUND for a dashboard that does not exist, one of another application and another person's personal dashboard (all answer alike), and for the platform host.
+         */
+        get: operations["listReportDashboards"];
+        put?: never;
+        /**
+         * Save a dashboard
+         * @description PERSONAL is for the caller only and needs the ability to build dashboards; SHARED is for everyone in the application and needs the ability to share dashboards as well (FORBIDDEN without them). The dashboard passes its own closed shape (a grid of 12 columns, tiles that do not cover one another, bounded texts, filters from the server's list, each once): VALIDATION_ERROR names each problem by place under definition, with the stable codes under fields.code, and repeats nothing typed. A report tile must name a saved report the caller can open, and a shared dashboard holds shared reports only. CONFLICT for a name already used among the dashboards the caller sees and at the most dashboards allowed. Nothing is run. Audited by identifier, scope and counts. NOT_FOUND for a dashboard that does not exist, one of another application and another person's personal dashboard (all answer alike), and for the platform host.
+         */
+        post: operations["createReportDashboard"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reports/dashboards/filters": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The filters a dashboard may offer, with the values the caller can choose
+         * @description The plant filter (the plants of the fill-ins the caller may read, counted under their own access, so a plant they have nothing to look at in is not offered), the period filter (a first and a last month) and the bounds of a dashboard (the most months of a period, the most tiles, the columns of the grid and the most rows of a tile). A screen holds no list of its own. Needs no ability. NOT_FOUND for the platform host and an application the organization does not have.
+         */
+        get: operations["reportDashboardFilters"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reports/dashboards/{dashboardId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One dashboard, as the caller sees it
+         * @description The tiles in the order they were saved, each judged for the caller: a text, or a saved report the caller can open with its name, chart and status (a report that no longer passes is BROKEN with its reasons). A tile whose report was removed or that the caller cannot open is left out, in the same way for both, unless the caller may change the dashboard: they get it as UNAVAILABLE so that saving never drops it. The filters the dashboard offers and their starting values, and the version a change must carry. Nothing is run: a tile is run by the report endpoint, with the dashboard's filters in its body. Needs no ability. NOT_FOUND for a dashboard that does not exist, one of another application and another person's personal dashboard (all answer alike), and for the platform host.
+         */
+        get: operations["readReportDashboard"];
+        /**
+         * Change a dashboard
+         * @description The request carries the version that was read: CONCURRENT_MODIFICATION (409) when the dashboard has changed since, and nothing is changed. Needs the ability to build dashboards; a shared dashboard (or a change to shared) needs the ability to share them, whoever made it, and only its maker can make it personal again. A report already on the dashboard is not asked about again, so a person who cannot open it can still save the rest. The same checks as making one. NOT_FOUND for a dashboard that does not exist, one of another application and another person's personal dashboard (all answer alike), and for the platform host.
+         */
+        put: operations["updateReportDashboard"];
+        post?: never;
+        /**
+         * Remove a dashboard
+         * @description The version that was read must be given: CONCURRENT_MODIFICATION (409) when the dashboard has changed since. The same rights as changing it. The reports on it are not touched. NOT_FOUND for a dashboard that does not exist, one of another application and another person's personal dashboard (all answer alike), and for the platform host.
+         */
+        delete: operations["deleteReportDashboard"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/reports/datasets": {
         parameters: {
             query?: never;
@@ -7370,6 +7442,10 @@ export interface components {
             data: components["schemas"]["RecordView"][];
             pagination: components["schemas"]["Pagination"];
         };
+        ApiPageResponseReportDashboardListView: {
+            data: components["schemas"]["ReportDashboardListView"][];
+            pagination: components["schemas"]["Pagination"];
+        };
         ApiPageResponseReportDefinitionView: {
             data: components["schemas"]["ReportDefinitionView"][];
             pagination: components["schemas"]["Pagination"];
@@ -7899,6 +7975,12 @@ export interface components {
         };
         ApiResponseReportColumnsView: {
             data: components["schemas"]["ReportColumnsView"];
+        };
+        ApiResponseReportDashboardFiltersView: {
+            data: components["schemas"]["ReportDashboardFiltersView"];
+        };
+        ApiResponseReportDashboardOpenView: {
+            data: components["schemas"]["ReportDashboardOpenView"];
         };
         ApiResponseReportDatasetView: {
             data: components["schemas"]["ReportDatasetView"];
@@ -11196,6 +11278,95 @@ export interface components {
             /** Format: int32 */
             versionNo: number;
         };
+        ReportDashboardBody: {
+            filters?: components["schemas"]["ReportDashboardFilter"][];
+            /** Format: int32 */
+            formatVersion?: number;
+            tiles?: components["schemas"]["ReportDashboardTile"][];
+        };
+        ReportDashboardFilter: {
+            dimension?: string;
+            fromMonth?: string;
+            plants?: string[];
+            toMonth?: string;
+        };
+        ReportDashboardFilterView: {
+            key?: string;
+            kind?: string;
+            label?: string;
+            options?: components["schemas"]["ReportDashboardOption"][];
+        };
+        ReportDashboardFiltersView: {
+            /** Format: int32 */
+            columns?: number;
+            filters?: components["schemas"]["ReportDashboardFilterView"][];
+            /** Format: int32 */
+            maxMonthSpan?: number;
+            /** Format: int32 */
+            maxTileRows?: number;
+            /** Format: int32 */
+            maxTiles?: number;
+        };
+        ReportDashboardListView: {
+            editable?: boolean;
+            id?: string;
+            mine?: boolean;
+            name?: string;
+            scope?: string;
+            /** Format: int32 */
+            tiles?: number;
+            /** Format: date-time */
+            updatedAt?: string;
+            /** Format: int64 */
+            version?: number;
+        };
+        ReportDashboardOpenView: {
+            editable?: boolean;
+            filters?: components["schemas"]["ReportDashboardFilter"][];
+            /** Format: int32 */
+            formatVersion?: number;
+            id?: string;
+            mine?: boolean;
+            name?: string;
+            scope?: string;
+            tiles?: components["schemas"]["ReportDashboardTileView"][];
+            /** Format: date-time */
+            updatedAt?: string;
+            /** Format: int64 */
+            version?: number;
+        };
+        ReportDashboardOption: {
+            code?: string;
+            label?: string;
+        };
+        ReportDashboardRequest: {
+            definition?: components["schemas"]["ReportDashboardBody"];
+            name?: string;
+            scope?: string;
+            /** Format: int64 */
+            version?: number;
+        };
+        ReportDashboardTile: {
+            /** Format: int32 */
+            h?: number;
+            key?: string;
+            kind?: string;
+            reportId?: string;
+            style?: string;
+            text?: string;
+            title?: string;
+            /** Format: int32 */
+            w?: number;
+            /** Format: int32 */
+            x?: number;
+            /** Format: int32 */
+            y?: number;
+        };
+        ReportDashboardTileView: {
+            report?: components["schemas"]["ReportDefinitionView"];
+            state?: string;
+            tile?: components["schemas"]["ReportDashboardTile"];
+        };
         ReportDatasetEntryView: {
             datasetPath?: string;
             id?: string;
@@ -11296,11 +11467,13 @@ export interface components {
             conditions?: components["schemas"]["ReportFilters"];
             cursor?: string;
             dimensions?: string[];
+            narrowing?: components["schemas"]["ReportNarrowing"];
             /** Format: int32 */
             pageSize?: number;
         };
         ReportDefinitionRunView: {
             missingLabels?: string[];
+            narrowed?: components["schemas"]["ReportNarrowed"];
             result?: components["schemas"]["ReportResultView"];
         };
         ReportDefinitionView: {
@@ -11353,6 +11526,16 @@ export interface components {
             part?: string;
             /** Format: int32 */
             scale?: number;
+        };
+        ReportNarrowed: {
+            applied?: string[];
+            noData?: boolean;
+            notApplied?: string[];
+        };
+        ReportNarrowing: {
+            fromMonth?: string;
+            plants?: string[];
+            toMonth?: string;
         };
         ReportQuery: {
             cursor?: string;
@@ -24123,6 +24306,212 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["ApiResponseReportChartKindsView"];
                 };
+            };
+            /** @description Error. The code says what went wrong; the message is safe to show. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
+    listReportDashboards: {
+        parameters: {
+            query: {
+                /** @description The application whose dashboards are meant (its API name). It chooses among the sets of records only and proves nothing: NOT_FOUND, in the same words, for an application that does not exist or that the organization does not have. */
+                application: string;
+                page: components["schemas"]["PageRequest"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiPageResponseReportDashboardListView"];
+                };
+            };
+            /** @description Error. The code says what went wrong; the message is safe to show. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
+    createReportDashboard: {
+        parameters: {
+            query: {
+                /** @description The application whose dashboards are meant (its API name). It chooses among the sets of records only and proves nothing: NOT_FOUND, in the same words, for an application that does not exist or that the organization does not have. */
+                application: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReportDashboardRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseReportDashboardOpenView"];
+                };
+            };
+            /** @description Error. The code says what went wrong; the message is safe to show. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
+    reportDashboardFilters: {
+        parameters: {
+            query: {
+                /** @description The application whose dashboards are meant (its API name). It chooses among the sets of records only and proves nothing: NOT_FOUND, in the same words, for an application that does not exist or that the organization does not have. */
+                application: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseReportDashboardFiltersView"];
+                };
+            };
+            /** @description Error. The code says what went wrong; the message is safe to show. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
+    readReportDashboard: {
+        parameters: {
+            query: {
+                /** @description The application whose dashboards are meant (its API name). It chooses among the sets of records only and proves nothing: NOT_FOUND, in the same words, for an application that does not exist or that the organization does not have. */
+                application: string;
+            };
+            header?: never;
+            path: {
+                dashboardId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseReportDashboardOpenView"];
+                };
+            };
+            /** @description Error. The code says what went wrong; the message is safe to show. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
+    updateReportDashboard: {
+        parameters: {
+            query: {
+                /** @description The application whose dashboards are meant (its API name). It chooses among the sets of records only and proves nothing: NOT_FOUND, in the same words, for an application that does not exist or that the organization does not have. */
+                application: string;
+            };
+            header?: never;
+            path: {
+                dashboardId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReportDashboardRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseReportDashboardOpenView"];
+                };
+            };
+            /** @description Error. The code says what went wrong; the message is safe to show. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
+    deleteReportDashboard: {
+        parameters: {
+            query: {
+                /** @description The application whose dashboards are meant (its API name). It chooses among the sets of records only and proves nothing: NOT_FOUND, in the same words, for an application that does not exist or that the organization does not have. */
+                application: string;
+                version: number;
+            };
+            header?: never;
+            path: {
+                dashboardId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Error. The code says what went wrong; the message is safe to show. */
             default: {

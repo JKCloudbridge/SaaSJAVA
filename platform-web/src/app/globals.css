@@ -7297,3 +7297,94 @@ a.pb-cell:focus-visible {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* Dashboards (R3, ADR-0316): twelve columns of fixed rows; each tile reads its own place from custom properties, so a
+   narrow screen can stack them in reading order by ignoring the place. */
+.dashboard-grid {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  grid-auto-rows: var(--dashboard-row);
+  gap: var(--space-3);
+}
+
+.dashboard-cell {
+  grid-column: var(--tile-col) / span var(--tile-w);
+  grid-row: var(--tile-row) / span var(--tile-h);
+  min-width: 0;
+  overflow: auto;
+  border-radius: var(--radius-md);
+}
+
+.dashboard-cell-selected {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 2px;
+}
+
+.dashboard-cell:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 2px;
+}
+
+.dashboard-controls {
+  margin-top: var(--space-1-5);
+}
+
+.dashboard-heading {
+  margin: 0;
+}
+
+.dashboard-note {
+  margin: 0;
+}
+
+.dashboard-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+}
+
+.dashboard-filter {
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  padding: var(--space-2) var(--space-3);
+}
+
+.dashboard-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.dashboard-panes {
+  display: grid;
+  grid-template-columns: minmax(var(--dashboard-pane-min), var(--dashboard-pane-wide)) minmax(0, 1fr) minmax(var(--dashboard-pane-min), var(--dashboard-pane-wide));
+  gap: var(--space-4);
+  align-items: start;
+}
+
+.dashboard-pane {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.dashboard-canvas {
+  min-width: 0;
+}
+
+@media (max-width: 60rem) {
+  .dashboard-panes {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .dashboard-grid {
+    grid-template-columns: minmax(0, 1fr);
+    grid-auto-rows: auto;
+  }
+
+  .dashboard-cell {
+    grid-column: auto;
+    grid-row: auto;
+  }
+}

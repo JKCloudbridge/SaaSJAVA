@@ -72,6 +72,15 @@ class AbilityTest {
     }
 
     @Test
+    void theAbilitiesOfDashboardsAreApartFromTheAbilitiesOfReportsAndSharingNeedsBuilding() {
+        assertThat(Ability.fromKey("dashboards.build")).contains(Ability.DASHBOARDS_BUILD);
+        assertThat(Ability.fromKey("dashboards.share")).contains(Ability.DASHBOARDS_SHARE);
+        assertThat(List.of(Ability.DASHBOARDS_BUILD, Ability.DASHBOARDS_SHARE))
+                .doesNotContainAnyElementsOf(List.of(Ability.REPORTS_BUILD, Ability.REPORTS_SHARE));
+        assertThat(Ability.DASHBOARDS_SHARE.description()).contains("Save a dashboard for everyone");
+    }
+
+    @Test
     void everyKeyIsUniqueDocumentedAndHasTheShapeTheDatabaseAccepts() {
         List<String> keys = Arrays.stream(Ability.values()).map(Ability::key).toList();
 

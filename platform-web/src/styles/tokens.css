@@ -216,6 +216,11 @@
   --report-pane-wide: 18rem;
   --report-tip-min: 9rem;
 
+  /* the dashboard builder (R3, ADR-0316): the height of one row of the grid and the width of the side panes */
+  --dashboard-row: 5.5rem;
+  --dashboard-pane-min: 14rem;
+  --dashboard-pane-wide: 17rem;
+
   /* sizes of the board look (FA13C) */
   --board-tile-min: 10rem;
   --board-chart-min: 18rem;

@@ -294,14 +294,21 @@ public final class ReportDefinitionViews {
      * @param dimensions the grouping to use instead of the definition's
      * @param pageSize the page, or null for the default
      * @param cursor where the previous page ended, or null
+     * @param narrowing what a dashboard adds to the report's own conditions for this run (R3, ADR-0316), or none
      */
     public record ReportDefinitionRun(ReportFilters conditions, List<String> dimensions, Integer pageSize,
-            String cursor) {
+            String cursor, ReportNarrowing narrowing) {
 
         /** Copies the list. */
         public ReportDefinitionRun {
             dimensions = dimensions == null ? List.of() : java.util.Collections.unmodifiableList(
                     new java.util.ArrayList<>(dimensions));
+        }
+
+        /** A run that asks no narrowing, as before R3. */
+        public ReportDefinitionRun(ReportFilters conditions, List<String> dimensions, Integer pageSize,
+                String cursor) {
+            this(conditions, dimensions, pageSize, cursor, null);
         }
 
         /** Prints a marker: conditions and a cursor are never printed. */
@@ -312,16 +319,70 @@ public final class ReportDefinitionViews {
     }
 
     /**
+     * What a dashboard adds to a report for one run (R3, ADR-0316): the plants and the months its filters name. It
+     * <strong>adds</strong> to the report's own conditions and never replaces them: the report keeps what it was
+     * made to count, and a plant or month outside it stays outside. The server judges it with the same stages as any
+     * condition. A part that is missing is not asked.
+     *
+     * @param plants the plants (codes), or empty for no plant filter
+     * @param fromMonth the first month, {@code yyyy-MM}, or null
+     * @param toMonth the last month, {@code yyyy-MM}, or null
+     */
+    public record ReportNarrowing(List<String> plants, String fromMonth, String toMonth) {
+
+        /** Copies the list. */
+        public ReportNarrowing {
+            plants = plants == null ? List.of() : java.util.Collections.unmodifiableList(
+                    new java.util.ArrayList<>(plants));
+        }
+
+        /** Prints a marker: a plant and a month are the organization's data. */
+        @Override
+        public String toString() {
+            return "ReportNarrowing[redacted]";
+        }
+    }
+
+    /**
+     * What a dashboard filter did to one run, so a screen can say it in words and decides nothing (R3, ADR-0316).
+     *
+     * @param applied the filters that narrowed this answer: {@code PLANT}, {@code PERIOD}
+     * @param notApplied the filters asked for that this report cannot be narrowed by (its dataset has no such
+     *        dimension, or the person may not read it): the answer is not narrowed by them, and a screen says so
+     * @param noData whether the filter leaves nothing in common with the report's own conditions (a plant the report
+     *        excludes, months outside its months): the table is empty, which is not "every plant"
+     */
+    public record ReportNarrowed(List<String> applied, List<String> notApplied, boolean noData) {
+
+        /** No filter was asked. */
+        static final ReportNarrowed NONE = new ReportNarrowed(List.of(), List.of(), false);
+
+        /** Copies the lists. */
+        public ReportNarrowed {
+            applied = List.copyOf(applied);
+            notApplied = List.copyOf(notApplied);
+        }
+    }
+
+    /**
      * The answer of a definition run.
      *
      * @param result the table, as a question written out would give it
      * @param missingLabels the keys ({@code m0}...) of the measures whose label is gone from the Revision in use
+     * @param narrowed what the dashboard filters did to this answer (nothing, when none was asked)
      */
-    public record ReportDefinitionRunView(ReportResultView result, List<String> missingLabels) {
+    public record ReportDefinitionRunView(ReportResultView result, List<String> missingLabels,
+            ReportNarrowed narrowed) {
 
-        /** Copies the list. */
+        /** Copies the list; a missing narrowing is none. */
         public ReportDefinitionRunView {
             missingLabels = List.copyOf(missingLabels);
+            narrowed = narrowed == null ? ReportNarrowed.NONE : narrowed;
+        }
+
+        /** An answer no dashboard filter touched. */
+        public ReportDefinitionRunView(ReportResultView result, List<String> missingLabels) {
+            this(result, missingLabels, null);
         }
     }
 

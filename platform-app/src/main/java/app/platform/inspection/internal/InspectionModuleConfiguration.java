@@ -6,6 +6,6 @@ import org.springframework.context.annotation.Configuration;
 /** Wiring of the cluster's module: its settings (FA5, ADR-0191). */
 @Configuration
 @EnableConfigurationProperties({ChangeRequestProperties.class, QualityHomeProperties.class,
-        FooterProperties.class, ReportProperties.class})
+        FooterProperties.class, ReportProperties.class, DashboardProperties.class})
 class InspectionModuleConfiguration {
 }
