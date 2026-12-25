@@ -278,6 +278,26 @@ class UserAppGrantLifecycleIT extends UserAppSupport {
     }
 
     @Test
+    void aCodeThatIsUsedASecondTimeEndsTheGrantItAlreadyGave() {
+        Setup s = setup();
+        Challenge challenge = challenge();
+        String pending = pendingOf(authorize(s.organization().host(), s.app(), CALLBACK,
+                "objects.read records.read", "s-twice", challenge));
+        String code = param(redirectOf(decide(s.person(), pending, true)), "code");
+        Response given = exchange(s.organization().host(), s.app(), code, challenge.verifier(), CALLBACK);
+        assertThat(given.status()).as(given.body()).isEqualTo(200);
+        Caller program = s.program().withToken(accessToken(given));
+        assertThat(program.get(OBJECTS).status()).as("the token works before the code is used again").isEqualTo(200);
+
+        Response again = exchange(s.organization().host(), s.app(), code, challenge.verifier(), CALLBACK);
+
+        assertThat(again.status()).isEqualTo(400);
+        assertThat(program.get(OBJECTS).status()).as("what the code gave ends with the second use").isEqualTo(401);
+        assertThat(s.program().get(OBJECTS).status()).as("the other grant of the person is not touched")
+                .isEqualTo(200);
+    }
+
+    @Test
     void aRefreshTokenOfOneApplicationCannotBeUsedByAnotherOrWithoutItsOwnIdentity() {
         Setup s = setup();
         UserApp other = registerUserApp(s.admin(), ALL_SCOPES);
