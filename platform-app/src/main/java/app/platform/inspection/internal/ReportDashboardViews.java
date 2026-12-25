@@ -47,7 +47,7 @@ public final class ReportDashboardViews {
      * A filter the dashboard offers and the values it starts with. The people who look change it for themselves; what
      * they choose is not saved.
      *
-     * @param dimension {@code PLANT} or {@code PERIOD}, from the list the server names
+     * @param dimension {@code PLANT}, {@code PERIOD} or {@code FORM}, from the list the server names
      * @param plants the plants it starts with ({@code PLANT})
      * @param fromMonth the first month it starts with, {@code yyyy-MM} ({@code PERIOD})
      * @param toMonth the last month it starts with, {@code yyyy-MM} ({@code PERIOD})
@@ -110,6 +110,27 @@ public final class ReportDashboardViews {
     }
 
     /**
+     * What is the Home page of an application (R4 follow-up, ADR-0318).
+     *
+     * @param dashboardId the dashboard to draw as the Home, or none: the page the application always had
+     * @param chosen whether an administrator chose it (false: it is the dashboard its own file flags as Home, or none)
+     * @param canChoose whether the caller may choose the Home (the ability to manage application settings)
+     * @param version the version of the choice, for a change or for going back to the default; none when nothing was
+     *        chosen
+     */
+    public record ReportDashboardHomeView(String dashboardId, boolean chosen, boolean canChoose, Long version) {
+    }
+
+    /**
+     * The choice of a Home page.
+     *
+     * @param dashboardId the shipped or shared dashboard to choose, or none to go back to the default
+     * @param version the version read, when a choice exists
+     */
+    public record ReportDashboardHomeRequest(String dashboardId, Long version) {
+    }
+
+    /**
      * A dashboard in a list.
      *
      * @param id the identifier
@@ -120,9 +141,17 @@ public final class ReportDashboardViews {
      * @param tiles how many tiles it holds
      * @param version the version
      * @param updatedAt when it last changed
+     * @param shipped whether a solution ships it (R4): read only for everyone; a copy is an ordinary dashboard
+     * @param home whether it is the Home page of its application (a shipped dashboard may be)
      */
     public record ReportDashboardListView(String id, String name, String scope, boolean mine, boolean editable,
-            int tiles, long version, Instant updatedAt) {
+            int tiles, long version, Instant updatedAt, boolean shipped, boolean home) {
+
+        /** A dashboard a person made. */
+        public ReportDashboardListView(String id, String name, String scope, boolean mine, boolean editable,
+                int tiles, long version, Instant updatedAt) {
+            this(id, name, scope, mine, editable, tiles, version, updatedAt, false, false);
+        }
 
         /** Prints the identifier only. */
         @Override
@@ -164,15 +193,23 @@ public final class ReportDashboardViews {
      * @param filters the filters the dashboard offers and their starting values
      * @param version the version a change must carry
      * @param updatedAt when it last changed
+     * @param shipped whether a solution ships it (R4): it cannot be changed or removed by anyone
      */
     public record ReportDashboardOpenView(String id, String name, String scope, boolean mine, boolean editable,
             int formatVersion, List<ReportDashboardTileView> tiles, List<ReportDashboardFilter> filters, long version,
-            Instant updatedAt) {
+            Instant updatedAt, boolean shipped) {
 
         /** Copies the lists. */
         public ReportDashboardOpenView {
             tiles = List.copyOf(tiles);
             filters = List.copyOf(filters);
+        }
+
+        /** A dashboard a person made. */
+        public ReportDashboardOpenView(String id, String name, String scope, boolean mine, boolean editable,
+                int formatVersion, List<ReportDashboardTileView> tiles, List<ReportDashboardFilter> filters,
+                long version, Instant updatedAt) {
+            this(id, name, scope, mine, editable, formatVersion, tiles, filters, version, updatedAt, false);
         }
 
         /** Prints the identifier only: the name and the choices are the organization's. */

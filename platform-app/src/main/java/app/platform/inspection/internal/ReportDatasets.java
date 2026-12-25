@@ -2,6 +2,9 @@ package app.platform.inspection.internal;
 
 import app.platform.data.ObjectDescriptions;
 import app.platform.inspection.internal.ApprovalReportViews.ReportDatasetEntryView;
+import app.platform.inspection.internal.ReportViews.DatasetColumnView;
+import app.platform.inspection.internal.SystemReportViews.SystemReportDatasetView;
+import app.platform.inspection.internal.SystemReportViews.SystemReportTableView;
 import app.platformapi.ApiException;
 import java.util.ArrayList;
 import java.util.List;
@@ -20,19 +23,37 @@ import org.springframework.transaction.annotation.Transactional;
 class ReportDatasets {
 
     /** The kinds, and nothing else. */
-    enum Kind { TEMPLATE, OBJECT, APPROVAL }
+    enum Kind { TEMPLATE, OBJECT, APPROVAL, SYSTEM }
 
     private static final String BASE = "/api/v1/reports";
 
     private final ObjectDescriptions descriptions;
     private final ReportProperties properties;
+    private final ReportDatasetRuns runs;
 
-    ReportDatasets(ObjectDescriptions descriptions, ReportProperties properties) {
+    ReportDatasets(ObjectDescriptions descriptions, ReportProperties properties, ReportDatasetRuns runs) {
         this.descriptions = descriptions;
         this.properties = properties;
+        this.runs = runs;
     }
 
-    List<ReportDatasetEntryView> describe() {
+    /**
+     * What the system dataset offers, when the application has it (R4 follow-up): the tables with their words and the
+     * columns each answer has. Nothing about a person: what they see is decided when a table is run.
+     */
+    SystemReportDatasetView system(RecordSet set, String dataset) {
+        if (!properties.enabled() || !runs.applies(set, dataset)) {
+            throw ApiException.notFound("This does not exist.");
+        }
+        List<SystemReportTableView> tables = SystemDatasets.tables(dataset).stream()
+                .map(table -> new SystemReportTableView(table, SystemDatasets.words(table),
+                        SystemDatasets.columns(dataset, table).orElseThrow().stream()
+                                .map(column -> new DatasetColumnView(column.name(), column.role(), column.type(),
+                                        SystemDatasets.words(column.name()), null, null)).toList())).toList();
+        return new SystemReportDatasetView(dataset, SystemDatasets.label(dataset).orElseThrow(), tables);
+    }
+
+    List<ReportDatasetEntryView> describe(RecordSet set) {
         if (!properties.enabled()) {
             throw ApiException.notFound("This does not exist.");
         }
@@ -49,6 +70,10 @@ class ReportDatasets {
                 case APPROVAL -> entries.add(new ReportDatasetEntryView("APPROVAL", null,
                         "The approval requests of an object", BASE + "/approvals/dataset",
                         BASE + "/approvals/{object}/query"));
+                case SYSTEM -> SystemDatasets.names().stream().filter(name -> runs.applies(set, name))
+                        .forEach(name -> entries.add(new ReportDatasetEntryView("SYSTEM", name,
+                                SystemDatasets.label(name).orElseThrow(), BASE + "/system/" + name + "/dataset",
+                                BASE + "/definitions/preview")));
                 default -> throw new IllegalStateException("A kind of dataset without a description");
             }
         }

@@ -42,6 +42,15 @@ class ScoreAndActionPlanIT extends PlantsSupport {
             + "{\"id\":\"r3\",\"label\":\"Score\"}],\"cells\":{\"h1:t\":{\"value\":\"Plant activity\"},"
             + "\"r3:n\":{\"formula\":\"@{n,r1}/@{n,r2}*100\"}},\"merges\":[]}]}";
 
+    /**
+     * The same sheet with no marker: the cell of the score is a label with "use in header" ticked (R4), so the header
+     * gets the same number the marker gave.
+     */
+    private static final String SCORED_BY_LABEL = SCORED.replace("\"score\":\"r3:n\",", "")
+            .replace("\"merges\":[]}]}", "\"merges\":[]}],\"labels\":[{\"id\":\"lbl00001\",\"name\":\"score\","
+                    + "\"display\":\"Score\",\"kind\":\"cell\",\"sheet\":\"main\",\"row\":\"r3\",\"column\":\"n\","
+                    + "\"header\":\"score\"}]}");
+
     /** The form of the Action plan: a sheet with one text row to fill. */
     private static final String PLAN = "{\"formatVersion\":2,\"sheets\":[{\"key\":\"main\",\"dimension\":2,"
             + "\"rowsMode\":\"FIXED_AND_REPEATABLE\",\"columns\":[{\"id\":\"t\",\"label\":\"Action\","
@@ -74,9 +83,14 @@ class ScoreAndActionPlanIT extends PlantsSupport {
 
     /** A published document with a score, an Action plan form named for it, two plants and their reviewers. */
     private Scored scored() {
+        return scored(SCORED);
+    }
+
+    /** As {@link #scored()}, with the sheet of the template given. */
+    private Scored scored(String sheet) {
         Plants plants = plants();
         var world = plants.world();
-        NextRevision.inUse(world.setting(), plants.creator(), world.approver(), plants.template(), SCORED);
+        NextRevision.inUse(world.setting(), plants.creator(), world.approver(), plants.template(), sheet);
         String form = template(plants.creator(), "WI", "PRD");
         saveSheet(plants.creator(), form, firstVersion(plants.creator(), form), PLAN);
         assertThat(approve(world.approver().browser(), submitted(plants.creator(), form, world.templateProcess()))
@@ -107,6 +121,23 @@ class ScoreAndActionPlanIT extends PlantsSupport {
     private static long notices(Plants plants, String kind) {
         return scalar(plants.world().setting().organization(),
                 "select count(*) from notification where kind = ?", kind);
+    }
+
+    @Test
+    void aLabelTickedForTheHeaderIsTheScoreExactlyAsTheMarkerWas() {
+        Scored scored = scored(SCORED_BY_LABEL);
+        Plants plants = scored.plants();
+        var approver = plants.world().approver().browser();
+        String[] atTheLimit = month(plants, plants.head1(), "PLANT1", "2026-01", "85", "100");
+        String[] below = month(plants, plants.head1(), "PLANT1", "2026-02", "40", "100");
+
+        assertThat(score(approver, atTheLimit[0])).as("not calculated before a reviewer decides").isNull();
+        assertThat(approve(plants.reviewerA().browser(), atTheLimit[1]).status()).isEqualTo(200);
+        assertThat(score(approver, atTheLimit[0])).isEqualByComparingTo("85.00");
+        assertThat(headerField(approver, atTheLimit[0], "result")).isEqualTo("PASS");
+        assertThat(approve(plants.reviewerA().browser(), below[1]).status()).isEqualTo(200);
+        assertThat(score(approver, below[0])).isEqualByComparingTo("40.00");
+        assertThat(headerField(approver, below[0], "result")).isEqualTo("ACTION_PLAN");
     }
 
     @Test

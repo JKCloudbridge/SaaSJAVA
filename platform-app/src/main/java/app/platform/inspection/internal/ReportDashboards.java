@@ -28,6 +28,10 @@ import app.platformapi.ErrorCode;
 import app.platformapi.PageRequest;
 import app.platformapi.Pagination;
 import io.micrometer.core.instrument.MeterRegistry;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.YearMonth;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
@@ -93,11 +97,16 @@ class ReportDashboards {
     private final AuditRecorder audit;
     private final TenantContexts contexts;
     private final MeterRegistry meters;
+    private final ShippedDashboards shipped;
+    private final Clock clock;
 
     ReportDashboards(TemplateAccess access, ReportDefinitions definitions, ReportObjects objects,
             ObjectDescriptions descriptions,
             DepartmentAudiences departments, DashboardStore store, DashboardProperties limits,
-            ReportProperties properties, AuditRecorder audit, TenantContexts contexts, MeterRegistry meters) {
+            ReportProperties properties, AuditRecorder audit, TenantContexts contexts, MeterRegistry meters,
+            ShippedDashboards shipped, Clock clock) {
+        this.shipped = shipped;
+        this.clock = clock;
         this.access = access;
         this.definitions = definitions;
         this.objects = objects;
@@ -117,17 +126,24 @@ class ReportDashboards {
     @Transactional(readOnly = true)
     ApiPageResponse<ReportDashboardListView> list(String application, PageRequest page) {
         TemplateAccess.Caller caller = open();
-        List<DashboardStore.Row> all = store.visibleTo(application, caller.userId());
-        int from = position(page.cursor());
-        int to = Math.min(all.size(), from + page.limit());
+        List<DashboardStore.Row> rows = store.visibleTo(application, caller.userId());
         boolean build = access.has(caller, Ability.DASHBOARDS_BUILD);
         boolean share = access.has(caller, Ability.DASHBOARDS_SHARE);
-        List<ReportDashboardListView> views = new ArrayList<>();
-        for (DashboardStore.Row row : all.subList(Math.min(from, all.size()), to)) {
-            views.add(new ReportDashboardListView(row.id().toString(), row.name(), row.scope(),
+        // The shipped dashboards come first (the Home page of the application, then the others), then the shared
+        // ones and the person's own: one list, so a page of it is a page of what the person sees.
+        List<ReportDashboardListView> all = new ArrayList<>();
+        for (ShippedDashboards.ShippedDashboard one : shipped.of(application)) {
+            all.add(new ReportDashboardListView(one.id().toString(), one.name(), SHARED, false, false,
+                    one.body().tiles().size(), 0L, Instant.EPOCH, true, one.home()));
+        }
+        for (DashboardStore.Row row : rows) {
+            all.add(new ReportDashboardListView(row.id().toString(), row.name(), row.scope(),
                     row.createdBy().equals(caller.userId()), editable(row, caller, build, share),
                     parse(row).tiles().size(), row.version(), row.updatedAt()));
         }
+        int from = position(page.cursor());
+        int to = Math.min(all.size(), from + page.limit());
+        List<ReportDashboardListView> views = new ArrayList<>(all.subList(Math.min(from, all.size()), to));
         Pagination pagination = to < all.size() ? Pagination.more(page.limit(), Cursors.encode(Integer.toString(to)))
                 : Pagination.last(page.limit());
         return ApiPageResponse.of(views, pagination);
@@ -139,6 +155,10 @@ class ReportDashboards {
      */
     @Transactional(readOnly = true)
     ReportDashboardOpenView read(RecordSet set, String application, UUID id) {
+        Optional<ShippedDashboards.ShippedDashboard> given = shipped.dashboard(application, id);
+        if (given.isPresent()) {
+            return readShipped(set, application, given.get());
+        }
         Reached reached = reach(application, id);
         DashboardStore.Row row = reached.row();
         TemplateAccess.Caller caller = reached.caller();
@@ -162,6 +182,38 @@ class ReportDashboards {
         return new ReportDashboardOpenView(row.id().toString(), row.name(), row.scope(),
                 row.createdBy().equals(caller.userId()), editable, DashboardStages.FORMAT, tiles, body.filters(),
                 row.version(), row.updatedAt());
+    }
+
+    /**
+     * A shipped dashboard as this person sees it (R4, ADR-0318): read only for everyone, with each report tile judged
+     * for them by the very rule that decides whether they can open the report on its own. A tile whose report they
+     * cannot open is left out; there is no one who may mend a shipped dashboard, so none is shown as unavailable. The
+     * period starts as the six months ending with this month, which only the server's clock can say.
+     */
+    private ReportDashboardOpenView readShipped(RecordSet set, String application,
+            ShippedDashboards.ShippedDashboard dashboard) {
+        open();
+        List<ReportDashboardTileView> tiles = new ArrayList<>();
+        for (ReportDashboardTile tile : dashboard.body().tiles()) {
+            if (DashboardStages.TEXT.equals(tile.kind())) {
+                tiles.add(new ReportDashboardTileView(tile, READY, null));
+                continue;
+            }
+            definitions.openable(set, application, UUID.fromString(tile.reportId()))
+                    .ifPresent(report -> tiles.add(new ReportDashboardTileView(tile, READY, report)));
+        }
+        YearMonth current = YearMonth.from(clock.instant().atZone(ZoneOffset.UTC));
+        return new ReportDashboardOpenView(dashboard.id().toString(), dashboard.name(), SHARED, false, false,
+                DashboardStages.FORMAT, tiles, ShippedDashboards.startingFilters(dashboard.body().filters(), current),
+                0L, Instant.EPOCH, true);
+    }
+
+    /** A shipped dashboard is the solution's: nobody changes or removes it, whatever they may build. */
+    private void refuseShipped(String application, UUID id) {
+        if (shipped.dashboard(application, id).isPresent()) {
+            throw new ApiException(ErrorCode.CONFLICT,
+                    "A shipped dashboard cannot be changed or removed. Make a copy to change it.");
+        }
     }
 
     /**
@@ -192,14 +244,85 @@ class ReportDashboards {
         }
         return new ReportDashboardFiltersView(List.of(
                 new ReportDashboardFilterView(DashboardFilters.PLANT, "Plant", "CHOICE", plants),
-                new ReportDashboardFilterView(DashboardFilters.PERIOD, "Period", "MONTH_RANGE", List.of())),
+                new ReportDashboardFilterView(DashboardFilters.PERIOD, "Period", "MONTH_RANGE", List.of()),
+                new ReportDashboardFilterView(DashboardFilters.FORM, "Document", "CHOICE", forms(set)),
+                new ReportDashboardFilterView(DashboardFilters.WINDOW, "Period", "PICK", windows()),
+                new ReportDashboardFilterView(DashboardFilters.LOCATION, "Location", "PICK", locations()),
+                new ReportDashboardFilterView(DashboardFilters.DEPARTMENT, "Department", "PICK", departmentOptions())),
                 limits.maxMonthSpan(), limits.maxTiles(), DashboardStages.COLUMNS, DashboardStages.MAX_TILE_ROWS);
     }
 
+    /** The periods of days the Quality page offers, in the words it uses (R4, ADR-0318); none chosen is 30 days. */
+    private static List<ReportDashboardOption> windows() {
+        return List.of(new ReportDashboardOption("7d", "Last 7 days"), new ReportDashboardOption("30d", "Last 30 days"),
+                new ReportDashboardOption("90d", "Last 90 days"), new ReportDashboardOption("12m", "Last 12 months"));
+    }
+
+    /** The locations the organization keeps, as the Quality page offers them. */
+    private List<ReportDashboardOption> locations() {
+        Map<String, String> labels = departments.labels(Templates.LOCATION);
+        List<ReportDashboardOption> options = new ArrayList<>();
+        departments.offered().keySet().forEach(code -> options.add(new ReportDashboardOption(code,
+                labels.getOrDefault(code, code))));
+        options.sort(Comparator.comparing((ReportDashboardOption option) -> option.label().toLowerCase())
+                .thenComparing(ReportDashboardOption::code));
+        return options;
+    }
+
+    /** The departments the organization keeps, each once, as the Quality page offers them. */
+    private List<ReportDashboardOption> departmentOptions() {
+        Map<String, String> labels = departments.labels(Templates.DEPARTMENT);
+        Set<String> seen = new HashSet<>();
+        List<ReportDashboardOption> options = new ArrayList<>();
+        departments.offered().values().forEach(codes -> codes.forEach(code -> {
+            if (seen.add(code)) {
+                options.add(new ReportDashboardOption(code, labels.getOrDefault(code, code)));
+            }
+        }));
+        options.sort(Comparator.comparing((ReportDashboardOption option) -> option.label().toLowerCase())
+                .thenComparing(ReportDashboardOption::code));
+        return options;
+    }
+
     private boolean plantsReadable(RecordSet set) {
-        return descriptions.readable().stream().anyMatch(object -> object.apiName().equals(set.fill()))
-                && objects.describe(set, set.fill()).fields().stream()
-                        .anyMatch(field -> Fills.PLANT.equals(field.name()) && !"NONE".equals(field.role()));
+        return readable(set, Fills.PLANT);
+    }
+
+    private boolean readable(RecordSet set, String... names) {
+        if (descriptions.readable().stream().noneMatch(object -> object.apiName().equals(set.fill()))) {
+            return false;
+        }
+        Set<String> usable = new HashSet<>();
+        objects.describe(set, set.fill()).fields().stream().filter(field -> !"NONE".equals(field.role()))
+                .forEach(field -> usable.add(field.name()));
+        return usable.containsAll(List.of(names));
+    }
+
+    /**
+     * The documents the person's fill-ins are made on (R4, ADR-0318): counted by the record store under their own
+     * access, exactly as the plants are, so a document they have no fill-in of is not offered. An Action plan answers
+     * a fill-in and is not a document of its own, so it is left out.
+     */
+    private List<ReportDashboardOption> forms(RecordSet set) {
+        List<ReportDashboardOption> forms = new ArrayList<>();
+        if (!readable(set, Fills.TEMPLATE_ID, Fills.NAME, Fills.PARENT_FILL)) {
+            return forms;
+        }
+        ObjectReportResultView grouped = objects.run(set, set.fill(), new ObjectReportRequest(
+                new app.platformapi.QueryFilterNode("IS_EMPTY", null, Fills.PARENT_FILL, null),
+                List.of(new ObjectReportKeyRequest(Fills.TEMPLATE_ID, null), new ObjectReportKeyRequest(Fills.NAME,
+                        null)), List.of(new ObjectReportTotalRequest(null, "COUNT")), null, DashboardFilters.MAX_FORMS,
+                null));
+        Set<String> seen = new HashSet<>();
+        for (List<String> row : grouped.rows()) {
+            String code = row.isEmpty() ? null : row.get(0);
+            if (code != null && !code.isBlank() && seen.add(code)) {
+                forms.add(new ReportDashboardOption(code, row.size() > 1 && row.get(1) != null ? row.get(1) : ""));
+            }
+        }
+        forms.sort(Comparator.comparing((ReportDashboardOption option) -> option.label().toLowerCase())
+                .thenComparing(ReportDashboardOption::code));
+        return forms;
     }
 
     // ---- writing ----
@@ -224,6 +347,7 @@ class ReportDashboards {
     }
 
     ReportDashboardOpenView update(RecordSet set, String application, UUID id, ReportDashboardRequest body) {
+        refuseShipped(application, id);
         Reached reached = reach(application, id);
         TemplateAccess.Caller caller = reached.caller();
         DashboardStore.Row current = reached.row();
@@ -256,6 +380,7 @@ class ReportDashboards {
     }
 
     void delete(String application, UUID id, long version) {
+        refuseShipped(application, id);
         Reached reached = reach(application, id);
         requireBuildRight(reached.caller());
         DashboardStore.Row current = reached.row();

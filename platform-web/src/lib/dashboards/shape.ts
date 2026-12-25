@@ -16,6 +16,8 @@ export type DashboardRequest = components["schemas"]["ReportDashboardRequest"];
 export type DashboardFilterStart = components["schemas"]["ReportDashboardFilter"];
 export type DashboardFiltersView = components["schemas"]["ReportDashboardFiltersView"];
 export type DashboardFilterView = components["schemas"]["ReportDashboardFilterView"];
+/** Which dashboard is the Home page of an application, and whether the person may choose it (R4 follow-up, ADR-0318). */
+export type DashboardHome = components["schemas"]["ReportDashboardHomeView"];
 
 export const REPORT_TILE = "REPORT";
 export const TEXT_TILE = "TEXT";
@@ -24,6 +26,8 @@ export const NOTE_STYLE = "NOTE";
 /** A filter that picks values from a list the server gives, and one that picks a first and a last month. */
 export const CHOICE_FILTER = "CHOICE";
 export const RANGE_FILTER = "MONTH_RANGE";
+/** A filter that picks one value from a list the server gives, or none (R4): a period of days, a location, a department. */
+export const PICK_FILTER = "PICK";
 /** The unavailable state of a tile the person may mend but not read. */
 export const UNAVAILABLE_STATE = "UNAVAILABLE";
 
@@ -31,3 +35,7 @@ export const UNAVAILABLE_STATE = "UNAVAILABLE";
 export const REPORT_TILE_SIZE = { w: 6, h: 4 } as const;
 export const HEADING_SIZE = { w: 12, h: 1 } as const;
 export const NOTE_SIZE = { w: 12, h: 1 } as const;
+
+/** The keys of the choice filters the server describes: the plants, and the documents whose fill-ins count (R4). */
+export const PLANT_FILTER = "PLANT";
+export const FORM_FILTER = "FORM";

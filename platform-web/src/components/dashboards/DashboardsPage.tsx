@@ -5,10 +5,10 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { PageFrame } from "@/components/ui/lists/PageFrame";
 import { Tag } from "@/components/ui/lists/Tag";
 import { useApplications } from "@/lib/applications/ApplicationsProvider";
-import { allDashboards, createDashboard, removeDashboard } from "@/lib/dashboards/dashboardApi";
+import { allDashboards, chooseHome, createDashboard, homeDashboard, removeDashboard } from "@/lib/dashboards/dashboardApi";
 import { copyOf, fromOpenView, toRequest } from "@/lib/dashboards/dashboardState";
 import { fromParams, toParams, type FilterValues } from "@/lib/dashboards/filterModel";
-import type { DashboardListView, DashboardOpenView } from "@/lib/dashboards/shape";
+import type { DashboardHome, DashboardListView, DashboardOpenView } from "@/lib/dashboards/shape";
 import { refusalLines } from "@/lib/dashboards/words";
 import { useOffers } from "@/lib/session/SessionProvider";
 import { Dashboard } from "./Dashboard";
@@ -113,9 +113,15 @@ function DashboardList({
   const [rows, setRows] = useState<DashboardListView[] | undefined>();
   const [more, setMore] = useState(false);
   const [failure, setFailure] = useState<string[]>([]);
+  const [homeId, setHomeId] = useState<string | undefined>();
 
   useEffect(() => {
     let current = true;
+    void homeDashboard(application).then((outcome) => {
+      if (current && outcome.ok) {
+        setHomeId(outcome.data.data.dashboardId ?? undefined);
+      }
+    });
     void allDashboards(application).then((outcome) => {
       if (!current) {
         return;
@@ -168,10 +174,11 @@ function DashboardList({
                   </button>
                 </td>
                 <td>
-                  <Tag>{row.scope === "SHARED" ? "Shared" : "Only me"}</Tag>
+                  <Tag>{row.shipped ? "Shipped with the application" : row.scope === "SHARED" ? "Shared" : "Only me"}</Tag>
+                  {row.id === homeId ? <Tag>Home page</Tag> : null}
                 </td>
                 <td>{row.tiles}</td>
-                <td>{row.updatedAt ? new Date(row.updatedAt).toLocaleDateString() : ""}</td>
+                <td>{row.shipped ? "" : row.updatedAt ? new Date(row.updatedAt).toLocaleDateString() : ""}</td>
               </tr>
             ))}
           </tbody>
@@ -204,6 +211,29 @@ function OpenDashboard({
   const [opened, setOpened] = useState<DashboardOpenView | undefined>();
   const [removing, setRemoving] = useState(false);
   const [problems, setProblems] = useState<string[]>([]);
+  const [home, setHome] = useState<DashboardHome | undefined>();
+
+  useEffect(() => {
+    let current = true;
+    void homeDashboard(application).then((outcome) => {
+      if (current && outcome.ok) {
+        setHome(outcome.data.data);
+      }
+    });
+    return () => {
+      current = false;
+    };
+  }, [application]);
+
+  async function placeHome(choice: string | undefined) {
+    const outcome = await chooseHome(application, choice, home?.version ?? undefined);
+    if (outcome.ok) {
+      setHome(outcome.data.data);
+      setProblems([]);
+    } else {
+      setProblems(refusalLines(outcome.failure));
+    }
+  }
 
   async function duplicate() {
     if (!opened) {
@@ -245,6 +275,16 @@ function OpenDashboard({
         {opened && canBuild ? (
           <button type="button" className="button button-secondary" onClick={() => void duplicate()}>
             Make a copy
+          </button>
+        ) : null}
+        {opened && home?.canChoose && opened.scope === "SHARED" && home.dashboardId !== dashboardId ? (
+          <button type="button" className="button button-secondary" onClick={() => void placeHome(dashboardId)}>
+            Use as the Home page
+          </button>
+        ) : null}
+        {opened && home?.canChoose && home.chosen && home.dashboardId === dashboardId ? (
+          <button type="button" className="button button-secondary" onClick={() => void placeHome(undefined)}>
+            Back to the usual Home page
           </button>
         ) : null}
         {opened?.editable && canBuild ? (

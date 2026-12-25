@@ -2,7 +2,6 @@ import { renderHook } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { appBase, DEFAULT_APPLICATION } from "./appPaths";
 import { useApplication, useEntryLabel } from "./application";
-import { activityHref, homeLinks, HOME_LINKS } from "./home/model";
 import { changeRequestsHref } from "./changeRequests";
 import { fillInsHref } from "./fillIns";
 
@@ -32,25 +31,10 @@ describe("the application the pages of the solution are shown in (FA13A)", () =>
     expect(changeRequestsHref("t1", "r1", "document-management")).toBe(
       "/apps/document-management/s-templates?open=t1&tab=change-requests&request=r1",
     );
-    const links = homeLinks("document-management");
-    expect(links.requests).toBe("/apps/document-management/s-change-requests");
-    expect(links.templates()).toBe("/apps/document-management/s-templates");
-    expect(links.templates("IN_REVIEW")).toBe("/apps/document-management/s-templates?state=IN_REVIEW");
-    expect(links.fills("SUBMITTED")).toBe("/apps/document-management/s-fill-ins?status=SUBMITTED");
-    expect(links.fillsOfTemplate("t 1")).toBe("/apps/document-management/s-fill-ins?template=t%201");
-    expect(links.approvals).toBe("/approvals");
-    expect(activityHref({ about: "fill-in", id: "f1" }, "document-management")).toBe(
-      "/apps/document-management/s-fill-ins?open=f1",
-    );
-    expect(activityHref({ about: "template", id: "t1" }, "document-management")).toBe(
-      "/apps/document-management/s-templates?open=t1",
-    );
   });
 
   it("keeps the addresses of the first application when none is given", () => {
     expect(fillInsHref("f1")).toBe("/apps/inspection/s-fill-ins?open=f1");
-    expect(HOME_LINKS.requests).toBe("/apps/inspection/s-change-requests");
-    expect(activityHref({ about: "template", id: "t1" })).toBe("/apps/inspection/s-templates?open=t1");
   });
 });
 

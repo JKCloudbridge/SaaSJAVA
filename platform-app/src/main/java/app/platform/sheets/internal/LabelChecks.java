@@ -60,9 +60,62 @@ final class LabelChecks {
             problems = overlaps(labels);
         }
         if (problems.isEmpty()) {
+            problems = headers(document, labels);
+        }
+        if (problems.isEmpty()) {
             problems = sets(labels);
         }
         return problems;
+    }
+
+    // ---- "use in header" (R4) ----
+
+    /**
+     * The labels that fill a field of the header. Today the only field is the score, so the rules are those of the
+     * score:
+     * a cell label (one value), the only one that does, on a cell that can hold a number (a formula, or a column of
+     * numbers), and not together with the older marker, so that a template says its score in one way only.
+     */
+    private List<Problem> headers(SheetDocument document, SheetLabels labels) {
+        List<Problem> out = new ArrayList<>();
+        boolean marker = document.sheets().stream().anyMatch(tab -> tab.score() != null);
+        Map<String, Tab> tabs = new HashMap<>();
+        document.sheets().forEach(tab -> tabs.put(tab.key(), tab));
+        boolean seen = false;
+        for (int i = 0; i < labels.labels().size(); i++) {
+            Label label = labels.labels().get(i);
+            if (label.header() == null) {
+                continue;
+            }
+            String place = PLACE + "[" + i + "].header";
+            String id = label.id();
+            if (label.kind() != Kind.CELL) {
+                out.add(new Problem("label_header_kind", place, "The label " + id + " is not a single cell, and only "
+                        + "a label of one cell can be used in the header."));
+            } else if (seen) {
+                out.add(new Problem("label_header_twice", place, "The label " + id + " is the second label used in "
+                        + "the header as the score; a template has one."));
+            } else if (marker) {
+                out.add(new Problem("label_header_marker", place, "The template already marks a cell as its score "
+                        + "with the score box of the formula bar, so the label " + id + " cannot be the score too."));
+            } else if (!holdsNumber(tabs.get(label.sheet()), label)) {
+                out.add(new Problem("label_header_number", place, "The cell of the label " + id + " must hold a "
+                        + "number to be the score: a formula, or a column of numbers."));
+            }
+            seen = true;
+        }
+        return out;
+    }
+
+    private static boolean holdsNumber(Tab tab, Label label) {
+        if (tab == null) {
+            return false;
+        }
+        if (tab.formulas().containsKey(label.row() + ":" + label.column())) {
+            return true;
+        }
+        return tab.body().columns().stream().anyMatch(column -> column.id().equals(label.column())
+                && column.type() == SheetGrid.ColumnType.NUMBER);
     }
 
     // ---- the bounds ----

@@ -20,6 +20,7 @@ const api = vi.hoisted(() => ({
   readReport: vi.fn(),
   removeReport: vi.fn(),
   allReports: vi.fn(),
+  systemDataset: vi.fn(),
 }));
 
 vi.mock("@/lib/reports/reportApi", async (original) => ({ ...(await original<typeof import("@/lib/reports/reportApi")>()), ...api }));
@@ -276,5 +277,49 @@ describe("the report builder", () => {
 
     expect(await screen.findByTestId("report-chart-missing")).toHaveTextContent("Label missing");
     expect(screen.getByTestId("report-chart-notes")).toHaveTextContent("more than a report can give at once");
+  });
+
+  it("builds a report on a table the platform works out: a table is chosen, and the chart follows its columns", async () => {
+    api.datasetRegistry.mockResolvedValue({ ok: true, data: { data: [{ kind: "OBJECT", id: "InspectionFill", label: "Fill-ins" }, { kind: "SYSTEM", id: "QUALITY", label: "Quality tables" }] } });
+    api.systemDataset.mockResolvedValue({
+      ok: true,
+      data: {
+        data: {
+          name: "QUALITY",
+          label: "Quality tables",
+          tables: [
+            { name: "TEMPLATES_BY_STATUS", label: "Templates by status", columns: [{ name: "STATUS_LABEL", role: "DIMENSION", type: "TEXT", label: "Status label" }, { name: "COUNT", role: "TOTAL", type: "NUMBER", label: "Count" }] },
+          ],
+        },
+      },
+    });
+    api.previewPage.mockResolvedValue({
+      ok: true,
+      data: {
+        result: { columns: [{ name: "STATUS_LABEL", role: "DIMENSION", type: "TEXT" }, { name: "COUNT", role: "TOTAL", type: "NUMBER" }], rows: [["Active", "4"]], more: false, atLeast: false },
+        missing: [],
+      },
+    });
+    render(<ReportBuilder application="core" delay={0} />);
+    await screen.findByRole("option", { name: "A table the platform works out" });
+
+    fireEvent.change(screen.getByLabelText("Built on"), { target: { value: "SYSTEM" } });
+    fireEvent.change(screen.getByLabelText("Tables of"), { target: { value: "QUALITY" } });
+    expect(await screen.findByTestId("system-tables")).toBeInTheDocument();
+    expect(api.previewPage).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Templates by status" }));
+
+    await waitFor(() => expect(lastBody()?.systemQuestion).toEqual({ table: "TEMPLATES_BY_STATUS" }));
+    expect(lastBody()?.dataset).toEqual({ kind: "SYSTEM", object: "QUALITY" });
+    expect(lastBody()?.chart).toMatchObject({ kind: "BAR", axis: "STATUS_LABEL", bars: ["COUNT"] });
+    expect(lastBody()).not.toHaveProperty("measures");
+
+    api.createReport.mockResolvedValue({ ok: true, data: { data: { id: "r-5", name: "By status", scope: "PERSONAL", status: "OK", version: 1, problems: [], definition: lastBody() } } });
+    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "By status" } });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: /Save report/ }));
+    });
+    expect(api.createReport.mock.calls.at(-1)?.[2]).toBeUndefined();
+    expect(await screen.findByText("Saved.")).toBeInTheDocument();
   });
 });

@@ -4,7 +4,7 @@
 #   cols (the columns the question has, as NAME:D for a dimension or NAME:T for a total, separated by commas; the default is
 #   PLANT:D,MONTH:D,m0:T,m1:T), kind, axis, split, bars (names separated by commas), lines (same), target, value,
 #   title, subtitle, xtitle, ytitle (EMPTY, LONG, CONTROL, SPACE for a space in front, BIDI for a direction mark, or a text),
-#   colour (NAME:NUMBER, repeatable), decimals (a number).
+#   colour (NAME:NUMBER, repeatable), decimals (a number), compare, whole, extra (a total a number tile carries, R4).
 # A refusal must carry the code of its line, begin at definition.chart, and repeat nothing that was typed.
 chart_kind | a kind that is not in the registry | kind=PIE; axis=MONTH; bars=m0
 chart_kind | no kind at all | kind=NONE; axis=MONTH; bars=m0
@@ -16,6 +16,8 @@ chart_measures | actual against target with three totals | kind=ACTUAL_VS_TARGET
 chart_role_unused | a target on a plain bar | kind=BAR; axis=MONTH; bars=m0; target=m1
 chart_role_unused | lines on a bar | kind=BAR; axis=MONTH; bars=m0; lines=m1
 chart_role_unused | an axis on a number tile | kind=NUMBER_TILE; cols=m0:T; value=m0; axis=m0
+chart_role_unused | a comparison on a bar | kind=BAR; axis=MONTH; bars=m0; compare=m1
+chart_role_unused | a whole on a line | kind=LINE; axis=MONTH; lines=m0; whole=m1
 chart_role_missing | a bar with no axis | kind=BAR; bars=m0
 chart_role_missing | a bar that draws no total | kind=BAR; axis=MONTH
 chart_role_missing | a line that draws no total | kind=LINE; axis=MONTH
@@ -28,8 +30,11 @@ chart_column | a bar that is a dimension | kind=BAR; axis=MONTH; bars=PLANT
 chart_column | a bar that the question does not have | kind=BAR; axis=MONTH; bars=m9
 chart_column | a target that is a dimension | kind=ACTUAL_VS_TARGET; axis=MONTH; bars=m0; target=PLANT
 chart_column | a value that the question does not have | kind=NUMBER_TILE; cols=m0:T; value=m5
+chart_column | a comparison that the question does not have | kind=NUMBER_TILE; cols=m0:T; value=m0; compare=m7
+chart_column | an extra figure that is a dimension | kind=NUMBER_TILE; cols=m0:T,PLANT:D; value=m0; extra=PLANT
 chart_axis_split | the same thing as axis and series | kind=BAR; axis=MONTH; split=MONTH; bars=m0
 chart_repeat | a total drawn twice as bars | kind=BAR; axis=MONTH; bars=m0,m0
+chart_repeat | a number tile that compares a total with itself | kind=NUMBER_TILE; cols=m0:T; value=m0; compare=m0
 chart_repeat | a total drawn as a bar and a target | kind=ACTUAL_VS_TARGET; axis=MONTH; bars=m0; target=m0
 chart_split_measures | series made by a dimension and two totals | kind=BAR; axis=MONTH; split=PLANT; bars=m0,m1
 chart_split_measures | series made by a dimension and no bar | kind=BAR; axis=MONTH; split=PLANT

@@ -96,6 +96,22 @@ function Tile({ model }: { model: ChartModel }) {
     <div className="report-tile" data-testid="report-tile">
       <strong className="report-tile-value">{text === null ? "No value" : markLabel(text, model.decimals)}</strong>
       <span className="report-tile-label">{model.tile?.label}</span>
+      {model.tile?.whole ? (
+        <span className="report-tile-detail" data-testid="report-tile-whole">
+          of {model.tile.whole.text ?? "no value"}
+        </span>
+      ) : null}
+      {model.tile?.compare ? (
+        <span className="report-tile-detail" data-testid="report-tile-compare">
+          {model.tile.compare.label}: {model.tile.compare.text ?? "no value"}
+          {model.tile.change ? ` (change ${model.tile.change})` : ""}
+        </span>
+      ) : null}
+      {model.tile?.extra ? (
+        <span className="report-tile-detail" data-testid="report-tile-extra">
+          {model.tile.extra.label}: {model.tile.extra.text ?? "no value"}
+        </span>
+      ) : null}
       {model.decimals !== null && text !== null && markLabel(text, model.decimals) !== text ? (
         <span className="hint">Exactly {text}</span>
       ) : null}

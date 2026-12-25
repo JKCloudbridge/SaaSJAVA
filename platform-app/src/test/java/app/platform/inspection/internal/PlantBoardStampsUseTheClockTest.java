@@ -43,7 +43,6 @@ class PlantBoardStampsUseTheClockTest {
     void theDayAStampIsWrittenWithComesFromTheClockOfTheMonthRuleAndNowhereElse() throws IOException {
         assertThat(source("FillPeriods.java")).contains("LocalDate.now(clock.withZone(ZoneOffset.UTC))");
         assertThat(source("FillApprovalHooks.java")).contains("periods.today()");
-        assertThat(source("ManagementHome.java")).contains("clock.instant()");
     }
 
     @Test

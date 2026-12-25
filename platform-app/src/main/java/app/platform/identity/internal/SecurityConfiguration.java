@@ -34,6 +34,7 @@ import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
 import org.springframework.security.web.csrf.CsrfFilter;
 import org.springframework.security.web.csrf.CsrfToken;
+import org.springframework.security.web.csrf.CsrfTokenRepository;
 import org.springframework.security.web.csrf.CsrfTokenRequestAttributeHandler;
 import org.springframework.security.web.util.matcher.RequestMatcher;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -219,9 +220,10 @@ class SecurityConfiguration {
         ApiSecurityHandlers.EntryPoint entryPoint = new ApiSecurityHandlers.EntryPoint(errors);
         ApiSecurityHandlers.Denied denied = new ApiSecurityHandlers.Denied(errors);
 
-        CookieCsrfTokenRepository csrfTokens = CookieCsrfTokenRepository.withHttpOnlyFalse();
-        csrfTokens.setCookiePath("/");
-        csrfTokens.setCookieCustomizer(cookie -> cookie.sameSite("Strict").secure(properties.cookies().secure()));
+        CookieCsrfTokenRepository cookieTokens = CookieCsrfTokenRepository.withHttpOnlyFalse();
+        cookieTokens.setCookiePath("/");
+        cookieTokens.setCookieCustomizer(cookie -> cookie.sameSite("Strict").secure(properties.cookies().secure()));
+        CsrfTokenRepository csrfTokens = new StableCsrfTokens(cookieTokens);
         // The browser script reads the cookie and sends it back as a header; the token is not secret from that script.
         CsrfTokenRequestAttributeHandler csrfHandler = new CsrfTokenRequestAttributeHandler();
 
@@ -273,6 +275,39 @@ class SecurityConfiguration {
                 .addFilterAfter(new PublicRateLimitFilter(publicLimits, publicLimitProperties, contexts, errors,
                         meters, maxBulkBodyBytes), PublicApiAccessFilter.class);
         return http.build();
+    }
+
+    /**
+     * The token cookie, kept as it is. The framework clears the cookie when a request is authenticated (a rule made for
+     * sessions that change at sign-in) and a page that sends several requests at once then has a moment with no token:
+     * the request that starts in it is refused as a forgery. Here the caller is known by a token on every request and
+     * there is no session to fix, so the clearing is not carried out; the cookie keeps one value for as long as the
+     * browser holds it, still same-site strict and still compared with the header.
+     */
+    private static final class StableCsrfTokens implements CsrfTokenRepository {
+
+        private final CsrfTokenRepository cookies;
+
+        StableCsrfTokens(CsrfTokenRepository cookies) {
+            this.cookies = cookies;
+        }
+
+        @Override
+        public CsrfToken generateToken(HttpServletRequest request) {
+            return cookies.generateToken(request);
+        }
+
+        @Override
+        public void saveToken(CsrfToken token, HttpServletRequest request, HttpServletResponse response) {
+            if (token != null) {
+                cookies.saveToken(token, request, response);
+            }
+        }
+
+        @Override
+        public CsrfToken loadToken(HttpServletRequest request) {
+            return cookies.loadToken(request);
+        }
     }
 
     /** Makes sure the CSRF cookie is sent: the framework creates the token lazily and a page needs it to post. */

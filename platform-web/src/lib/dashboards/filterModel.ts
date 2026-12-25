@@ -1,5 +1,5 @@
 import type { ReportNarrowing } from "@/lib/reports/types";
-import { CHOICE_FILTER, RANGE_FILTER, type DashboardFilterStart, type DashboardFilterView } from "./shape";
+import { CHOICE_FILTER, FORM_FILTER, PICK_FILTER, RANGE_FILTER, type DashboardFilterStart, type DashboardFilterView } from "./shape";
 
 /**
  * What a person who looks at a dashboard has chosen for its filters (R3, ADR-0316), and what is sent for it. The browser
@@ -20,7 +20,7 @@ export function startingValues(starts: readonly DashboardFilterStart[], offered:
   const values: FilterValues = { choices: {}, ranges: {} };
   for (const start of starts) {
     const view = offered.find((one) => one.key === start.dimension);
-    if (view?.kind === CHOICE_FILTER && (start.plants ?? []).length > 0) {
+    if ((view?.kind === CHOICE_FILTER || view?.kind === PICK_FILTER) && (start.plants ?? []).length > 0) {
       values.choices[start.dimension ?? ""] = [...(start.plants ?? [])];
     } else if (view?.kind === RANGE_FILTER && start.fromMonth && start.toMonth) {
       values.ranges[start.dimension ?? ""] = { from: start.fromMonth, to: start.toMonth };
@@ -43,7 +43,17 @@ export function narrowingOf(values: FilterValues, offered: readonly DashboardFil
     }
     const chosen = values.choices[key] ?? [];
     if (view.kind === CHOICE_FILTER && chosen.length > 0) {
-      narrowing.plants = [...chosen];
+      // The documents are told apart from the plants by the key the server gave their filter; every other choice is
+      // a choice of plants, as it was before the documents were offered.
+      if (key === FORM_FILTER) {
+        narrowing.forms = [...chosen];
+      } else {
+        narrowing.plants = [...chosen];
+      }
+    }
+    // A single pick travels apart from the plants and the documents: the filter and its one code.
+    if (view.kind === PICK_FILTER && chosen.length > 0 && chosen[0]) {
+      narrowing.choices = { ...(narrowing.choices ?? {}), [key]: [chosen[0]] };
     }
     const range = values.ranges[key];
     if (view.kind === RANGE_FILTER && range && range.from && range.to) {
@@ -51,7 +61,7 @@ export function narrowingOf(values: FilterValues, offered: readonly DashboardFil
       narrowing.toMonth = range.to;
     }
   }
-  return narrowing.plants || narrowing.fromMonth ? narrowing : undefined;
+  return narrowing.plants || narrowing.forms || narrowing.fromMonth || narrowing.choices ? narrowing : undefined;
 }
 
 /** The ranges with one month only. */
@@ -61,7 +71,15 @@ export function incompleteRanges(values: FilterValues): string[] {
 
 /** Names a question: the same narrowing is the same question, so it is never asked twice. */
 export function narrowingKey(narrowing: ReportNarrowing | undefined): string {
-  return narrowing ? JSON.stringify([narrowing.plants ?? [], narrowing.fromMonth ?? "", narrowing.toMonth ?? ""]) : "";
+  return narrowing
+    ? JSON.stringify([
+        narrowing.plants ?? [],
+        narrowing.fromMonth ?? "",
+        narrowing.toMonth ?? "",
+        narrowing.forms ?? [],
+        Object.entries(narrowing.choices ?? {}).sort(([a], [b]) => a.localeCompare(b)),
+      ])
+    : "";
 }
 
 /** What the starting values of a filter become when the person edits them in the builder. */

@@ -193,7 +193,7 @@ who holds Reader sees here the fill-ins shared with them (the ones they were ask
 **Not narrowed by form:** the waiting tiles and the Action plan numbers, because an Action plan belongs to another form than the fill-in it answers and a
 fill-in waits in every month. The page says so when a form is chosen.
 
-**Contributors.** `ManagementHome` (service), `ManagementNumbers` (the arithmetic, pure), `ManagementHomeViews`, `ManagementHomeController`; the web page is
+**Contributors.** *(Removed in R4 slice B, ADR-0320: the dashboard is the shipped file of the application and the endpoint, page and its tests are gone; the counting code the shipped tables use stays.)* `ManagementHome` (service), `ManagementNumbers` (the arithmetic, pure), `ManagementHomeViews`, `ManagementHomeController`; the web page is
 `platform-web/src/solutions/inspection/management/` and `HomePage.tsx` chooses between the two dashboards from the application's `options`. The list reads
 its slice from the address (`addressSlice.ts`) and the server filter `waiting` of `POST /fill-ins/query` (`review`: every pending request, since
 2026-11-17; `top`: only those at the last step of a process with several). The step of a pending request is `ApprovalDecisions.pendingSteps`. The

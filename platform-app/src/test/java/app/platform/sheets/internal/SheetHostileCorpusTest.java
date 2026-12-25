@@ -92,7 +92,9 @@ class SheetHostileCorpusTest {
             "label_unknown_row", "label_header_row", "label_unknown_column", "label_list_fixed", "label_cell_fixed",
             "label_cell_attachment", "label_points", "label_target", "label_axis", "label_months",
             "label_continues_present", "label_continues_twice", "label_overlap", "label_set_unknown_member",
-            "label_set_duplicate_member"));
+            "label_set_duplicate_member",
+            // Use in header (R4):
+            "label_header_kind", "label_header_twice", "label_header_marker", "label_header_number"));
 
     /** The validator a line is judged by: the platform's, except where the line is about a setting. */
     private static SheetGridValidator validatorFor(Construct construct) {
@@ -247,8 +249,27 @@ class SheetHostileCorpusTest {
                     second -> second.put("title", "DATA"));
             case "two-scores" -> twoSheetsWith(first -> first.put("score", "r1:c1"),
                     second -> second.put("score", "r1:c1"));
+            case "header-and-marker" -> headerAndMarker();
             default -> throw new IllegalArgumentException("The corpus names a generator the test does not have");
         };
+    }
+
+    /**
+     * A template that marks its score the old way (a formula cell with the marker) and also ticks a label for the
+     * header
+     * (R4): the template would say its score twice.
+     */
+    private static byte[] headerAndMarker() {
+        java.util.Map<String, Object> document = LabelDocs.base();
+        java.util.Map<String, Object> main = LabelDocs.sheet(document, 0);
+        @SuppressWarnings("unchecked") // the documents are built by LabelDocs
+        java.util.Map<String, Object> cells = (java.util.Map<String, Object>) main.get("cells");
+        cells.put("r1:c3", GridDocs.map("formula", "@{c2,r2}*100"));
+        main.put("score", "r1:c3");
+        java.util.Map<String, Object> label = LabelDocs.cell("lbl00001", "one", "main", "r1", "c2");
+        label.put("header", "score");
+        document.put("labels", LabelDocs.list(label));
+        return GridDocs.JSON.writeValueAsBytes(document);
     }
 
     private static byte[] twoWithCell(String key, java.util.Map<String, Object> cell) {

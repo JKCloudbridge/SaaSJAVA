@@ -69,7 +69,8 @@ class ReportChartStagesTest {
                 words(values.get("subtitle")), words(values.get("xtitle")), words(values.get("ytitle")),
                 none(values.get("axis")), none(values.get("split")), list(values.get("bars")),
                 list(values.get("lines")), none(values.get("target")), none(values.get("value")), colours,
-                values.containsKey("decimals") ? Integer.valueOf(values.get("decimals")) : null);
+                values.containsKey("decimals") ? Integer.valueOf(values.get("decimals")) : null,
+                none(values.get("compare")), none(values.get("whole")), none(values.get("extra")));
         return new Spec(chart, columns);
     }
 

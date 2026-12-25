@@ -86,6 +86,25 @@ describe("ReportChart", () => {
     expect(screen.getByRole("status")).toHaveTextContent(/no value to show/i);
   });
 
+  it("shows the earlier figure with how far the value is from it, the whole it is of and a second figure", () => {
+    const wide: ReportTable = {
+      columns: columns(["SENT", "NUMBER"], ["PREVIOUS", "NUMBER"], ["PLANTS", "NUMBER"], ["WITHOUT_PLAN", "NUMBER"]),
+      rows: [["3", "2", "5", "1"]],
+    };
+    render(
+      <ReportChart
+        chart={{ kind: "NUMBER_TILE", value: "SENT", compare: "PREVIOUS", whole: "PLANTS", extra: "WITHOUT_PLAN" }}
+        table={wide}
+        titles={{ SENT: "Plants that sent", PREVIOUS: "Earlier month", PLANTS: "Plants", WITHOUT_PLAN: "Without a plan" }}
+      />,
+    );
+
+    expect(screen.getByTestId("report-tile")).toHaveTextContent("3");
+    expect(screen.getByTestId("report-tile-whole")).toHaveTextContent("of 5");
+    expect(screen.getByTestId("report-tile-compare")).toHaveTextContent("Earlier month: 2 (change +1)");
+    expect(screen.getByTestId("report-tile-extra")).toHaveTextContent("Without a plan: 1");
+  });
+
   it("marks a label the Revision no longer has and still draws its values", () => {
     const { container } = render(<ReportChart chart={{ kind: "BAR", axis: "MONTH", bars: ["m0"] }} table={monthly} titles={{ m0: "Score" }} missing={["m0"]} />);
 

@@ -226,3 +226,57 @@ describe("changing what is chosen", () => {
     expect(lessDimensions.chart.axis).toBe("");
   });
 });
+
+describe("a table of a system dataset", () => {
+  const columns = [
+    { name: "PLANT_LABEL", dimension: true },
+    { name: "SCORE", dimension: false },
+  ];
+
+  it("is written as the table alone, with the chart naming the columns the table has", () => {
+    const state = {
+      ...emptyState({ kind: "SYSTEM", object: "MANAGEMENT" }),
+      name: "Scores",
+      system: { table: "SCORES_BY_PLANT", columns },
+      chart: { ...emptyState().chart, kind: "BAR" },
+    };
+
+    expect(columnsOf(state)).toEqual(columns);
+    expect(toBody(state, kinds)).toMatchObject({
+      formatVersion: 1,
+      dataset: { kind: "SYSTEM", object: "MANAGEMENT" },
+      systemQuestion: { table: "SCORES_BY_PLANT" },
+      chart: { kind: "BAR", axis: "PLANT_LABEL", bars: ["SCORE"] },
+    });
+    expect(toBody(state, kinds)).not.toHaveProperty("measures");
+    expect(JSON.stringify(toBody(state, kinds))).not.toContain("objectQuestion");
+  });
+
+  it("is read back from a saved report with the columns the description gave", () => {
+    const view: ReportDefinitionView = {
+      id: "r-9",
+      name: "Scores",
+      scope: "PERSONAL",
+      version: 2,
+      definition: {
+        formatVersion: 1,
+        dataset: { kind: "SYSTEM", object: "MANAGEMENT" },
+        systemQuestion: { table: "SCORES_BY_PLANT" },
+        chart: { kind: "BAR", axis: "PLANT_LABEL", bars: ["SCORE"] },
+      },
+    };
+
+    const state = fromView(view, [], columns);
+
+    expect(state.dataset).toEqual({ kind: "SYSTEM", object: "MANAGEMENT" });
+    expect(state.system).toEqual({ table: "SCORES_BY_PLANT", columns });
+    expect(state.chart.kind).toBe("BAR");
+  });
+
+  it("has no columns before a table is chosen, so no chart kind is claimed", () => {
+    const state = emptyState({ kind: "SYSTEM", object: "QUALITY" });
+
+    expect(columnsOf(state)).toEqual([]);
+    expect(state.system).toBeNull();
+  });
+});

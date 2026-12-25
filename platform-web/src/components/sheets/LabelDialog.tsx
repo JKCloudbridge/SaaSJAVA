@@ -42,6 +42,7 @@ export function LabelDialog({ editor, rowId, columnId, onClose }: LabelDialogPro
   const [start, setStart] = useState("1");
   const [names, setNames] = useState("");
   const [target, setTarget] = useState("");
+  const [inHeader, setInHeader] = useState(false);
   const [refused, setRefused] = useState<string | null>(null);
 
   // The points of a series: the columns (or rows) of the selection, or, for one cell, from it to the end of the line.
@@ -90,6 +91,12 @@ export function LabelDialog({ editor, rowId, columnId, onClose }: LabelDialogPro
       setRefused(problem);
       return;
     }
+    // The tick moves from any other label that had it, so it is its own step; the server judges the cell on save.
+    const ticked = choice === "cell" && inHeader ? editor.labelEditing.setHeader(label.id, "score") : null;
+    if (ticked) {
+      setRefused(ticked);
+      return;
+    }
     onClose();
   };
 
@@ -125,6 +132,23 @@ export function LabelDialog({ editor, rowId, columnId, onClose }: LabelDialogPro
           <input id={`${id}-name`} value={name} onChange={(event) => setName(event.target.value)} />
           <p className="hint">Lower case letters, digits and underscores, starting with a letter.</p>
         </div>
+        {choice === "cell" ? (
+          <div className="field">
+            <label htmlFor={`${id}-header`}>
+              <input
+                id={`${id}-header`}
+                type="checkbox"
+                checked={inHeader}
+                onChange={(event) => setInHeader(event.target.checked)}
+              />{" "}
+              Use in header as the score
+            </label>
+            <p className="hint">
+              At every approval the number in this cell is copied to the header of the fill-in as its score, which lists and
+              dashboards read. A template has one score.
+            </p>
+          </div>
+        ) : null}
         {choice === "series-row" || choice === "series-column" ? (
           <>
             <p className="hint" data-testid="label-points">

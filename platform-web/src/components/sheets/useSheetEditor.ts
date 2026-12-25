@@ -162,6 +162,8 @@ export interface LabelEditing {
   rename(id: string, change: { name?: string; display?: string }): string | null;
   remove(id: string): string | null;
   setContinues(id: string, continues: string | null): string | null;
+  /** Uses a cell label in the header (R4), or takes that back; the tick moves from any other label that had it. */
+  setHeader(id: string, header: labelModel.HeaderField | null): string | null;
   addSet(set: labelModel.LabelSet): string | null;
   changeSet(id: string, change: Partial<Omit<labelModel.LabelSet, "id">>): string | null;
   removeSet(id: string): string | null;
@@ -345,6 +347,7 @@ export function useSheetEditor(initial: GridDoc, limits: SheetLimits): SheetEdit
     rename: (id, change) => labelStep((d) => labelModel.renameLabel(d, id, change)),
     remove: (id) => labelStep((d) => labelModel.removeLabel(d, id)),
     setContinues: (id, continues) => labelStep((d) => labelModel.setContinues(d, id, continues)),
+    setHeader: (id, header) => labelStep((d) => labelModel.setHeader(d, id, header)),
     addSet: (set) => labelStep((d) => labelModel.addSet(d, set)),
     changeSet: (id, change) => labelStep((d) => labelModel.changeSet(d, id, change)),
     removeSet: (id) => labelStep((d) => labelModel.removeSet(d, id)),

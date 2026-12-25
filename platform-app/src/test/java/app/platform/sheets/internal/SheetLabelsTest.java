@@ -57,6 +57,59 @@ class SheetLabelsTest {
         assertThat(second.checked().hash()).isEqualTo(first.checked().hash());
     }
 
+    // ---- use in header (R4) ----
+
+    /** The valid document with the header tick on the cell label of the column of numbers (r1:c2). */
+    private static Map<String, Object> ticked() {
+        Map<String, Object> document = LabelDocs.valid();
+        LabelDocs.labels(document).get(0).put("header", "score");
+        return document;
+    }
+
+    @Test
+    void aCellLabelOnANumberCellMayBeUsedInTheHeaderAndTheTickIsKeptInTheOneForm() {
+        Result result = check(ticked());
+
+        assertThat(result.problems()).isEmpty();
+        assertThat(result.checked().canonical()).contains("\"header\":\"score\"");
+        SheetLabels.Label label = result.checked().document().labels().labels().stream()
+                .filter(one -> one.id().equals("lbl00001")).findFirst().orElseThrow();
+        assertThat(label.header()).isEqualTo("score");
+    }
+
+    @Test
+    void aDocumentThatTicksNothingIsExactlyWhatItWasBeforeTheTickExisted() {
+        Result plain = check(LabelDocs.valid());
+
+        // "headerRows" is a part of every sheet; the tick is the property "header" of a label
+        assertThat(plain.checked().canonical()).doesNotContain("\"header\":");
+        assertThat(check(ticked()).checked().hash()).isNotEqualTo(plain.checked().hash());
+    }
+
+    @Test
+    void aFormulaCellMayBeTheScoreEvenInAColumnThatIsNotNumbers() {
+        Map<String, Object> document = ticked();
+        LabelDocs.columnsOf(document, 0).get(1).put("type", "text");
+        @SuppressWarnings("unchecked") // the documents are built by LabelDocs
+        Map<String, Object> cells = (Map<String, Object>) LabelDocs.sheet(document, 0).get("cells");
+        cells.put("r1:c2", GridDocs.map("formula", "@{c3,r2}*100"));
+
+        assertThat(check(document).problems()).isEmpty();
+    }
+
+    @Test
+    void theRefusalNamesTheLabelByIdentifierAndNothingTheAuthorTyped() {
+        Map<String, Object> document = ticked();
+        LabelDocs.columnsOf(document, 0).get(1).put("type", "text");
+
+        Problem problem = first(document);
+
+        assertThat(problem.code()).isEqualTo("label_header_number");
+        assertThat(problem.place()).isEqualTo("grid.labels[0].header");
+        assertThat(problem.message()).contains("lbl00001").doesNotContain("plant_score")
+                .doesNotContain("Display of");
+    }
+
     @Test
     void theOrderALabelWasMadeInIsNotPartOfTheTextOrTheHash() {
         Map<String, Object> document = LabelDocs.valid();

@@ -321,7 +321,7 @@ class ReportDashboardsIT extends ReportDashboardsSupport {
         Response stranger = outsider(setting).browser().get(filtersPath());
 
         assertThat(JsonPath.<List<String>>read(everything.body(), "$.data.filters[*].key"))
-                .containsExactly("PLANT", "PERIOD");
+                .containsExactly("PLANT", "PERIOD", "FORM", "WINDOW", "LOCATION", "DEPARTMENT");
         assertThat(JsonPath.<List<String>>read(everything.body(), "$.data.filters[0].options[*].code"))
                 .containsExactlyInAnyOrder("PLANT1", "PLANT2");
         assertThat(JsonPath.<List<String>>read(everything.body(), "$.data.filters[0].options[*].label"))

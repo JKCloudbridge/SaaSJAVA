@@ -61,9 +61,13 @@ public final class ReportDefinitionViews {
      * What a definition stands on (R2, ADR-0315).
      *
      * @param kind {@code TEMPLATE} (the values the labels of one template keep: the template is named beside the
-     *        definition, not in it), {@code OBJECT} (the records of one object) or {@code APPROVAL} (the approval
-     *        requests of one object); missing means {@code TEMPLATE}, as every definition made before R2
-     * @param object the API name of the object of an {@code OBJECT} or {@code APPROVAL} definition; none for a template
+     *        definition, not in it), {@code OBJECT} (the records of one object), {@code APPROVAL} (the approval
+     *        requests of one object) or {@code SYSTEM} (a table a system dataset of the platform works out, R4: a
+     *        shipped
+     *        report and a report a person builds may stand on one); missing means {@code TEMPLATE}, as every definition
+     *        made before R2
+     * @param object the API name of the object of an {@code OBJECT} or {@code APPROVAL} definition, the name of the
+     *        system dataset of a {@code SYSTEM} one; none for a template
      */
     public record ReportDefinitionDataset(String kind, String object) {
 
@@ -133,6 +137,18 @@ public final class ReportDefinitionViews {
     }
 
     /**
+     * The question of a {@code SYSTEM} definition (R4, ADR-0318): which table of a system dataset the report shows. A
+     * system dataset is code of the platform that works its numbers out from the records the person may read, so a
+     * report
+     * on one adds no rule of who may see a record: a solution's shipped report and a report a person builds both ask
+     * it for the person who runs them.
+     *
+     * @param table the permanent key of one table of the dataset, such as {@code PLANTS_SENT}
+     */
+    public record ReportDefinitionSystemQuestion(String table) {
+    }
+
+    /**
      * How a definition is drawn (R2, ADR-0314): our own closed description of a chart, never a library's options. Every
      * column is named as the answer names it ({@code PLANT}, {@code m0}, {@code c0}, {@code k0}, {@code t0}, a key of
      * the approval dataset). A colour is a token number 1 to 6, never a colour. Every text is data, drawn as text.
@@ -151,10 +167,13 @@ public final class ReportDefinitionViews {
      * @param colours the token number (1 to 6) of a total column; a column not named takes the next free one
      * @param decimals how many decimals the labels at the marks show (0 to 4), or null for the digits as they are; the
      *        tooltip and the table always show the digits the server sent
+     * @param compare the total column a number tile compares its value with (the earlier month, R4), or null
+     * @param whole the total column a number tile says it is "of" (R4), or null
+     * @param extra the total column a number tile adds as a second figure (R4), or null
      */
     public record ReportDefinitionChart(String kind, String title, String subtitle, String xTitle, String yTitle,
             String axis, String split, List<String> bars, List<String> lines, String target, String value,
-            java.util.Map<String, Integer> colours, Integer decimals) {
+            java.util.Map<String, Integer> colours, Integer decimals, String compare, String whole, String extra) {
 
         /** Copies the lists and the map; a missing one is empty. */
         public ReportDefinitionChart {
@@ -163,6 +182,14 @@ public final class ReportDefinitionViews {
                     new java.util.ArrayList<>(lines));
             colours = colours == null ? java.util.Map.of() : java.util.Collections.unmodifiableMap(
                     new java.util.LinkedHashMap<>(colours));
+        }
+
+        /** A chart with no comparison, whole or second figure, as every chart was described before R4. */
+        public ReportDefinitionChart(String kind, String title, String subtitle, String xTitle, String yTitle,
+                String axis, String split, List<String> bars, List<String> lines, String target, String value,
+                java.util.Map<String, Integer> colours, Integer decimals) {
+            this(kind, title, subtitle, xTitle, yTitle, axis, split, bars, lines, target, value, colours, decimals,
+                    null, null, null);
         }
 
         /** Prints the kind only: the texts are the organization's. */
@@ -186,12 +213,13 @@ public final class ReportDefinitionViews {
      * @param objectQuestion the question of an {@code OBJECT} definition, none for another
      * @param approvalQuestion the question of an {@code APPROVAL} definition, none for another
      * @param chart how it is drawn, or none for a report that is only a table
+     * @param systemQuestion the question of a {@code SYSTEM} definition, none for another
      */
     public record ReportDefinitionBody(Integer formatVersion, List<String> dimensions,
             List<ReportDefinitionMeasure> measures, List<ReportDefinitionCalculated> calculated,
             ReportFilters conditions, List<ReportSort> sort, ReportDefinitionDataset dataset,
             ReportDefinitionObjectQuestion objectQuestion, ReportDefinitionApprovalQuestion approvalQuestion,
-            ReportDefinitionChart chart) {
+            ReportDefinitionChart chart, ReportDefinitionSystemQuestion systemQuestion) {
 
         /** Copies the lists; a missing list is empty, a missing condition is none and a missing dataset a template. */
         public ReportDefinitionBody {
@@ -206,10 +234,19 @@ public final class ReportDefinitionViews {
             dataset = dataset == null ? ReportDefinitionDataset.TEMPLATE : dataset;
         }
 
+        /** A definition with no system question, as every definition was written before R4. */
+        ReportDefinitionBody(Integer formatVersion, List<String> dimensions, List<ReportDefinitionMeasure> measures,
+                List<ReportDefinitionCalculated> calculated, ReportFilters conditions, List<ReportSort> sort,
+                ReportDefinitionDataset dataset, ReportDefinitionObjectQuestion objectQuestion,
+                ReportDefinitionApprovalQuestion approvalQuestion, ReportDefinitionChart chart) {
+            this(formatVersion, dimensions, measures, calculated, conditions, sort, dataset, objectQuestion,
+                    approvalQuestion, chart, null);
+        }
+
         /** A template definition with no dataset, question or chart part, as R1C wrote it. */
         ReportDefinitionBody(Integer formatVersion, List<String> dimensions, List<ReportDefinitionMeasure> measures,
                 List<ReportDefinitionCalculated> calculated, ReportFilters conditions, List<ReportSort> sort) {
-            this(formatVersion, dimensions, measures, calculated, conditions, sort, null, null, null, null);
+            this(formatVersion, dimensions, measures, calculated, conditions, sort, null, null, null, null, null);
         }
 
         /** A definition with no calculated measure, as slice A wrote it. */
@@ -268,15 +305,25 @@ public final class ReportDefinitionViews {
      *        values kept are still counted and a screen says "label missing"
      * @param version the version, which a change must carry
      * @param updatedAt when it last changed
+     * @param shipped whether a solution ships the report (R4): it is read only for everyone, runs for the person who
+     *        looks like any report, and exists for an organization only while it has the solution
      */
     public record ReportDefinitionView(String id, String templateId, String name, String scope, boolean mine,
             ReportDefinitionBody definition, String status, List<ReportDefinitionProblem> problems,
-            List<String> missingLabels, long version, Instant updatedAt) {
+            List<String> missingLabels, long version, Instant updatedAt, boolean shipped) {
 
         /** Copies the lists. */
         public ReportDefinitionView {
             problems = List.copyOf(problems);
             missingLabels = List.copyOf(missingLabels);
+        }
+
+        /** A report a person made. */
+        public ReportDefinitionView(String id, String templateId, String name, String scope, boolean mine,
+                ReportDefinitionBody definition, String status, List<ReportDefinitionProblem> problems,
+                List<String> missingLabels, long version, Instant updatedAt) {
+            this(id, templateId, name, scope, mine, definition, status, problems, missingLabels, version, updatedAt,
+                    false);
         }
 
         /** Prints the identifier only: the name and the choices are the organization's. */
@@ -327,13 +374,41 @@ public final class ReportDefinitionViews {
      * @param plants the plants (codes), or empty for no plant filter
      * @param fromMonth the first month, {@code yyyy-MM}, or null
      * @param toMonth the last month, {@code yyyy-MM}, or null
+     * @param forms the documents (identifiers) whose fill-ins count, or empty for no document filter (R4)
+     * @param choices the single picks of the filters that offer a list and take one value (a period of days, a
+     *        location, a department; R4): the filter and its one code; a filter that is not named is not asked
      */
-    public record ReportNarrowing(List<String> plants, String fromMonth, String toMonth) {
+    public record ReportNarrowing(List<String> plants, String fromMonth, String toMonth, List<String> forms,
+            java.util.Map<String, List<String>> choices) {
 
-        /** Copies the list. */
+        /** Copies the lists. */
         public ReportNarrowing {
             plants = plants == null ? List.of() : java.util.Collections.unmodifiableList(
                     new java.util.ArrayList<>(plants));
+            forms = forms == null ? List.of() : java.util.Collections.unmodifiableList(
+                    new java.util.ArrayList<>(forms));
+            java.util.Map<String, List<String>> copy = new java.util.TreeMap<>();
+            if (choices != null) {
+                choices.forEach((key, codes) -> copy.put(key, codes == null ? List.of()
+                        : java.util.Collections.unmodifiableList(new java.util.ArrayList<>(codes))));
+            }
+            choices = java.util.Collections.unmodifiableMap(copy);
+        }
+
+        /** A narrowing that names no single pick, as before the Quality dashboard. */
+        public ReportNarrowing(List<String> plants, String fromMonth, String toMonth, List<String> forms) {
+            this(plants, fromMonth, toMonth, forms, null);
+        }
+
+        /** A narrowing that names no document, as before R4. */
+        public ReportNarrowing(List<String> plants, String fromMonth, String toMonth) {
+            this(plants, fromMonth, toMonth, null, null);
+        }
+
+        /** The one code chosen for a filter, or null when it is not asked. */
+        public String choice(String filter) {
+            List<String> codes = choices.get(filter);
+            return codes == null || codes.isEmpty() ? null : codes.get(0);
         }
 
         /** Prints a marker: a plant and a month are the organization's data. */
@@ -346,7 +421,8 @@ public final class ReportDefinitionViews {
     /**
      * What a dashboard filter did to one run, so a screen can say it in words and decides nothing (R3, ADR-0316).
      *
-     * @param applied the filters that narrowed this answer: {@code PLANT}, {@code PERIOD}
+     * @param applied the filters that narrowed this answer: {@code PLANT}, {@code PERIOD}, {@code FORM}, or a single
+     *        pick such as {@code WINDOW}
      * @param notApplied the filters asked for that this report cannot be narrowed by (its dataset has no such
      *        dimension, or the person may not read it): the answer is not narrowed by them, and a screen says so
      * @param noData whether the filter leaves nothing in common with the report's own conditions (a plant the report

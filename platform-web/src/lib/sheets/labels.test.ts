@@ -17,6 +17,7 @@ import {
   removeSet,
   renameLabel,
   setContinues,
+  setHeader,
   setsOf,
   slug,
   uniqueName,
@@ -65,6 +66,41 @@ describe("the labels of a document in the editor", () => {
     expect(labelsOf(doc)[0]?.continues).toBe("lbl0old00001");
     doc = ok(setContinues(doc, "lbl00000001", null));
     expect(labelsOf(doc)[0]).not.toHaveProperty("continues");
+  });
+
+  it("uses a cell label in the header as the score, takes that back, and moves the tick to another label", () => {
+    let doc = ok(addLabels(sampleDoc(), [cell("lbl00000001", "r1", "c2"), cell("lbl00000002", "r2", "c2")]));
+
+    doc = ok(setHeader(doc, "lbl00000001", "score"));
+    expect(labelsOf(doc)[0]?.header).toBe("score");
+
+    // a template has one score: the tick moves, and the earlier label no longer states it
+    doc = ok(setHeader(doc, "lbl00000002", "score"));
+    expect(labelsOf(doc)[0]).not.toHaveProperty("header");
+    expect(labelsOf(doc)[1]?.header).toBe("score");
+
+    doc = ok(setHeader(doc, "lbl00000002", null));
+    expect(labelsOf(doc)[1]).not.toHaveProperty("header");
+  });
+
+  it("refuses the header for a label that is not one cell, and for one that is not there, in words", () => {
+    const series: Label = {
+      id: "lbl00000003",
+      name: "by_month",
+      display: "By month",
+      kind: "series",
+      sheet: "main",
+      row: "r1",
+      points: ["c2", "c3"],
+      axis: { type: "period", months: [1, 2] },
+    };
+    const doc = ok(addLabel(sampleDoc(), series));
+
+    expect(setHeader(doc, "lbl00000003", "score")).toEqual({
+      ok: false,
+      error: "Only a label of one cell can be used in the header.",
+    });
+    expect(setHeader(doc, "nope", "score")).toEqual({ ok: false, error: "That label does not exist." });
   });
 
   it("refuses to change a label that is not there, in words", () => {

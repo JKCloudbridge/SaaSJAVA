@@ -4,6 +4,7 @@ import app.platform.inspection.internal.ApprovalReportViews.ApprovalReportDatase
 import app.platform.inspection.internal.ApprovalReportViews.ApprovalReportRequest;
 import app.platform.inspection.internal.ApprovalReportViews.ApprovalReportResultView;
 import app.platform.inspection.internal.ApprovalReportViews.ReportDatasetEntryView;
+import app.platform.inspection.internal.SystemReportViews.SystemReportDatasetView;
 import app.platformapi.ApiPaths;
 import app.platformapi.ApiResponse;
 import io.swagger.v3.oas.annotations.Operation;
@@ -44,15 +45,29 @@ class ReportApprovalController {
     @Operation(
             operationId = "reportDatasets",
             summary = "The datasets a report can be built on: one for the values of a template's labels, one for "
-                    + "each object the caller may read, and the approval requests",
+                    + "each object the caller may read, the approval requests and the system tables",
             description = "The closed registry of dataset kinds, each with where its description is read and where "
                     + "its questions are asked, so a screen that builds a report holds no list. It decides no "
                     + "access: each endpoint it points at does. NOT_FOUND for the platform host and an application "
                     + "the organization does not have. Needs no ability.")
     ApiResponse<List<ReportDatasetEntryView>> list(@RequestParam @Parameter(description = APPLICATION)
             String application) {
-        sets.require(application);
-        return ApiResponse.of(datasets.describe());
+        return ApiResponse.of(datasets.describe(sets.require(application)));
+    }
+
+    @GetMapping(ApiPaths.V1 + "/reports/system/{dataset}/dataset")
+    @Operation(
+            operationId = "reportSystemDataset",
+            summary = "What a system dataset offers a report: its tables, in words, and the columns each has",
+            description = "A system dataset is a set of tables the platform works out itself of the records the caller "
+                    + "may read (the plant comparison, the Quality page). A report built on one names a table and "
+                    + "draws it; what a person sees of it is decided at every run, exactly as on the page the table "
+                    + "came from, so this answer is the same for everyone. NOT_FOUND for the platform host, an "
+                    + "application the organization does not have, a dataset the application has not and a name that "
+                    + "is not one, in the same words. Needs no ability.")
+    ApiResponse<SystemReportDatasetView> system(@PathVariable String dataset,
+            @RequestParam @Parameter(description = APPLICATION) String application) {
+        return ApiResponse.of(datasets.system(sets.require(application), dataset));
     }
 
     @GetMapping(ApiPaths.V1 + "/reports/approvals/dataset")

@@ -46,7 +46,7 @@ class OnlyCheckedDefinitionsFeedTheFormulasTest {
         }
 
         assertThat(all).containsExactlyInAnyOrder("ReportCalculations.java", "ReportDefinitionStages.java",
-                "ReportDefinitions.java", "ReportProperties.java");
+                "ReportDefinitions.java", "ReportProperties.java", "ShippedDashboards.java");
     }
 
     @Test

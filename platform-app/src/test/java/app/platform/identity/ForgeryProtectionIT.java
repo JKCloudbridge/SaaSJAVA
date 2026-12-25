@@ -80,6 +80,24 @@ class ForgeryProtectionIT {
     }
 
     @Test
+    void aSignedInPersonsRequestsNeverClearTheForgeryCookie() {
+        TestUser user = TestUsers.create(users);
+        TestBrowser browser = new TestBrowser(port, TestSignIn.PLATFORM_HOST);
+        browser.signIn(user.email(), user.password());
+
+        // A page that sends several requests at once has no token for the request that starts after a clearing one.
+        for (int i = 0; i < 5; i++) {
+            Response answer = browser.get("/api/v1/auth/me");
+            assertThat(answer.status()).isEqualTo(200);
+            assertThat(answer.headers().entrySet().stream()
+                    .filter(entry -> entry.getKey().equalsIgnoreCase("set-cookie"))
+                    .flatMap(entry -> entry.getValue().stream())
+                    .filter(cookie -> cookie.startsWith("XSRF-TOKEN=")))
+                    .noneMatch(cookie -> cookie.contains("Max-Age=0") || cookie.contains("1970"));
+        }
+    }
+
+    @Test
     void readingRequestsNeedNoForgeryHeader() {
         TestUser user = TestUsers.create(users);
         TestBrowser browser = new TestBrowser(port, TestSignIn.PLATFORM_HOST);

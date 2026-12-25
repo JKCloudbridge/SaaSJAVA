@@ -1,5 +1,5 @@
 import { monthLabel } from "@/components/ui/charts/series";
-import { placing } from "./decimals";
+import { changeText, placing } from "./decimals";
 import { isDrawn } from "./kinds";
 import type { ReportChartDescription, ReportTable } from "./types";
 
@@ -24,6 +24,12 @@ import type { ReportChartDescription, ReportTable } from "./types";
 export interface Mark {
   text: string | null;
   value: number | null;
+}
+
+/** A figure a number tile carries beside its value: the digits as sent and the words that name it. */
+export interface TileFigure {
+  label: string;
+  text: string | null;
 }
 
 /** One place on the axis. `empty` is a month that has no row at all, drawn as an empty slot. */
@@ -61,8 +67,18 @@ export interface ChartModel {
   decimals: number | null;
   categories: Category[];
   series: ChartSeries[];
-  /** The value of a number tile. */
-  tile?: { label: string; text: string | null };
+  /** The value of a number tile, with the figures it may carry beside it (R4). */
+  tile?: {
+    label: string;
+    text: string | null;
+    /** The figure it is compared with (the earlier month), and how far the value is from it. */
+    compare?: TileFigure;
+    change?: string | null;
+    /** The figure it is "of" (such as the plants there are). */
+    whole?: TileFigure;
+    /** A second figure (such as how many of them have no Action plan). */
+    extra?: TileFigure;
+  };
   /** Plain words about what the drawing leaves out. */
   notes: string[];
   table: ChartTableModel;
@@ -206,12 +222,19 @@ export function buildChart(
     };
   }
   if (kind === "NUMBER_TILE") {
-    const text = cellAt(table.rows[0] ?? [], chart.value);
+    const first = table.rows[0] ?? [];
+    const text = cellAt(first, chart.value);
     const label = chart.value ? name(chart.value) : "";
+    const figure = (column: string | undefined): TileFigure | undefined =>
+      column === undefined || column === null ? undefined : { label: name(column), text: cellAt(first, column) };
+    const compare = figure(chart.compare ?? undefined);
+    const whole = figure(chart.whole ?? undefined);
+    const extra = figure(chart.extra ?? undefined);
+    const shown = [{ label, text }, compare, whole, extra].filter((one): one is TileFigure => one !== undefined);
     return {
       ...base,
-      tile: { label, text },
-      table: { caption, columns: [label], rows: [[text ?? ""]] },
+      tile: { label, text, compare, change: compare ? changeText(text, compare.text) : undefined, whole, extra },
+      table: { caption, columns: shown.map((one) => one.label), rows: [shown.map((one) => one.text ?? "")] },
       notes: table.rows.length > 1 ? ["The report has more than one row; the tile shows the first."] : [],
     };
   }
