@@ -1514,7 +1514,7 @@ an Action plan: that is the **score limit** alone. Give the group that should se
 Approver); a plant head sees only their plant, and a person with no policy that reads fill-ins is shown no numbers. A score counts on the dashboard when its
 fill-in is **approved**; a fill-in that waits is counted under "Waiting for review" or "Waiting for top management" until then.
 
-**What a contributor needs to know.** `ManagementHome` makes the page from header facts the record store returns (never a rule of its own for who sees a
+**What a contributor needs to know.** *(Removed in R4 slice B, ADR-0320: the dashboard is the shipped file of the application and the endpoint, page and its tests are gone; the counting code the shipped tables use stays.)* `ManagementHome` makes the page from header facts the record store returns (never a rule of its own for who sees a
 record); `ManagementNumbers` is the pure arithmetic and the place to change a counting rule; a new tile or chart is a field of `ManagementHomeViews` (with the
 `Management` prefix: the OpenAPI generator merges two classes of one simple name), a case in `ManagementNumbers` with a test, and a component in
 `platform-web/src/solutions/inspection/management/`. A tile that opens a list needs a slice the list understands (`addressSlice.ts`).

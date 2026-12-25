@@ -65,6 +65,22 @@ export function changeDashboard(application: string, dashboardId: string, reques
   );
 }
 
+/** The dashboard that is the Home page of the application, if any, and whether the person may choose it. */
+export function homeDashboard(application: string) {
+  return call(() => api.GET("/api/v1/reports/dashboards/home", { params: { query: app(application) } }));
+}
+
+/** Chooses a dashboard as the Home page, or (naming none) goes back to the default. The server judges it. */
+export function chooseHome(application: string, dashboardId: string | undefined, version: number | undefined) {
+  return call(() =>
+    api.PUT("/api/v1/reports/dashboards/home", {
+      params: { query: app(application) },
+      body: { dashboardId, version },
+      ...JSON_BODY,
+    }),
+  );
+}
+
 export function removeDashboard(application: string, dashboardId: string, version: number) {
   return call(() =>
     api.DELETE("/api/v1/reports/dashboards/{dashboardId}", {

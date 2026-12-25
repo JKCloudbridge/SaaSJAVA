@@ -2068,46 +2068,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/management-home/plant-board": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * The plant board of the Management Core Home page: tiles, score by month, Action plan tracker
-         * @description The same question as the summary (a month, how many months to compare, one plant, one form) and the same counting rule: every number is made over the fill-ins and Action plans the record store itself returns to the caller, narrowed to the application. It adds the status of every Action plan (Awaiting, Submitted, Late, Overdue N days) from the two days the platform stamped (the day the reviewer's Submit stamped the score and the day the plant head first sent the Action plan), the number of days in the setting actionPlanDueDays and today in UTC from the platform's clock. A plan with no stamped day is NO_DATE and is never guessed. Statuses are shown, never acted on. The sections are null for a caller who may not read fill-ins, and a month a plant did not report is a null score, never a zero. NOT_FOUND on the platform host, for an application without this page and for an organization without the plan feature; VALIDATION_ERROR for a month, span, plant or form that is not offered. Nothing typed, no score, plant, month or day is logged or audited.
-         */
-        post: operations["managementHomePlantBoard"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/management-home/summary": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * The numbers and graphs of the Home page that compares the plants
-         * @description One answer for the whole page: the tiles and the graphs, for a month (this, last or a month as year-month) and how many months to compare (3, 6 or 12), and optionally one plant and one form. A post, because the filters do not belong in an address. Needs no ability: every number is counted over the fill-ins the caller may see, through the same record store query the lists use, narrowed to the application, so the page agrees with the lists and a plant head sees one plant. A section whose object the caller cannot read at all is null (never a zero) and a month a plant did not report is a gap (a null score, never a zero). The record store gives no total, so the headers are read in pages up to a limit; a number that reached it says atLeast. A section that failed is named in problems and the others are still answered. Months are months in UTC. NOT_FOUND on the platform host, for an application without this page and for an organization without the plan feature; VALIDATION_ERROR for a month, span, plant or form that is not offered. Nothing typed, no score, limit, plant or month is logged or audited.
-         */
-        post: operations["managementHomeSummary"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/members": {
         parameters: {
             query?: never;
@@ -5468,26 +5428,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/quality-home/summary": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * The numbers and graphs of the Quality Management System home page
-         * @description One answer for the whole page: the tiles, the graphs and the lists, for a period (7d, 30d, 90d or 12m; 30d when left out) and optionally one location and one department the organization offers. A post, because the filters do not belong in an address. Needs no ability: every number is counted over the records the caller may see, through the same record store query the lists use, so the page agrees with the lists, and a section whose object the caller cannot read at all is null (never a zero). The record store gives no total, so the headers are read in pages up to a limit; a number that reached it says atLeast. A section that failed is named in problems and the others are still answered. Days are days in UTC. NOT_FOUND on the platform host and for an organization without the plan feature; VALIDATION_ERROR for a period, location or department that is not offered. Nothing typed, no name and no filter value is logged or audited.
-         */
-        post: operations["qualityHomeSummary"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/reports/approvals/dataset": {
         parameters: {
             query?: never;
@@ -5592,6 +5532,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/reports/dashboards/home": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The dashboard that is the Home page of an application, if there is one
+         * @description The dashboard an administrator chose, else the shipped dashboard whose file flags it as Home, else none (the application keeps the page it always had). A choice that no longer stands (the dashboard was removed or made personal) is ignored. Says whether the caller may choose the Home and the version of the choice. It grants nothing: the dashboard is opened, and every tile run, for the person who looks. Needs no ability. NOT_FOUND for the platform host and an application the organization does not have.
+         */
+        get: operations["reportDashboardHome"];
+        /**
+         * Choose the Home page of an application, or go back to the default
+         * @description Needs the ability to manage application settings (FORBIDDEN without it). Only a shipped dashboard of the application or a shared one can be chosen: NOT_FOUND for any other, in the same words. Naming no dashboard goes back to the default. The request carries the version read when a choice exists: CONFLICT when it changed since, and nothing is changed. Audited by application and dashboard identifier.
+         */
+        put: operations["chooseReportDashboardHome"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/reports/dashboards/{dashboardId}": {
         parameters: {
             query?: never;
@@ -5628,7 +5592,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * The datasets a report can be built on: one for the values of a template's labels, one for each object the caller may read, and the approval requests
+         * The datasets a report can be built on: one for the values of a template's labels, one for each object the caller may read, the approval requests and the system tables
          * @description The closed registry of dataset kinds, each with where its description is read and where its questions are asked, so a screen that builds a report holds no list. It decides no access: each endpoint it points at does. NOT_FOUND for the platform host and an application the organization does not have. Needs no ability.
          */
         get: operations["reportDatasets"];
@@ -5766,6 +5730,26 @@ export interface paths {
          * @description A closed question: one to three keys (a field, a day or a time optionally cut by day, month or year), one to eight totals (COUNT, SUM, AVERAGE, SMALLEST, LARGEST, COUNT_DISTINCT), the filter of a list of records, an order of up to three terms and a page. Every number is counted only over the records the caller may read, by the statement the lists use. A post, because the question does not belong in an address. A number is text, the digits as kept; a group with no value for a total has none (null), never a zero; a group with no records does not exist; the group with no value comes last. A question that reached the bound of one question says atLeast and gives no cursor. VALIDATION_ERROR names each problem by place and its stable code under fields.code; nothing typed is repeated. An object with too many records to read whole without an index is refused with the fields to flag. NOT_FOUND as for the dataset. Needs no ability. No field, filter value, cursor or number is logged or audited.
          */
         post: operations["reportObjectQuery"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reports/system/{dataset}/dataset": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What a system dataset offers a report: its tables, in words, and the columns each has
+         * @description A system dataset is a set of tables the platform works out itself of the records the caller may read (the plant comparison, the Quality page). A report built on one names a table and draws it; what a person sees of it is decided at every run, exactly as on the page the table came from, so this answer is the same for everyone. NOT_FOUND for the platform host, an application the organization does not have, a dataset the application has not and a name that is not one, in the same words. Needs no ability.
+         */
+        get: operations["reportSystemDataset"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -7357,16 +7341,6 @@ export interface components {
             reason?: string;
             started: boolean;
         };
-        Activity: {
-            about: string;
-            /** Format: date-time */
-            at: string;
-            /** Format: uuid */
-            id: string;
-            kind: string;
-            name: string;
-            who?: string;
-        };
         AddCatalogueItemRequest: {
             key: string;
             name: string;
@@ -7820,12 +7794,6 @@ export interface components {
         ApiResponseLookupLabelsView: {
             data: components["schemas"]["LookupLabelsView"];
         };
-        ApiResponseManagementPlantBoard: {
-            data: components["schemas"]["ManagementPlantBoard"];
-        };
-        ApiResponseManagementSummaryView: {
-            data: components["schemas"]["ManagementSummaryView"];
-        };
         ApiResponseMappingCatalogueView: {
             data: components["schemas"]["MappingCatalogueView"];
         };
@@ -7979,6 +7947,9 @@ export interface components {
         ApiResponseReportDashboardFiltersView: {
             data: components["schemas"]["ReportDashboardFiltersView"];
         };
+        ApiResponseReportDashboardHomeView: {
+            data: components["schemas"]["ReportDashboardHomeView"];
+        };
         ApiResponseReportDashboardOpenView: {
             data: components["schemas"]["ReportDashboardOpenView"];
         };
@@ -8033,11 +8004,11 @@ export interface components {
         ApiResponseSheetVersionsView: {
             data: components["schemas"]["SheetVersionsView"];
         };
-        ApiResponseSummaryView: {
-            data: components["schemas"]["SummaryView"];
-        };
         ApiResponseSwitchTarget: {
             data: components["schemas"]["SwitchTarget"];
+        };
+        ApiResponseSystemReportDatasetView: {
+            data: components["schemas"]["SystemReportDatasetView"];
         };
         ApiResponseTabView: {
             data: components["schemas"]["TabView"];
@@ -8142,10 +8113,6 @@ export interface components {
             label: string;
             /** Format: int64 */
             version: number;
-        };
-        AppliedView: {
-            department?: string;
-            location?: string;
         };
         ApprovalActionsView: {
             canApprove: boolean;
@@ -8801,17 +8768,6 @@ export interface components {
             /** Format: int32 */
             position: number;
         };
-        ChartsView: {
-            approvalStepDays?: components["schemas"]["StepDays"][];
-            fillsByDepartment?: components["schemas"]["DepartmentCount"][];
-            fillsByDepartmentAndTemplate?: components["schemas"]["DepartmentTemplateCount"][];
-            fillsByTemplate?: components["schemas"]["TemplateCount"][];
-            fillsPerDay?: components["schemas"]["DaysView"];
-            publishedPerMonth?: components["schemas"]["MonthCount"][];
-            recentActivity?: components["schemas"]["Activity"][];
-            templatesByLevelAndType?: components["schemas"]["LevelTypeCount"][];
-            templatesByStatus?: components["schemas"]["StatusCount"][];
-        };
         CheckApprovalProcessRequest: {
             entryCriteria?: string;
             outcomes?: components["schemas"]["ApprovalOutcomesSpec"];
@@ -9236,17 +9192,6 @@ export interface components {
             role?: string;
             type?: string;
         };
-        DayCount: {
-            /** Format: int64 */
-            count: number;
-            day: string;
-        };
-        DaysView: {
-            atLeast: boolean;
-            days: components["schemas"]["DayCount"][];
-            /** Format: int64 */
-            total: number;
-        };
         DeadLetterGroup: {
             /** Format: int64 */
             count: number;
@@ -9290,27 +9235,6 @@ export interface components {
             waitingFor?: string;
             waitingWords?: string;
             words?: string;
-        };
-        DepartmentCount: {
-            /** Format: int64 */
-            count: number;
-            department?: string;
-            label: string;
-            location?: string;
-        };
-        DepartmentOption: {
-            code: string;
-            label: string;
-        };
-        DepartmentTemplateCount: {
-            /** Format: int64 */
-            count: number;
-            department?: string;
-            label: string;
-            location?: string;
-            /** Format: uuid */
-            templateId: string;
-            templateName: string;
         };
         EmbeddedTokenRequest: {
             customPage?: string;
@@ -9550,9 +9474,6 @@ export interface components {
             /** Format: int32 */
             versionNo?: number;
         };
-        FiltersView: {
-            locations: components["schemas"]["LocationOption"][];
-        };
         FirstAdministratorInfo: {
             /** Format: date-time */
             expiresAt: string;
@@ -9630,11 +9551,6 @@ export interface components {
             layout?: string;
             sections: components["schemas"]["FormSectionView"][];
             source: string;
-        };
-        FormOption: {
-            /** Format: uuid */
-            id: string;
-            name: string;
         };
         FormRecordTypeView: {
             apiName: string;
@@ -9899,22 +9815,6 @@ export interface components {
             /** Format: int64 */
             version: number;
         };
-        LegendView: {
-            /** Format: int32 */
-            excellentAbove?: number;
-            /** Format: int32 */
-            goodAbove?: number;
-            /** Format: int32 */
-            limit?: number;
-        };
-        LevelTypeCount: {
-            /** Format: int64 */
-            count: number;
-            level: string;
-            levelLabel: string;
-            type: string;
-            typeLabel: string;
-        };
         LicencePoolView: {
             /** Format: int32 */
             assigned?: number;
@@ -9982,11 +9882,6 @@ export interface components {
             /** Format: int64 */
             version: number;
         };
-        LocationOption: {
-            code: string;
-            departments: components["schemas"]["DepartmentOption"][];
-            label: string;
-        };
         LookupLabelsRequest: {
             ids: string[];
         };
@@ -10003,188 +9898,6 @@ export interface components {
             /** Format: int32 */
             limit?: number;
             text?: string;
-        };
-        ManagementAppliedView: {
-            /** Format: uuid */
-            form?: string;
-            plant?: string;
-        };
-        ManagementBoardCell: {
-            /** Format: uuid */
-            fillId?: string;
-            month: string;
-            /** Format: double */
-            score?: number;
-            status: string;
-            word: string;
-        };
-        ManagementBoardGridRow: {
-            cells: components["schemas"]["ManagementBoardCell"][];
-            /** Format: int32 */
-            colour: number;
-            current?: components["schemas"]["ManagementBoardCell"];
-            label: string;
-            plant: string;
-        };
-        ManagementBoardKpis: {
-            /** Format: int32 */
-            avgDaysOf: number;
-            /** Format: double */
-            avgDaysToSubmit?: number;
-            /** Format: int32 */
-            onTimeCount: number;
-            /** Format: int32 */
-            onTimePercent?: number;
-            reportingMonth?: string;
-            /** Format: int32 */
-            reportingOf: number;
-            /** Format: int32 */
-            reportingSent: number;
-            /** Format: int32 */
-            streakMonths?: number;
-            streakPlant?: string;
-        };
-        ManagementBoardPending: {
-            actionPlan: boolean;
-            /** Format: int32 */
-            colour: number;
-            /** Format: int32 */
-            daysWaiting?: number;
-            /** Format: uuid */
-            fillId: string;
-            label: string;
-            month: string;
-            name: string;
-            plant: string;
-            /** Format: double */
-            score?: number;
-            sentOn?: string;
-        };
-        ManagementBoardPlan: {
-            /** Format: int32 */
-            colour: number;
-            dueOn?: string;
-            /** Format: uuid */
-            fillId: string;
-            label: string;
-            month: string;
-            /** Format: int32 */
-            overdueDays?: number;
-            /** Format: uuid */
-            planId?: string;
-            plant: string;
-            /** Format: double */
-            score?: number;
-            sentOn?: string;
-            status: string;
-            statusText: string;
-            submittedOn?: string;
-        };
-        ManagementBoardPlant: {
-            /** Format: double */
-            change?: number;
-            changeMonth?: string;
-            /** Format: int32 */
-            colour: number;
-            label: string;
-            latestMonth?: string;
-            /** Format: double */
-            latestScore?: number;
-            /** Format: int32 */
-            overdue: number;
-            /** Format: int32 */
-            plansSent: number;
-            /** Format: int32 */
-            plansSubmitted: number;
-            plant: string;
-            points: number[];
-            /** Format: int32 */
-            scoresOf: number;
-            /** Format: int32 */
-            scoresSubmitted: number;
-        };
-        ManagementBoardTotals: {
-            /** Format: int32 */
-            overdue: number;
-            /** Format: int32 */
-            plansSent: number;
-            /** Format: int32 */
-            plansSubmitted: number;
-        };
-        ManagementChartsView: {
-            actionPlansByPlant?: components["schemas"]["PlantPlans"][];
-            averageByMonth?: components["schemas"]["MonthAverage"][];
-            fillsByMonth?: components["schemas"]["MonthStatus"][];
-            plantsOverMonths?: components["schemas"]["PlantSeries"][];
-            scoresByPlant?: components["schemas"]["PlantScore"][];
-        };
-        ManagementFiltersView: {
-            forms: components["schemas"]["FormOption"][];
-            plants: components["schemas"]["PlantOption"][];
-        };
-        ManagementPlantBoard: {
-            applied: components["schemas"]["ManagementAppliedView"];
-            atLeast: boolean;
-            currentMonth?: string;
-            /** Format: int32 */
-            dueDays?: number;
-            filters: components["schemas"]["ManagementFiltersView"];
-            /** Format: date-time */
-            generatedAt: string;
-            grid?: components["schemas"]["ManagementBoardGridRow"][];
-            kpis?: components["schemas"]["ManagementBoardKpis"];
-            /** Format: int32 */
-            limit?: number;
-            month: string;
-            monthChoices: string[];
-            months: string[];
-            pending?: components["schemas"]["ManagementBoardPending"][];
-            plans?: components["schemas"]["ManagementBoardPlan"][];
-            plants?: components["schemas"]["ManagementBoardPlant"][];
-            problems: string[];
-            today: string;
-            totals?: components["schemas"]["ManagementBoardTotals"];
-        };
-        ManagementSummaryRequest: {
-            /** Format: uuid */
-            form?: string;
-            month?: string;
-            plant?: string;
-            /** Format: int32 */
-            span?: number;
-        };
-        ManagementSummaryView: {
-            applied: components["schemas"]["ManagementAppliedView"];
-            charts: components["schemas"]["ManagementChartsView"];
-            filters: components["schemas"]["ManagementFiltersView"];
-            /** Format: date-time */
-            generatedAt: string;
-            legend: components["schemas"]["LegendView"];
-            month: string;
-            monthChoices: string[];
-            months: string[];
-            previousMonth: string;
-            problems: string[];
-            tiles: components["schemas"]["ManagementTilesView"];
-        };
-        ManagementTile: {
-            atLeast: boolean;
-            /** Format: double */
-            extra?: number;
-            /** Format: double */
-            previous?: number;
-            /** Format: double */
-            value?: number;
-            /** Format: double */
-            whole?: number;
-        };
-        ManagementTilesView: {
-            actionPlansOpen?: components["schemas"]["ManagementTile"];
-            averageScore?: components["schemas"]["ManagementTile"];
-            plantsBelowLimit?: components["schemas"]["ManagementTile"];
-            plantsSubmitted?: components["schemas"]["ManagementTile"];
-            waitingForReview?: components["schemas"]["ManagementTile"];
-            waitingForTopManagement?: components["schemas"]["ManagementTile"];
         };
         MappingCatalogueView: {
             conflicts: components["schemas"]["MappingChoice"][];
@@ -10309,34 +10022,6 @@ export interface components {
             since: string;
             status: string;
             you?: boolean;
-        };
-        MonthAverage: {
-            /** Format: double */
-            average?: number;
-            month: string;
-            /** Format: int32 */
-            plants: number;
-        };
-        MonthCount: {
-            /** Format: int64 */
-            count: number;
-            month: string;
-        };
-        MonthScore: {
-            month: string;
-            /** Format: double */
-            score?: number;
-        };
-        MonthStatus: {
-            /** Format: int64 */
-            approved: number;
-            /** Format: int64 */
-            draft: number;
-            month: string;
-            /** Format: int64 */
-            returned: number;
-            /** Format: int64 */
-            submitted: number;
         };
         MyApplicationView: {
             apiName: string;
@@ -10731,17 +10416,6 @@ export interface components {
             occurredAt: string;
             type: string;
         };
-        PeriodView: {
-            /** Format: date-time */
-            from: string;
-            key: string;
-            /** Format: date-time */
-            previousFrom: string;
-            /** Format: date-time */
-            previousTo: string;
-            /** Format: date-time */
-            to: string;
-        };
         PermissionEntry: {
             actions: string[];
             key: string;
@@ -10771,25 +10445,9 @@ export interface components {
             /** Format: int32 */
             trialDays?: number;
         };
-        PlantOption: {
-            code: string;
-            label: string;
-        };
         PlantPick: {
             plant: string;
             reviewers: components["schemas"]["PlantReviewerPick"][];
-        };
-        PlantPlans: {
-            /** Format: int64 */
-            approved: number;
-            label: string;
-            /** Format: int64 */
-            open: number;
-            /** Format: int64 */
-            owed: number;
-            plant: string;
-            /** Format: int64 */
-            sent: number;
         };
         PlantPublicationState: {
             available: boolean;
@@ -10815,25 +10473,6 @@ export interface components {
             id: string;
             kind: string;
             name?: string;
-        };
-        PlantScore: {
-            band?: string;
-            bandWord?: string;
-            belowCurrentLimit: boolean;
-            /** Format: int32 */
-            forms: number;
-            label: string;
-            needsActionPlan: boolean;
-            plant: string;
-            /** Format: int32 */
-            rank?: number;
-            /** Format: double */
-            score?: number;
-        };
-        PlantSeries: {
-            label: string;
-            plant: string;
-            points: components["schemas"]["MonthScore"][];
         };
         PlatformOrganizationDetail: {
             displayName: string;
@@ -11307,12 +10946,26 @@ export interface components {
             /** Format: int32 */
             maxTiles?: number;
         };
+        ReportDashboardHomeRequest: {
+            dashboardId?: string;
+            /** Format: int64 */
+            version?: number;
+        };
+        ReportDashboardHomeView: {
+            canChoose?: boolean;
+            chosen?: boolean;
+            dashboardId?: string;
+            /** Format: int64 */
+            version?: number;
+        };
         ReportDashboardListView: {
             editable?: boolean;
+            home?: boolean;
             id?: string;
             mine?: boolean;
             name?: string;
             scope?: string;
+            shipped?: boolean;
             /** Format: int32 */
             tiles?: number;
             /** Format: date-time */
@@ -11329,6 +10982,7 @@ export interface components {
             mine?: boolean;
             name?: string;
             scope?: string;
+            shipped?: boolean;
             tiles?: components["schemas"]["ReportDashboardTileView"][];
             /** Format: date-time */
             updatedAt?: string;
@@ -11404,6 +11058,7 @@ export interface components {
             measures?: components["schemas"]["ReportDefinitionMeasure"][];
             objectQuestion?: components["schemas"]["ReportDefinitionObjectQuestion"];
             sort?: components["schemas"]["ReportSort"][];
+            systemQuestion?: components["schemas"]["ReportDefinitionSystemQuestion"];
         };
         ReportDefinitionCalculated: {
             formula?: string;
@@ -11415,8 +11070,10 @@ export interface components {
             colours?: {
                 [key: string]: number;
             };
+            compare?: string;
             /** Format: int32 */
             decimals?: number;
+            extra?: string;
             kind?: string;
             lines?: string[];
             split?: string;
@@ -11424,6 +11081,7 @@ export interface components {
             target?: string;
             title?: string;
             value?: string;
+            whole?: string;
             xTitle?: string;
             yTitle?: string;
         };
@@ -11476,6 +11134,9 @@ export interface components {
             narrowed?: components["schemas"]["ReportNarrowed"];
             result?: components["schemas"]["ReportResultView"];
         };
+        ReportDefinitionSystemQuestion: {
+            table?: string;
+        };
         ReportDefinitionView: {
             definition?: components["schemas"]["ReportDefinitionBody"];
             id?: string;
@@ -11484,6 +11145,7 @@ export interface components {
             name?: string;
             problems?: components["schemas"]["ReportDefinitionProblem"][];
             scope?: string;
+            shipped?: boolean;
             status?: string;
             templateId?: string;
             /** Format: date-time */
@@ -11533,6 +11195,10 @@ export interface components {
             notApplied?: string[];
         };
         ReportNarrowing: {
+            choices?: {
+                [key: string]: string[];
+            };
+            forms?: string[];
             fromMonth?: string;
             plants?: string[];
             toMonth?: string;
@@ -12109,6 +11775,11 @@ export interface components {
             continues?: components["schemas"]["SheetLabelId"];
             /** @description The text a person reads; free to change. The limit of this installation is lower (platform.sheets.limits.max-label-chars). */
             display: string;
+            /**
+             * @description Use in header (R4): the field of the fill-in's header that this label's value is copied to at every approval. Only a cell label may state one, a header field has one label in a template, and score is the only one. Absent means the label fills no header field.
+             * @enum {string}
+             */
+            header?: "score";
             id: components["schemas"]["SheetLabelId"];
             /**
              * @description A cell is one value, a series a row or a column of values over a period or a dimension, a list a column the filler adds rows to.
@@ -12378,21 +12049,6 @@ export interface components {
             };
             operation: string;
         };
-        StatusCount: {
-            /** Format: int64 */
-            count: number;
-            key: string;
-            label: string;
-        };
-        StepDays: {
-            /** Format: double */
-            averageDays: number;
-            name: string;
-            /** Format: int32 */
-            position: number;
-            /** Format: int64 */
-            samples: number;
-        };
         SubmitApprovalRequest: {
             comment?: string;
             process?: string;
@@ -12419,21 +12075,6 @@ export interface components {
             location: string;
             locationLabel: string;
         };
-        SummaryRequest: {
-            department?: string;
-            location?: string;
-            period?: string;
-        };
-        SummaryView: {
-            applied: components["schemas"]["AppliedView"];
-            charts: components["schemas"]["ChartsView"];
-            filters: components["schemas"]["FiltersView"];
-            /** Format: date-time */
-            generatedAt: string;
-            period: components["schemas"]["PeriodView"];
-            problems: string[];
-            tiles: components["schemas"]["TilesView"];
-        };
         SupportAccessRequestBody: {
             /** Format: int32 */
             minutes: number;
@@ -12459,6 +12100,16 @@ export interface components {
         SwitchTarget: {
             host: string;
             token: string;
+        };
+        SystemReportDatasetView: {
+            label?: string;
+            name?: string;
+            tables?: components["schemas"]["SystemReportTableView"][];
+        };
+        SystemReportTableView: {
+            columns?: components["schemas"]["DatasetColumnView"][];
+            label?: string;
+            name?: string;
         };
         /** @description A component inside a tab: anything but another set of tabs. TAB shows a tab of the organization (Sprint 18): its label is optional and replaces the label of the tab, the same as a TAB entry of an application's navigation. */
         TabComponent: {
@@ -12509,13 +12160,6 @@ export interface components {
             grain: string;
             locked: boolean;
             reason?: string;
-        };
-        TemplateCount: {
-            /** Format: int64 */
-            count: number;
-            name: string;
-            /** Format: uuid */
-            templateId: string;
         };
         TemplateLifecycle: {
             /** Format: int32 */
@@ -12617,27 +12261,6 @@ export interface components {
             values?: {
                 [key: string]: string;
             };
-        };
-        Tile: {
-            atLeast: boolean;
-            byDepartment: boolean;
-            byLocation: boolean;
-            /** Format: double */
-            extra?: number;
-            /** Format: double */
-            previous?: number;
-            /** Format: double */
-            value?: number;
-        };
-        TilesView: {
-            activeTemplates?: components["schemas"]["Tile"];
-            averageApprovalDays?: components["schemas"]["Tile"];
-            fillsSubmitted?: components["schemas"]["Tile"];
-            fillsWaiting?: components["schemas"]["Tile"];
-            openChangeRequests?: components["schemas"]["Tile"];
-            rejectedShare?: components["schemas"]["Tile"];
-            templatesPublished?: components["schemas"]["Tile"];
-            waitingApproval?: components["schemas"]["Tile"];
         };
         UnpublishedPlace: {
             location: string;
@@ -16977,78 +16600,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApiResponseListLicencePoolView"];
-                };
-            };
-            /** @description Error. The code says what went wrong; the message is safe to show. */
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiErrorResponse"];
-                };
-            };
-        };
-    };
-    managementHomePlantBoard: {
-        parameters: {
-            query: {
-                /** @description The application whose records are counted (its API name). It chooses among the sets of records only: NOT_FOUND, in the same words, for an application that does not exist, that the organization does not have or that has no such page. */
-                application: string;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: {
-            content: {
-                "application/json": components["schemas"]["ManagementSummaryRequest"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponseManagementPlantBoard"];
-                };
-            };
-            /** @description Error. The code says what went wrong; the message is safe to show. */
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiErrorResponse"];
-                };
-            };
-        };
-    };
-    managementHomeSummary: {
-        parameters: {
-            query: {
-                /** @description The application whose records are counted (its API name). It chooses among the sets of records only: NOT_FOUND, in the same words, for an application that does not exist, that the organization does not have or that has no such page. */
-                application: string;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: {
-            content: {
-                "application/json": components["schemas"]["ManagementSummaryRequest"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponseManagementSummaryView"];
                 };
             };
             /** @description Error. The code says what went wrong; the message is safe to show. */
@@ -24180,42 +23731,6 @@ export interface operations {
             };
         };
     };
-    qualityHomeSummary: {
-        parameters: {
-            query: {
-                /** @description The application whose records are counted (its API name). It chooses among the sets of records only: NOT_FOUND, in the same words, for an application that does not exist or that the organization does not have. */
-                application: string;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: {
-            content: {
-                "application/json": components["schemas"]["SummaryRequest"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponseSummaryView"];
-                };
-            };
-            /** @description Error. The code says what went wrong; the message is safe to show. */
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiErrorResponse"];
-                };
-            };
-        };
-    };
     reportApprovalDataset: {
         parameters: {
             query: {
@@ -24406,6 +23921,74 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApiResponseReportDashboardFiltersView"];
+                };
+            };
+            /** @description Error. The code says what went wrong; the message is safe to show. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
+    reportDashboardHome: {
+        parameters: {
+            query: {
+                /** @description The application whose dashboards are meant (its API name). It chooses among the sets of records only and proves nothing: NOT_FOUND, in the same words, for an application that does not exist or that the organization does not have. */
+                application: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseReportDashboardHomeView"];
+                };
+            };
+            /** @description Error. The code says what went wrong; the message is safe to show. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
+    chooseReportDashboardHome: {
+        parameters: {
+            query: {
+                /** @description The application whose dashboards are meant (its API name). It chooses among the sets of records only and proves nothing: NOT_FOUND, in the same words, for an application that does not exist or that the organization does not have. */
+                application: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["ReportDashboardHomeRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseReportDashboardHomeView"];
                 };
             };
             /** @description Error. The code says what went wrong; the message is safe to show. */
@@ -24865,6 +24448,40 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApiResponseObjectReportResultView"];
+                };
+            };
+            /** @description Error. The code says what went wrong; the message is safe to show. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
+    reportSystemDataset: {
+        parameters: {
+            query: {
+                /** @description The application whose records are meant (its API name). It chooses among the sets of records only and proves nothing: NOT_FOUND, in the same words, for an application that does not exist or that the organization does not have. */
+                application: string;
+            };
+            header?: never;
+            path: {
+                dataset: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseSystemReportDatasetView"];
                 };
             };
             /** @description Error. The code says what went wrong; the message is safe to show. */

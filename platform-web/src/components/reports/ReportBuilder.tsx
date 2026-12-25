@@ -35,12 +35,13 @@ import {
   previewPage,
   readReport,
   removeReport,
+  systemDataset,
   templateDataset,
   templatesOf,
 } from "@/lib/reports/reportApi";
 import type { ApiFailure } from "@/lib/api/errors";
 import type { Outcome } from "@/lib/records/call";
-import type { ReportChartKinds, ReportDatasetEntry, ReportDefinitionView } from "@/lib/reports/types";
+import type { ReportChartKinds, ReportDatasetEntry, ReportDefinitionView, SystemDataset } from "@/lib/reports/types";
 import { useCollected } from "@/lib/reports/useCollected";
 import { ChartProperties } from "./ChartProperties";
 import { ChosenFields } from "./ChosenFields";
@@ -85,7 +86,24 @@ async function loadInfo(application: string, ref: DatasetRef): Promise<Outcome<D
 function datasetOf(view: ReportDefinitionView): DatasetRef {
   const kind = view.definition?.dataset?.kind ?? "TEMPLATE";
   const object = view.definition?.dataset?.object ?? "";
-  return kind === "OBJECT" ? { kind, object } : kind === "APPROVAL" ? { kind, object } : { kind: "TEMPLATE", templateId: view.templateId ?? "" };
+  if (kind === "OBJECT" || kind === "APPROVAL" || kind === "SYSTEM") {
+    return { kind, object };
+  }
+  return { kind: "TEMPLATE", templateId: view.templateId ?? "" };
+}
+
+/** The words a person reads for a column of a system table: the description's own, else the name. */
+function systemTitles(dataset: SystemDataset | undefined, table: string | undefined): Record<string, string> {
+  const columns = dataset?.tables?.find((one) => one.name === table)?.columns ?? [];
+  return Object.fromEntries(columns.map((column) => [column.name ?? "", column.label ?? column.name ?? ""]));
+}
+
+/** The columns of a table of a system dataset as the builder names them. */
+function systemColumns(dataset: SystemDataset | undefined, table: string | undefined) {
+  return (dataset?.tables?.find((one) => one.name === table)?.columns ?? []).map((column) => ({
+    name: column.name ?? "",
+    dimension: column.role === "DIMENSION",
+  }));
 }
 
 /** The problems of a refusal as lines a person reads: where, then the server's words. */
@@ -118,6 +136,7 @@ export function ReportBuilder({
   const [state, setState] = useState<BuilderState>(() => emptyState());
   const [snapshot, setSnapshot] = useState(() => JSON.stringify(emptyState()));
   const [info, setInfo] = useState<DatasetInfo | undefined>();
+  const [system, setSystem] = useState<SystemDataset | undefined>();
   const [problems, setProblems] = useState<string[]>([]);
   const [notice, setNotice] = useState<string | undefined>();
   const [busy, setBusy] = useState(false);
@@ -127,7 +146,7 @@ export function ReportBuilder({
   const [propertiesOpen, setPropertiesOpen] = useState(true);
   // The report on screen: an address that names it does not open it again (that would drop what was chosen since).
   const openedId = useRef<string | undefined>(undefined);
-  const [basis, setBasis] = useState<"TEMPLATE" | "OBJECT" | "APPROVAL">("OBJECT");
+  const [basis, setBasis] = useState<Basis>("OBJECT");
 
   // What the person can build on: the registry of datasets and the templates they may see.
   useEffect(() => {
@@ -160,13 +179,26 @@ export function ReportBuilder({
   const start = useCallback(
     async (view: ReportDefinitionView) => {
       const ref = datasetOf(view);
-      const loaded = await loadInfo(application, ref);
-      if (!loaded.ok) {
-        setProblems(refusalLines(loaded.failure));
-        return;
+      let next: BuilderState;
+      if (ref.kind === "SYSTEM") {
+        const loadedSystem = await systemDataset(application, ref.object);
+        if (!loadedSystem.ok) {
+          setProblems(refusalLines(loadedSystem.failure));
+          return;
+        }
+        setSystem(loadedSystem.data.data);
+        setInfo(undefined);
+        next = fromView(view, [], systemColumns(loadedSystem.data.data, view.definition?.systemQuestion?.table));
+      } else {
+        const loaded = await loadInfo(application, ref);
+        if (!loaded.ok) {
+          setProblems(refusalLines(loaded.failure));
+          return;
+        }
+        setSystem(undefined);
+        setInfo(loaded.data);
+        next = fromView(view, loaded.data.kind === "OBJECT" ? (loaded.data.description.fields ?? []) : []);
       }
-      setInfo(loaded.data);
-      const next = fromView(view, loaded.data.kind === "OBJECT" ? (loaded.data.description.fields ?? []) : []);
       setState(next);
       setSnapshot(JSON.stringify(next));
       setBasis(ref.kind);
@@ -201,11 +233,28 @@ export function ReportBuilder({
   }, [application, reportId]);
 
   async function chooseDataset(ref: DatasetRef) {
+    if (ref.kind === "SYSTEM") {
+      const loadedSystem = await systemDataset(application, ref.object);
+      if (!loadedSystem.ok) {
+        setProblems(refusalLines(loadedSystem.failure));
+        return;
+      }
+      setSystem(loadedSystem.data.data);
+      setInfo(undefined);
+      setState({ ...emptyState(ref) });
+      setSnapshot(JSON.stringify(emptyState(ref)));
+      setProblems([]);
+      setNotice(undefined);
+      openedId.current = undefined;
+      onOpened?.(undefined);
+      return;
+    }
     const loaded = await loadInfo(application, ref);
     if (!loaded.ok) {
       setProblems(refusalLines(loaded.failure));
       return;
     }
+    setSystem(undefined);
     setInfo(loaded.data);
     setState({ ...emptyState(ref) });
     setSnapshot(JSON.stringify(emptyState(ref)));
@@ -225,13 +274,17 @@ export function ReportBuilder({
 
   const body = useMemo(() => (shown.dataset && kindList.length > 0 ? toBody(shown, kindList) : undefined), [shown, kindList]);
   const templateId = state.dataset?.kind === "TEMPLATE" ? state.dataset.templateId : undefined;
-  const ready = Boolean(body) && state.measures.length > 0 && Boolean(info);
+  const systemMode = state.dataset?.kind === "SYSTEM";
+  const ready = Boolean(body) && (systemMode ? Boolean(state.system?.table) && Boolean(system) : state.measures.length > 0 && Boolean(info));
   const asked = useCollected(
     ready && body ? () => collectPages((cursor) => previewPage(application, body, templateId, cursor)) : null,
     ready ? JSON.stringify({ body, templateId }) : "",
     delay,
   );
-  const titles = useMemo(() => titlesOf(state, info), [state, info]);
+  const titles = useMemo(
+    () => (systemMode ? systemTitles(system, state.system?.table) : titlesOf(state, info)),
+    [state, info, system, systemMode],
+  );
   const chart = useMemo(() => (kindList.length > 0 ? chartOf(shown, kindList) : undefined), [shown, kindList]);
   const dirty = JSON.stringify(state) !== snapshot;
 
@@ -278,6 +331,15 @@ export function ReportBuilder({
     }
   }
 
+  function chooseTable(table: string) {
+    setState((before) => ({
+      ...before,
+      system: { table, columns: systemColumns(system, table) },
+      order: null,
+      chart: { ...before.chart, axis: "", colours: {} },
+    }));
+  }
+
   async function save() {
     if (!body || !state.dataset) {
       return;
@@ -296,7 +358,11 @@ export function ReportBuilder({
       return;
     }
     const saved = outcome.data.data;
-    const next = fromView(saved, info?.kind === "OBJECT" ? (info.description.fields ?? []) : []);
+    const next = fromView(
+      saved,
+      info?.kind === "OBJECT" ? (info.description.fields ?? []) : [],
+      systemColumns(system, saved.definition?.systemQuestion?.table),
+    );
     setState(next);
     setSnapshot(JSON.stringify(next));
     setNotice("Saved.");
@@ -313,6 +379,7 @@ export function ReportBuilder({
       setState(emptyState());
       setSnapshot(JSON.stringify(emptyState()));
       setInfo(undefined);
+      setSystem(undefined);
       openedId.current = undefined;
       onOpened?.(undefined);
     }
@@ -324,6 +391,7 @@ export function ReportBuilder({
     setState(blank);
     setSnapshot(JSON.stringify(blank));
     setInfo(undefined);
+    setSystem(undefined);
     setProblems([]);
     setNotice(undefined);
     openedId.current = undefined;
@@ -342,7 +410,7 @@ export function ReportBuilder({
       busy={busy}
       saveLabel={state.id ? "Save changes" : "Save report"}
       onSave={() => void save()}
-      canSave={canBuild && Boolean(state.dataset)}
+      canSave={canBuild && Boolean(state.dataset) && (!systemMode || Boolean(state.system?.table))}
       testId="report-builder"
       actions={
         <>
@@ -421,7 +489,9 @@ export function ReportBuilder({
                 current={state.dataset}
                 onChoose={(ref) => void chooseDataset(ref)}
               />
-              {info ? (
+              {systemMode && system ? (
+                <SystemTables dataset={system} chosen={state.system?.table} onChoose={chooseTable} />
+              ) : info ? (
                 <Palette
                   label="Fields of the dataset"
                   categories={fieldCategories}
@@ -435,7 +505,7 @@ export function ReportBuilder({
           ) : null}
         </section>
         <section className="report-pane report-pane-chart" aria-label="Chart">
-          {info ? (
+          {info || (systemMode && system) ? (
             <>
               <div className="report-saveas">
                 <label className="field">
@@ -452,16 +522,18 @@ export function ReportBuilder({
                   </select>
                 </label>
               </div>
-              <ChosenFields
-                state={state}
-                info={info}
-                titles={titles}
-                canScale={info.kind === "TEMPLATE"}
-                onChange={setState}
-                onDropField={(zone, key) => addField(zone, key)}
-              />
-              {state.measures.length === 0 ? (
-                <p className="hint">Add at least one measure to see the chart.</p>
+              {info ? (
+                <ChosenFields
+                  state={state}
+                  info={info}
+                  titles={titles}
+                  canScale={info.kind === "TEMPLATE"}
+                  onChange={setState}
+                  onDropField={(zone, key) => addField(zone, key)}
+                />
+              ) : null}
+              {!ready ? (
+                <p className="hint">{systemMode ? "Choose a table to see the chart." : "Add at least one measure to see the chart."}</p>
               ) : (
                 <>
                   <ReportChart
@@ -490,11 +562,11 @@ export function ReportBuilder({
           <button type="button" className="link-button" aria-expanded={propertiesOpen} onClick={() => setPropertiesOpen((open) => !open)}>
             {propertiesOpen ? "Hide properties" : "Properties"}
           </button>
-          {propertiesOpen && info && kinds ? (
+          {propertiesOpen && (info || systemMode) && kinds ? (
             <>
               <ChartProperties state={shown} kinds={kinds} titles={titles} onChange={setState} />
-              <ConditionsEditor state={state} info={info} onChange={setState} />
-              {info.kind !== "APPROVAL" && chosenOrder.length > 0 ? (
+              {info ? <ConditionsEditor state={state} info={info} onChange={setState} /> : null}
+              {info && info.kind !== "APPROVAL" && chosenOrder.length > 0 ? (
                 <label className="field">
                   Order by
                   <select
@@ -530,7 +602,40 @@ export function ReportBuilder({
   );
 }
 
-/** What the report stands on: the values a template's labels keep, the records of an object, or its approval requests. */
+type Basis = "TEMPLATE" | "OBJECT" | "APPROVAL" | "SYSTEM";
+
+/** The tables of a system dataset: the platform works each one out of what the person may read. A table is chosen, not built. */
+function SystemTables({
+  dataset,
+  chosen,
+  onChoose,
+}: {
+  dataset: SystemDataset;
+  chosen: string | undefined;
+  onChoose: (table: string) => void;
+}) {
+  return (
+    <section className="stack" aria-label="Tables of the dataset">
+      <p className="hint">These tables are worked out from what you may read. Choose one to draw.</p>
+      <ul className="report-items" data-testid="system-tables">
+        {(dataset.tables ?? []).map((table) => (
+          <li key={table.name} className="report-item">
+            <button
+              type="button"
+              className="link-button"
+              aria-pressed={chosen === table.name}
+              onClick={() => onChoose(table.name ?? "")}
+            >
+              {table.label ?? table.name}
+            </button>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+/** What the report stands on: the values a template's labels keep, the records of an object, its approval requests, or a system table. */
 function DatasetPicker({
   sources,
   basis,
@@ -539,14 +644,15 @@ function DatasetPicker({
   onChoose,
 }: {
   sources: Sources | undefined;
-  basis: "TEMPLATE" | "OBJECT" | "APPROVAL";
-  onBasis: (basis: "TEMPLATE" | "OBJECT" | "APPROVAL") => void;
+  basis: Basis;
+  onBasis: (basis: Basis) => void;
   current: DatasetRef | null;
   onChoose: (ref: DatasetRef) => void;
 }) {
   const objects = (sources?.entries ?? []).filter((entry) => entry.kind === "OBJECT");
   const hasTemplates = (sources?.entries ?? []).some((entry) => entry.kind === "TEMPLATE");
   const hasApprovals = (sources?.entries ?? []).some((entry) => entry.kind === "APPROVAL");
+  const systems = (sources?.entries ?? []).filter((entry) => entry.kind === "SYSTEM");
   const value = current ? (current.kind === "TEMPLATE" ? current.templateId : current.object) : "";
   return (
     <div className="stack report-dataset">
@@ -556,10 +662,11 @@ function DatasetPicker({
           {hasTemplates ? <option value="TEMPLATE">The values the labels of a template keep</option> : null}
           <option value="OBJECT">The records of an object</option>
           {hasApprovals ? <option value="APPROVAL">The approval requests of an object</option> : null}
+          {systems.length > 0 ? <option value="SYSTEM">A table the platform works out</option> : null}
         </select>
       </label>
       <label className="field">
-        {basis === "TEMPLATE" ? "Template" : "Object"}
+        {basis === "TEMPLATE" ? "Template" : basis === "SYSTEM" ? "Tables of" : "Object"}
         <select
           value={current?.kind === basis ? value : ""}
           onChange={(event) => {
@@ -577,7 +684,7 @@ function DatasetPicker({
                   {[template.number, template.name].filter(Boolean).join(" ") || template.id}
                 </option>
               ))
-            : objects.map((entry) => (
+            : (basis === "SYSTEM" ? systems : objects).map((entry) => (
                 <option key={entry.id} value={entry.id}>
                   {entry.label}
                 </option>

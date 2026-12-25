@@ -66,27 +66,22 @@ abstract class ReportDefinitionsSupport extends ReportsSupport {
 
     /** What the tile says for a month: the plant to whether its score is below the limit in force now. */
     protected static Map<String, Boolean> tileBelowLimit(TestBrowser browser, String month) {
-        Response answer = browser.postJson(HOME, "{\"month\":\"" + month + "\"}");
-        assertThat(answer.status()).as(answer.body()).isEqualTo(200);
+        TileTable table = tileTable(browser, "Plant comparison", "t6", months(month, month));
         Map<String, Boolean> flags = new TreeMap<>();
-        try {
-            List<Map<String, Object>> plants = JsonPath.read(answer.body(), "$.data.charts.scoresByPlant");
-            for (Map<String, Object> plant : plants) {
-                if (plant.get("score") != null) {
-                    flags.put((String) plant.get("plant"), (Boolean) plant.get("belowCurrentLimit"));
-                }
+        for (int row = 0; row < table.rows().size(); row++) {
+            if (table.cell(row, "SCORE") != null) {
+                flags.put(plantCode(table.cell(row, "PLANT_LABEL")),
+                        new BigDecimal(table.cell(row, "BELOW_LIMIT")).signum() != 0);
             }
-        } catch (com.jayway.jsonpath.PathNotFoundException left) {
-            return flags;
         }
         return flags;
     }
 
     /** The limit of the score that the tile states, in percent points. */
-    protected static BigDecimal tileLimit(TestBrowser browser, String month) {
-        Response answer = browser.postJson(HOME, "{\"month\":\"" + month + "\"}");
+    protected static BigDecimal tileLimit(TestBrowser administrator) {
+        Response answer = administrator.get("/api/v1/application-settings");
         assertThat(answer.status()).as(answer.body()).isEqualTo(200);
-        return new BigDecimal(JsonPath.read(answer.body(), "$.data.legend.limit").toString());
+        return new BigDecimal(JsonPath.<Object>read(answer.body(), "$.data.applications[0].settings[0].value").toString());
     }
 
     protected static String request(String name, String scope, String choices, Long version) {

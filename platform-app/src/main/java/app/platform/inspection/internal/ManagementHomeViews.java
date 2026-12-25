@@ -39,28 +39,6 @@ public final class ManagementHomeViews {
     }
 
     /**
-     * The answer.
-     *
-     * @param generatedAt when it was worked out
-     * @param month the month the tiles and the month charts are about ({@code yyyy-MM}, UTC)
-     * @param previousMonth the month before it, which the tiles compare with
-     * @param months the months of the comparing charts, oldest first, ending with {@code month}
-     * @param monthChoices the months a person may choose, newest first
-     * @param filters what the filter bar offers
-     * @param applied the filters that were applied, after checking them against what the caller may see
-     * @param legend the limit and the words of the bands in force
-     * @param tiles the numbers on top
-     * @param charts the graphs and lists below
-     * @param problems the sections that could not be worked out, by name; empty when all were
-     */
-    public record ManagementSummaryView(@NotNull Instant generatedAt, @NotNull String month,
-            @NotNull String previousMonth,
-            @NotNull List<String> months, @NotNull List<String> monthChoices, @NotNull ManagementFiltersView filters,
-            @NotNull ManagementAppliedView applied, @NotNull LegendView legend, @NotNull ManagementTilesView tiles,
-            @NotNull ManagementChartsView charts, @NotNull List<String> problems) {
-    }
-
-    /**
      * The filter bar's choices.
      *
      * @param plants the plants the caller may see, sorted by label
@@ -94,45 +72,6 @@ public final class ManagementHomeViews {
      * @param form the document, or null
      */
     public record ManagementAppliedView(String plant, UUID form) {
-    }
-
-    /**
-     * The numbers the bands and the Action plan rule are made of, in force now.
-     *
-     * @param limit a fill-in below it needs an Action plan; null where the application declares none
-     * @param excellentAbove a score above it is Excellent; null where the application declares none
-     * @param goodAbove a score above it, up to the Excellent line, is Good; anything else is Poor; null likewise
-     */
-    public record LegendView(Integer limit, Integer excellentAbove, Integer goodAbove) {
-    }
-
-    /**
-     * One number on top. "No value" is {@code null}, which a screen reads as "nothing to show", not as zero.
-     *
-     * @param value the number
-     * @param previous the same number for the month before, or null where none applies
-     * @param whole the whole the number is part of (the plants a month is asked of), or null
-     * @param extra a second number the tile names, or null
-     * @param atLeast true when more records exist than one request was allowed to read, so the number is "at least"
-     */
-    public record ManagementTile(Double value, Double previous, Double whole, Double extra, @NotNull Boolean atLeast) {
-    }
-
-    /**
-     * The numbers on top. A tile that is null is not drawn.
-     *
-     * @param plantsSubmitted plants that sent a fill-in for the month; whole is the plants the caller may see
-     * @param averageScore the average of the plants' scores of the month
-     * @param plantsBelowLimit plants with a fill-in of the month that needs an Action plan; extra is how many of
-     *        those fill-ins have none yet
-     * @param waitingForReview fill-ins that wait for their reviewer's decision (every sent fill-in with a pending
-     *        request)
-     * @param waitingForTopManagement always null since the review is one step (kept so the contract only grows)
-     * @param actionPlansOpen Action plans that are not yet approved, in every month
-     */
-    public record ManagementTilesView(ManagementTile plantsSubmitted, ManagementTile averageScore,
-            ManagementTile plantsBelowLimit, ManagementTile waitingForReview,
-            ManagementTile waitingForTopManagement, ManagementTile actionPlansOpen) {
     }
 
     /**

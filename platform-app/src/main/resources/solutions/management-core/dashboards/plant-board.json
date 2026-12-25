@@ -1,0 +1,198 @@
+{
+  "application": "management-core",
+  "key": "plant-board",
+  "name": "Plant board",
+  "home": true,
+  "filters": [
+    {
+      "dimension": "PERIOD"
+    },
+    {
+      "dimension": "PLANT"
+    },
+    {
+      "dimension": "FORM"
+    }
+  ],
+  "reports": [
+    {
+      "key": "action-plan-totals",
+      "name": "Action plan totals",
+      "definition": {
+        "formatVersion": 1,
+        "dataset": {
+          "kind": "SYSTEM",
+          "object": "MANAGEMENT"
+        },
+        "systemQuestion": {
+          "table": "BOARD_TOTALS"
+        }
+      }
+    },
+    {
+      "key": "board-figures",
+      "name": "Figures of the board",
+      "definition": {
+        "formatVersion": 1,
+        "dataset": {
+          "kind": "SYSTEM",
+          "object": "MANAGEMENT"
+        },
+        "systemQuestion": {
+          "table": "BOARD_KPIS"
+        }
+      }
+    },
+    {
+      "key": "plant-tiles",
+      "name": "Plants",
+      "definition": {
+        "formatVersion": 1,
+        "dataset": {
+          "kind": "SYSTEM",
+          "object": "MANAGEMENT"
+        },
+        "systemQuestion": {
+          "table": "BOARD_PLANTS"
+        }
+      }
+    },
+    {
+      "key": "score-by-month",
+      "name": "Score by month",
+      "definition": {
+        "formatVersion": 1,
+        "dataset": {
+          "kind": "SYSTEM",
+          "object": "MANAGEMENT"
+        },
+        "systemQuestion": {
+          "table": "BOARD_SCORES"
+        },
+        "chart": {
+          "kind": "LINE",
+          "title": "Score of each plant by month",
+          "axis": "MONTH",
+          "split": "PLANT_LABEL",
+          "lines": [
+            "SCORE"
+          ],
+          "decimals": 2
+        }
+      }
+    },
+    {
+      "key": "tracker",
+      "name": "Tracker",
+      "definition": {
+        "formatVersion": 1,
+        "dataset": {
+          "kind": "SYSTEM",
+          "object": "MANAGEMENT"
+        },
+        "systemQuestion": {
+          "table": "BOARD_GRID"
+        }
+      }
+    },
+    {
+      "key": "action-plans",
+      "name": "Action plans",
+      "definition": {
+        "formatVersion": 1,
+        "dataset": {
+          "kind": "SYSTEM",
+          "object": "MANAGEMENT"
+        },
+        "systemQuestion": {
+          "table": "BOARD_PLANS"
+        }
+      }
+    },
+    {
+      "key": "waiting",
+      "name": "Waiting for a decision",
+      "definition": {
+        "formatVersion": 1,
+        "dataset": {
+          "kind": "SYSTEM",
+          "object": "MANAGEMENT"
+        },
+        "systemQuestion": {
+          "table": "BOARD_PENDING"
+        }
+      }
+    }
+  ],
+  "tiles": [
+    {
+      "key": "t1",
+      "kind": "REPORT",
+      "report": "action-plan-totals",
+      "title": "Action plans: sent, submitted, overdue",
+      "x": 0,
+      "y": 0,
+      "w": 4,
+      "h": 2
+    },
+    {
+      "key": "t2",
+      "kind": "REPORT",
+      "report": "board-figures",
+      "title": "Figures of the board",
+      "x": 4,
+      "y": 0,
+      "w": 8,
+      "h": 2
+    },
+    {
+      "key": "t3",
+      "kind": "REPORT",
+      "report": "plant-tiles",
+      "title": "Plants",
+      "x": 0,
+      "y": 2,
+      "w": 12,
+      "h": 4
+    },
+    {
+      "key": "t4",
+      "kind": "REPORT",
+      "report": "score-by-month",
+      "x": 0,
+      "y": 6,
+      "w": 6,
+      "h": 4
+    },
+    {
+      "key": "t5",
+      "kind": "REPORT",
+      "report": "tracker",
+      "title": "Action plan tracker",
+      "x": 6,
+      "y": 6,
+      "w": 6,
+      "h": 4
+    },
+    {
+      "key": "t6",
+      "kind": "REPORT",
+      "report": "action-plans",
+      "title": "Action plans",
+      "x": 0,
+      "y": 10,
+      "w": 12,
+      "h": 4
+    },
+    {
+      "key": "t7",
+      "kind": "REPORT",
+      "report": "waiting",
+      "title": "Waiting for a decision",
+      "x": 0,
+      "y": 14,
+      "w": 12,
+      "h": 4
+    }
+  ]
+}

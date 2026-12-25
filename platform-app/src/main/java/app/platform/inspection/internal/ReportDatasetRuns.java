@@ -40,8 +40,13 @@ class ReportDatasetRuns {
 
     private final ReportObjects objects;
     private final ReportApprovals approvals;
+    private final ManagementDataset management;
+    private final QualityDataset quality;
 
-    ReportDatasetRuns(ReportObjects objects, ReportApprovals approvals) {
+    ReportDatasetRuns(ReportObjects objects, ReportApprovals approvals, ManagementDataset management,
+            QualityDataset quality) {
+        this.management = management;
+        this.quality = quality;
         this.objects = objects;
         this.approvals = approvals;
     }
@@ -52,6 +57,14 @@ class ReportDatasetRuns {
      */
     ReportResultView run(RecordSet set, ReportDefinitionBody body, ReportDefinitionRun run) {
         return answer(set, body, run == null ? null : run.pageSize(), run == null ? null : run.cursor());
+    }
+
+    /** Whether the application of the set has the system dataset (R4, ADR-0318); a dataset not named is none. */
+    boolean applies(RecordSet set, String dataset) {
+        if (ManagementDataset.NAME.equals(dataset)) {
+            return management.appliesTo(set);
+        }
+        return QualityDataset.NAME.equals(dataset) && quality.appliesTo(set);
     }
 
     /** What a run gave and what the filters of a dashboard did to it (R3, ADR-0316). */
@@ -66,6 +79,15 @@ class ReportDatasetRuns {
      */
     Narrowed runNarrowed(RecordSet set, ReportDefinitionBody body, ReportDefinitionRun run) {
         ReportNarrowing narrowing = run == null ? null : run.narrowing();
+        if ("SYSTEM".equals(body.dataset().kind())) {
+            // A system dataset takes the plants, the months and the documents itself and judges them against what the
+            // person may see; the answer says which filters it used (all that were asked).
+            ReportResultView view = QualityDataset.NAME.equals(body.dataset().object())
+                    ? quality.run(set, body.systemQuestion().table(), narrowing)
+                    : management.run(set, body.systemQuestion().table(), narrowing);
+            return new Narrowed(view, DashboardFilters.asked(narrowing) ? DashboardFilters.allApplied(narrowing)
+                    : ReportNarrowed.NONE);
+        }
         if (!DashboardFilters.asked(narrowing)) {
             return new Narrowed(run(set, body, run), ReportNarrowed.NONE);
         }
@@ -81,12 +103,12 @@ class ReportDatasetRuns {
                     .forEach(field -> usable.add(field.name()));
         }
         DashboardFilters.ForObject combined = DashboardFilters.forObject(question.filter(), narrowing,
-                usable.contains(Fills.PLANT), usable.contains(Fills.PERIOD));
+                usable.contains(Fills.PLANT), usable.contains(Fills.PERIOD), usable.contains(Fills.TEMPLATE_ID));
         ReportDefinitionObjectQuestion narrowed = new ReportDefinitionObjectQuestion(combined.filter(),
                 question.keys(), question.totals(), question.order());
         ReportDefinitionBody asked = new ReportDefinitionBody(body.formatVersion(), body.dimensions(),
                 body.measures(), body.calculated(), body.conditions(), body.sort(), body.dataset(), narrowed,
-                body.approvalQuestion(), body.chart());
+                body.approvalQuestion(), body.chart(), body.systemQuestion());
         return new Narrowed(run(set, asked, run), combined.narrowed());
     }
 
@@ -96,6 +118,12 @@ class ReportDatasetRuns {
      * not read is {@code NOT_FOUND}, as everywhere.
      */
     List<Refusal> check(RecordSet set, ReportDefinitionBody body) {
+        if ("SYSTEM".equals(body.dataset().kind())) {
+            // The table was checked by the shape stages; here only whether the application has such a dataset. What
+            // a person sees of it is judged at every run by the dataset itself, never at save.
+            return applies(set, body.dataset().object()) ? List.of() : List.of(new Refusal("dataset_unavailable",
+                    "definition.dataset", "This application has no such dataset."));
+        }
         try {
             answer(set, body, 1, null);
             return List.of();

@@ -1,7 +1,7 @@
 "use client";
 
 import { incompleteRanges, type FilterValues } from "@/lib/dashboards/filterModel";
-import { CHOICE_FILTER, RANGE_FILTER, type DashboardFilterView } from "@/lib/dashboards/shape";
+import { CHOICE_FILTER, PICK_FILTER, RANGE_FILTER, type DashboardFilterView } from "@/lib/dashboards/shape";
 
 /**
  * The filters of a dashboard (R3, ADR-0316), drawn from what the server describes: a choice of values it offers, a first
@@ -53,6 +53,28 @@ export function DashboardFilterBar({
                   {option.label}
                 </label>
               ))}
+            </fieldset>
+          );
+        }
+        if (view.kind === PICK_FILTER) {
+          const chosen = values.choices[key]?.[0] ?? "";
+          return (
+            <fieldset key={key} className="dashboard-filter">
+              <legend>{view.label}</legend>
+              <select
+                aria-label={view.label}
+                value={chosen}
+                onChange={(event) =>
+                  onChange({ ...values, choices: { ...values.choices, [key]: event.target.value ? [event.target.value] : [] } })
+                }
+              >
+                <option value="">Default</option>
+                {(view.options ?? []).map((option) => (
+                  <option key={option.code} value={option.code}>
+                    {option.label}
+                  </option>
+                ))}
+              </select>
             </fieldset>
           );
         }

@@ -7268,6 +7268,10 @@ a.pb-cell:focus-visible {
   line-height: 1;
 }
 
+.report-tile-detail {
+  color: var(--color-text-muted);
+}
+
 .report-tip {
   min-width: var(--report-tip-min);
   display: flex;
@@ -7303,7 +7307,8 @@ a.pb-cell:focus-visible {
 .dashboard-grid {
   display: grid;
   grid-template-columns: repeat(12, minmax(0, 1fr));
-  grid-auto-rows: var(--dashboard-row);
+  /* A row is at least the fixed height and grows to fit its tallest tile, so a number tile is never cut short. */
+  grid-auto-rows: minmax(var(--dashboard-row), auto);
   gap: var(--space-3);
 }
 
@@ -7313,6 +7318,13 @@ a.pb-cell:focus-visible {
   min-width: 0;
   overflow: auto;
   border-radius: var(--radius-md);
+  display: flex;
+  flex-direction: column;
+}
+
+/* The tile fills its cell, so a short chart in a tall cell shows no empty gap under its card. */
+.dashboard-cell > :first-child {
+  flex: 1 1 auto;
 }
 
 .dashboard-cell-selected {
@@ -7347,6 +7359,11 @@ a.pb-cell:focus-visible {
   border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
   padding: var(--space-2) var(--space-3);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: var(--space-4);
+  row-gap: var(--space-1-5);
 }
 
 .dashboard-bar {

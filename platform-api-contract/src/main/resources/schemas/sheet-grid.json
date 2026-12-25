@@ -171,6 +171,11 @@
         "continues": {
           "$ref": "#/components/schemas/SheetLabelId",
           "description": "The identifier of a label of an earlier Revision that this one continues, so that a chart over months stays one line when a label was deleted and made again."
+        },
+        "header": {
+          "type": "string",
+          "enum": ["score"],
+          "description": "Use in header (R4): the field of the fill-in's header that this label's value is copied to at every approval. Only a cell label may state one, a header field has one label in a template, and score is the only one. Absent means the label fills no header field."
         }
       }
     },

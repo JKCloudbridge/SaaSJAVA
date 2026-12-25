@@ -111,12 +111,24 @@ record SheetLabels(List<Label> labels, List<LabelSet> sets) {
      *        column when it runs along a column, over the same points; null for none and for the other kinds
      * @param continues the identifier of a label of an earlier Revision that this one continues, so that a chart over
      *        months stays one line across a replacement; null for none
+     * @param header the field of the fill-in's header this label's value is copied to at every approval (R4: "use in
+     *        header"); {@link #HEADER_SCORE} is the only one; null for none. Only a cell label may have one, and one
+     *        header field has one label in a template
      */
     record Label(String id, String name, String display, Kind kind, String sheet, String row, String column,
-            List<String> points, Axis axis, String targetLine, String continues) {
+            List<String> points, Axis axis, String targetLine, String continues, String header) {
+
+        /** The header field of the score (the only header field a label may fill). */
+        static final String HEADER_SCORE = "score";
 
         Label {
             points = points == null ? null : List.copyOf(points);
+        }
+
+        /** A label that fills no header field: the shape of every label before R4. */
+        Label(String id, String name, String display, Kind kind, String sheet, String row, String column,
+                List<String> points, Axis axis, String targetLine, String continues) {
+            this(id, name, display, kind, sheet, row, column, points, axis, targetLine, continues, null);
         }
 
         /** Whether a series runs along a row (its points are columns). */

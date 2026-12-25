@@ -6,18 +6,21 @@ import { fakeApi, json } from "@/test/fakeApi";
 import { HomePage } from "./HomePage";
 
 vi.mock("next/navigation", async () => (await import("@/test/navigation")).navigationMock);
-let named = "inspection";
-vi.mock("./application", () => ({ useApplication: () => named, useApplicationLabel: () => "Home" }));
+vi.mock("./application", () => ({ useApplication: () => "inspection", useApplicationLabel: () => "Home" }));
+vi.mock("@/components/apps/ApplicationOverview", () => ({
+  ApplicationOverview: ({ applicationApiName }: { applicationApiName: string }) => (
+    <p data-testid="application-overview">{applicationApiName}</p>
+  ),
+}));
 
-function application(apiName: string, options: Record<string, string>) {
-  return { apiName, label: apiName, items: [], objectRoles: {}, options };
-}
+let home: { dashboardId: string | null } = { dashboardId: null };
 
 beforeEach(() => {
+  home = { dashboardId: null };
   fakeApi({
-    "POST /api/v1/management-home/summary": () => json({ error: { code: "NOT_FOUND", message: "none", requestId: "r" } }, 404),
-    "POST /api/v1/management-home/plant-board": () => json({ error: { code: "NOT_FOUND", message: "none", requestId: "r" } }, 404),
-    "POST /api/v1/quality-home/summary": () => json({ error: { code: "NOT_FOUND", message: "none", requestId: "r" } }, 404),
+    "GET /api/v1/reports/dashboards/home": () => json({ data: { ...home, chosen: home.dashboardId !== null, canChoose: false } }),
+    "GET /api/v1/reports/dashboards/d-1": () => json({ data: { id: "d-1", name: "Chosen", scope: "SHARED", tiles: [], filters: [], version: 0 } }),
+    "GET /api/v1/reports/dashboards/filters": () => json({ data: { filters: [] } }),
     "GET /api/v1/approvals/inbox/summary": () => json({ data: { openTasks: 0, available: false } }),
   });
 });
@@ -28,38 +31,23 @@ afterEach(() => {
 });
 
 describe("the Home page of an application of the kind", () => {
-  it("draws the dashboard that compares the plants for an application whose file asks for it", async () => {
-    rememberApplications([application("management-core", { dashboard: "management" })]);
-    named = "management-core";
-    setUrl("/apps/management-core/s-home");
+  it("draws the dashboard that is its Home", async () => {
+    setUrl("/apps/inspection/s-home");
+    home = { dashboardId: "d-1" };
 
     render(<HomePage />);
 
-    // Option 1, the plant board, is the layout a person gets until they choose the other one (ADR-0266).
-    expect(await screen.findByTestId("management-board")).toBeInTheDocument();
-    expect(screen.queryByTestId("quality-home")).toBeNull();
+    expect(await screen.findByTestId("home-dashboard")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Home", level: 1, hidden: true })).toBeInTheDocument();
+    expect(screen.queryByTestId("application-overview")).toBeNull();
   });
 
-  it("keeps the dashboard it always had for every other application", async () => {
-    rememberApplications([application("inspection", {}), application("document-management", { routedByNumber: "true" })]);
-    for (const address of ["/apps/inspection/s-home", "/apps/document-management/s-home"]) {
-      named = address.split("/")[2] ?? "inspection";
-      setUrl(address);
-      const { unmount } = render(<HomePage />);
-      expect(await screen.findByTestId("quality-home")).toBeInTheDocument();
-      expect(screen.queryByTestId("management-board")).toBeNull();
-      expect(screen.queryByTestId("management-home")).toBeNull();
-      unmount();
-    }
-  });
-
-  it("keeps it too when the application is not in the list yet", async () => {
-    rememberApplications([]);
-    named = "inspection";
+  it("draws the overview of the application's tabs when no dashboard is its Home", async () => {
     setUrl("/apps/inspection/s-home");
 
     render(<HomePage />);
 
-    expect(await screen.findByTestId("quality-home")).toBeInTheDocument();
+    expect(await screen.findByTestId("application-overview")).toHaveTextContent("inspection");
+    expect(screen.queryByTestId("home-dashboard")).toBeNull();
   });
 });

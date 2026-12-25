@@ -23,40 +23,6 @@ public final class ManagementBoardViews {
     }
 
     /**
-     * The answer.
-     *
-     * @param generatedAt when it was worked out
-     * @param month the month the page was asked about ({@code yyyy-MM}, UTC)
-     * @param today the day statuses were judged on ({@code yyyy-MM-dd}, UTC), from the platform's clock
-     * @param limit the score below which an Action plan is needed, or null where the application declares none
-     * @param dueDays the days a plant head has to send an Action plan, or null where the application declares none
-     * @param months the months of the chart, the tiles and the grid that have ended, oldest first, without leading
-     *        months in which nothing was recorded
-     * @param currentMonth the month in progress when it is part of the question (the last column of the grid), or
-     *        null
-     * @param monthChoices the months a person may choose, newest first
-     * @param filters what the filter bar offers
-     * @param applied the filters that were applied
-     * @param atLeast true when more records exist than one request may read, so numbers are "at least"
-     * @param plants one for each plant shown: the tile and the chart line
-     * @param grid one row for each plant shown, the cells of the tracker
-     * @param plans the Action plans owed and sent, for the detail table, most urgent first
-     * @param totals the three numbers on top of the tracker
-     * @param pending the fill-ins sent and waiting for their reviewer, longest waiting first
-     * @param kpis four numbers over the plants shown
-     * @param problems the sections that could not be worked out, by name
-     */
-    public record ManagementPlantBoard(@NotNull Instant generatedAt, @NotNull String month, @NotNull String today,
-            Integer limit, Integer dueDays, @NotNull List<String> months, String currentMonth,
-            @NotNull List<String> monthChoices,
-            @NotNull ManagementFiltersView filters, @NotNull ManagementAppliedView applied,
-            @NotNull Boolean atLeast, List<ManagementBoardPlant> plants, List<ManagementBoardGridRow> grid,
-            List<ManagementBoardPlan> plans, ManagementBoardTotals totals, List<ManagementBoardPending> pending,
-            ManagementBoardKpis kpis,
-            @NotNull List<String> problems) {
-    }
-
-    /**
      * One plant's tile and chart line.
      *
      * @param plant the plant code

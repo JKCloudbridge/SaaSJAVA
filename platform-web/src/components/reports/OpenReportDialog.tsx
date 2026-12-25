@@ -9,6 +9,7 @@ const KIND_WORDS: Record<string, string> = {
   TEMPLATE: "Values of a template",
   OBJECT: "Records",
   APPROVAL: "Approval requests",
+  SYSTEM: "Platform tables",
 };
 
 /**

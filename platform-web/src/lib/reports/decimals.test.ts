@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isPlainNumber, markLabel, placing, roundText } from "./decimals";
+import { isPlainNumber, markLabel, placing, roundText, changeText } from "./decimals";
 
 describe("exact digits", () => {
   it("rounds half up on the text, away from zero, and never through a floating point number", () => {
@@ -33,5 +33,25 @@ describe("exact digits", () => {
     expect(placing("on time")).toBeNull();
     expect(isPlainNumber("-12.50")).toBe(true);
     expect(isPlainNumber("1e5")).toBe(false);
+  });
+});
+
+describe("how far a number tile's value is from the figure it is compared with", () => {
+  it("is worked out on the digits, with a sign, and never goes through a floating point number", () => {
+    expect(changeText("3", "2")).toBe("+1");
+    expect(changeText("2", "3")).toBe("-1");
+    expect(changeText("2", "2")).toBe("0");
+    expect(changeText("87.5", "85")).toBe("+2.5");
+    expect(changeText("85", "87.5")).toBe("-2.5");
+    expect(changeText("0.3", "0.1")).toBe("+0.2");
+    expect(changeText("100", "99.99")).toBe("+0.01");
+    expect(changeText("12345678901234567890.5", "12345678901234567890")).toBe("+0.5");
+  });
+
+  it("says nothing when either side is no value or not a number", () => {
+    expect(changeText(null, "2")).toBeNull();
+    expect(changeText("2", null)).toBeNull();
+    expect(changeText("on time", "2")).toBeNull();
+    expect(changeText("", "")).toBeNull();
   });
 });

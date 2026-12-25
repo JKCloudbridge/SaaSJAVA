@@ -130,9 +130,19 @@ final class ReportDefinitionStages {
                 problems.add(new Refusal("dataset_object", "definition.dataset.object",
                         "A template report names no object."));
             }
-            if (body.objectQuestion() != null || body.approvalQuestion() != null) {
+            if (body.objectQuestion() != null || body.approvalQuestion() != null || body.systemQuestion() != null) {
                 problems.add(new Refusal("dataset_question_extra", "definition.dataset",
                         "A template report has only the questions of a template."));
+            }
+        } else if ("SYSTEM".equals(kind)) {
+            String table = body.systemQuestion() == null ? null : body.systemQuestion().table();
+            if (!SystemDatasets.has(dataset.object(), table)) {
+                problems.add(new Refusal("dataset_kind", "definition.systemQuestion",
+                        "Name a table of a system dataset."));
+            }
+            if (body.objectQuestion() != null || body.approvalQuestion() != null || templateParts) {
+                problems.add(new Refusal("dataset_question_extra", "definition.dataset",
+                        "This kind of report has only its own question."));
             }
         } else if ("OBJECT".equals(kind) || "APPROVAL".equals(kind)) {
             boolean object = "OBJECT".equals(kind);
@@ -144,13 +154,14 @@ final class ReportDefinitionStages {
                 problems.add(new Refusal("dataset_question_missing", object ? "definition.objectQuestion"
                         : "definition.approvalQuestion", "Send the question of this kind of report."));
             }
-            if ((object ? body.approvalQuestion() : body.objectQuestion()) != null || templateParts) {
+            if ((object ? body.approvalQuestion() : body.objectQuestion()) != null || body.systemQuestion() != null
+                    || templateParts) {
                 problems.add(new Refusal("dataset_question_extra", "definition.dataset",
                         "This kind of report has only its own question."));
             }
         } else {
             problems.add(new Refusal("dataset_kind", "definition.dataset.kind",
-                    "Choose TEMPLATE, OBJECT or APPROVAL."));
+                    "Choose TEMPLATE, OBJECT, APPROVAL or SYSTEM."));
         }
         return problems;
     }
@@ -174,6 +185,12 @@ final class ReportDefinitionStages {
                 for (int index = 0; index < totals; index++) {
                     columns.add(new ReportChartStages.Column("t" + index, false));
                 }
+            }
+            case "SYSTEM" -> {
+                String table = body.systemQuestion() == null ? null : body.systemQuestion().table();
+                SystemDatasets.columns(body.dataset().object(), table).ifPresent(list -> list.forEach(
+                        column -> columns.add(new ReportChartStages.Column(column.name(),
+                                "DIMENSION".equals(column.role())))));
             }
             case "APPROVAL" -> {
                 ReportDefinitionApprovalQuestion question = body.approvalQuestion();

@@ -72,6 +72,14 @@ final class ReportChartStages {
         list(problems, "lines", chart.lines(), totalNames, drawn);
         named(problems, "target", chart.target(), totalNames);
         named(problems, "value", chart.value(), totalNames);
+        named(problems, "compare", chart.compare(), totalNames);
+        named(problems, "whole", chart.whole(), totalNames);
+        named(problems, "extra", chart.extra(), totalNames);
+        for (String more : new String[] {chart.compare(), chart.whole(), chart.extra()}) {
+            if (more != null) {
+                drawn.add(more);
+            }
+        }
         if (chart.target() != null) {
             drawn.add(chart.target());
         }
@@ -102,6 +110,9 @@ final class ReportChartStages {
         role(problems, kind, ReportChartKinds.LINES, "lines", !chart.lines().isEmpty(), true);
         role(problems, kind, ReportChartKinds.TARGET, "target", chart.target() != null, true);
         role(problems, kind, ReportChartKinds.VALUE, "value", chart.value() != null, true);
+        role(problems, kind, ReportChartKinds.COMPARE, "compare", chart.compare() != null, false);
+        role(problems, kind, ReportChartKinds.WHOLE, "whole", chart.whole() != null, false);
+        role(problems, kind, ReportChartKinds.EXTRA, "extra", chart.extra() != null, false);
     }
 
     private static void role(List<Refusal> problems, Kind kind, String role, String part, boolean present,

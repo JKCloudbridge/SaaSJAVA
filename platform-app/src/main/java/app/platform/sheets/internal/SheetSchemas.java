@@ -43,7 +43,7 @@ final class SheetSchemas {
             "size", "fill", "wrap", "verticalAlignment", "borders", "numberFormat", "top", "right", "bottom", "left",
             "paper", "orientation", "fitToWidth", "repeatHeaderRows", "class", "maxFiles", "score",
             "labels", "labelSets", "name", "display", "sheet", "row", "column", "points", "axis", "months", "names",
-            "target", "continues",
+            "target", "continues", "header",
             "members");
     private static final Pattern CELL = Pattern.compile("[A-Za-z0-9_-]{1,40}:[A-Za-z0-9_-]{1,40}");
 

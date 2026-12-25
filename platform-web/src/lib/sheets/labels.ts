@@ -29,7 +29,12 @@ export interface Label {
   axis?: LabelAxis;
   target?: { row?: string; column?: string };
   continues?: string;
+  /** Use in header (R4): the header field this label's value is copied to at every approval. Only a cell label. */
+  header?: HeaderField;
 }
+
+/** The header fields a label may fill. The server holds the rule; this is the one the screen draws. */
+export type HeaderField = "score";
 
 /** A group of labels, for example every KPI row of a sheet. */
 export interface LabelSet {
@@ -190,6 +195,34 @@ export function setContinues(doc: GridDoc, id: string, continues: string | null)
     delete next.continues;
     if (continues) next.continues = continues;
     return next;
+  });
+  return { ok: true, doc: withLabels(doc, labels, setsOf(doc)) };
+}
+
+/**
+ * Uses a cell label in the header (R4), or takes that back. A header field has one label in a template, so ticking
+ * another label moves the tick to it. Only a label of one cell can be used; the server judges the cell itself (it must hold
+ * a number) when the draft is saved.
+ */
+export function setHeader(doc: GridDoc, id: string, header: HeaderField | null): OpResult {
+  const label = labelsOf(doc).find((one) => one.id === id);
+  if (!label) return { ok: false, error: "That label does not exist." };
+  if (header && label.kind !== "cell") {
+    return { ok: false, error: "Only a label of one cell can be used in the header." };
+  }
+  const labels = labelsOf(doc).map((one) => {
+    if (one.id === id) {
+      const next = { ...one };
+      delete next.header;
+      if (header) next.header = header;
+      return next;
+    }
+    if (header && one.header === header) {
+      const next = { ...one };
+      delete next.header;
+      return next;
+    }
+    return one;
   });
   return { ok: true, doc: withLabels(doc, labels, setsOf(doc)) };
 }

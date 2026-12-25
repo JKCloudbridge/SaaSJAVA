@@ -80,6 +80,7 @@ class ReportDefinitions {
     static final String TEMPLATE = "TEMPLATE";
     static final String OBJECT = "OBJECT";
     static final String APPROVAL = "APPROVAL";
+    static final String SYSTEM = "SYSTEM";
 
     private static final String NO_DEFINITION = "This report definition does not exist.";
 
@@ -96,11 +97,13 @@ class ReportDefinitions {
     private final MeterRegistry meters;
     private final MeasureFormulas formulas;
     private final DashboardProperties dashboards;
+    private final ShippedDashboards shipped;
 
     ReportDefinitions(TemplateAccess access, ReportEngine engine, ReportDatasetRuns runs,
             ObjectDescriptions descriptions, ReportDefinitionStore store, ReportProperties properties,
             AuditRecorder audit, TenantContexts contexts, MeterRegistry meters, MeasureFormulas formulas,
-            DashboardProperties dashboards) {
+            DashboardProperties dashboards, ShippedDashboards shipped) {
+        this.shipped = shipped;
         this.dashboards = dashboards;
         this.formulas = formulas;
         this.access = access;
@@ -173,6 +176,8 @@ class ReportDefinitions {
                     objects = readableObjects();
                 }
                 reachable = objects.contains(row.datasetKey());
+            } else if (SYSTEM.equals(row.datasetKind())) {
+                reachable = runs.applies(set, row.datasetKey());
             } else {
                 reachable = true;
             }
@@ -216,6 +221,7 @@ class ReportDefinitions {
         Reached reached = reach(set, application, id);
         TemplateAccess.Caller caller = reached.caller();
         ReportDefinitionStore.Row current = reached.row();
+        refuseShipped(current);
         requireBuildRight(caller);
         String scope = body.scope() == null ? "" : body.scope();
         boolean mine = current.createdBy().equals(caller.userId());
@@ -245,6 +251,7 @@ class ReportDefinitions {
 
     void delete(RecordSet set, String application, UUID id, long version) {
         Reached reached = reach(set, application, id);
+        refuseShipped(reached.row());
         requireBuildRight(reached.caller());
         ReportDefinitionStore.Row current = reached.row();
         if (SHARED.equals(current.scope())) {
@@ -268,8 +275,7 @@ class ReportDefinitions {
     ReportDefinitionRunView run(RecordSet set, String application, UUID id, ReportDefinitionRun run) {
         Reached reached = reach(set, application, id);
         ReportDefinitionBody body = parse(reached.row());
-        List<Refusal> own = ReportDefinitionStages.shape(reached.row().name(), reached.row().scope(), body,
-                properties, formulas);
+        List<Refusal> own = ownShape(reached.row(), body);
         if (!own.isEmpty()) {
             throw ReportEngine.refusal(own);
         }
@@ -359,6 +365,12 @@ class ReportDefinitions {
      * one they can reach, and a personal definition is their own. Everything else is a definition that does not exist.
      */
     private Reached reach(RecordSet set, String application, UUID id) {
+        Optional<ShippedDashboards.ShippedReport> given = shipped.report(application, id);
+        if (given.isPresent()) {
+            // A shipped report belongs to the organization that has its solution, is read only, and is run for the
+            // person who looks like any report: nothing but the member is asked here, and the dataset judges the rest.
+            return new Reached(access.member(), shipped.row(given.get()));
+        }
         ReportDefinitionStore.Row row = store.find(id).filter(found -> found.application().equals(application))
                 .orElseThrow(() -> ApiException.notFound(NO_DEFINITION));
         TemplateAccess.Caller caller;
@@ -368,6 +380,9 @@ class ReportDefinitions {
             throw ApiException.notFound(NO_DEFINITION);
         }
         if (OBJECT.equals(row.datasetKind()) && !readableObjects().contains(row.datasetKey())) {
+            throw ApiException.notFound(NO_DEFINITION);
+        }
+        if (SYSTEM.equals(row.datasetKind()) && !runs.applies(set, row.datasetKey())) {
             throw ApiException.notFound(NO_DEFINITION);
         }
         if (PERSONAL.equals(row.scope()) && !row.createdBy().equals(caller.userId())) {
@@ -382,9 +397,9 @@ class ReportDefinitions {
      */
     private static Dataset datasetOf(UUID templateId, ReportDefinitionBody body) {
         String kind = body == null ? TEMPLATE : body.dataset().kind();
-        if (!TEMPLATE.equals(kind) && !OBJECT.equals(kind) && !APPROVAL.equals(kind)) {
+        if (!TEMPLATE.equals(kind) && !OBJECT.equals(kind) && !APPROVAL.equals(kind) && !SYSTEM.equals(kind)) {
             throw ReportEngine.refusal(List.of(new Refusal("dataset_kind", "definition.dataset.kind",
-                    "Choose TEMPLATE, OBJECT or APPROVAL.")));
+                    "Choose TEMPLATE, OBJECT, APPROVAL or SYSTEM.")));
         }
         if (TEMPLATE.equals(kind) && templateId == null) {
             throw ApiException.validation("templateId", "Name the template.");
@@ -455,7 +470,7 @@ class ReportDefinitions {
     private ReportDefinitionView view(RecordSet set, ReportDefinitionStore.Row row, UUID user, boolean ask) {
         ReportDefinitionBody body = parse(row);
         // Its own parts first, as at save: the first stage that finds problems answers alone.
-        List<Refusal> own = ReportDefinitionStages.shape(row.name(), row.scope(), body, properties, formulas);
+        List<Refusal> own = ownShape(row, body);
         List<String> missing = List.of();
         List<Refusal> found = own;
         if (own.isEmpty()) {
@@ -471,7 +486,20 @@ class ReportDefinitions {
                 .map(problem -> new ReportDefinitionProblem(problem.code(), problem.place(), problem.words())).toList();
         return new ReportDefinitionView(row.id().toString(), row.templateId() == null ? null
                 : row.templateId().toString(), row.name(), row.scope(), row.createdBy().equals(user), body,
-                problems.isEmpty() ? "OK" : "BROKEN", problems, missing, row.version(), row.updatedAt());
+                problems.isEmpty() ? "OK" : "BROKEN", problems, missing, row.version(), row.updatedAt(),
+                ShippedDashboards.shipped(row));
+    }
+
+    /** The shape stages of the row: one set for a shipped report and a saved one, a system table included. */
+    private List<Refusal> ownShape(ReportDefinitionStore.Row row, ReportDefinitionBody body) {
+        return ReportDefinitionStages.shape(row.name(), row.scope(), body, properties, formulas);
+    }
+
+    /** A shipped report is the solution's: nobody changes or removes it, whatever they may build. */
+    private static void refuseShipped(ReportDefinitionStore.Row row) {
+        if (ShippedDashboards.shipped(row)) {
+            throw new ApiException(ErrorCode.CONFLICT, "A shipped report cannot be changed or removed.");
+        }
     }
 
     private ReportDefinitionBody parse(ReportDefinitionStore.Row row) {

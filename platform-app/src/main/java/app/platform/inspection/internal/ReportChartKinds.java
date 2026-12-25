@@ -20,6 +20,10 @@ final class ReportChartKinds {
     static final String LINES = "LINES";
     static final String TARGET = "TARGET";
     static final String VALUE = "VALUE";
+    /** The earlier figure, the "of" figure and a second figure a number tile may carry (R4, ADR-0318). */
+    static final String COMPARE = "COMPARE";
+    static final String WHOLE = "WHOLE";
+    static final String EXTRA = "EXTRA";
 
     /** The most characters of a title or an axis text. */
     static final int MAX_TEXT_CHARS = 120;
@@ -51,7 +55,7 @@ final class ReportChartKinds {
             new Kind("BAR", "Bar", 1, 2, 1, MAX_MEASURES, List.of(AXIS, SPLIT, BARS)),
             new Kind("LINE", "Line", 1, 2, 1, MAX_MEASURES, List.of(AXIS, SPLIT, LINES)),
             new Kind("STACKED_BAR", "Stacked bar", 1, 2, 1, MAX_MEASURES, List.of(AXIS, SPLIT, BARS)),
-            new Kind("NUMBER_TILE", "Number tile", 0, 0, 1, 1, List.of(VALUE)),
+            new Kind("NUMBER_TILE", "Number tile", 0, 0, 1, 4, List.of(VALUE, COMPARE, WHOLE, EXTRA)),
             new Kind("TABLE", "Table", 0, 3, 0, MAX_MEASURES, List.of()));
 
     private ReportChartKinds() {

@@ -78,6 +78,7 @@ export function LabelsPanel({ editor, canEdit, earlier = [], units, startMonth =
                 <th>Points at</th>
                 <th>Kind</th>
                 {units ? <th>Unit</th> : null}
+                <th>In the header</th>
                 {canEdit ? <th>Continues</th> : null}
                 {canEdit ? <th>Actions</th> : null}
               </tr>
@@ -100,6 +101,23 @@ export function LabelsPanel({ editor, canEdit, earlier = [], units, startMonth =
                   <td>{placeWords(editor.doc, label)}</td>
                   <td>{KIND_WORDS[label.kind]}</td>
                   {units ? <td>{units[label.id] ?? "—"}</td> : null}
+                  <td>
+                    {canEdit && label.kind === "cell" ? (
+                      <label>
+                        <input
+                          type="checkbox"
+                          aria-label={`Use ${label.display} in the header as the score`}
+                          checked={label.header === "score"}
+                          onChange={(event) => say(editor.labelEditing.setHeader(label.id, event.target.checked ? "score" : null))}
+                        />{" "}
+                        Score
+                      </label>
+                    ) : label.header === "score" ? (
+                      "Score"
+                    ) : (
+                      "—"
+                    )}
+                  </td>
                   {canEdit ? (
                     <td>
                       <select

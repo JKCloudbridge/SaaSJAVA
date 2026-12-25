@@ -51,7 +51,8 @@ final class DashboardStages {
     private static final int MOST_HEADING = 120;
     private static final int MOST_NOTE = 400;
     private static final Pattern KEY = Pattern.compile("[a-z][a-z0-9]{0,9}");
-    private static final Set<String> DIMENSIONS = Set.of(DashboardFilters.PLANT, DashboardFilters.PERIOD);
+    private static final Set<String> DIMENSIONS = Set.of(DashboardFilters.PLANT, DashboardFilters.PERIOD,
+            DashboardFilters.FORM, DashboardFilters.WINDOW, DashboardFilters.LOCATION, DashboardFilters.DEPARTMENT);
 
     private DashboardStages() {
     }
@@ -203,9 +204,15 @@ final class DashboardStages {
                 problems.add(new Refusal("dash_filter_repeat", place + ".dimension", "Each filter is offered once."));
             }
             boolean plant = DashboardFilters.PLANT.equals(filter.dimension());
-            if (plant ? filter.fromMonth() != null || filter.toMonth() != null : !filter.plants().isEmpty()) {
-                problems.add(new Refusal("dash_filter_extra", place, plant ? "A plant filter starts with plants only."
-                        : "A period filter starts with months only."));
+            // A document filter and a single pick start with nothing chosen (the server fills a default when it is asked).
+            boolean form = DashboardFilters.FORM.equals(filter.dimension())
+                    || DashboardFilters.PICKS.contains(filter.dimension());
+            boolean months = filter.fromMonth() != null || filter.toMonth() != null;
+            if (form ? months || !filter.plants().isEmpty() : plant ? months : !filter.plants().isEmpty()) {
+                String words = form ? "A document filter and a single pick start with nothing chosen."
+                        : plant ? "A plant filter starts with plants only."
+                        : "A period filter starts with months only.";
+                problems.add(new Refusal("dash_filter_extra", place, words));
                 continue;
             }
             for (Refusal problem : DashboardFilters.check(new ReportNarrowing(filter.plants(), filter.fromMonth(),

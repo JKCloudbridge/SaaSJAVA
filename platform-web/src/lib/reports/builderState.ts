@@ -24,7 +24,8 @@ import type {
 export type DatasetRef =
   | { kind: "TEMPLATE"; templateId: string }
   | { kind: "OBJECT"; object: string }
-  | { kind: "APPROVAL"; object: string };
+  | { kind: "APPROVAL"; object: string }
+  | { kind: "SYSTEM"; object: string };
 
 /** A thing to group by: a dimension of a template, a field of an object (with how a day is cut), a key of the approvals. */
 export interface DimensionPick {
@@ -71,6 +72,12 @@ export interface OrderChoice {
   descending: boolean;
 }
 
+/** The table of a system dataset a report shows, with the columns its answer has (the dataset's own description). */
+export interface SystemChoice {
+  table: string;
+  columns: Column[];
+}
+
 export interface BuilderState {
   id?: string;
   version?: number;
@@ -88,6 +95,8 @@ export interface BuilderState {
   statuses: string[];
   order: OrderChoice | null;
   chart: ChartChoices;
+  /** The table of a system report: it has no fields to choose, only a table and a chart. */
+  system: SystemChoice | null;
 }
 
 export interface Column {
@@ -118,6 +127,7 @@ export function emptyState(dataset: DatasetRef | null = null): BuilderState {
     statuses: [],
     order: null,
     chart: { ...NO_CHART },
+    system: null,
   };
 }
 
@@ -126,6 +136,9 @@ export function emptyState(dataset: DatasetRef | null = null): BuilderState {
 /** The columns the answer will have, named as the server names them. */
 export function columnsOf(state: BuilderState): Column[] {
   const kind = state.dataset?.kind;
+  if (kind === "SYSTEM") {
+    return state.system?.columns ?? [];
+  }
   if (kind === "OBJECT") {
     return [
       ...state.dimensions.map((_, at) => ({ name: `k${at}`, dimension: true })),
@@ -267,6 +280,14 @@ function valuesOf(row: ConditionRow): unknown[] | null {
 export function toBody(state: BuilderState, kinds: readonly ReportChartKind[]): ReportDefinitionBody {
   const chart = chartOf(state, kinds);
   const dataset = state.dataset;
+  if (dataset?.kind === "SYSTEM") {
+    return {
+      formatVersion: 1,
+      dataset: { kind: "SYSTEM", object: dataset.object },
+      systemQuestion: { table: state.system?.table },
+      chart,
+    };
+  }
   if (dataset?.kind === "OBJECT") {
     const order = state.order;
     return {
@@ -348,7 +369,11 @@ export function valueKindOf(field: ObjectField | undefined): ConditionRow["value
 }
 
 /** What is chosen, from a saved report. `fields` are the fields of an object report's dataset, when it is one. */
-export function fromView(view: ReportDefinitionView, fields: readonly ObjectField[] = []): BuilderState {
+export function fromView(
+  view: ReportDefinitionView,
+  fields: readonly ObjectField[] = [],
+  systemColumns: readonly Column[] = [],
+): BuilderState {
   const body = view.definition ?? {};
   const kind = (body.dataset?.kind ?? "TEMPLATE") as DatasetKind;
   const state = emptyState(
@@ -358,7 +383,9 @@ export function fromView(view: ReportDefinitionView, fields: readonly ObjectFiel
   state.version = view.version;
   state.name = view.name ?? "";
   state.scope = view.scope === "SHARED" ? "SHARED" : "PERSONAL";
-  if (kind === "OBJECT") {
+  if (kind === "SYSTEM") {
+    state.system = { table: body.systemQuestion?.table ?? "", columns: [...systemColumns] };
+  } else if (kind === "OBJECT") {
     const question = body.objectQuestion;
     state.dimensions = (question?.keys ?? []).map((key) => ({ field: key.field ?? "", grain: key.grain }));
     state.measures = (question?.totals ?? []).map((total) => ({ ref: total.field ?? "", aggregate: total.aggregate }));
