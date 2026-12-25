@@ -28,14 +28,17 @@ import org.springframework.stereotype.Service;
 /**
  * The system dataset behind the Quality Management System dashboard (R4, ADR-0318): the numbers and graphs that page
  * always showed, handed out as small tables that a shipped report draws one at a time. It is the page's own code,
- * {@link QualityHome}, that works them out (for a table, only the half of the page it is made of), so a table can differ
+ * {@link QualityHome}, that works them out (for a table, only the half of the page it is made of), so a table can
+ * differ
  * from the page in nothing: the same records the record store lists for the person who asks, the same history of
- * versions, the same department tables, the same "at least" when a bound was reached. This class adds no rule of who may
+ * versions, the same department tables, the same "at least" when a bound was reached. This class adds no rule of who
+ * may
  * see a record and no arithmetic; it only names the columns and lays the numbers out.
  *
  * <p>A table the person cannot read has no rows (never a zero). A number the page marks "no value" is a row whose cells
  * are empty. The period, the location and the department come from the dashboard's single picks
- * ({@link DashboardFilters#WINDOW}, {@link DashboardFilters#LOCATION}, {@link DashboardFilters#DEPARTMENT}); none chosen
+ * ({@link DashboardFilters#WINDOW}, {@link DashboardFilters#LOCATION}, {@link DashboardFilters#DEPARTMENT}); none
+ * chosen
  * is the page's own default (the last 30 days, every place).
  *
  * <p>Nothing a table holds, and nothing a filter chose, is written to a log or a metric.
@@ -73,7 +76,9 @@ class QualityDataset {
     /** The columns of a tile: the number, the same number a period before, and the second figure the tile names. */
     private static final List<DatasetColumnView> TILE = List.of(total("VALUE"), total("PREVIOUS"), total("EXTRA"));
 
-    /** The columns of every table, named once: a shipped report's chart names these and the answer has exactly these. */
+    /**
+     * The columns of every table, named once: a shipped report's chart names these and the answer has exactly these.
+     */
     private static final Map<String, List<DatasetColumnView>> COLUMNS = Map.ofEntries(
             Map.entry(ACTIVE_TEMPLATES, TILE), Map.entry(WAITING_APPROVAL, TILE),
             Map.entry(OPEN_CHANGE_REQUESTS, TILE), Map.entry(FILLS_SUBMITTED, TILE), Map.entry(FILLS_WAITING, TILE),

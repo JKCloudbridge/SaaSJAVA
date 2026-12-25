@@ -71,7 +71,8 @@ final class LabelChecks {
     // ---- "use in header" (R4) ----
 
     /**
-     * The labels that fill a field of the header. Today the only field is the score, so the rules are those of the score:
+     * The labels that fill a field of the header. Today the only field is the score, so the rules are those of the
+     * score:
      * a cell label (one value), the only one that does, on a cell that can hold a number (a formula, or a column of
      * numbers), and not together with the older marker, so that a template says its score in one way only.
      */

@@ -13,7 +13,8 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * The tables of the plant board (R4, ADR-0318), as the shipped dashboard asks for them: the tile of each plant, the score
+ * The tables of the plant board (R4, ADR-0318), as the shipped dashboard asks for them: the tile of each plant, the
+ * score
  * of each plant by month, the tracker grid, the Action plans with their status, the three totals over them, the
  * fill-ins and plans that wait for a decision and the four figures of the board. Pure: it only lays out what
  * {@link PlantBoardNumbers} worked out, which has not changed, so every status (Awaiting, Submitted, Late, Overdue) is

@@ -23,7 +23,8 @@ import org.springframework.transaction.annotation.Transactional;
  * every tile is judged and run for them, exactly as when they open it from the list of dashboards.
  *
  * <p>Choosing needs the ability to manage application settings: it changes what everyone sees first. Only a shipped
- * dashboard of the application or a <em>shared</em> one may be chosen (a personal one would be a blank page for everyone
+ * dashboard of the application or a <em>shared</em> one may be chosen (a personal one would be a blank page for
+ * everyone
  * else); a choice that later stops being valid is ignored, not an error. Everything not found answers alike, whatever
  * the cause. The audit has the application and the dashboard's identifier, never a name.
  */

@@ -62,8 +62,10 @@ public final class ReportDefinitionViews {
      *
      * @param kind {@code TEMPLATE} (the values the labels of one template keep: the template is named beside the
      *        definition, not in it), {@code OBJECT} (the records of one object), {@code APPROVAL} (the approval
-     *        requests of one object) or {@code SYSTEM} (a table a system dataset of the platform works out, R4: a shipped
-     *        report and a report a person builds may stand on one); missing means {@code TEMPLATE}, as every definition made before R2
+     *        requests of one object) or {@code SYSTEM} (a table a system dataset of the platform works out, R4: a
+     *        shipped
+     *        report and a report a person builds may stand on one); missing means {@code TEMPLATE}, as every definition
+     *        made before R2
      * @param object the API name of the object of an {@code OBJECT} or {@code APPROVAL} definition, the name of the
      *        system dataset of a {@code SYSTEM} one; none for a template
      */
@@ -136,7 +138,8 @@ public final class ReportDefinitionViews {
 
     /**
      * The question of a {@code SYSTEM} definition (R4, ADR-0318): which table of a system dataset the report shows. A
-     * system dataset is code of the platform that works its numbers out from the records the person may read, so a report
+     * system dataset is code of the platform that works its numbers out from the records the person may read, so a
+     * report
      * on one adds no rule of who may see a record: a solution's shipped report and a report a person builds both ask
      * it for the person who runs them.
      *

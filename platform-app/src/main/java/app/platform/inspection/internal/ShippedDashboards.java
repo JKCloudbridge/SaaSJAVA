@@ -41,7 +41,9 @@ import tools.jackson.databind.json.JsonMapper;
  * the start with the name of the file and never a typed text.
  */
 @Service
-class ShippedDashboards {
+// final: the constructor judges every shipped file and refuses to start on a bad one; a class that cannot be
+// subclassed closes the finalizer-attack path SpotBugs warns about for a throwing constructor (CT_CONSTRUCTOR_THROW).
+final class ShippedDashboards {
 
     /** The person a shipped report or dashboard names as its maker: nobody, so nobody is its owner. */
     static final UUID MAKER = new UUID(0L, 0L);

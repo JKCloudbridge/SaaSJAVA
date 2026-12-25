@@ -13,7 +13,8 @@ import org.springframework.test.context.TestPropertySource;
 
 /**
  * Which dashboard is the Home page of an application (R4 follow-up, ADR-0318), through the real API against a real
- * PostgreSQL. With no choice (and no shipped file flagging itself as Home) there is no Home dashboard and the page keeps
+ * PostgreSQL. With no choice (and no shipped file flagging itself as Home) there is no Home dashboard and the page
+ * keeps
  * what it always drew. An administrator can choose a shipped dashboard or a shared one, everyone then reads the same
  * choice, and only a person who manages application settings may change it. A personal dashboard, a dashboard that does
  * not exist and one of another application cannot be chosen (the same answer for all); a choice that stops being valid
@@ -48,7 +49,9 @@ class ApplicationHomeIT extends ReportDashboardsSupport {
                 .get(0);
     }
 
-    /** The shipped file that says it is the Home (the plant board), which an application shows until a choice is made. */
+    /**
+     * The shipped file that says it is the Home (the plant board), which an application shows until a choice is made.
+     */
     private static String defaultHome(TestBrowser browser) {
         return shippedId(browser, "Plant board");
     }

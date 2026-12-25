@@ -19,7 +19,10 @@ abstract class PlantWorldSupport extends PlantsSupport {
     protected static final String CURRENT = YearMonth.now(ZoneOffset.UTC).toString();
     protected static final String PREVIOUS = YearMonth.now(ZoneOffset.UTC).minusMonths(1).toString();
 
-    /** What a table of a shipped dashboard answers: its column names and its rows (none for a person who is offered none). */
+    /**
+     * What a table of a shipped dashboard answers: its column names and its rows (none for a person who is offered
+     * none).
+     */
     protected record TileTable(List<String> columns, List<List<String>> rows) {
 
         int at(String column) {
@@ -52,7 +55,8 @@ abstract class PlantWorldSupport extends PlantsSupport {
         }
         Response opened = browser.get("/api/v1/reports/dashboards/" + dashboards.get(0) + "?application=" + CORE);
         assertThat(opened.status()).as(opened.body()).isEqualTo(200);
-        List<String> reports = JsonPath.read(opened.body(), "$.data.tiles[?(@.tile.key == '" + tile + "')].tile.reportId");
+        List<String> reports = JsonPath.read(opened.body(),
+                "$.data.tiles[?(@.tile.key == '" + tile + "')].tile.reportId");
         if (reports.isEmpty()) {
             return new TileTable(List.of(), List.of());
         }

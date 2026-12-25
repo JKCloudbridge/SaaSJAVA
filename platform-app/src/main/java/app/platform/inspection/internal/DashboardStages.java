@@ -204,7 +204,8 @@ final class DashboardStages {
                 problems.add(new Refusal("dash_filter_repeat", place + ".dimension", "Each filter is offered once."));
             }
             boolean plant = DashboardFilters.PLANT.equals(filter.dimension());
-            // A document filter and a single pick start with nothing chosen (the server fills a default when it is asked).
+            // A document filter and a single pick start with nothing chosen (the server fills a default when it is
+            // asked).
             boolean form = DashboardFilters.FORM.equals(filter.dimension())
                     || DashboardFilters.PICKS.contains(filter.dimension());
             boolean months = filter.fromMonth() != null || filter.toMonth() != null;

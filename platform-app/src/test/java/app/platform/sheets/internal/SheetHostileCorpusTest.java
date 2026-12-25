@@ -255,7 +255,8 @@ class SheetHostileCorpusTest {
     }
 
     /**
-     * A template that marks its score the old way (a formula cell with the marker) and also ticks a label for the header
+     * A template that marks its score the old way (a formula cell with the marker) and also ticks a label for the
+     * header
      * (R4): the template would say its score twice.
      */
     private static byte[] headerAndMarker() {

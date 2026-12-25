@@ -81,7 +81,8 @@ abstract class ReportDefinitionsSupport extends ReportsSupport {
     protected static BigDecimal tileLimit(TestBrowser administrator) {
         Response answer = administrator.get("/api/v1/application-settings");
         assertThat(answer.status()).as(answer.body()).isEqualTo(200);
-        return new BigDecimal(JsonPath.<Object>read(answer.body(), "$.data.applications[0].settings[0].value").toString());
+        Object value = JsonPath.<Object>read(answer.body(), "$.data.applications[0].settings[0].value");
+        return new BigDecimal(value.toString());
     }
 
     protected static String request(String name, String scope, String choices, Long version) {

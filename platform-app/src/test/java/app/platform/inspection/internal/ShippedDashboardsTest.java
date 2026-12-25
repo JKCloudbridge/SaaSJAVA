@@ -239,7 +239,8 @@ class ShippedDashboardsTest {
         assertThat(ReportDefinitionStages.shape(report.name(), "PERSONAL", report.definition(), LIMITS, FORMULAS))
                 .as("and one a person builds").isEmpty();
         assertThat(ReportDefinitionStages.shape(report.name(), "PERSONAL", asTable(report, "NOT_A_TABLE"), LIMITS,
-                FORMULAS)).extracting(ReportStages.Refusal::code).as("a table that is not one").contains("dataset_kind");
+                FORMULAS))
+                .extracting(ReportStages.Refusal::code).as("a table that is not one").contains("dataset_kind");
     }
 
     private static ReportDefinitionViews.ReportDefinitionBody asTable(ShippedDashboards.ShippedReport report,

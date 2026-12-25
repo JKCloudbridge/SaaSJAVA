@@ -431,7 +431,8 @@ class ManagementDataset {
         String now0 = current.toString();
         List<String> ended = request.months.stream().filter(month -> month.compareTo(now0) < 0).toList();
         List<String> months = new ArrayList<>(PlantBoardNumbers.trimmed(ended, fills));
-        if (request.months.contains(now0) && fills.stream().anyMatch(row -> row.scored() && now0.equals(row.period()))) {
+        if (request.months.contains(now0)
+                && fills.stream().anyMatch(row -> row.scored() && now0.equals(row.period()))) {
             months.add(now0);
         }
         String currentMonth = request.months.contains(now0) ? now0 : null;

@@ -1,9 +1,6 @@
 package app.platform.inspection.internal;
 
-import app.platform.inspection.internal.ManagementHomeViews.ManagementAppliedView;
-import app.platform.inspection.internal.ManagementHomeViews.ManagementFiltersView;
 import jakarta.validation.constraints.NotNull;
-import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
