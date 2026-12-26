@@ -95,6 +95,7 @@ class DashboardStagesTest {
         List<String> plants = new ArrayList<>();
         String from = null;
         String to = null;
+        Integer width = null;
         for (int index = 1; index < parts.length; index++) {
             String[] pair = parts[index].split("=", 2);
             switch (pair[0]) {
@@ -107,10 +108,11 @@ class DashboardStagesTest {
                 }
                 case "from" -> from = pair[1];
                 case "to" -> to = pair[1];
+                case "width" -> width = Integer.valueOf(pair[1]);
                 default -> throw new IllegalArgumentException(pair[0]);
             }
         }
-        return new ReportDashboardFilter(parts[0], plants, from, to);
+        return new ReportDashboardFilter(parts[0], plants, from, to, width);
     }
 
     private static Built build(String spec) {

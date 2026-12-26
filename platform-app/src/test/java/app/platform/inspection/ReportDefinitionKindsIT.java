@@ -337,7 +337,7 @@ class ReportDefinitionKindsIT extends ReportDefinitionsSupport {
 
         assertThat(kinds.status()).as(kinds.body()).isEqualTo(200);
         assertThat(JsonPath.<List<String>>read(kinds.body(), "$.data.kinds[*].key")).containsExactly(
-                "ACTUAL_VS_TARGET", "BAR", "LINE", "STACKED_BAR", "NUMBER_TILE", "TABLE");
+                "ACTUAL_VS_TARGET", "BAR", "LINE", "BAR_OR_LINE", "STACKED_BAR", "HEAT_MAP", "NUMBER_TILE", "TABLE");
         assertThat(JsonPath.<Integer>read(kinds.body(), "$.data.seriesColours")).isEqualTo(6);
     }
 

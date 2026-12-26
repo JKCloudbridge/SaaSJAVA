@@ -79,6 +79,7 @@ export function Dashboard({
   const filters = useMemo(() => offered?.filters ?? [], [offered]);
   const chosen = useMemo(() => values ?? (state ? startingValues(state.filters, filters) : NO_FILTERS), [values, state, filters]);
   const shown = useMemo(() => (state?.filters ?? []).map((filter) => filter.dimension ?? ""), [state]);
+  const widths = useMemo(() => Object.fromEntries((state?.filters ?? []).map((filter) => [filter.dimension ?? "", filter.width])), [state]);
 
   if (failure.length > 0) {
     return (
@@ -101,6 +102,7 @@ export function Dashboard({
       <DashboardFilterBar
         offered={filters}
         shown={shown}
+        widths={widths}
         values={chosen}
         onChange={(next) => {
           setValues(next);

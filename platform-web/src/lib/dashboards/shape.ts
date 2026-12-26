@@ -31,6 +31,10 @@ export const PICK_FILTER = "PICK";
 /** The unavailable state of a tile the person may mend but not read. */
 export const UNAVAILABLE_STATE = "UNAVAILABLE";
 
+/** The columns of the page a filter may take, and the width it has when none was chosen. */
+export const FILTER_COLUMNS = 12;
+export const FILTER_DEFAULT_SPAN = 3;
+
 /** The size a new tile starts with (columns, rows); the server judges the result. */
 export const REPORT_TILE_SIZE = { w: 6, h: 4 } as const;
 export const HEADING_SIZE = { w: 12, h: 1 } as const;

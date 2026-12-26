@@ -11,6 +11,7 @@ import {
   columnsOf,
   emptyState,
   fromView,
+  PLAN_COLUMN,
   reconcileKind,
   toBody,
   type BuilderState,
@@ -43,6 +44,7 @@ import type { ApiFailure } from "@/lib/api/errors";
 import type { Outcome } from "@/lib/records/call";
 import type { ReportChartKinds, ReportDatasetEntry, ReportDefinitionView, SystemDataset } from "@/lib/reports/types";
 import { useCollected } from "@/lib/reports/useCollected";
+import { AddedTemplate } from "./AddedTemplate";
 import { ChartProperties } from "./ChartProperties";
 import { ChosenFields } from "./ChosenFields";
 import { ConditionsEditor } from "./ConditionsEditor";
@@ -147,6 +149,8 @@ export function ReportBuilder({
   // The report on screen: an address that names it does not open it again (that would drop what was chosen since).
   const openedId = useRef<string | undefined>(undefined);
   const [basis, setBasis] = useState<Basis>("OBJECT");
+  // The words of the totals an added template brings (j0, j1...), told by the "Add template" part once it has read it.
+  const [joinTitles, setJoinTitles] = useState<Record<string, string>>({});
 
   // What the person can build on: the registry of datasets and the templates they may see.
   useEffect(() => {
@@ -282,8 +286,11 @@ export function ReportBuilder({
     delay,
   );
   const titles = useMemo(
-    () => (systemMode ? systemTitles(system, state.system?.table) : titlesOf(state, info)),
-    [state, info, system, systemMode],
+    () =>
+      systemMode
+        ? systemTitles(system, state.system?.table)
+        : { ...titlesOf(state, info), ...(state.join ? { ...joinTitles, [PLAN_COLUMN]: "Action plan" } : {}) },
+    [state, info, system, systemMode, joinTitles],
   );
   const chart = useMemo(() => (kindList.length > 0 ? chartOf(shown, kindList) : undefined), [shown, kindList]);
   const dirty = JSON.stringify(state) !== snapshot;
@@ -492,12 +499,23 @@ export function ReportBuilder({
               {systemMode && system ? (
                 <SystemTables dataset={system} chosen={state.system?.table} onChoose={chooseTable} />
               ) : info ? (
-                <Palette
-                  label="Fields of the dataset"
-                  categories={fieldCategories}
-                  searchable
-                  onPick={(item, category) => addField(category === "dimensions" ? "dimensions" : "measures", item.key.slice(2))}
-                />
+                <>
+                  <Palette
+                    label="Fields of the dataset"
+                    categories={fieldCategories}
+                    searchable
+                    onPick={(item, category) => addField(category === "dimensions" ? "dimensions" : "measures", item.key.slice(2))}
+                  />
+                  {info.kind === "TEMPLATE" ? (
+                    <AddedTemplate
+                      application={application}
+                      state={state}
+                      templates={sources?.templates ?? []}
+                      onChange={setState}
+                      onTitles={setJoinTitles}
+                    />
+                  ) : null}
+                </>
               ) : (
                 <p className="hint">Choose what the report is built on.</p>
               )}

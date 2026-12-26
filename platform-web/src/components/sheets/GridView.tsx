@@ -27,6 +27,8 @@ export interface GridViewProps {
   /** Why the grid is read-only, in words, shown above it. */
   readOnlyReason?: string;
   label: string;
+  /** Opens the Labels panel from the Label dialog ("See all labels", SE-4). */
+  onSeeLabels?: () => void;
   /** The footer row (FA7): the text at its right, empty for a blank row, absent for no row. */
   footer?: string;
   /**
@@ -46,7 +48,7 @@ export interface GridViewProps {
  * model's operations on the selection, and a refusal is shown in its words under the grid. A button that the model would
  * refuse is not hidden, it is tried, so the person is told why.
  */
-export function GridView({ editor, readOnly, readOnlyReason, label, footer, serverAnswers }: GridViewProps) {
+export function GridView({ editor, readOnly, readOnlyReason, label, footer, serverAnswers, onSeeLabels }: GridViewProps) {
   const { state, selection, rows, doc } = editor;
   const answers = serverAnswers && !editor.dirty ? serverAnswers : editor.previews;
   const maps = useMemo(() => answerMaps(answers, rows), [answers, rows]);
@@ -184,7 +186,7 @@ export function GridView({ editor, readOnly, readOnlyReason, label, footer, serv
         />
       ) : null}
       {labelFor && !readOnly ? (
-        <LabelDialog editor={editor} rowId={labelFor.row} columnId={labelFor.column} onClose={() => setLabelFor(null)} />
+        <LabelDialog editor={editor} rowId={labelFor.row} columnId={labelFor.column} onClose={() => setLabelFor(null)} onSeeAll={onSeeLabels} />
       ) : null}
       <SheetGrid
         editor={editor}

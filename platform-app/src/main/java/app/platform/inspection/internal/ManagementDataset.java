@@ -119,7 +119,7 @@ class ManagementDataset {
     private static final String EXCELLENT = "excellentAbove";
     private static final String GOOD = "goodAbove";
     private static final String DUE_DAYS = "actionPlanDueDays";
-    private static final List<String> BOARD_FIELDS = List.of(Fills.TEMPLATE_ID, Fills.NAME, Fills.PLANT, Fills.PERIOD,
+    static final List<String> BOARD_FIELDS = List.of(Fills.TEMPLATE_ID, Fills.NAME, Fills.PLANT, Fills.PERIOD,
             Fills.SCORE, Fills.RESULT, Fills.STATUS, Fills.PARENT_FILL, Fills.SCORED_ON, Fills.PLAN_SENT_ON);
     private static final List<String> HEADER_FIELDS = List.of(Fills.TEMPLATE_ID, Fills.NAME, Fills.PLANT,
             Fills.PERIOD, Fills.SCORE, Fills.RESULT, Fills.STATUS, Fills.PARENT_FILL);
@@ -609,7 +609,7 @@ class ManagementDataset {
         return new Scan(rows, more);
     }
 
-    private static Row row(DataRecord record) {
+    static Row row(DataRecord record) {
         Map<String, Object> fields = record.fields();
         return new Row(record.id(), text(fields.get(Fills.TEMPLATE_ID)), text(fields.get(Fills.NAME)),
                 blankToNull(text(fields.get(Fills.PLANT))), blankToNull(text(fields.get(Fills.PERIOD))),

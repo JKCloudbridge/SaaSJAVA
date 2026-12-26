@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ReportDefinitionView } from "@/lib/reports/types";
-import { addReport, addText, copyOf, editTile, fromOpenView, snapshotOf, startFilter, toRequest, toggleFilter, withGrid } from "./dashboardState";
+import { addReport, addText, copyOf, editTile, fromOpenView, snapshotOf, startFilter, toRequest, toggleFilter, widenFilter, withGrid } from "./dashboardState";
 import { grow, nextKey, type GridBounds } from "./gridModel";
 import type { DashboardOpenView } from "./shape";
 
@@ -100,3 +100,21 @@ describe("the draft of a dashboard", () => {
     expect(copy.tiles.map((tile) => tile.key)).toEqual(["t1", "t2"]);
   });
 });
+
+describe("the width of a filter", () => {
+  it("is kept when the starting values change, and goes into the request only when one was chosen", () => {
+    let state = toggleFilter(toggleFilter(emptyForWidth(), "PLANT", true), "PERIOD", true);
+    state = widenFilter(state, "PLANT", 6);
+    state = startFilter(state, { dimension: "PLANT", plants: ["plant-02"] });
+
+    expect(toRequest(state).definition?.filters).toEqual([
+      { dimension: "PLANT", plants: ["plant-02"], width: 6 },
+      { dimension: "PERIOD" },
+    ]);
+    expect(toRequest(widenFilter(state, "PLANT", undefined)).definition?.filters?.[0]).toEqual({ dimension: "PLANT", plants: ["plant-02"] });
+  });
+});
+
+function emptyForWidth() {
+  return { name: "A", scope: "PERSONAL" as const, tiles: [], filters: [] };
+}

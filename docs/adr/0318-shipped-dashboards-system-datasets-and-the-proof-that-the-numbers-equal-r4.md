@@ -66,3 +66,7 @@ The Quality Management System dashboard (next in the sprint), a list tile and a 
 ## Consequences
 
 An organization gets the plant-comparison dashboard with the application, with no data to migrate and nothing to keep in step. Each tile of a shipped dashboard runs its own question, so a dashboard of ten tiles scans the headers up to ten times; the bound and the cost are the page's own, tile by tile. A new shipped dashboard is one file and, when it needs a table that does not exist, one table of a system dataset with its columns named.
+
+## Note (2026-12-26, L1 fixes)
+
+The tick "use in header as the score" that this decision describes is made with the label in one step, and an existing label's tick can be changed from the Label dialog as well as from the Labels panel; see the note of the same date in ADR-0306.

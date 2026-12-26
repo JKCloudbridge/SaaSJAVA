@@ -37,10 +37,10 @@ export function HomeDashboard({
     return <p className="hint" role="status" aria-busy="true">Loading the Home page…</p>;
   }
   return home.id ? (
-    <>
+    <div className="home-dashboard">
       {heading ? <h1 className="visually-hidden">{heading}</h1> : null}
       <Dashboard application={application} dashboardId={home.id} testId="home-dashboard" />
-    </>
+    </div>
   ) : (
     <>{fallback}</>
   );

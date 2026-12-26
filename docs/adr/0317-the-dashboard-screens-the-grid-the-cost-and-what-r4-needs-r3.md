@@ -49,3 +49,10 @@ About 10 of about 33 tiles can be expressed completely and two in part. **What R
 ## Consequences
 
 The screen adds one route, one link in the Home rail and the user menu, and about fifteen files of the front end; nothing of the existing pages changes. The cost is up to four runs at a time for a dashboard of up to twenty-four tiles, and one run for each tile again when a filter changes.
+
+## Amendment of 2026-12-26: filters as lists to pick from, and filters of a width of their own
+
+1. **A filter of values is a list to pick from** (`components/ui/PickList`): a button that says what is chosen ("All", the names of one or two, "3 selected") and opens a panel with a search box, the choices, and, when several may be chosen, "Select shown" and "Clear". The plants and the documents take several values; a filter that takes one choice (a period of days, a location, a department) takes one, with "Default" as the first row. A filter of months is still a first and a last month. The list is what the server offered; it decides nothing and filters no number.
+2. **A filter takes as many of the twelve columns as the dashboard says** (ADR-0316 amendment). The page draws the filters on the same twelve columns as the tiles; the builder has a number for each offered filter. On a narrow screen every filter takes the whole width.
+3. Cost: one more control to draw in each filter; no new request.
+

@@ -30984,6 +30984,10 @@
           },
           "toMonth" : {
             "type" : "string"
+          },
+          "width" : {
+            "type" : "integer",
+            "format" : "int32"
           }
         }
       },
@@ -31352,6 +31356,9 @@
             "type" : "integer",
             "format" : "int32"
           },
+          "join" : {
+            "$ref" : "#/components/schemas/ReportDefinitionJoin"
+          },
           "measures" : {
             "type" : "array",
             "items" : {
@@ -31389,6 +31396,12 @@
           "axis" : {
             "type" : "string"
           },
+          "bands" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
           "bars" : {
             "type" : "array",
             "items" : {
@@ -31420,6 +31433,9 @@
             "items" : {
               "type" : "string"
             }
+          },
+          "mark" : {
+            "type" : "string"
           },
           "split" : {
             "type" : "string"
@@ -31455,6 +31471,23 @@
           },
           "object" : {
             "type" : "string"
+          }
+        }
+      },
+      "ReportDefinitionJoin" : {
+        "type" : "object",
+        "properties" : {
+          "measures" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/ReportDefinitionMeasure"
+            }
+          },
+          "templateId" : {
+            "type" : "string"
+          },
+          "words" : {
+            "type" : "boolean"
           }
         }
       },

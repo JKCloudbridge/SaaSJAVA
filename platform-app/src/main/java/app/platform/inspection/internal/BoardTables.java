@@ -25,6 +25,7 @@ final class BoardTables {
     static final String PLANTS = "BOARD_PLANTS";
     static final String SCORES = "BOARD_SCORES";
     static final String GRID = "BOARD_GRID";
+    static final String HEAT = "BOARD_HEAT";
     static final String PLANS = "BOARD_PLANS";
     static final String TOTALS = "BOARD_TOTALS";
     static final String PENDING = "BOARD_PENDING";
@@ -39,6 +40,9 @@ final class BoardTables {
             SCORES, List.of(dimension("MONTH", "MONTH"), dimension("PLANT_LABEL", "TEXT"), total("SCORE")),
             GRID, List.of(dimension("MONTH", "MONTH"), dimension("PLANT_LABEL", "TEXT"), dimension("STATUS", "TEXT"),
                     dimension("WORD", "TEXT"), total("SCORE")),
+            // The tracker as a heat map wants it: the score, and in PLAN the words of the Action plan (empty for none).
+            HEAT, List.of(dimension("MONTH", "MONTH"), dimension("PLANT_LABEL", "TEXT"), dimension("PLAN", "TEXT"),
+                    total("SCORE")),
             PLANS, List.of(dimension("PLANT_LABEL", "TEXT"), dimension("MONTH", "MONTH"), dimension("TOLD_ON", "TEXT"),
                     dimension("DUE_ON", "TEXT"), dimension("SENT_ON", "TEXT"), dimension("STATUS", "TEXT"),
                     dimension("STATUS_TEXT", "TEXT"), total("SCORE"), total("OVERDUE_DAYS")),
@@ -86,6 +90,17 @@ final class BoardTables {
                     }
                 }
             }
+            case HEAT -> {
+                for (ManagementBoardGridRow one : board.grid()) {
+                    List<ManagementBoardCell> cells = new ArrayList<>(one.cells());
+                    if (one.current() != null) {
+                        cells.add(one.current());
+                    }
+                    for (ManagementBoardCell cell : cells) {
+                        rows.add(row(cell.month(), one.label(), planWords(cell.status()), n(cell.score())));
+                    }
+                }
+            }
             case PLANS -> {
                 for (ManagementBoardPlan one : board.plans()) {
                     rows.add(row(one.label(), one.month(), one.sentOn(), one.dueOn(), one.submittedOn(), one.status(),
@@ -110,6 +125,19 @@ final class BoardTables {
             }
         }
         return rows;
+    }
+
+    /** The words under a score on the heat map: what stands with the plan, nothing for a month that needs none. */
+    static String planWords(String status) {
+        return switch (status) {
+            case "AWAITING" -> "Plan owed";
+            case "OVERDUE" -> "Plan overdue";
+            case "SUBMITTED" -> "Plan submitted";
+            case "LATE" -> "Plan late";
+            case "NO_DATE" -> "Plan sent";
+            case "IN_REVIEW" -> "In review";
+            default -> "";
+        };
     }
 
     private static List<String> row(String... cells) {

@@ -195,7 +195,7 @@ final class ShippedDashboards {
             if (DashboardFilters.PERIOD.equals(filter.dimension()) && filter.fromMonth() == null
                     && filter.toMonth() == null) {
                 started.add(new ReportDashboardFilter(filter.dimension(), List.of(), current.minusMonths(5).toString(),
-                        current.toString()));
+                        current.toString(), filter.width()));
             } else {
                 started.add(filter);
             }

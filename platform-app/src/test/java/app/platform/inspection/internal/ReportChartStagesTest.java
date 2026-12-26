@@ -31,7 +31,7 @@ import org.junit.jupiter.params.provider.MethodSource;
 /**
  * The chart part of a saved report (R2, ADR-0314), held to the hostile corpus {@code reports/hostile-charts.txt}: every
  * refusal code has a line, every refusal begins at {@code definition.chart} and no text a line typed may come back in
- * the answer. No database. The registry is held to its own list of six kinds.
+ * the answer. No database. The registry is held to its own list of eight kinds.
  */
 class ReportChartStagesTest {
 
@@ -70,7 +70,8 @@ class ReportChartStagesTest {
                 none(values.get("axis")), none(values.get("split")), list(values.get("bars")),
                 list(values.get("lines")), none(values.get("target")), none(values.get("value")), colours,
                 values.containsKey("decimals") ? Integer.valueOf(values.get("decimals")) : null,
-                none(values.get("compare")), none(values.get("whole")), none(values.get("extra")));
+                none(values.get("compare")), none(values.get("whole")), none(values.get("extra")),
+                list(values.get("bands")), none(values.get("mark")));
         return new Spec(chart, columns);
     }
 
@@ -169,6 +170,17 @@ class ReportChartStagesTest {
                 "PLANT", List.of("m0"), List.of(), null, null, null, null), two.subList(0, 3))).isEmpty();
         assertThat(ReportChartStages.check(new ReportDefinitionChart("NUMBER_TILE", null, null, null, null, null,
                 null, List.of(), List.of(), null, "m0", null, null), List.of(new Column("m0", false)))).isEmpty();
+        assertThat(ReportChartStages.check(new ReportDefinitionChart("BAR_OR_LINE", "Score", null, null, null, "MONTH",
+                "PLANT", List.of("m0"), List.of(), null, null, null, 2), two.subList(0, 3))).isEmpty();
+        assertThat(ReportChartStages.check(new ReportDefinitionChart("HEAT_MAP", "Score", null, null, null, "MONTH",
+                "PLANT", List.of(), List.of(), null, "m0", null, 1, null, null, null, List.of("85", "90")),
+                two.subList(0, 3))).isEmpty();
+        assertThat(ReportChartStages.check(new ReportDefinitionChart("HEAT_MAP", null, null, null, null, "MONTH",
+                "PLANT", List.of(), List.of(), null, "m0", null, null), two.subList(0, 3))).isEmpty();
+        assertThat(ReportChartStages.check(new ReportDefinitionChart("HEAT_MAP", "Score", null, null, null, "MONTH",
+                "PLANT", List.of(), List.of(), null, "m0", null, null, null, null, null, List.of("85"), "PLAN"),
+                List.of(new Column("PLANT", true), new Column("MONTH", true), new Column("PLAN", true),
+                        new Column("m0", false)))).isEmpty();
         assertThat(ReportChartStages.check(new ReportDefinitionChart("TABLE", "All", null, null, null, null, null,
                 List.of(), List.of(), null, null, null, null), two)).isEmpty();
         assertThat(ReportChartStages.check(new ReportDefinitionChart("TABLE", null, null, null, null, null, null,
@@ -176,11 +188,11 @@ class ReportChartStagesTest {
     }
 
     @Test
-    void theRegistryHoldsTheSixKindsOfTheFirstReleaseAndTheBoundsOfADescription() {
+    void theRegistryHoldsTheEightKindsOfTheReleaseAndTheBoundsOfADescription() {
         ReportChartKindsView view = ReportChartKinds.view();
 
         assertThat(view.kinds()).extracting(ReportDefinitionViews.ReportChartKindView::key).containsExactly(
-                "ACTUAL_VS_TARGET", "BAR", "LINE", "STACKED_BAR", "NUMBER_TILE", "TABLE");
+                "ACTUAL_VS_TARGET", "BAR", "LINE", "BAR_OR_LINE", "STACKED_BAR", "HEAT_MAP", "NUMBER_TILE", "TABLE");
         assertThat(view.seriesColours()).isEqualTo(6);
         assertThat(view.maxTextChars()).isEqualTo(120);
         assertThat(view.maxDecimals()).isEqualTo(4);

@@ -10928,6 +10928,8 @@ export interface components {
             fromMonth?: string;
             plants?: string[];
             toMonth?: string;
+            /** Format: int32 */
+            width?: number;
         };
         ReportDashboardFilterView: {
             key?: string;
@@ -11055,6 +11057,7 @@ export interface components {
             dimensions?: string[];
             /** Format: int32 */
             formatVersion?: number;
+            join?: components["schemas"]["ReportDefinitionJoin"];
             measures?: components["schemas"]["ReportDefinitionMeasure"][];
             objectQuestion?: components["schemas"]["ReportDefinitionObjectQuestion"];
             sort?: components["schemas"]["ReportSort"][];
@@ -11066,6 +11069,7 @@ export interface components {
         };
         ReportDefinitionChart: {
             axis?: string;
+            bands?: string[];
             bars?: string[];
             colours?: {
                 [key: string]: number;
@@ -11076,6 +11080,7 @@ export interface components {
             extra?: string;
             kind?: string;
             lines?: string[];
+            mark?: string;
             split?: string;
             subtitle?: string;
             target?: string;
@@ -11088,6 +11093,11 @@ export interface components {
         ReportDefinitionDataset: {
             kind?: string;
             object?: string;
+        };
+        ReportDefinitionJoin: {
+            measures?: components["schemas"]["ReportDefinitionMeasure"][];
+            templateId?: string;
+            words?: boolean;
         };
         ReportDefinitionMeasure: {
             aggregate?: string;

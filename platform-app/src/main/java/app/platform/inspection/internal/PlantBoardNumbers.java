@@ -56,7 +56,7 @@ final class PlantBoardNumbers {
         }
 
         /** How urgent a plan is: lower is more urgent. */
-        private int urgency() {
+        int urgency() {
             return switch (this) {
                 case OVERDUE -> 0;
                 case AWAITING -> 1;

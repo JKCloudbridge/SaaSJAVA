@@ -1,18 +1,26 @@
 "use client";
 
+import type { CSSProperties } from "react";
+import { PickList } from "@/components/ui/PickList";
 import { incompleteRanges, type FilterValues } from "@/lib/dashboards/filterModel";
-import { CHOICE_FILTER, PICK_FILTER, RANGE_FILTER, type DashboardFilterView } from "@/lib/dashboards/shape";
+import { CHOICE_FILTER, FILTER_DEFAULT_SPAN, PICK_FILTER, RANGE_FILTER, type DashboardFilterView } from "@/lib/dashboards/shape";
 
 /**
  * The filters of a dashboard (R3, ADR-0316), drawn from what the server describes: a choice of values it offers, a first
  * and a last month. It holds nothing but the choice a person makes and tells the page; the numbers change because the
  * server runs each tile again with them added, never because this bar filters anything.
  *
+ * <p>A filter of values is a list to pick from with a search box, one at a time or several; a filter of months is a first and
+ * a last month. Each takes the number of the twelve columns the dashboard gives it (`widths`), so a filter can be as wide
+ * as a chart.
+ *
  * @param shown the filters the dashboard offers (by key); others are not drawn
+ * @param widths how many columns each filter takes, by key; one with none takes the usual width
  */
 export function DashboardFilterBar({
   offered,
   shown,
+  widths = {},
   values,
   onChange,
   legend = "Filters",
@@ -20,6 +28,7 @@ export function DashboardFilterBar({
 }: {
   offered: readonly DashboardFilterView[];
   shown: readonly string[];
+  widths?: Readonly<Record<string, number | undefined>>;
   values: FilterValues;
   onChange: (values: FilterValues) => void;
   legend?: string;
@@ -34,47 +43,20 @@ export function DashboardFilterBar({
     <form className="dashboard-filters" aria-label={legend} data-testid={testId} onSubmit={(event) => event.preventDefault()}>
       {bars.map((view) => {
         const key = view.key ?? "";
-        if (view.kind === CHOICE_FILTER) {
-          const chosen = values.choices[key] ?? [];
+        const style = { "--filter-span": widths[key] ?? FILTER_DEFAULT_SPAN } as CSSProperties;
+        if (view.kind === CHOICE_FILTER || view.kind === PICK_FILTER) {
+          const several = view.kind === CHOICE_FILTER;
           return (
-            <fieldset key={key} className="dashboard-filter">
+            <fieldset key={key} className="dashboard-filter" style={style}>
               <legend>{view.label}</legend>
-              {(view.options ?? []).length === 0 ? <p className="hint">Nothing to choose from.</p> : null}
-              {(view.options ?? []).map((option) => (
-                <label key={option.code} className="check">
-                  <input
-                    type="checkbox"
-                    checked={chosen.includes(option.code ?? "")}
-                    onChange={(event) => {
-                      const next = event.target.checked ? [...chosen, option.code ?? ""] : chosen.filter((code) => code !== option.code);
-                      onChange({ ...values, choices: { ...values.choices, [key]: next } });
-                    }}
-                  />
-                  {option.label}
-                </label>
-              ))}
-            </fieldset>
-          );
-        }
-        if (view.kind === PICK_FILTER) {
-          const chosen = values.choices[key]?.[0] ?? "";
-          return (
-            <fieldset key={key} className="dashboard-filter">
-              <legend>{view.label}</legend>
-              <select
-                aria-label={view.label}
-                value={chosen}
-                onChange={(event) =>
-                  onChange({ ...values, choices: { ...values.choices, [key]: event.target.value ? [event.target.value] : [] } })
-                }
-              >
-                <option value="">Default</option>
-                {(view.options ?? []).map((option) => (
-                  <option key={option.code} value={option.code}>
-                    {option.label}
-                  </option>
-                ))}
-              </select>
+              <PickList
+                label={String(view.label ?? "")}
+                options={(view.options ?? []).map((option) => ({ code: option.code ?? "", label: String(option.label ?? "") }))}
+                value={values.choices[key] ?? []}
+                multiple={several}
+                emptyWords={several ? "All" : "Default"}
+                onChange={(next) => onChange({ ...values, choices: { ...values.choices, [key]: next } })}
+              />
             </fieldset>
           );
         }
@@ -82,16 +64,28 @@ export function DashboardFilterBar({
           const range = values.ranges[key] ?? { from: "", to: "" };
           const set = (next: { from: string; to: string }) => onChange({ ...values, ranges: { ...values.ranges, [key]: next } });
           return (
-            <fieldset key={key} className="dashboard-filter">
+            <fieldset key={key} className="dashboard-filter" style={style}>
               <legend>{view.label}</legend>
-              <label className="field">
-                First month
-                <input type="month" value={range.from} onChange={(event) => set({ ...range, from: event.target.value })} />
-              </label>
-              <label className="field">
-                Last month
-                <input type="month" value={range.to} onChange={(event) => set({ ...range, to: event.target.value })} />
-              </label>
+              <div className="dashboard-filter-range">
+                <label className="dashboard-filter-part">
+                  <span>From</span>
+                  <input
+                    type="month"
+                    aria-label="First month"
+                    value={range.from}
+                    onChange={(event) => set({ ...range, from: event.target.value })}
+                  />
+                </label>
+                <label className="dashboard-filter-part">
+                  <span>To</span>
+                  <input
+                    type="month"
+                    aria-label="Last month"
+                    value={range.to}
+                    onChange={(event) => set({ ...range, to: event.target.value })}
+                  />
+                </label>
+              </div>
               {half.includes(key) ? (
                 <p className="hint" role="status">
                   Choose both months for the period to count.

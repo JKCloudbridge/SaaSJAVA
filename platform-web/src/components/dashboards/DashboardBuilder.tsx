@@ -15,6 +15,7 @@ import {
   startFilter,
   toRequest,
   toggleFilter,
+  widenFilter,
   withGrid,
   type DashboardState,
   type TileDraft,
@@ -22,7 +23,7 @@ import {
 import { startOf, startingValues, type FilterValues } from "@/lib/dashboards/filterModel";
 import { grow, nextKey, nudge, remove, resize, type Change, type GridBounds } from "@/lib/dashboards/gridModel";
 import { createLimiter, RUNS_AT_ONCE } from "@/lib/dashboards/limiter";
-import { REPORT_TILE, type DashboardFiltersView } from "@/lib/dashboards/shape";
+import { FILTER_COLUMNS, FILTER_DEFAULT_SPAN, REPORT_TILE, type DashboardFiltersView } from "@/lib/dashboards/shape";
 import { refusalLines } from "@/lib/dashboards/words";
 import { useOffers } from "@/lib/session/SessionProvider";
 import { DashboardFilterBar } from "./DashboardFilterBar";
@@ -315,9 +316,29 @@ export function DashboardBuilder({
               ))}
             </fieldset>
           ) : null}
+          {state.filters.length > 0 ? (
+            <fieldset className="dashboard-filter" data-testid="dashboard-filter-widths">
+              <legend>Width of each filter (columns of 12)</legend>
+              {state.filters.map((one) => (
+                <label key={one.dimension} className="field">
+                  {filters.find((view) => view.key === one.dimension)?.label ?? one.dimension}
+                  <input
+                    type="number"
+                    min={1}
+                    max={FILTER_COLUMNS}
+                    value={one.width ?? FILTER_DEFAULT_SPAN}
+                    onChange={(event) =>
+                      setState(widenFilter(state, one.dimension ?? "", event.target.value === "" ? undefined : Number(event.target.value)))
+                    }
+                  />
+                </label>
+              ))}
+            </fieldset>
+          ) : null}
           <DashboardFilterBar
             offered={filters}
             shown={state.filters.map((one) => one.dimension ?? "")}
+            widths={Object.fromEntries(state.filters.map((one) => [one.dimension ?? "", one.width]))}
             values={start}
             legend="Starting values"
             testId="dashboard-starting-values"

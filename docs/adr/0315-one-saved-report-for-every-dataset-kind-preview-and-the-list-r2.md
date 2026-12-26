@@ -29,3 +29,7 @@ A saved definition (R1C) covers the values of the labels of one template. R1D ad
 ## Consequences
 
 R3 holds one list of reports and one way to run one. The cost is a new column pair and a probe at save. The old release and the new run side by side because nothing was removed or renamed.
+
+## Amendment 2026-12-26: a second template in a template report (Data Structuring)
+
+A template report may carry one `join` part: a second template, one to four of its totals and an optional request for the word of the plan. The match is fixed to the plant and the month, so a group of the first template meets at most one row of the added one (the added template is totalled by plant and month first); the first template's groups are all kept and a group with no match has no value, never zero. Each side is asked through the engine's own stages for the person who runs the report, so a template the person cannot read gives empty columns and a label the added template no longer has is named in `missing` (`j0`...). The answer's added totals are `j0`, `j1`... (role `JOINED`) and the word of the plan is the dimension `PLAN`, worked out by `PlanStates` with the plant board's own judgement (`PlantBoardNumbers.judge`, `BoardTables.planWords`), not a second rule. Checks: `join_kind`, `join_template`, `join_keys`, `join_measures` (shape, each with a corpus line) and `join_same` (at run time). A join of more than two templates, a key other than plant and month and a join of an object or approval dataset are not built; they need their own design.

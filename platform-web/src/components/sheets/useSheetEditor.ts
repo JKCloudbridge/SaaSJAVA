@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useMemo, useReducer } from "react";
+import { useCallback, useEffect, useMemo, useReducer, useRef } from "react";
 import { sameDocument } from "@/lib/sheets/adapter";
 import {
   answerSet,
@@ -336,9 +336,19 @@ export function useSheetEditor(initial: GridDoc, limits: SheetLimits): SheetEdit
     freeze: (rowCount, columnCount) => refusal(tabStep((d) => setFreeze(d, rowCount, columnCount))),
   };
 
+  // The document the next step starts from. A click may take two steps one after the other (a label and then the next
+  // thing), and the second must see what the first made, so the answer is worked out on the latest document and not on
+  // the copy of this render (SE-7: "That label does not exist." for a label added a moment before).
+  const latest = useRef(doc);
+  useEffect(() => {
+    latest.current = doc;
+  });
   const labelStep = (op: (d: GridDoc) => OpResult): string | null => {
-    const result = op(doc);
+    const result = op(latest.current);
     dispatch({ type: "run", op });
+    if (result.ok) {
+      latest.current = result.doc;
+    }
     return result.ok ? null : result.error;
   };
   const labelEditing: LabelEditing = {

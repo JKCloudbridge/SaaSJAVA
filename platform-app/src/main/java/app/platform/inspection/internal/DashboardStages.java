@@ -44,7 +44,8 @@ final class DashboardStages {
             "dash_tiles_many", "dash_tile_missing", "dash_tile_key", "dash_tile_key_repeat", "dash_tile_kind",
             "dash_tile_report", "dash_tile_extra", "dash_tile_text", "dash_tile_style", "dash_tile_title",
             "dash_tile_position", "dash_tile_size", "dash_tile_edge", "dash_tile_overlap", "dash_filter_dimension",
-            "dash_filter_repeat", "dash_filter_extra", "narrow_plants", "narrow_plant", "narrow_period_both",
+            "dash_filter_repeat", "dash_filter_extra", "dash_filter_width", "narrow_plants", "narrow_plant",
+            "narrow_period_both",
             "narrow_month", "narrow_range", "narrow_span");
 
     private static final int MOST_NAME = 80;
@@ -202,6 +203,10 @@ final class DashboardStages {
             }
             if (!seen.add(filter.dimension())) {
                 problems.add(new Refusal("dash_filter_repeat", place + ".dimension", "Each filter is offered once."));
+            }
+            if (filter.width() != null && (filter.width() < 1 || filter.width() > COLUMNS)) {
+                problems.add(new Refusal("dash_filter_width", place + ".width", "A filter is 1 to " + COLUMNS
+                        + " columns wide."));
             }
             boolean plant = DashboardFilters.PLANT.equals(filter.dimension());
             // A document filter and a single pick start with nothing chosen (the server fills a default when it is

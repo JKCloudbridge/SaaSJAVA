@@ -17,7 +17,10 @@ export function GridHost({
   kinds,
   onEditor,
   openCell,
+  onSeeLabels,
 }: {
+  /** Opens the Labels panel from the Label dialog (SE-4), handed straight to the grid view. */
+  onSeeLabels?: () => void;
   /** A cell filled through a popup (SH5.1), handed straight to the grid. */
   openCell?: (rowId: string, columnId: string) => boolean;
   initial?: GridDoc;
@@ -35,7 +38,7 @@ export function GridHost({
     onEditor?.(editor);
   });
   return toolbar ? (
-    <GridView editor={editor} readOnly={readOnly} label="Test sheet" footer={footer} />
+    <GridView editor={editor} readOnly={readOnly} label="Test sheet" footer={footer} onSeeLabels={onSeeLabels} />
   ) : (
     <SheetGrid editor={editor} readOnly={readOnly} label="Test sheet" footer={footer} formulaAnswers={answers} formulaKinds={kinds} openCell={openCell} />
   );

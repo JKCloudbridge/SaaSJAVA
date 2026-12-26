@@ -12,6 +12,7 @@ import {
   newId,
   parseMonth,
   placeWords,
+  proposeText,
   proposeRows,
   removeLabel,
   removeSet,
@@ -129,9 +130,9 @@ describe("the labels of a document in the editor", () => {
     expect(labelsAtCell(doc, "r3", "c3").map((one) => one.id)).toEqual(["lbl00000003"]);
     expect(labelsAtCell(doc, "r1", "c1")).toEqual([]);
     const marks = markedCells(doc);
-    expect(marks.get("r1:c2")).toEqual(["Display lbl00000001"]);
-    expect(marks.get("r2:c2")).toEqual(["By month"]);
-    expect(marks.get("h1:c2")).toEqual(["Amounts"]);
+    expect(marks.get("r1:c2")).toEqual(["Display lbl00000001 (name lbl00000001)"]);
+    expect(marks.get("r2:c2")).toEqual(["By month (name by_month)"]);
+    expect(marks.get("h1:c2")).toEqual(["Amounts (name amounts)"]);
     expect(marks.has("r1:c1")).toBe(false);
   });
 
@@ -223,5 +224,34 @@ describe("the helper that proposes a label for each row", () => {
     expect(proposals.find((one) => one.display === "Scrap rate")?.skipped).toBe("There is no target row below it.");
     const none = proposeRows(doc, { nameColumn: "c1", pointColumns: ["c2"], monthRow: null, startMonth: 1, targetOffset: 0 });
     expect(none.find((one) => one.display === "Scrap rate")?.label?.name).toBe("scrap_rate_2");
+  });
+});
+
+describe("the first guess for a label's text (SE-2)", () => {
+  function plain(): GridDoc {
+    const doc = sampleDoc();
+    return {
+      ...doc,
+      columns: doc.columns.map((column, i) => ({ ...column, label: `column_${i + 1}` })),
+      headerRows: [{ id: "h1" }],
+      rows: [{ id: "r1" }, { id: "r2" }],
+      cells: { "r1:c1": { value: "Overall Rating %" }, "h1:c3": { value: "Result of the month" } },
+    };
+  }
+
+  it("is the words at the left of the same row", () => {
+    expect(proposeText(plain(), "r1", "c2")).toBe("Overall Rating %");
+    expect(proposeText(plain(), "r1", "c3")).toBe("Overall Rating %");
+  });
+
+  it("is the cell's own text first, then the nearest text above when nothing is at the left", () => {
+    expect(proposeText(plain(), "r1", "c1")).toBe("Overall Rating %");
+    expect(proposeText(plain(), "r2", "c3")).toBe("Result of the month");
+  });
+
+  it("never proposes a heading the sheet generated, and uses a heading a person wrote", () => {
+    expect(proposeText(plain(), "r2", "c2")).toBe("");
+    const written: GridDoc = { ...plain(), columns: plain().columns.map((column) => ({ ...column, label: "Amount" })) };
+    expect(proposeText(written, "r2", "c2")).toBe("Amount");
   });
 });

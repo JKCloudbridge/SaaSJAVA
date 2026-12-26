@@ -752,6 +752,7 @@ function VersionEditor({
             label={`${label}, ${versionTitle(summary).toLowerCase()}`}
             footer={footerText}
             serverAnswers={serverAnswers}
+            onSeeLabels={() => setLabelling(true)}
           />
         </div>
       )}

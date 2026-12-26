@@ -154,7 +154,8 @@ describe("a number tile, a table and what cannot be drawn", () => {
 
   it("shows the first value of the first row", () => {
     const model = buildChart({ kind: "NUMBER_TILE", value: "COUNT" }, table, { COUNT: "Waiting" });
-    expect(model.tile).toEqual({ label: "Waiting", text: "12" });
+    // The name of the column is not written under the number: the tile's own title names it.
+    expect(model.tile).toMatchObject({ label: "", text: "12" });
     expect(model.table.rows).toEqual([["12"]]);
   });
 

@@ -53,7 +53,7 @@ describe("labelling from the grid", () => {
 
     fireEvent.contextMenu(cell);
     const dialog = screen.getByTestId("label-dialog");
-    expect(within(dialog).getByLabelText("Text people read")).toHaveValue("First");
+    expect(within(dialog).getByLabelText("Text people read")).toHaveValue("Fire exit");
     fireEvent.change(within(dialog).getByLabelText("Text people read"), { target: { value: "Fire exit check" } });
     fireEvent.change(within(dialog).getByLabelText("Name"), { target: { value: "fire_exit" } });
     fireEvent.click(within(dialog).getByRole("button", { name: "Add label" }));

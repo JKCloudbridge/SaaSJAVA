@@ -170,10 +170,15 @@ public final class ReportDefinitionViews {
      * @param compare the total column a number tile compares its value with (the earlier month, R4), or null
      * @param whole the total column a number tile says it is "of" (R4), or null
      * @param extra the total column a number tile adds as a second figure (R4), or null
+     * @param bands the plain numbers, each higher than the one before, at which a heat map changes colour (at most
+     *        three: below the first is the worst colour); none for another kind or for one colour scale
+     * @param mark the dimension column whose value a heat map writes in the cell under the number (such as the state of
+     *        an Action plan), or null
      */
     public record ReportDefinitionChart(String kind, String title, String subtitle, String xTitle, String yTitle,
             String axis, String split, List<String> bars, List<String> lines, String target, String value,
-            java.util.Map<String, Integer> colours, Integer decimals, String compare, String whole, String extra) {
+            java.util.Map<String, Integer> colours, Integer decimals, String compare, String whole, String extra,
+            List<String> bands, String mark) {
 
         /** Copies the lists and the map; a missing one is empty. */
         public ReportDefinitionChart {
@@ -182,6 +187,26 @@ public final class ReportDefinitionViews {
                     new java.util.ArrayList<>(lines));
             colours = colours == null ? java.util.Map.of() : java.util.Collections.unmodifiableMap(
                     new java.util.LinkedHashMap<>(colours));
+            bands = bands == null ? List.of() : java.util.Collections.unmodifiableList(
+                    new java.util.ArrayList<>(bands));
+        }
+
+        /** A chart with no mark, as every chart was described before the heat map had one. */
+        public ReportDefinitionChart(String kind, String title, String subtitle, String xTitle, String yTitle,
+                String axis, String split, List<String> bars, List<String> lines, String target, String value,
+                java.util.Map<String, Integer> colours, Integer decimals, String compare, String whole,
+                String extra, List<String> bands) {
+            this(kind, title, subtitle, xTitle, yTitle, axis, split, bars, lines, target, value, colours, decimals,
+                    compare, whole, extra, bands, null);
+        }
+
+        /** A chart with no bands, as every chart was described before the heat map. */
+        public ReportDefinitionChart(String kind, String title, String subtitle, String xTitle, String yTitle,
+                String axis, String split, List<String> bars, List<String> lines, String target, String value,
+                java.util.Map<String, Integer> colours, Integer decimals, String compare, String whole,
+                String extra) {
+            this(kind, title, subtitle, xTitle, yTitle, axis, split, bars, lines, target, value, colours, decimals,
+                    compare, whole, extra, null, null);
         }
 
         /** A chart with no comparison, whole or second figure, as every chart was described before R4. */
@@ -189,13 +214,48 @@ public final class ReportDefinitionViews {
                 String axis, String split, List<String> bars, List<String> lines, String target, String value,
                 java.util.Map<String, Integer> colours, Integer decimals) {
             this(kind, title, subtitle, xTitle, yTitle, axis, split, bars, lines, target, value, colours, decimals,
-                    null, null, null);
+                    null, null, null, null, null);
         }
 
         /** Prints the kind only: the texts are the organization's. */
         @Override
         public String toString() {
             return "ReportDefinitionChart[" + kind + "]";
+        }
+    }
+
+    /**
+     * A second template added to a template report (Data Structuring): its totals are matched to the first template's
+     * groups on the plant and the month and shown beside them as {@code j0}, {@code j1}... The match is fixed to those
+     * two keys, so a group of the first template has at most one value of each added total.
+     *
+     * @param templateId the added template, a UUID
+     * @param measures what to total in it (at least one, at most four), in the words of a measure of a report
+     * @param words {@code true} adds the word that stands with the plan of each plant and month (a dimension named
+     *        {@code PLAN}: "Plan owed", "Plan submitted"...), judged as the plant board judges it; missing means no
+     */
+    public record ReportDefinitionJoin(String templateId, List<ReportDefinitionMeasure> measures, Boolean words) {
+
+        /** A join that brings totals only. */
+        public ReportDefinitionJoin(String templateId, List<ReportDefinitionMeasure> measures) {
+            this(templateId, measures, null);
+        }
+
+        /** Whether the word of the plan is asked for. */
+        boolean wordsAsked() {
+            return Boolean.TRUE.equals(words);
+        }
+
+        /** Copies the list; a missing list is empty. */
+        public ReportDefinitionJoin {
+            measures = measures == null ? List.of() : java.util.Collections.unmodifiableList(
+                    new java.util.ArrayList<>(measures));
+        }
+
+        /** Prints a marker: the choices are the organization's. */
+        @Override
+        public String toString() {
+            return "ReportDefinitionJoin[redacted]";
         }
     }
 
@@ -214,12 +274,14 @@ public final class ReportDefinitionViews {
      * @param approvalQuestion the question of an {@code APPROVAL} definition, none for another
      * @param chart how it is drawn, or none for a report that is only a table
      * @param systemQuestion the question of a {@code SYSTEM} definition, none for another
+     * @param join a second template matched to the first on plant and month, none for a report on one template; a
+     *        {@code TEMPLATE} definition only
      */
     public record ReportDefinitionBody(Integer formatVersion, List<String> dimensions,
             List<ReportDefinitionMeasure> measures, List<ReportDefinitionCalculated> calculated,
             ReportFilters conditions, List<ReportSort> sort, ReportDefinitionDataset dataset,
             ReportDefinitionObjectQuestion objectQuestion, ReportDefinitionApprovalQuestion approvalQuestion,
-            ReportDefinitionChart chart, ReportDefinitionSystemQuestion systemQuestion) {
+            ReportDefinitionChart chart, ReportDefinitionSystemQuestion systemQuestion, ReportDefinitionJoin join) {
 
         /** Copies the lists; a missing list is empty, a missing condition is none and a missing dataset a template. */
         public ReportDefinitionBody {
@@ -232,6 +294,16 @@ public final class ReportDefinitionViews {
             sort = sort == null ? List.of() : java.util.Collections.unmodifiableList(new java.util.ArrayList<>(sort));
             conditions = conditions == null ? ReportFilters.NONE : conditions;
             dataset = dataset == null ? ReportDefinitionDataset.TEMPLATE : dataset;
+        }
+
+        /** A definition with no join, as every definition was written before Data Structuring. */
+        ReportDefinitionBody(Integer formatVersion, List<String> dimensions, List<ReportDefinitionMeasure> measures,
+                List<ReportDefinitionCalculated> calculated, ReportFilters conditions, List<ReportSort> sort,
+                ReportDefinitionDataset dataset, ReportDefinitionObjectQuestion objectQuestion,
+                ReportDefinitionApprovalQuestion approvalQuestion, ReportDefinitionChart chart,
+                ReportDefinitionSystemQuestion systemQuestion) {
+            this(formatVersion, dimensions, measures, calculated, conditions, sort, dataset, objectQuestion,
+                    approvalQuestion, chart, systemQuestion, null);
         }
 
         /** A definition with no system question, as every definition was written before R4. */

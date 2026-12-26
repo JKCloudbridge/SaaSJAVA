@@ -22,6 +22,8 @@ const kinds: ReportChartKind[] = [
   { key: "ACTUAL_VS_TARGET", label: "Actual against target", minDimensions: 1, maxDimensions: 2, minMeasures: 2, maxMeasures: 2, roles: ["AXIS", "SPLIT", "BARS", "TARGET"] },
   { key: "BAR", label: "Bar", minDimensions: 1, maxDimensions: 2, minMeasures: 1, maxMeasures: 16, roles: ["AXIS", "SPLIT", "BARS"] },
   { key: "LINE", label: "Line", minDimensions: 1, maxDimensions: 2, minMeasures: 1, maxMeasures: 16, roles: ["AXIS", "SPLIT", "LINES"] },
+  { key: "BAR_OR_LINE", label: "Bar or line", minDimensions: 1, maxDimensions: 2, minMeasures: 1, maxMeasures: 16, roles: ["AXIS", "SPLIT", "BARS"] },
+  { key: "HEAT_MAP", label: "Heat map", minDimensions: 2, maxDimensions: 3, minMeasures: 1, maxMeasures: 16, roles: ["AXIS", "SPLIT", "VALUE", "BANDS", "MARK"] },
   { key: "STACKED_BAR", label: "Stacked bar", minDimensions: 1, maxDimensions: 2, minMeasures: 1, maxMeasures: 16, roles: ["AXIS", "SPLIT", "BARS"] },
   { key: "NUMBER_TILE", label: "Number tile", minDimensions: 0, maxDimensions: 0, minMeasures: 1, maxMeasures: 1, roles: ["VALUE"] },
   { key: "TABLE", label: "Table", minDimensions: 0, maxDimensions: 3, minMeasures: 0, maxMeasures: 16, roles: [] },
@@ -36,7 +38,7 @@ function template(): BuilderState {
     measures: [{ ref: "lbl1", part: "VALUE", aggregate: "AVERAGE", scale: 100, title: "Actual" }, { ref: "lbl1", part: "TARGET" }],
     filters: { plants: ["plant-01"], fromMonth: "2026-04" },
     order: { column: "m0", descending: true },
-    chart: { kind: "ACTUAL_VS_TARGET", title: " Score ", subtitle: "", xTitle: "Month", yTitle: "", axis: "MONTH", colours: { m0: 3 }, decimals: 1 },
+    chart: { kind: "ACTUAL_VS_TARGET", title: " Score ", subtitle: "", xTitle: "Month", yTitle: "", axis: "MONTH", colours: { m0: 3 }, decimals: 1, bands: "" },
   };
 }
 
@@ -94,7 +96,7 @@ describe("an object report", () => {
         { field: "note", op: "IS_EMPTY", text: "", text2: "", valueKind: "text" },
       ],
       order: { column: "t0", descending: true },
-      chart: { kind: "STACKED_BAR", title: "", subtitle: "", xTitle: "", yTitle: "", axis: "", colours: {}, decimals: null },
+      chart: { kind: "STACKED_BAR", title: "", subtitle: "", xTitle: "", yTitle: "", axis: "", colours: {}, decimals: null, bands: "" },
     };
   }
 
@@ -156,7 +158,7 @@ describe("an approval report", () => {
       dimensions: [{ field: "STATUS" }],
       measures: [{ ref: "COUNT" }],
       statuses: ["PENDING"],
-      chart: { kind: "BAR", title: "", subtitle: "", xTitle: "", yTitle: "", axis: "", colours: {}, decimals: null },
+      chart: { kind: "BAR", title: "", subtitle: "", xTitle: "", yTitle: "", axis: "", colours: {}, decimals: null, bands: "" },
     };
     const body = toBody(state, kinds);
 
@@ -181,13 +183,24 @@ describe("the kind of chart", () => {
     expect(reconcileKind(withCounts(1, 2), kinds)).toBe("BAR");
     expect(reconcileKind(withCounts(1, 2, "TARGET"), kinds)).toBe("ACTUAL_VS_TARGET");
     expect(reconcileKind(withCounts(3, 1), kinds)).toBe("TABLE");
-    expect(fits(kinds[4]!, columnsOf(withCounts(2, 1)))).toBe(false);
+    expect(fits(kinds.find((one) => one.key === "NUMBER_TILE")!, columnsOf(withCounts(2, 1)))).toBe(false);
   });
 
   it("gives a second dimension to the series and lets the person swap the axis", () => {
     const state = { ...withCounts(2, 1), chart: { ...emptyState().chart, kind: "BAR" } };
     expect(chartOf(state, kinds)).toMatchObject({ axis: "D0", split: "D1", bars: ["m0"] });
     expect(chartOf({ ...state, chart: { ...state.chart, axis: "D1" } }, kinds)).toMatchObject({ axis: "D1", split: "D0" });
+  });
+
+  it("describes a heat map with the rows by the second thing, the colour by the total and the bands as typed numbers", () => {
+    const base = { ...withCounts(2, 1), chart: { ...emptyState().chart, kind: "HEAT_MAP", bands: "85, 90" } };
+
+    expect(chartOf(base, kinds)).toMatchObject({ kind: "HEAT_MAP", axis: "D0", split: "D1", value: "m0", bars: undefined, bands: ["85", "90"] });
+    expect(chartOf({ ...base, chart: { ...base.chart, bands: "" } }, kinds)?.bands).toBeUndefined();
+    expect(chartOf({ ...base, chart: { ...base.chart, kind: "BAR_OR_LINE" } }, kinds)).toMatchObject({ bars: ["m0"], bands: undefined });
+    expect(fits(kinds.find((one) => one.key === "HEAT_MAP")!, columnsOf(withCounts(1, 1)))).toBe(false);
+    expect(chartOf({ ...base, ...withCounts(3, 1), chart: base.chart }, kinds)).toMatchObject({ axis: "D0", split: "D1", mark: "D2" });
+    expect(chartOf(base, kinds)?.mark).toBeUndefined();
   });
 
   it("draws several totals side by side when nothing makes the series, and a tile or a table with no axis", () => {
@@ -278,5 +291,51 @@ describe("a table of a system dataset", () => {
 
     expect(columnsOf(state)).toEqual([]);
     expect(state.system).toBeNull();
+  });
+});
+
+describe("a template added to a template report", () => {
+  const joined = (): BuilderState => ({
+    ...template(),
+    order: null,
+    join: { templateId: "t-2", measures: [{ ref: "lblPlan", part: "VALUE", aggregate: "SUM" }], words: true },
+  });
+
+  it("adds its totals as j0, j1... and the word of the plan as one more dimension", () => {
+    expect(columnsOf(joined()).map((column) => `${column.name}:${column.dimension ? "d" : "t"}`)).toEqual([
+      "MONTH:d",
+      "PLANT:d",
+      "m0:t",
+      "m1:t",
+      "j0:t",
+      "PLAN:d",
+    ]);
+  });
+
+  it("writes the added template into the body and reads it back unchanged", () => {
+    const body = toBody(joined(), kinds);
+    expect(body.join).toEqual({
+      templateId: "t-2",
+      measures: [{ label: "lblPlan", part: undefined, aggregate: "SUM", scale: undefined, title: undefined }],
+      words: true,
+    });
+    const again = fromView({ id: "r-1", version: 1, name: "x", scope: "PERSONAL", templateId: "t-1", definition: JSON.parse(stringifyBody(body)) });
+    expect(again.join).toEqual({ templateId: "t-2", measures: [{ ref: "lblPlan", part: "VALUE", aggregate: "SUM", scale: undefined, title: undefined }], words: true });
+  });
+
+  it("sends no join until a template and a total are chosen", () => {
+    expect(toBody({ ...joined(), join: { templateId: "t-2", measures: [], words: true } }, kinds).join).toBeUndefined();
+    expect(toBody({ ...joined(), join: null }, kinds).join).toBeUndefined();
+  });
+
+  it("makes the word of the plan the mark of a heat map", () => {
+    const state = { ...joined(), measures: [{ ref: "lbl1", part: "VALUE" as const }], chart: { ...joined().chart, kind: "HEAT_MAP" } };
+    expect(chartOf(state, kinds)?.mark).toBe("PLAN");
+  });
+
+  it("keeps the heat map available when the added template brings a second total (the first total is drawn, the rest are in the table)", () => {
+    const state = { ...joined(), measures: [{ ref: "lbl1", part: "VALUE" as const }], chart: { ...joined().chart, kind: "HEAT_MAP" } };
+    expect(reconcileKind(state, kinds)).toBe("HEAT_MAP");
+    expect(chartOf(state, kinds)?.value).toBe("m0");
   });
 });

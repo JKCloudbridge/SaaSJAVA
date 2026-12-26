@@ -51,13 +51,20 @@ public final class ReportDashboardViews {
      * @param plants the plants it starts with ({@code PLANT})
      * @param fromMonth the first month it starts with, {@code yyyy-MM} ({@code PERIOD})
      * @param toMonth the last month it starts with, {@code yyyy-MM} ({@code PERIOD})
+     * @param width how many of the twelve columns of the page the filter takes (1 to 12), or null for the usual width
      */
-    public record ReportDashboardFilter(String dimension, List<String> plants, String fromMonth, String toMonth) {
+    public record ReportDashboardFilter(String dimension, List<String> plants, String fromMonth, String toMonth,
+            Integer width) {
 
         /** Copies the list; a missing list is empty. */
         public ReportDashboardFilter {
             plants = plants == null ? List.of() : java.util.Collections.unmodifiableList(
                     new java.util.ArrayList<>(plants));
+        }
+
+        /** A filter of the usual width, as every filter was before the width could be chosen. */
+        public ReportDashboardFilter(String dimension, List<String> plants, String fromMonth, String toMonth) {
+            this(dimension, plants, fromMonth, toMonth, null);
         }
 
         /** Prints the dimension only: the values are the organization's data. */

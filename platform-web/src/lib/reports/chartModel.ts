@@ -24,6 +24,8 @@ import type { ReportChartDescription, ReportTable } from "./types";
 export interface Mark {
   text: string | null;
   value: number | null;
+  /** The words a heat map writes under the number (such as "Plan owed"); null or empty for none. */
+  note?: string | null;
 }
 
 /** A figure a number tile carries beside its value: the digits as sent and the words that name it. */
@@ -67,6 +69,8 @@ export interface ChartModel {
   decimals: number | null;
   categories: Category[];
   series: ChartSeries[];
+  /** The numbers at which a heat map changes colour, rising; none means one colour scale. */
+  bands: number[];
   /** The value of a number tile, with the figures it may carry beside it (R4). */
   tile?: {
     label: string;
@@ -78,6 +82,11 @@ export interface ChartModel {
     whole?: TileFigure;
     /** A second figure (such as how many of them have no Action plan). */
     extra?: TileFigure;
+    /**
+     * The earlier values of a tile whose report groups by one thing (the months): the value drawn is the latest one and
+     * this is the small line behind it. A gap is `null`, never zero.
+     */
+    trend?: { text: string | null }[];
   };
   /** Plain words about what the drawing leaves out. */
   notes: string[];
@@ -153,11 +162,31 @@ export function fillMonths(seen: readonly string[]): string[] {
   return [...seen];
 }
 
+/** The numbers of a heat map's bands: the digits the description keeps, placed; one that cannot be placed is left out. */
+function bandsOf(chart: ReportChartDescription | undefined): number[] {
+  return (chart?.bands ?? []).map((band) => placing(band)).filter((value): value is number => value !== null);
+}
+
 function emptyTable(caption: string): ChartTableModel {
   return { caption, columns: [], rows: [] };
 }
 
 /** The whole result as a table, for the kind "table" and for a result a chart cannot lay out by its axis alone. */
+/** The last row that has a value in the column: the latest one of a series that runs over the months. */
+function lastWithValue(
+  rows: ReportTable["rows"],
+  column: string | undefined,
+  cellAt: (row: readonly (string | null)[], column: string | undefined) => string | null,
+): readonly (string | null)[] | undefined {
+  for (let at = rows.length - 1; at >= 0; at--) {
+    const row = rows[at];
+    if (row && cellAt(row, column) !== null) {
+      return row;
+    }
+  }
+  return rows[rows.length - 1];
+}
+
 function plainTable(caption: string, table: ReportTable, titles: Record<string, string>): ChartTableModel {
   return {
     caption,
@@ -198,6 +227,7 @@ export function buildChart(
     decimals: chart?.decimals ?? null,
     categories: [] as Category[],
     series: [] as ChartSeries[],
+    bands: bandsOf(chart),
     notes: [] as string[],
   };
   const name = (column: string) => titles[column] ?? defaultTitle(column);
@@ -222,9 +252,13 @@ export function buildChart(
     };
   }
   if (kind === "NUMBER_TILE") {
-    const first = table.rows[0] ?? [];
+    // A tile of a report that groups by one thing shows the latest value and a small line of the ones before it.
+    const trended = Boolean(chart.axis) && table.rows.length > 1;
+    const first = (trended ? lastWithValue(table.rows, chart.value, cellAt) : table.rows[0]) ?? [];
     const text = cellAt(first, chart.value);
-    const label = chart.value ? name(chart.value) : "";
+    // Nothing is written under the number itself: the tile's own title names it, and the name of the column ("Waiting",
+    // "Plants") only repeated it. The figures beside it (earlier, of, extra) keep their words.
+    const label = "";
     const figure = (column: string | undefined): TileFigure | undefined =>
       column === undefined || column === null ? undefined : { label: name(column), text: cellAt(first, column) };
     const compare = figure(chart.compare ?? undefined);
@@ -233,14 +267,26 @@ export function buildChart(
     const shown = [{ label, text }, compare, whole, extra].filter((one): one is TileFigure => one !== undefined);
     return {
       ...base,
-      tile: { label, text, compare, change: compare ? changeText(text, compare.text) : undefined, whole, extra },
-      table: { caption, columns: shown.map((one) => one.label), rows: [shown.map((one) => one.text ?? "")] },
-      notes: table.rows.length > 1 ? ["The report has more than one row; the tile shows the first."] : [],
+      tile: {
+        label,
+        text,
+        compare,
+        change: compare ? changeText(text, compare.text) : undefined,
+        whole,
+        extra,
+        trend: trended ? table.rows.map((row) => ({ text: cellAt(row, chart.value) })) : undefined,
+      },
+      table: trended
+        ? plainTable(caption, table, titles)
+        : { caption, columns: shown.map((one) => one.label || name(chart.value ?? "")), rows: [shown.map((one) => one.text ?? "")] },
+      notes: table.rows.length > 1 && !trended ? ["The report has more than one row; the tile shows the first."] : [],
     };
   }
 
   const axis = chart.axis;
   const split = chart.split;
+  // Only a heat map writes the value of a third column in its cells.
+  const heatMark = kind === "HEAT_MAP" ? (chart.mark ?? undefined) : undefined;
   // The categories, in the order of the rows.
   const seen: (string | null)[] = [];
   const seenKeys = new Set<string>();
@@ -269,13 +315,16 @@ export function buildChart(
 
   const markOf = (row: readonly (string | null)[] | undefined, column: string | undefined): Mark => {
     const text = row ? cellAt(row, column) : null;
-    return { text, value: placing(text) };
+    const note = heatMark && row ? cellAt(row, heatMark) : null;
+    return note ? { text, value: placing(text), note } : { text, value: placing(text) };
   };
 
   // The series: made by the values of the split, or by the totals themselves.
   const series: ChartSeries[] = [];
   const colourOf = chart.colours ?? {};
+  const heat = kind === "HEAT_MAP";
   const drawnTotals: { column: string; role: SeriesRole }[] = [
+    ...(heat && chart.value ? [{ column: chart.value, role: "bar" as const }] : []),
     ...(chart.bars ?? []).map((column) => ({ column, role: "bar" as const })),
     ...(chart.lines ?? []).map((column) => ({ column, role: "line" as const })),
     ...(chart.target ? [{ column: chart.target, role: "target" as const }] : []),
@@ -296,7 +345,8 @@ export function buildChart(
     seriesTotal = splitValues.length;
     splitValues.forEach((splitValue, at) => {
       const label = valueLabel(splitValue, splitType);
-      const shown = at < seriesColours;
+      // A heat map has a row for every value of the split, whatever the number of series colours.
+      const shown = heat || at < seriesColours;
       for (const total of drawnTotals) {
         const marks = categories.map((category) => {
           const row = (rowsOf.get(category.key) ?? []).find((one) => cellAt(one, split) === splitValue);
@@ -306,7 +356,7 @@ export function buildChart(
           key: `${total.column}:${keyOf(splitValue)}`,
           label: total.role === "target" ? `${label} target` : label,
           role: total.role,
-          token: shown ? at + 1 : 0,
+          token: shown ? (at % seriesColours) + 1 : 0,
           marks,
           shown,
         });
@@ -350,7 +400,14 @@ export function buildChart(
     : {
         caption,
         columns: [axisTitle, ...series.map((one) => one.label)],
-        rows: categories.map((category, at) => [category.label, ...series.map((one) => one.marks[at]?.text ?? "")]),
+        rows: categories.map((category, at) => [
+          category.label,
+          ...series.map((one) => {
+            const mark = one.marks[at];
+            const text = mark?.text ?? "";
+            return mark?.note ? (text === "" ? mark.note : `${text} (${mark.note})`) : text;
+          }),
+        ]),
       };
   return { ...base, categories, series, notes, table: chartTable };
 }

@@ -2,6 +2,7 @@ package app.platform.inspection.internal;
 
 import app.platform.data.ObjectDescriptions;
 import app.platform.inspection.internal.ReportDefinitionViews.ReportDefinitionBody;
+import app.platform.inspection.internal.ReportDefinitionViews.ReportDefinitionJoin;
 import app.platform.inspection.internal.ReportDefinitionViews.ReportDefinitionPreviewRequest;
 import app.platform.inspection.internal.ReportDefinitionViews.ReportDefinitionProblem;
 import app.platform.inspection.internal.ReportDefinitionViews.ReportDefinitionRun;
@@ -10,6 +11,8 @@ import app.platform.inspection.internal.ReportDefinitionViews.ReportDefinitionRe
 import app.platform.inspection.internal.ReportDefinitionViews.ReportDefinitionView;
 import app.platform.inspection.internal.ReportDefinitionViews.ReportNarrowing;
 import app.platform.inspection.internal.ReportEngine.Ran;
+import app.platform.inspection.internal.ReportQuery.ReportFilters;
+import app.platform.inspection.internal.ReportQuery.ReportMeasure;
 import app.platform.inspection.internal.ReportEngine.Verdict;
 import app.platform.inspection.internal.ReportViews.ReportResultView;
 import app.platform.inspection.internal.ReportStages.Refusal;
@@ -98,11 +101,13 @@ class ReportDefinitions {
     private final MeasureFormulas formulas;
     private final DashboardProperties dashboards;
     private final ShippedDashboards shipped;
+    private final PlanStates planStates;
 
     ReportDefinitions(TemplateAccess access, ReportEngine engine, ReportDatasetRuns runs,
             ObjectDescriptions descriptions, ReportDefinitionStore store, ReportProperties properties,
             AuditRecorder audit, TenantContexts contexts, MeterRegistry meters, MeasureFormulas formulas,
-            DashboardProperties dashboards, ShippedDashboards shipped) {
+            DashboardProperties dashboards, ShippedDashboards shipped, PlanStates planStates) {
+        this.planStates = planStates;
         this.shipped = shipped;
         this.dashboards = dashboards;
         this.formulas = formulas;
@@ -327,7 +332,74 @@ class ReportDefinitions {
                 ReportDefinitionStages::place, narrowing);
         ReportResultView table = ReportCalculations.add(ran.view(), ReportCalculations.compile(body.calculated(),
                 body.measures().size(), properties, formulas));
-        return new ReportDefinitionRunView(table, ran.missing(), ran.narrowed());
+        List<String> missing = ran.missing();
+        if (body.join() != null) {
+            JoinedTable joined = join(set, dataset.templateId(), body, run, narrowing, table);
+            table = joined.table();
+            missing = new ArrayList<>(missing);
+            missing.addAll(joined.missing());
+        }
+        return new ReportDefinitionRunView(table, missing, ran.narrowed());
+    }
+
+    private record JoinedTable(ReportResultView table, List<String> missing) {
+    }
+
+    /**
+     * Adds the totals of the added template to the table (Data Structuring). The added template is asked the question
+     * of its own totals by plant and month with the plants, months and statuses of the report's conditions and the
+     * same dashboard filters, for the person who runs the report, by the engine's own stages: a label it no longer
+     * has is named in {@code missing} as {@code j0}.., a template this person cannot read gives empty columns, and a
+     * refusal of the added question is a refusal of the report in the words of {@code definition.join}.
+     */
+    private JoinedTable join(RecordSet set, UUID firstTemplate, ReportDefinitionBody body, ReportDefinitionRun run,
+            ReportNarrowing narrowing, ReportResultView table) {
+        ReportDefinitionJoin join = body.join();
+        UUID added = UUID.fromString(join.templateId());
+        if (added.equals(firstTemplate)) {
+            throw ReportEngine.refusal(List.of(new Refusal("join_same", "definition.join.templateId",
+                    "Add a different template from the one the report is on.")));
+        }
+        ReportFilters merged = run == null ? body.conditions()
+                : ReportDefinitionStages.merge(body.conditions(), run.conditions());
+        ReportFilters filters = new ReportFilters(merged.plants(), merged.fromMonth(), merged.toMonth(), null, null,
+                null, null, merged.statuses(), null, null);
+        List<ReportMeasure> measures = join.measures().stream().map(measure -> new ReportMeasure(measure.label(),
+                measure.part(), measure.aggregate(), measure.scale())).toList();
+        List<List<String>> rows = new ArrayList<>();
+        ReportResultView first = null;
+        List<String> missing = new ArrayList<>();
+        String cursor = null;
+        try {
+            for (int page = 0; page <= properties.maxGroups() / properties.maxPageSize() + 1; page++) {
+                ReportQuery question = new ReportQuery("TOTALS", List.of("PLANT", "MONTH"), measures, filters,
+                        List.of(), properties.maxPageSize(), cursor);
+                Ran ran = engine.execute(set, added, question, place -> "definition.join." + place, narrowing);
+                if (first == null) {
+                    first = ran.view();
+                    ran.missing().forEach(key -> missing.add("j" + key.substring(1)));
+                }
+                rows.addAll(ran.view().rows());
+                if (!ran.view().more() || ran.view().next() == null) {
+                    break;
+                }
+                cursor = ran.view().next();
+            }
+        } catch (ApiException e) {
+            if (e.code() != ErrorCode.NOT_FOUND) {
+                throw e;
+            }
+            Map<String, String> words = words(set, firstTemplate, added, filters, join);
+            return new JoinedTable(ReportJoins.merge(table, join, null, words), List.of());
+        }
+        ReportResultView all = new ReportResultView(first.columns(), rows, false, null, first.atLeast());
+        return new JoinedTable(ReportJoins.merge(table, join, all,
+                words(set, firstTemplate, added, filters, join)), List.copyOf(missing));
+    }
+
+    private Map<String, String> words(RecordSet set, UUID scored, UUID plans, ReportFilters filters,
+            ReportDefinitionJoin join) {
+        return join.wordsAsked() ? planStates.words(set, scored, plans, filters) : null;
     }
 
     /**
