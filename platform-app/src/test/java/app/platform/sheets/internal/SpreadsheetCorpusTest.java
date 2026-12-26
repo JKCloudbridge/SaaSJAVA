@@ -35,13 +35,14 @@ class SpreadsheetCorpusTest {
     private static final String CORPUS = "/sheets/hostile-spreadsheets.txt";
 
     /** Small limits so that a bomb or a flood is a few megabytes and the test stays fast. */
-    private static final ImportProperties SMALL = new ImportProperties(5_000_000, 1_000_000, 5_000_000, 100, 100, 4);
+    private static final ImportProperties SMALL = new ImportProperties(5_000_000, 1_000_000, 5_000_000, 100, 100, 4,
+            150);
 
     /** Every code the reader answers with that a file can cause; each must have a line in the corpus. */
     private static final Set<String> CODES = new TreeSet<>(Set.of("not_xlsx", "old_format", "no_sheet", "not_csv",
             "not_utf8", "macros", "file_too_large", "inflated", "entries", "cells", "too_many_merges",
             "too_many_columns", "too_many_rows", "text_too_long", "unsafe_text", "empty_file", "styles",
-            "duplicate_part", "unsafe_part_name", "formula_too_long", "formula_too_deep", "doctype",
+            "skipped_entries", "duplicate_part", "unsafe_part_name", "formula_too_long", "formula_too_deep", "doctype",
             "too_many_worksheets"));
 
     /** The codes only a workbook read as a whole can answer with. */
@@ -170,7 +171,8 @@ class SpreadsheetCorpusTest {
             case "zip-bomb-skipped-part" -> new Made(new XlsxFile().row(1, XlsxFile.text("A1", "h"))
                     .part("xl/media/huge.bin", new byte[3_000_000]).bytes(), SMALL);
             case "zip-bomb-many-parts" -> new Made(manyParts(), SMALL);
-            case "too-many-parts" -> new Made(parts(SMALL.maxEntries() + 1), SMALL);
+            case "too-many-parts" -> new Made(parts(SMALL.maxEntries() + 1, "xl/drawings/p"), SMALL);
+            case "too-many-skipped-parts" -> new Made(parts(SMALL.maxSkippedEntries() + 1, "xl/charts/chart"), SMALL);
             case "too-many-cells" -> new Made(cells(), SMALL);
             case "too-many-values" -> new Made(bytes("a,".repeat(SMALL.maxCells() + 1)), SMALL);
             case "too-many-merges" -> new Made(merges(), standard);
@@ -258,10 +260,11 @@ class SpreadsheetCorpusTest {
         return file.bytes();
     }
 
-    private static byte[] parts(int count) {
+    /** Many small parts under one prefix: drawings are parts the reader opens, charts are parts it never opens. */
+    private static byte[] parts(int count, String prefix) {
         XlsxFile file = new XlsxFile().row(1, XlsxFile.text("A1", "h"));
         for (int i = 0; i < count; i++) {
-            file.part("xl/media/p" + i + ".bin", new byte[] {1});
+            file.part(prefix + i + ".xml", new byte[] {1});
         }
         return file.bytes();
     }

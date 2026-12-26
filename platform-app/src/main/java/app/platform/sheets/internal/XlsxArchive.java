@@ -17,9 +17,12 @@ import java.util.zip.ZipInputStream;
  * The first guard of a workbook, ours and not the library's (SH1B, ADR-0253, ADR-0195): the archive is read once, in
  * memory, and everything that can be said about it is said here before any library sees a byte.
  *
- * <p>What is refused: more parts than allowed; a part name that appears twice (also when the two differ only by case,
- * the class of flaw in which a library and a reader pick different parts of one file); a part name with {@code ..},
- * a back slash, a leading slash or a control character; macros (a VBA part or a macro content type); and a part, or
+ * <p>What is refused: more parts than allowed (the parts the reader opens and the parts it never opens, charts and
+ * pictures and printer settings among them, are counted apart, each against its own limit: a real workbook carries
+ * hundreds of chart parts, and the size guard below is what protects memory); a part name that appears twice (also
+ * when the two differ only by case, the class of flaw in which a library and a reader pick different parts of one
+ * file); a part name with {@code ..}, a back slash, a leading slash or a control character; macros (a VBA part or a
+ * macro content type); and a part, or
  * the whole, that inflates past its limit. The sizes are counted <em>while inflating</em>, for the parts that are
  * skipped as well as the ones that are read, so a zip bomb is stopped at the limit and never inflated in full.
  *
@@ -44,6 +47,7 @@ final class XlsxArchive {
 
         private final Map<String, byte[]> xml = new HashMap<>();
         private final Map<String, Picture> pictures = new HashMap<>();
+        private final Set<String> chartParts = new HashSet<>();
         private int charts;
         private int externalLinks;
         private int embeddings;
@@ -74,6 +78,11 @@ final class XlsxArchive {
 
         int charts() {
             return charts;
+        }
+
+        /** Whether the archive holds a chart part of this name (compared with a name a relationship gives). */
+        boolean hasChart(String name) {
+            return chartParts.contains(name);
         }
 
         int externalLinks() {
@@ -114,17 +123,28 @@ final class XlsxArchive {
         Set<String> names = new HashSet<>();
         long inflated = 0;
         long retained = 0;
-        int entries = 0;
+        int opened = 0;
+        int skipped = 0;
         byte[] buffer = new byte[8192];
         try (ZipInputStream zip = new ZipInputStream(new ByteArrayInputStream(file))) {
             ZipEntry entry = zip.getNextEntry();
             while (entry != null) {
-                entries++;
-                if (entries > settings.maxEntries()) {
-                    throw ImportRefusal.tooLarge("entries", "The file has more than " + settings.maxEntries()
-                            + " parts, which is more than a workbook is allowed to have.");
-                }
                 String name = entry.getName();
+                if (!entry.isDirectory() && wanted(name)) {
+                    opened++;
+                    if (opened > settings.maxEntries()) {
+                        throw ImportRefusal.tooLarge("entries", "The file has more than " + settings.maxEntries()
+                                + " parts, which is more than a workbook is allowed to have.");
+                    }
+                } else {
+                    skipped++;
+                    if (skipped > settings.maxSkippedEntries()) {
+                        throw ImportRefusal.tooLarge("skipped_entries", "The file has more than "
+                                + settings.maxSkippedEntries() + " parts that are not read (charts, pictures, "
+                                + "printer settings and the like), which is more than a workbook is allowed to "
+                                + "carry.");
+                    }
+                }
                 if (unsafeName(name)) {
                     throw new ImportRefusal("unsafe_part_name", "The file has a part whose name is not allowed in a "
                             + "workbook.");
@@ -218,6 +238,7 @@ final class XlsxArchive {
         }
         if (name.startsWith("xl/charts/chart") && name.endsWith(".xml")) {
             parts.charts++;
+            parts.chartParts.add(name);
         } else if (name.startsWith("xl/externalLinks/externalLink") && name.endsWith(".xml")) {
             parts.externalLinks++;
         } else if (name.startsWith("xl/embeddings/")) {

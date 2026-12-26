@@ -96,6 +96,30 @@ class SheetImportIT extends SheetSupport {
         assertThat(JsonPath.<Integer>read(list.body(), "$.data.limits.maxImportBytes")).isEqualTo(5_000_000);
     }
 
+    /** SE-5: a workbook with hundreds of chart parts is accepted, saved, and the charts left out are counted by tab. */
+    @Test
+    void aWorkbookWithHundredsOfChartPartsIsAcceptedAndTheChartsLeftOutAreCountedForEachTab() {
+        Setting setting = setting();
+        String owner = template(setting.admin());
+        byte[] file = ChartHeavyWorkbookTest.workbook();
+
+        BytesResponse preview = upload(setting.admin(), owner, file, "?format=xlsx&preview=true");
+
+        assertThat(preview.status()).as(preview.text()).isEqualTo(200);
+        assertThat(JsonPath.<List<Integer>>read(preview.text(), "$.data.report.tabs[*].chartsLeftOut"))
+                .containsExactly(120, 0, 90);
+        assertThat(JsonPath.<List<Integer>>read(preview.text(), "$.data.report.notes[?(@.code=='charts')].count"))
+                .containsExactly(300);
+        assertThat(countRows(setting.organization(), owner)).as("a preview saves nothing").isZero();
+
+        BytesResponse made = xlsx(setting.admin(), owner, file);
+
+        assertThat(made.status()).as(made.text()).isEqualTo(201);
+        var opened = read(setting.admin(), owner, 1);
+        assertThat(JsonPath.<List<Object>>read(opened.body(), "$.data.grid.sheets")).hasSize(3);
+        assertThat(countRows(setting.organization(), owner)).isEqualTo(1);
+    }
+
     @Test
     void aPreviewAnswersWithTheReportAndSavesNothing() {
         Setting setting = setting();

@@ -33440,6 +33440,10 @@
       "SheetImportTabView" : {
         "type" : "object",
         "properties" : {
+          "chartsLeftOut" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
           "columns" : {
             "type" : "integer",
             "format" : "int32"
@@ -33485,7 +33489,7 @@
             "format" : "int32"
           }
         },
-        "required" : [ "columns", "dimension", "embeddedFilePlaces", "firstRowIsTitle", "firstRowLabels", "key", "mergedAreas", "rows", "unplacedBoxPlaces", "worksheet" ]
+        "required" : [ "chartsLeftOut", "columns", "dimension", "embeddedFilePlaces", "firstRowIsTitle", "firstRowLabels", "key", "mergedAreas", "rows", "unplacedBoxPlaces", "worksheet" ]
       },
       "SheetImportWorksheetView" : {
         "type" : "object",

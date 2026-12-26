@@ -191,6 +191,32 @@ class SheetImportLogsAreCleanIT extends SheetSupport {
      * carries the names of the sheets that came in, and a hidden worksheet's name and text never come out at all.
      */
     @Test
+    void theTextInsideAChartPartIsNeverLoggedWrittenToTheTrailOrEchoedAndOnlyTheCountsAreSaid()
+            throws IOException {
+        Setting setting = setting();
+        String owner = template(setting.admin());
+        byte[] file = ChartHeavyWorkbookTest.workbook();
+
+        BytesResponse preview = setting.admin().bytes("POST", versions(owner) + "/import?format=xlsx&preview=true",
+                file, "Content-Type", "application/octet-stream");
+        BytesResponse made = setting.admin().bytes("POST", versions(owner) + "/import?format=xlsx", file,
+                "Content-Type", "application/octet-stream");
+        var listed = setting.admin().get(versions(owner));
+        var opened = setting.admin().get(versions(owner) + "/1");
+        String trail = setting.admin().get("/api/v1/audit-events?limit=200").body();
+
+        String log = Files.readString(Path.of(LOG_FILE));
+        assertThat(preview.status()).as(preview.text()).isEqualTo(200);
+        assertThat(made.status()).as(made.text()).isEqualTo(201);
+        assertThat(JsonPath.<List<Integer>>read(made.text(), "$.data.report.tabs[*].chartsLeftOut"))
+                .containsExactly(120, 0, 90);
+        String canary = ChartHeavyWorkbookTest.CANARY;
+        for (String where : List.of(log, trail, preview.text(), made.text(), listed.body(), opened.body())) {
+            assertThat(where).doesNotContain(canary);
+        }
+    }
+
+    @Test
     void everyWorksheetReadAsAWholeLogsNoNameAndAHiddenOneIsNeverNamed() throws IOException {
         Setting setting = setting();
         String owner = template(setting.admin());

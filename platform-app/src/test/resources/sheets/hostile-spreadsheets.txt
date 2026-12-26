@@ -34,7 +34,8 @@ file_too_large	csv	one-byte-over	one byte over the size of a file
 inflated	xlsx	zip-bomb-sheet	a sheet that unpacks to far more than its size
 inflated	xlsx	zip-bomb-skipped-part	a part that is never read and still unpacks to far more than its size
 inflated	xlsx	zip-bomb-many-parts	many parts that together unpack to more than the whole may be
-entries	xlsx	too-many-parts	more parts than a workbook has
+entries	xlsx	too-many-parts	more parts than a workbook has that the reader opens (drawings)
+skipped_entries	xlsx	too-many-skipped-parts	more parts than a workbook may carry that the reader never opens (charts)
 cells	xlsx	too-many-cells	more cells and rows than can be read
 cells	csv	too-many-values	more values than can be read
 too_many_merges	xlsx	too-many-merges	more merged areas than a sheet may have

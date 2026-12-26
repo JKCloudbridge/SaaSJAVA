@@ -381,6 +381,7 @@ describe("the upload of a spreadsheet", () => {
       firstRowIsTitle: false,
       embeddedFilePlaces: [],
       unplacedBoxPlaces: [],
+      chartsLeftOut: 0,
       ...extra,
     });
 
@@ -420,6 +421,40 @@ describe("the upload of a spreadsheet", () => {
       expect(list).toHaveTextContent("Data: 4 columns, 12 rows");
       fireEvent.click(screen.getByRole("button", { name: "More information" }));
       expect(screen.getByText(/The file gives 2 sheets: 8 columns/)).toBeInTheDocument();
+    });
+
+    it("says how many charts were left out and on which tab, by position and not by name (SE-5)", async () => {
+      fakeApi({
+        [IMPORT]: () =>
+          json({
+            data: {
+              saved: false,
+              report: {
+                ...REPORT,
+                worksheets,
+                tabs: [tab("main", "Checklist", 0, 2, { chartsLeftOut: 1 }), tab("t2", "Data", 1, 2, { chartsLeftOut: 120 })],
+              },
+            },
+          }),
+      });
+      draw();
+
+      pick("Workbook.xlsx");
+
+      await screen.findByTestId("upload-tabs");
+      const lines = screen.getAllByTestId("upload-chart-line").map((line) => line.textContent);
+      expect(lines).toEqual(["1 chart on tab 1 was not imported.", "120 charts on tab 2 were not imported."]);
+      expect(screen.getByTestId("upload-report")).not.toHaveTextContent("Checklist: 1 chart");
+    });
+
+    it("draws no line about charts when no tab held any", async () => {
+      twoTabs();
+      draw();
+
+      pick("Workbook.xlsx");
+
+      await screen.findByTestId("upload-tabs");
+      expect(screen.queryByTestId("upload-chart-line")).not.toBeInTheDocument();
     });
 
     it("names the sheet each unplaced file or check box belongs to", async () => {

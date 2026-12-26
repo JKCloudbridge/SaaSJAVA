@@ -11729,6 +11729,8 @@ export interface components {
         };
         SheetImportTabView: {
             /** Format: int32 */
+            chartsLeftOut: number;
+            /** Format: int32 */
             columns: number;
             /** Format: int32 */
             dimension: number;

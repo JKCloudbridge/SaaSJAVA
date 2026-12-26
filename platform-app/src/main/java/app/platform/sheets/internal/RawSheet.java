@@ -247,6 +247,11 @@ final class RawSheet {
     final List<String> listSources = new ArrayList<>();
     /** The cells and rows read from the worksheet, which a workbook counts against its one limit (SH7). */
     int elementsRead;
+    /**
+     * The charts of this worksheet that were not brought in (SE-5): the chart parts its drawing points at that
+     * the archive holds. A count only; nothing of a chart is read.
+     */
+    int chartsLeftOut;
 
     void put(int row, int column, Cell cell) {
         rows.computeIfAbsent(row, key -> new TreeMap<>()).put(column, cell);
