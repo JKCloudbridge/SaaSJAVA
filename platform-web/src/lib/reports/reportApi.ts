@@ -13,6 +13,7 @@ import type {
   ReportNarrowing,
   ReportResult,
   ReportTable,
+  SystemDataset,
   TemplateDataset,
 } from "./types";
 
@@ -57,6 +58,13 @@ export function objectDataset(application: string, object: string): Promise<Outc
 
 export function approvalDataset(application: string): Promise<Outcome<{ data: ApprovalDataset }>> {
   return call(() => api.GET("/api/v1/reports/approvals/dataset", { params: { query: app(application) } }));
+}
+
+/** What a system dataset offers: its tables in words and the columns each has (R4 follow-up, ADR-0318). */
+export function systemDataset(application: string, dataset: string): Promise<Outcome<{ data: SystemDataset }>> {
+  return call(() =>
+    api.GET("/api/v1/reports/system/{dataset}/dataset", { params: { path: { dataset }, query: app(application) } }),
+  );
 }
 
 /** The templates of the application the person may see, for the dataset of "the values the labels keep". */

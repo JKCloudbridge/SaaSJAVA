@@ -1,16 +1,23 @@
 "use client";
 
-import { optionsOfApplication } from "@/lib/applications/objectRoles";
-import { useApplication } from "./application";
-import { QualityHomePage } from "./home/QualityHome";
-import { ManagementHomePage } from "./management/ManagementHome";
+import { HomeDashboard } from "@/components/dashboards/HomeDashboard";
+import { ApplicationOverview } from "@/components/apps/ApplicationOverview";
+import { useApplication, useApplicationLabel } from "./application";
 
 /**
- * The Home page of an application of the kind: the dashboard its solution file names, else the Quality Management System
- * one (MC3, ADR-0262). The choice is the application's own data, listed by the API with the application; no application
- * is named here, and a page that is not asked for by the file keeps the page it always had.
+ * The Home page of an application of the kind: the dashboard an administrator chose, or the one the solution file flags
+ * as Home (R4, ADR-0318); when there is none, the generic overview of the application's tabs. The hand-coded Quality
+ * and plant pages that stood here were removed once the shipped dashboards were proved equal to them. No application is
+ * named here.
  */
 export function HomePage() {
   const application = useApplication();
-  return optionsOfApplication(application).dashboard === "management" ? <ManagementHomePage /> : <QualityHomePage />;
+  const label = useApplicationLabel(application);
+  return (
+    <HomeDashboard
+      application={application}
+      heading={label}
+      fallback={<ApplicationOverview applicationApiName={application} />}
+    />
+  );
 }

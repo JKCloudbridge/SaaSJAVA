@@ -5,7 +5,7 @@
 #   body at all), tiles (MANY: one more tile than a dashboard may hold, each of one cell),
 #   tile (repeatable): key,kind,x,y,w,h and then any of report=, text=, style=, title= as name=value; a REPORT tile starts with
 #   a good report identifier and no text, a TEXT tile with a good heading and no report; NONE removes a part,
-#   filter (repeatable): dimension and then any of plants= (names separated by +), from=, to= as name=value.
+#   filter (repeatable): dimension and then any of plants= (names separated by +), from=, to=, width= as name=value.
 # A value may be EMPTY, LONG, CONTROL, SPACE (a space in front), BIDI (a direction mark), NONE, or a text.
 # A refusal must carry the code of its line, begin at name, scope or definition, and repeat nothing that was typed.
 dash_name | a name that is empty | name=EMPTY
@@ -62,3 +62,5 @@ narrow_month | a month that is not a month | filter=PERIOD,from=2026-13,to=2026-
 narrow_month | a month written another way | filter=PERIOD,from=Jan 2026,to=Feb 2026
 narrow_range | a first month after the last | filter=PERIOD,from=2026-05,to=2026-01
 narrow_span | a period of more months than allowed | filter=PERIOD,from=2020-01,to=2026-01
+dash_filter_width | a filter of no width | filter=PLANT,width=0
+dash_filter_width | a filter wider than the page | filter=PLANT,width=13

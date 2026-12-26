@@ -201,17 +201,28 @@ class QualityHome {
             List<Raw> activity) {
     }
 
+    /** Which half of the page is worked out. A table of the dataset asks for the half it is made of (R4, ADR-0318). */
+    enum Part {
+        /** The templates and what the history of their versions says. */
+        TEMPLATES,
+        /** The fill-ins. */
+        FILLS,
+        /** The whole page. */
+        BOTH
+    }
+
     /**
-     * Works the page out for the caller.
+     * Works the page out for the caller, or one half of it: a half that is not asked is left null, as a half the caller
+     * may not read is, and no other rule changes.
      *
      * @throws ApiException {@code NOT_FOUND} on the platform host and for an organization without the plan feature,
      *         {@code VALIDATION_ERROR} for a period, location or department that is not offered
      */
-    SummaryView summary(RecordSet set, SummaryRequest request) {
+    SummaryView summary(RecordSet set, SummaryRequest request, Part part) {
         long started = System.nanoTime();
         String result = "refused";
         try {
-            SummaryView view = work(set, request);
+            SummaryView view = work(set, request, part);
             result = view.problems().isEmpty() ? "ok" : "partial";
             return view;
         } finally {
@@ -220,9 +231,14 @@ class QualityHome {
         }
     }
 
-    private SummaryView work(RecordSet set, SummaryRequest request) {
+    /** Whether the application of the set has this page: its template object exists. */
+    boolean appliesTo(RecordSet set) {
+        return metadata.object(set.template()).isPresent();
+    }
+
+    private SummaryView work(RecordSet set, SummaryRequest request, Part part) {
         Caller caller = access.member();
-        if (metadata.object(set.template()).isEmpty()) {
+        if (!appliesTo(set)) {
             throw ApiException.notFound("This page does not exist.");
         }
         Instant now = clock.instant();
@@ -231,8 +247,8 @@ class QualityHome {
         Chosen chosen = chosen(request, offered);
         List<String> problems = new ArrayList<>();
 
-        boolean readsTemplates = reads(caller, set.template());
-        boolean readsFills = reads(caller, set.fill());
+        boolean readsTemplates = part != Part.FILLS && reads(caller, set.template());
+        boolean readsFills = part != Part.TEMPLATES && reads(caller, set.fill());
         boolean readsRequests = reads(caller, set.request());
 
         TemplateResult templates = readsTemplates ? attempt("templates", problems,

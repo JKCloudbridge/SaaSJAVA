@@ -105,7 +105,7 @@ final class SheetDocumentWriter {
                 label.row(), label.column(), order.stream().map(label.points()::get).toList(),
                 new SheetLabels.Axis(SheetLabels.AxisType.PERIOD,
                         order.stream().map(label.axis().months()::get).toList(), null),
-                label.targetLine(), label.continues());
+                label.targetLine(), label.continues(), label.header());
     }
 
     private static String lower(String colour) {
@@ -185,6 +185,9 @@ final class SheetDocumentWriter {
         }
         if (label.continues() != null) {
             out.put("continues", label.continues());
+        }
+        if (label.header() != null) {
+            out.put("header", label.header());
         }
         return out;
     }

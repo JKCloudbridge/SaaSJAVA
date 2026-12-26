@@ -35,7 +35,8 @@ class ReportDashboardsAccessIT extends ReportDashboardsSupport {
 
     private static List<String> ids(Response list) {
         assertThat(list.status()).as(list.body()).isEqualTo(200);
-        return JsonPath.read(list.body(), "$.data[*].id");
+        // The dashboards a solution ships are in every list and are not what these tests are about.
+        return JsonPath.read(list.body(), "$.data[?(@.shipped == false)].id");
     }
 
     private static String justText() {

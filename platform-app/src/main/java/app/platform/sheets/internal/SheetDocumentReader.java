@@ -77,7 +77,8 @@ final class SheetDocumentReader {
                 node.path("display").asString(), SheetLabels.Kind.of(node.path("kind").asString()).orElseThrow(),
                 node.path("sheet").asString(), node.has("row") ? node.path("row").asString() : null,
                 node.has("column") ? node.path("column").asString() : null, points, axis, targetLine,
-                node.has("continues") ? node.path("continues").asString() : null);
+                node.has("continues") ? node.path("continues").asString() : null,
+                node.has("header") ? node.path("header").asString() : null);
     }
 
     private static Tab tab(JsonNode node) {

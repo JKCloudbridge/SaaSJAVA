@@ -679,7 +679,7 @@ export function SheetGrid({
           list={list}
           words={words}
           clip={clip && row.zone !== "blank"}
-          mark={cellMarks?.get(key)?.join(", ")}
+          mark={cellMarks?.get(key)?.join("; ")}
         />
       );
     }
@@ -1063,6 +1063,7 @@ const CellView = memo(function CellView(p: CellViewProps) {
       aria-colspan={p.colSpan}
       style={style}
       data-open-cell={p.clip ? "" : undefined}
+      title={p.mark ? p.mark.split("; ").map((one) => `Label: ${one}`).join("; ") : undefined}
     >
       {p.clip ? <Icon name="paperclip" className="sheet-clip" /> : null}
       {p.clip ? <span className="visually-hidden">Attachment cell: </span> : null}
@@ -1071,7 +1072,7 @@ const CellView = memo(function CellView(p: CellViewProps) {
       {p.list ? <span className="sheet-list-mark" aria-hidden="true">{"\u25BE"}</span> : null}
       {p.list ? <span className="visually-hidden"> ({p.list})</span> : null}
       {p.words ? <span className="visually-hidden"> ({p.words})</span> : null}
-      {p.mark ? <span className="sheet-label-mark" aria-hidden="true" title={`Label: ${p.mark}`} /> : null}
+      {p.mark ? <span className="sheet-label-mark" aria-hidden="true" /> : null}
       {p.mark ? <span className="visually-hidden"> (label: {p.mark})</span> : null}
     </div>
   );

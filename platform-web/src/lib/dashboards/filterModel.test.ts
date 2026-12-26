@@ -10,6 +10,41 @@ const offered: DashboardFilterView[] = [
 ];
 
 describe("what a viewer chose for a dashboard's filters", () => {
+  it("sends the documents chosen as documents, told apart from the plants by the filter's own key", () => {
+    const withDocuments: DashboardFilterView[] = [
+      ...offered,
+      { key: "FORM", label: "Document", kind: "CHOICE", options: [{ code: "d1", label: "One" }] },
+    ];
+    const values: FilterValues = { choices: { A: ["x"], FORM: ["d1"] }, ranges: {} };
+
+    expect(narrowingOf(values, withDocuments)).toEqual({ plants: ["x"], forms: ["d1"] });
+    expect(narrowingOf({ choices: { FORM: ["d1"] }, ranges: {} }, withDocuments)).toEqual({ forms: ["d1"] });
+    expect(narrowingOf(values, withDocuments, ["FORM"])).toEqual({ plants: ["x"] });
+    expect(narrowingKey({ forms: ["d1"] })).not.toBe(narrowingKey({ forms: ["d2"] }));
+    expect(narrowingKey({ forms: ["d1"] })).not.toBe(narrowingKey({}));
+  });
+
+  it("sends a single pick as the filter and its one code, apart from the plants and the documents", () => {
+    const withPicks: DashboardFilterView[] = [
+      ...offered,
+      { key: "PICKED", label: "Period", kind: "PICK", options: [{ code: "7d", label: "Seven" }, { code: "30d", label: "Thirty" }] },
+    ];
+
+    expect(narrowingOf({ choices: { PICKED: ["7d"] }, ranges: {} }, withPicks)).toEqual({ choices: { PICKED: ["7d"] } });
+    expect(narrowingOf({ choices: { A: ["x"], PICKED: ["30d"] }, ranges: {} }, withPicks)).toEqual({
+      plants: ["x"],
+      choices: { PICKED: ["30d"] },
+    });
+    expect(narrowingOf({ choices: { PICKED: [] }, ranges: {} }, withPicks)).toBeUndefined();
+    expect(narrowingOf({ choices: { PICKED: ["7d"] }, ranges: {} }, withPicks, ["PICKED"])).toBeUndefined();
+    expect(narrowingKey({ choices: { PICKED: ["7d"] } })).not.toBe(narrowingKey({ choices: { PICKED: ["30d"] } }));
+    expect(narrowingKey({ choices: { PICKED: ["7d"] } })).not.toBe(narrowingKey({}));
+    expect(startingValues([{ dimension: "PICKED", plants: ["7d"] }], withPicks)).toEqual({
+      choices: { PICKED: ["7d"] },
+      ranges: {},
+    });
+  });
+
   it("starts with what the dashboard starts with, for the filters the server describes", () => {
     const values = startingValues(
       [

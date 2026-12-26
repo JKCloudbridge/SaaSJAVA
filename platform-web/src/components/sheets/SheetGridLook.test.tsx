@@ -280,3 +280,21 @@ describe("the frozen rows and columns", () => {
     expect(screen.getAllByRole("gridcell").length).toBeGreaterThan(10);
   });
 });
+
+describe("the hover on a labelled cell (SE-3)", () => {
+  it("puts the label text and name on the whole cell, one for each label, and keeps the words for a screen reader", () => {
+    const doc = looked({
+      labels: [
+        { id: "lbl00000001", name: "overall", display: "Overall rating", kind: "cell", sheet: "main", row: "r1", column: "c2" },
+        { id: "lbl00000002", name: "first_row", display: "First row", kind: "series", sheet: "main", row: "r1", points: ["c2", "c3"], axis: { type: "period", months: [1, 2] } },
+      ],
+    });
+    render(<GridHost initial={doc} toolbar />);
+    const cell = cellAt(2, 1);
+
+    expect(cell).toHaveAttribute("title", "Label: Overall rating (name overall); Label: First row (name first_row)");
+    expect(cell.textContent).toContain("label: Overall rating (name overall); First row (name first_row)");
+    expect(cell.querySelector(".sheet-label-mark")).toHaveAttribute("aria-hidden", "true");
+    expect(cellAt(3, 1)).not.toHaveAttribute("title");
+  });
+});

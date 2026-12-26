@@ -4,6 +4,7 @@ import app.platform.inspection.internal.ReportDefinitionViews.ReportDefinitionBo
 import app.platform.inspection.internal.ReportDefinitionViews.ReportDefinitionApprovalQuestion;
 import app.platform.inspection.internal.ReportDefinitionViews.ReportDefinitionCalculated;
 import app.platform.inspection.internal.ReportDefinitionViews.ReportDefinitionDataset;
+import app.platform.inspection.internal.ReportDefinitionViews.ReportDefinitionJoin;
 import app.platform.inspection.internal.ReportDefinitionViews.ReportDefinitionObjectQuestion;
 import app.platform.inspection.internal.ReportDefinitionViews.ReportDefinitionMeasure;
 import app.platform.inspection.internal.ReportDefinitionViews.ReportDefinitionRun;
@@ -109,10 +110,61 @@ final class ReportDefinitionStages {
         if (body.dimensions().stream().anyMatch(java.util.Objects::isNull)) {
             problems.add(new Refusal("dimension_missing", "definition.dimensions", "A dimension is not empty."));
         }
+        problems.addAll(join(body));
         List<Refusal> dataset = dataset(body);
         problems.addAll(dataset);
         if (dataset.isEmpty() && problems.isEmpty()) {
             problems.addAll(ReportChartStages.check(body.chart(), columns(body)));
+        }
+        return problems;
+    }
+
+    /** Most totals an added template may bring. */
+    static final int MAX_JOINED = 4;
+
+    /**
+     * The added template of a template report (Data Structuring): it may be added to a report on one template only,
+     * the groups must hold the plant and the month (the two keys the match is made on), and it brings one to
+     * {@value #MAX_JOINED} totals. Which label it totals is judged by the engine's own stages when the report runs.
+     */
+    private static List<Refusal> join(ReportDefinitionBody body) {
+        List<Refusal> problems = new ArrayList<>();
+        ReportDefinitionJoin join = body.join();
+        if (join == null) {
+            return problems;
+        }
+        if (!"TEMPLATE".equals(body.dataset().kind())) {
+            problems.add(new Refusal("join_kind", "definition.join",
+                    "Only a report on a template can add a template."));
+            return problems;
+        }
+        boolean template = true;
+        try {
+            java.util.UUID.fromString(String.valueOf(join.templateId()));
+        } catch (IllegalArgumentException e) {
+            template = false;
+        }
+        if (!template) {
+            problems.add(new Refusal("join_template", "definition.join.templateId", "Name the template to add."));
+        }
+        if (!body.dimensions().contains("PLANT") || !body.dimensions().contains("MONTH")) {
+            problems.add(new Refusal("join_keys", "definition.dimensions",
+                    "Group by plant and by month to add a template: they are what the two are matched on."));
+        }
+        if (join.measures().isEmpty() || join.measures().size() > MAX_JOINED) {
+            problems.add(new Refusal("join_measures", "definition.join.measures",
+                    "Add 1 to " + MAX_JOINED + " totals of the added template."));
+        }
+        for (int index = 0; index < join.measures().size(); index++) {
+            ReportDefinitionMeasure measure = join.measures().get(index);
+            if (measure == null) {
+                problems.add(new Refusal("measure_missing", "definition.join.measures[" + index + "]",
+                        "A measure is not empty."));
+            } else if (measure.title() != null && (!plain(measure.title())
+                    || !measure.title().equals(measure.title().strip()))) {
+                problems.add(new Refusal("bad_title", "definition.join.measures[" + index + "].title",
+                        "A title is 1 to " + MOST_CHARS + " characters with no space at either end."));
+            }
         }
         return problems;
     }
@@ -130,9 +182,19 @@ final class ReportDefinitionStages {
                 problems.add(new Refusal("dataset_object", "definition.dataset.object",
                         "A template report names no object."));
             }
-            if (body.objectQuestion() != null || body.approvalQuestion() != null) {
+            if (body.objectQuestion() != null || body.approvalQuestion() != null || body.systemQuestion() != null) {
                 problems.add(new Refusal("dataset_question_extra", "definition.dataset",
                         "A template report has only the questions of a template."));
+            }
+        } else if ("SYSTEM".equals(kind)) {
+            String table = body.systemQuestion() == null ? null : body.systemQuestion().table();
+            if (!SystemDatasets.has(dataset.object(), table)) {
+                problems.add(new Refusal("dataset_kind", "definition.systemQuestion",
+                        "Name a table of a system dataset."));
+            }
+            if (body.objectQuestion() != null || body.approvalQuestion() != null || templateParts) {
+                problems.add(new Refusal("dataset_question_extra", "definition.dataset",
+                        "This kind of report has only its own question."));
             }
         } else if ("OBJECT".equals(kind) || "APPROVAL".equals(kind)) {
             boolean object = "OBJECT".equals(kind);
@@ -144,13 +206,14 @@ final class ReportDefinitionStages {
                 problems.add(new Refusal("dataset_question_missing", object ? "definition.objectQuestion"
                         : "definition.approvalQuestion", "Send the question of this kind of report."));
             }
-            if ((object ? body.approvalQuestion() : body.objectQuestion()) != null || templateParts) {
+            if ((object ? body.approvalQuestion() : body.objectQuestion()) != null || body.systemQuestion() != null
+                    || templateParts) {
                 problems.add(new Refusal("dataset_question_extra", "definition.dataset",
                         "This kind of report has only its own question."));
             }
         } else {
             problems.add(new Refusal("dataset_kind", "definition.dataset.kind",
-                    "Choose TEMPLATE, OBJECT or APPROVAL."));
+                    "Choose TEMPLATE, OBJECT, APPROVAL or SYSTEM."));
         }
         return problems;
     }
@@ -175,6 +238,12 @@ final class ReportDefinitionStages {
                     columns.add(new ReportChartStages.Column("t" + index, false));
                 }
             }
+            case "SYSTEM" -> {
+                String table = body.systemQuestion() == null ? null : body.systemQuestion().table();
+                SystemDatasets.columns(body.dataset().object(), table).ifPresent(list -> list.forEach(
+                        column -> columns.add(new ReportChartStages.Column(column.name(),
+                                "DIMENSION".equals(column.role())))));
+            }
             case "APPROVAL" -> {
                 ReportDefinitionApprovalQuestion question = body.approvalQuestion();
                 if (question != null) {
@@ -192,6 +261,14 @@ final class ReportDefinitionStages {
                 }
                 for (int index = 0; index < body.calculated().size(); index++) {
                     columns.add(new ReportChartStages.Column("c" + index, false));
+                }
+                if (body.join() != null) {
+                    for (int index = 0; index < body.join().measures().size(); index++) {
+                        columns.add(new ReportChartStages.Column("j" + index, false));
+                    }
+                    if (body.join().wordsAsked()) {
+                        columns.add(new ReportChartStages.Column(ReportJoins.PLAN, true));
+                    }
                 }
             }
         }

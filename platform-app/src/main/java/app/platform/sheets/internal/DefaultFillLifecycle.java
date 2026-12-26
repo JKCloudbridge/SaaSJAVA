@@ -271,6 +271,12 @@ class DefaultFillLifecycle implements FillLifecycle {
             return Score.notCalculated();
         }
         FillStructures structures = structureOf(found.get().row());
+        // "Use in header" (R4): a label the author ticked is the score, read exactly as a rule's label is.
+        SheetLabels.Label ticked = structures == null ? null : structures.document().labels().labels().stream()
+                .filter(one -> SheetLabels.Label.HEADER_SCORE.equals(one.header())).findFirst().orElse(null);
+        if (ticked != null) {
+            return scoreOfLabel(found.get(), structures, ticked.id());
+        }
         FillStructure marked = structures == null ? null : structures.scoreTab();
         if (marked == null) {
             return Score.notMarked();
@@ -287,7 +293,11 @@ class DefaultFillLifecycle implements FillLifecycle {
         if (found.isEmpty()) {
             return Score.notCalculated();
         }
-        FillStructures structures = structureOf(found.get().row());
+        return scoreOfLabel(found.get(), structureOf(found.get().row()), labelId);
+    }
+
+    /** The score a cell label holds, from the cells as they are now; the one reading of a label as the score. */
+    private Score scoreOfLabel(SheetFillStore.WithCells found, FillStructures structures, String labelId) {
         SheetLabels.Label label = structures == null ? null : structures.document().labels().labels().stream()
                 .filter(one -> one.id().equals(labelId) && one.kind() == SheetLabels.Kind.CELL).findFirst()
                 .orElse(null);
@@ -295,9 +305,9 @@ class DefaultFillLifecycle implements FillLifecycle {
         if (tab == null) {
             return Score.notMarked();
         }
-        FillCells cells = validator.read(found.get().cells());
+        FillCells cells = validator.read(found.cells());
         List<FillValues.Value> values = FillValues.of(structures, cells, calculations.calculate(structures, cells),
-                store.contextOf(fillObject, fillId));
+                store.contextOf(found.object(), found.row().fillId()));
         FillValues.Value value = values.stream().filter(one -> labelId.equals(one.labelId())
                 && one.part() == FillValues.Part.VALUE).findFirst().orElse(null);
         if (value == null || value.kind() != FillValues.Kind.NUMBER || value.number() == null) {

@@ -154,8 +154,35 @@ describe("a number tile, a table and what cannot be drawn", () => {
 
   it("shows the first value of the first row", () => {
     const model = buildChart({ kind: "NUMBER_TILE", value: "COUNT" }, table, { COUNT: "Waiting" });
-    expect(model.tile).toEqual({ label: "Waiting", text: "12" });
+    // The name of the column is not written under the number: the tile's own title names it.
+    expect(model.tile).toMatchObject({ label: "", text: "12" });
     expect(model.table.rows).toEqual([["12"]]);
+  });
+
+  it("carries the figure it is compared with, how far it is from it, the whole it is of and a second figure", () => {
+    const wide: ReportTable = {
+      columns: columns(["SENT", "NUMBER"], ["PREVIOUS", "NUMBER"], ["PLANTS", "NUMBER"], ["WITHOUT_PLAN", "NUMBER"]),
+      rows: [["3", "2", "5", null]],
+    };
+    const model = buildChart(
+      { kind: "NUMBER_TILE", value: "SENT", compare: "PREVIOUS", whole: "PLANTS", extra: "WITHOUT_PLAN" },
+      wide,
+      { SENT: "Plants that sent", PREVIOUS: "Earlier month", PLANTS: "Plants", WITHOUT_PLAN: "Without a plan" },
+    );
+    expect(model.tile?.text).toBe("3");
+    expect(model.tile?.compare).toEqual({ label: "Earlier month", text: "2" });
+    expect(model.tile?.change).toBe("+1");
+    expect(model.tile?.whole).toEqual({ label: "Plants", text: "5" });
+    expect(model.tile?.extra).toEqual({ label: "Without a plan", text: null });
+    expect(model.table.columns).toEqual(["Plants that sent", "Earlier month", "Plants", "Without a plan"]);
+    expect(model.table.rows).toEqual([["3", "2", "5", ""]]);
+  });
+
+  it("gives no change when the earlier figure has no value", () => {
+    const wide: ReportTable = { columns: columns(["AVERAGE", "NUMBER"], ["PREVIOUS", "NUMBER"]), rows: [["90", null]] };
+    const model = buildChart({ kind: "NUMBER_TILE", value: "AVERAGE", compare: "PREVIOUS" }, wide);
+    expect(model.tile?.change).toBeNull();
+    expect(model.tile?.compare?.text).toBeNull();
   });
 
   it("says there is nothing to show instead of drawing zero when there are no rows", () => {

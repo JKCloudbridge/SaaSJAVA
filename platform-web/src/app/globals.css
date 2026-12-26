@@ -426,6 +426,11 @@ ol {
   width: 100%;
 }
 
+/* The Home page of an application that is a dashboard sits in the middle of the page, not against the side rail. */
+.shell-main:has(.home-dashboard) {
+  margin-inline: auto;
+}
+
 /* ------------------------------------------------------------------------------------------------------------------
  * Surfaces: card, panel (a section of a page), split layout with a side rail
  * ---------------------------------------------------------------------------------------------------------------- */
@@ -7256,11 +7261,34 @@ a.pb-cell:focus-visible {
   margin-bottom: var(--space-2);
 }
 
+.report-chart {
+  display: flex;
+  flex-direction: column;
+}
+
+.report-chart > .chart-card {
+  flex: 1 1 auto;
+}
+
 .report-tile {
   display: flex;
   flex-direction: column;
   align-items: center;
-  padding: var(--space-4);
+  gap: var(--space-1);
+  padding: var(--space-2);
+}
+
+/* A number tile is narrow: its heading stays on one line, at most the small size and lower by its length so that it fits the card. */
+.chart-card:has(.report-tile) {
+  padding: var(--space-3);
+  gap: var(--space-2);
+  container-type: inline-size;
+}
+
+.chart-card:has(.report-tile) .chart-title {
+  font-size: min(var(--font-size-sm), calc(100cqi / (var(--title-chars, 1) * var(--tile-glyph-em))));
+  white-space: nowrap;
+  overflow: hidden;
 }
 
 .report-tile-value {
@@ -7268,14 +7296,64 @@ a.pb-cell:focus-visible {
   line-height: 1;
 }
 
+.report-tile-trend {
+  width: 100%;
+  max-width: 10rem;
+  height: auto;
+}
+
+.report-tile-detail {
+  color: var(--color-text-muted);
+}
+
 .report-tip {
   min-width: var(--report-tip-min);
   display: flex;
   flex-direction: column;
+  /* A white card with the dark text colour: the name of a series in regular weight, its value in bold. */
+  background: var(--color-surface);
+  color: var(--color-text);
+  border: var(--border-width) solid var(--color-border);
+  font-weight: 400;
+}
+
+.report-tip > strong:first-child,
+.report-tip-value {
+  font-weight: 700;
+}
+
+.chart-tip-float.report-tip-right {
+  transform: translate(var(--chart-tip-offset), 0);
+}
+
+.chart-tip-float.report-tip-left {
+  transform: translate(calc(-100% - var(--chart-tip-offset)), 0);
 }
 
 .report-line {
   fill: none;
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.report-area {
+  opacity: 0.14;
+  stroke: none;
+}
+
+.report-dot {
+  stroke: var(--color-surface);
+  stroke-width: 2;
+}
+
+.report-hover {
+  fill: var(--color-accent-soft);
+  opacity: 0.7;
+}
+
+.report-end-label {
+  font-weight: 600;
 }
 
 .report-chart-notes {
@@ -7288,6 +7366,133 @@ a.pb-cell:focus-visible {
   align-items: center;
   gap: var(--space-2);
 }
+
+/* The two kinds added for the Management Core dashboard (owner, 2026-12-26): a switch between bars and lines that the
+   person who looks makes, and a heat map whose colours are the status roles. A colour is never the only sign: every
+   cell says its number and a cell with no value says so and is hatched. */
+.report-switch {
+  display: flex;
+  gap: var(--space-1);
+  margin-bottom: var(--space-2);
+}
+
+.report-switch button {
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  color: var(--color-text);
+  padding: var(--space-1) var(--space-3);
+  cursor: pointer;
+}
+
+.report-switch button[aria-pressed="true"] {
+  border-color: var(--color-accent);
+  background: var(--color-accent-soft);
+}
+
+.report-heat {
+  overflow-x: auto;
+}
+
+.report-heat table {
+  border-collapse: separate;
+  border-spacing: var(--space-1);
+  width: 100%;
+}
+
+.report-heat th {
+  font-weight: 600;
+  text-align: left;
+  min-width: var(--heat-head-min);
+  color: var(--color-text);
+}
+
+.report-heat thead th {
+  text-align: center;
+  min-width: var(--heat-cell-min);
+  color: var(--color-text-muted);
+}
+
+.report-heat td {
+  text-align: center;
+  padding: var(--space-2) var(--space-1);
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-border);
+  background: var(--color-surface-sunken);
+  color: var(--color-text-muted);
+}
+
+.report-heat td[data-band="0"] {
+  background: var(--color-danger-surface);
+  border-color: var(--color-danger);
+  color: var(--color-danger);
+}
+
+.report-heat td[data-band="1"] {
+  background: var(--color-warning-surface);
+  border-color: var(--color-warning);
+  color: var(--color-warning);
+}
+
+.report-heat td[data-band="2"] {
+  background: var(--color-success-surface);
+  border-color: var(--color-success);
+  color: var(--color-success);
+}
+
+.report-heat td[data-band="3"] {
+  background: var(--color-success);
+  border-color: var(--color-success);
+  color: var(--color-surface);
+}
+
+.report-heat td[data-band="scale"] {
+  background: color-mix(in srgb, var(--series-1) calc(var(--heat-level) * 1%), var(--color-surface));
+  border-color: var(--series-1);
+  color: var(--color-text);
+}
+
+.report-heat td[data-band="none"] {
+  background: repeating-linear-gradient(45deg, var(--color-surface-sunken), var(--color-surface-sunken) 4px, var(--color-surface) 4px, var(--color-surface) 8px);
+}
+
+.report-heat-note {
+  display: block;
+  font-size: var(--font-size-xs);
+  line-height: 1.2;
+  margin-top: var(--space-1);
+  white-space: nowrap;
+}
+
+.report-heat-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  list-style: none;
+  margin: var(--space-2) 0 0;
+  padding: 0;
+  color: var(--color-text-muted);
+}
+
+.report-heat-legend li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.report-heat-legend .report-heat-key {
+  display: inline-block;
+  width: var(--space-4);
+  height: var(--space-3);
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-border);
+}
+
+.report-heat-key[data-band="0"] { background: var(--color-danger-surface); border-color: var(--color-danger); }
+.report-heat-key[data-band="1"] { background: var(--color-warning-surface); border-color: var(--color-warning); }
+.report-heat-key[data-band="2"] { background: var(--color-success-surface); border-color: var(--color-success); }
+.report-heat-key[data-band="3"] { background: var(--color-success); border-color: var(--color-success); }
+.report-heat-key[data-band="none"] { background: repeating-linear-gradient(45deg, var(--color-surface-sunken), var(--color-surface-sunken) 3px, var(--color-surface) 3px, var(--color-surface) 6px); }
 
 @media (max-width: 60rem) {
   .report-panes,
@@ -7303,16 +7508,30 @@ a.pb-cell:focus-visible {
 .dashboard-grid {
   display: grid;
   grid-template-columns: repeat(12, minmax(0, 1fr));
-  grid-auto-rows: var(--dashboard-row);
+  /* A row is at least the fixed height and grows to fit its tallest tile, so a number tile is never cut short. */
+  grid-auto-rows: minmax(var(--dashboard-row), auto);
   gap: var(--space-3);
 }
 
-.dashboard-cell {
+.dashboard-cell,
+.shell-main section.dashboard-cell {
   grid-column: var(--tile-col) / span var(--tile-w);
   grid-row: var(--tile-row) / span var(--tile-h);
   min-width: 0;
   overflow: auto;
   border-radius: var(--radius-md);
+  display: flex;
+  flex-direction: column;
+  /* The chart card inside is the one frame of a tile: the cell adds no second box, border or padding around it. */
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+}
+
+/* The tile fills its cell, so a short chart in a tall cell shows no empty gap under its card. */
+.dashboard-cell > :first-child {
+  flex: 1 1 auto;
 }
 
 .dashboard-cell-selected {
@@ -7338,15 +7557,111 @@ a.pb-cell:focus-visible {
 }
 
 .dashboard-filters {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
   gap: var(--space-4);
 }
 
+/* A filter is a one-line heading with its control under it, not a framed box. */
 .dashboard-filter {
-  border: 1px solid var(--color-border);
+  grid-column: span var(--filter-span, 3);
+  min-width: 0;
+  border: 0;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  row-gap: var(--space-1);
+}
+
+.dashboard-filter legend {
+  padding: 0;
+  margin-bottom: var(--space-1);
+  font-weight: 600;
+}
+
+.dashboard-filter-range {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.dashboard-filter-part {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1-5);
+}
+
+@media (max-width: 60rem) {
+  .dashboard-filter {
+    grid-column: 1 / -1;
+  }
+}
+
+/* A list to pick from: a button that opens a panel with a search box and the choices. */
+.pick {
+  position: relative;
+  width: 100%;
+}
+
+.pick-button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  width: 100%;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  color: var(--color-text);
+  padding: var(--space-1) var(--space-3);
+  cursor: pointer;
+  text-align: left;
+}
+
+.pick-summary {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pick-caret {
+  border-left: var(--space-1) solid transparent;
+  border-right: var(--space-1) solid transparent;
+  border-top: var(--space-1) solid var(--color-text-muted);
+}
+
+.pick-panel {
+  position: absolute;
+  z-index: 30;
+  top: 100%;
+  left: 0;
+  min-width: 100%;
+  margin-top: var(--space-1);
+  padding: var(--space-2);
+  border: 1px solid var(--color-border-strong);
   border-radius: var(--radius-md);
-  padding: var(--space-2) var(--space-3);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-2);
+}
+
+.pick-search {
+  width: 100%;
+}
+
+.pick-actions {
+  display: flex;
+  justify-content: space-between;
+  margin: var(--space-2) 0;
+}
+
+.pick-list {
+  list-style: none;
+  margin: var(--space-2) 0 0;
+  padding: 0;
+  max-height: var(--pick-list-max);
+  overflow-y: auto;
 }
 
 .dashboard-bar {
@@ -7383,7 +7698,8 @@ a.pb-cell:focus-visible {
     grid-auto-rows: auto;
   }
 
-  .dashboard-cell {
+  .dashboard-cell,
+  .shell-main section.dashboard-cell {
     grid-column: auto;
     grid-row: auto;
   }

@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState, type ReactNode } from "react";
+import { useId, useState, type CSSProperties, type ReactNode } from "react";
 import { Icon, type IconName } from "@/components/ui/Icon";
 import { PATTERNS, seriesNumber } from "./series";
 
@@ -42,6 +42,7 @@ export function ChartCard({
   loading = false,
   wide = false,
   views,
+  fitTitle = false,
   testId,
   children,
 }: {
@@ -54,6 +55,8 @@ export function ChartCard({
   wide?: boolean;
   /** More than one way to look at the numbers; without it the card has its one "View as table" switch. */
   views?: ChartViews;
+  /** Keep the title on one line: the stylesheet lowers its size by the number of characters (a number tile). */
+  fitTitle?: boolean;
   testId: string;
   children: ReactNode;
 }) {
@@ -69,7 +72,11 @@ export function ChartCard({
     >
       <header className="chart-head">
         <div>
-          <h3 id={headingId} className="chart-title">
+          <h3
+              id={headingId}
+              className="chart-title"
+              style={fitTitle ? ({ "--title-chars": title.length } as CSSProperties) : undefined}
+            >
             {title}
           </h3>
           {note ? <p className="chart-note">{note}</p> : null}

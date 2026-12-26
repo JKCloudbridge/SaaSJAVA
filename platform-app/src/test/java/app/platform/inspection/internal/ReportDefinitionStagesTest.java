@@ -65,6 +65,7 @@ class ReportDefinitionStagesTest {
         ReportDefinitionViews.ReportDefinitionDataset dataset = null;
         boolean objectQuestion = false;
         boolean approvalQuestion = false;
+        ReportDefinitionViews.ReportDefinitionJoin join = null;
         for (String part : text.split(";")) {
             String[] pair = part.trim().split("=", 2);
             if (pair.length < 2) {
@@ -89,6 +90,15 @@ class ReportDefinitionStagesTest {
                     String[] two = value.split(":", 2);
                     dataset = new ReportDefinitionViews.ReportDefinitionDataset(two[0], two.length < 2 ? null : two[1]);
                 }
+                case "join" -> {
+                    String[] two = value.split(":", 2);
+                    List<ReportDefinitionMeasure> added = new ArrayList<>();
+                    for (int count = 0; count < Integer.parseInt(two[1]); count++) {
+                        added.add(new ReportDefinitionMeasure("lbl0000" + (2 + count), null, "SUM", null, null));
+                    }
+                    join = new ReportDefinitionViews.ReportDefinitionJoin("BAD".equals(two[0]) ? "not-an-id"
+                            : "00000000-0000-0000-0000-000000000001", added);
+                }
                 case "objq" -> objectQuestion = true;
                 case "appq" -> approvalQuestion = true;
                 case "calcs" -> {
@@ -104,7 +114,7 @@ class ReportDefinitionStagesTest {
                         objectQuestion ? new ReportDefinitionViews.ReportDefinitionObjectQuestion(null, null, null,
                                 null) : null,
                         approvalQuestion ? new ReportDefinitionViews.ReportDefinitionApprovalQuestion(null, null,
-                                null) : null, null);
+                                null) : null, null, null, join);
         return new Spec(name, scope, body);
     }
 

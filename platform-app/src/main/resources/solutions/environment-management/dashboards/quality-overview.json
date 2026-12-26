@@ -1,0 +1,519 @@
+{
+  "application": "environment-management",
+  "key": "quality-overview",
+  "name": "Quality overview",
+  "home": true,
+  "filters": [
+    {
+      "dimension": "WINDOW"
+    },
+    {
+      "dimension": "LOCATION"
+    },
+    {
+      "dimension": "DEPARTMENT"
+    }
+  ],
+  "reports": [
+    {
+      "key": "active-templates",
+      "name": "Active templates",
+      "definition": {
+        "formatVersion": 1,
+        "dataset": {
+          "kind": "SYSTEM",
+          "object": "QUALITY"
+        },
+        "systemQuestion": {
+          "table": "ACTIVE_TEMPLATES"
+        },
+        "chart": {
+          "kind": "NUMBER_TILE",
+          "title": "Active templates",
+          "value": "VALUE"
+        }
+      }
+    },
+    {
+      "key": "waiting-approval",
+      "name": "Templates waiting for approval",
+      "definition": {
+        "formatVersion": 1,
+        "dataset": {
+          "kind": "SYSTEM",
+          "object": "QUALITY"
+        },
+        "systemQuestion": {
+          "table": "WAITING_APPROVAL"
+        },
+        "chart": {
+          "kind": "NUMBER_TILE",
+          "title": "Templates in review",
+          "value": "VALUE",
+          "extra": "EXTRA"
+        }
+      }
+    },
+    {
+      "key": "open-change-requests",
+      "name": "Open change requests",
+      "definition": {
+        "formatVersion": 1,
+        "dataset": {
+          "kind": "SYSTEM",
+          "object": "QUALITY"
+        },
+        "systemQuestion": {
+          "table": "OPEN_CHANGE_REQUESTS"
+        },
+        "chart": {
+          "kind": "NUMBER_TILE",
+          "title": "Open change requests",
+          "value": "VALUE"
+        }
+      }
+    },
+    {
+      "key": "fills-submitted",
+      "name": "Fill-ins sent",
+      "definition": {
+        "formatVersion": 1,
+        "dataset": {
+          "kind": "SYSTEM",
+          "object": "QUALITY"
+        },
+        "systemQuestion": {
+          "table": "FILLS_SUBMITTED"
+        },
+        "chart": {
+          "kind": "NUMBER_TILE",
+          "title": "Fill-ins sent",
+          "value": "VALUE",
+          "compare": "PREVIOUS"
+        }
+      }
+    },
+    {
+      "key": "fills-waiting",
+      "name": "Fill-ins waiting for a review",
+      "definition": {
+        "formatVersion": 1,
+        "dataset": {
+          "kind": "SYSTEM",
+          "object": "QUALITY"
+        },
+        "systemQuestion": {
+          "table": "FILLS_WAITING"
+        },
+        "chart": {
+          "kind": "NUMBER_TILE",
+          "title": "Fill-ins waiting for a review",
+          "value": "VALUE"
+        }
+      }
+    },
+    {
+      "key": "templates-published",
+      "name": "Templates published or revised",
+      "definition": {
+        "formatVersion": 1,
+        "dataset": {
+          "kind": "SYSTEM",
+          "object": "QUALITY"
+        },
+        "systemQuestion": {
+          "table": "TEMPLATES_PUBLISHED"
+        },
+        "chart": {
+          "kind": "NUMBER_TILE",
+          "title": "Templates published or revised",
+          "value": "VALUE",
+          "compare": "PREVIOUS"
+        }
+      }
+    },
+    {
+      "key": "average-approval-days",
+      "name": "Days to approve a template",
+      "definition": {
+        "formatVersion": 1,
+        "dataset": {
+          "kind": "SYSTEM",
+          "object": "QUALITY"
+        },
+        "systemQuestion": {
+          "table": "AVERAGE_APPROVAL_DAYS"
+        },
+        "chart": {
+          "kind": "NUMBER_TILE",
+          "title": "Days from sending to the decision",
+          "value": "VALUE",
+          "compare": "PREVIOUS",
+          "decimals": 1
+        }
+      }
+    },
+    {
+      "key": "rejected-share",
+      "name": "Share of templates rejected",
+      "definition": {
+        "formatVersion": 1,
+        "dataset": {
+          "kind": "SYSTEM",
+          "object": "QUALITY"
+        },
+        "systemQuestion": {
+          "table": "REJECTED_SHARE"
+        },
+        "chart": {
+          "kind": "NUMBER_TILE",
+          "title": "Share of decided templates rejected",
+          "value": "VALUE",
+          "compare": "PREVIOUS",
+          "decimals": 1
+        }
+      }
+    },
+    {
+      "key": "fills-per-day",
+      "name": "Fill-ins sent each day",
+      "definition": {
+        "formatVersion": 1,
+        "dataset": {
+          "kind": "SYSTEM",
+          "object": "QUALITY"
+        },
+        "systemQuestion": {
+          "table": "FILLS_PER_DAY"
+        },
+        "chart": {
+          "kind": "LINE",
+          "title": "Fill-ins sent each day",
+          "axis": "DAY",
+          "lines": [
+            "COUNT"
+          ]
+        }
+      }
+    },
+    {
+      "key": "templates-by-status",
+      "name": "Templates by status",
+      "definition": {
+        "formatVersion": 1,
+        "dataset": {
+          "kind": "SYSTEM",
+          "object": "QUALITY"
+        },
+        "systemQuestion": {
+          "table": "TEMPLATES_BY_STATUS"
+        },
+        "chart": {
+          "kind": "BAR",
+          "title": "Templates by where they are in their life",
+          "axis": "STATUS_LABEL",
+          "bars": [
+            "COUNT"
+          ]
+        }
+      }
+    },
+    {
+      "key": "templates-by-level-type",
+      "name": "Templates by level and type",
+      "definition": {
+        "formatVersion": 1,
+        "dataset": {
+          "kind": "SYSTEM",
+          "object": "QUALITY"
+        },
+        "systemQuestion": {
+          "table": "TEMPLATES_BY_LEVEL_TYPE"
+        },
+        "chart": {
+          "kind": "STACKED_BAR",
+          "title": "Templates by level and document type",
+          "axis": "LEVEL_LABEL",
+          "split": "TYPE_LABEL",
+          "bars": [
+            "COUNT"
+          ]
+        }
+      }
+    },
+    {
+      "key": "fills-by-template",
+      "name": "Templates with the most fill-ins",
+      "definition": {
+        "formatVersion": 1,
+        "dataset": {
+          "kind": "SYSTEM",
+          "object": "QUALITY"
+        },
+        "systemQuestion": {
+          "table": "FILLS_BY_TEMPLATE"
+        },
+        "chart": {
+          "kind": "BAR",
+          "title": "The ten templates with the most fill-ins",
+          "axis": "NAME",
+          "bars": [
+            "COUNT"
+          ]
+        }
+      }
+    },
+    {
+      "key": "fills-by-department",
+      "name": "Fill-ins by department",
+      "definition": {
+        "formatVersion": 1,
+        "dataset": {
+          "kind": "SYSTEM",
+          "object": "QUALITY"
+        },
+        "systemQuestion": {
+          "table": "FILLS_BY_DEPARTMENT"
+        },
+        "chart": {
+          "kind": "BAR",
+          "title": "Fill-ins by department",
+          "axis": "DEPARTMENT_LABEL",
+          "bars": [
+            "COUNT"
+          ]
+        }
+      }
+    },
+    {
+      "key": "fills-by-department-template",
+      "name": "Fill-ins by department and template",
+      "definition": {
+        "formatVersion": 1,
+        "dataset": {
+          "kind": "SYSTEM",
+          "object": "QUALITY"
+        },
+        "systemQuestion": {
+          "table": "FILLS_BY_DEPARTMENT_TEMPLATE"
+        }
+      }
+    },
+    {
+      "key": "approval-step-days",
+      "name": "Days at each approval step",
+      "definition": {
+        "formatVersion": 1,
+        "dataset": {
+          "kind": "SYSTEM",
+          "object": "QUALITY"
+        },
+        "systemQuestion": {
+          "table": "APPROVAL_STEP_DAYS"
+        },
+        "chart": {
+          "kind": "BAR",
+          "title": "Days an approval spends at each step",
+          "axis": "STEP_NAME",
+          "bars": [
+            "AVERAGE_DAYS"
+          ],
+          "decimals": 1
+        }
+      }
+    },
+    {
+      "key": "published-per-month",
+      "name": "Templates published each month",
+      "definition": {
+        "formatVersion": 1,
+        "dataset": {
+          "kind": "SYSTEM",
+          "object": "QUALITY"
+        },
+        "systemQuestion": {
+          "table": "PUBLISHED_PER_MONTH"
+        },
+        "chart": {
+          "kind": "LINE",
+          "title": "Templates published or revised each month",
+          "axis": "MONTH",
+          "lines": [
+            "COUNT"
+          ]
+        }
+      }
+    },
+    {
+      "key": "recent-activity",
+      "name": "Recent activity",
+      "definition": {
+        "formatVersion": 1,
+        "dataset": {
+          "kind": "SYSTEM",
+          "object": "QUALITY"
+        },
+        "systemQuestion": {
+          "table": "RECENT_ACTIVITY"
+        }
+      }
+    }
+  ],
+  "tiles": [
+    {
+      "key": "t1",
+      "kind": "REPORT",
+      "report": "active-templates",
+      "x": 0,
+      "y": 0,
+      "w": 3,
+      "h": 2
+    },
+    {
+      "key": "t2",
+      "kind": "REPORT",
+      "report": "waiting-approval",
+      "x": 3,
+      "y": 0,
+      "w": 3,
+      "h": 2
+    },
+    {
+      "key": "t3",
+      "kind": "REPORT",
+      "report": "open-change-requests",
+      "x": 6,
+      "y": 0,
+      "w": 3,
+      "h": 2
+    },
+    {
+      "key": "t4",
+      "kind": "REPORT",
+      "report": "fills-submitted",
+      "x": 9,
+      "y": 0,
+      "w": 3,
+      "h": 2
+    },
+    {
+      "key": "t5",
+      "kind": "REPORT",
+      "report": "fills-waiting",
+      "x": 0,
+      "y": 2,
+      "w": 3,
+      "h": 2
+    },
+    {
+      "key": "t6",
+      "kind": "REPORT",
+      "report": "templates-published",
+      "x": 3,
+      "y": 2,
+      "w": 3,
+      "h": 2
+    },
+    {
+      "key": "t7",
+      "kind": "REPORT",
+      "report": "average-approval-days",
+      "x": 6,
+      "y": 2,
+      "w": 3,
+      "h": 2
+    },
+    {
+      "key": "t8",
+      "kind": "REPORT",
+      "report": "rejected-share",
+      "x": 9,
+      "y": 2,
+      "w": 3,
+      "h": 2
+    },
+    {
+      "key": "t9",
+      "kind": "REPORT",
+      "report": "fills-per-day",
+      "x": 0,
+      "y": 4,
+      "w": 8,
+      "h": 4
+    },
+    {
+      "key": "t10",
+      "kind": "REPORT",
+      "report": "templates-by-status",
+      "x": 8,
+      "y": 4,
+      "w": 4,
+      "h": 4
+    },
+    {
+      "key": "t11",
+      "kind": "REPORT",
+      "report": "templates-by-level-type",
+      "x": 0,
+      "y": 8,
+      "w": 6,
+      "h": 4
+    },
+    {
+      "key": "t12",
+      "kind": "REPORT",
+      "report": "fills-by-template",
+      "x": 6,
+      "y": 8,
+      "w": 6,
+      "h": 4
+    },
+    {
+      "key": "t13",
+      "kind": "REPORT",
+      "report": "fills-by-department",
+      "x": 0,
+      "y": 12,
+      "w": 6,
+      "h": 4
+    },
+    {
+      "key": "t14",
+      "kind": "REPORT",
+      "report": "fills-by-department-template",
+      "title": "Fill-ins by department and template",
+      "x": 6,
+      "y": 12,
+      "w": 6,
+      "h": 4
+    },
+    {
+      "key": "t15",
+      "kind": "REPORT",
+      "report": "approval-step-days",
+      "x": 0,
+      "y": 16,
+      "w": 6,
+      "h": 4
+    },
+    {
+      "key": "t16",
+      "kind": "REPORT",
+      "report": "published-per-month",
+      "x": 6,
+      "y": 16,
+      "w": 6,
+      "h": 4
+    },
+    {
+      "key": "t17",
+      "kind": "REPORT",
+      "report": "recent-activity",
+      "title": "Recent activity",
+      "x": 0,
+      "y": 20,
+      "w": 12,
+      "h": 5
+    }
+  ]
+}

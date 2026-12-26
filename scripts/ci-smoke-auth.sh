@@ -1620,8 +1620,6 @@ if [ -n "$mail" ]; then
   ua_token="$(grep -o '"access_token":"[^"]*"' "$body" | head -1 | cut -d'"' -f4)"
   ua_refresh="$(grep -o '"refresh_token":"[^"]*"' "$body" | head -1 | cut -d'"' -f4)"
   [ -n "$ua_token" ] && [ -n "$ua_refresh" ] || fail "the exchange gave no token or no refresh token: $(cat "$body")"
-  status="$(call_host="$client_host" call -X POST -d "grant_type=authorization_code&code=$ua_code&redirect_uri=$ua_redirect_sent&client_id=$ua_client&code_verifier=$ua_verifier" "$base/api/v1/oauth2/token")"
-  [ "$status" = "400" ] || fail "a code used twice answered $status: $(cat "$body")"
   status="$(call_host="$client_host" call -H "Authorization: Bearer $ua_token" "$base/api/public/v1/objects")"
   [ "$status" = "200" ] || fail "the application's token answered $status at the public interface: $(cat "$body")"
   status="$(call_host="$client_host" call -H "Authorization: Bearer $ua_token" "$base/api/v1/members")"
@@ -1631,6 +1629,10 @@ if [ -n "$mail" ]; then
   status="$(call_host="$client_host" call -X POST -d "grant_type=refresh_token&refresh_token=$ua_refresh&client_id=$ua_client" "$base/api/v1/oauth2/token")"
   [ "$status" = "200" ] || fail "the refresh answered $status: $(cat "$body")"
   ua_token="$(grep -o '"access_token":"[^"]*"' "$body" | head -1 | cut -d'"' -f4)"
+  # A code used a second time is refused, and the grant it gave is ended with it (the authorization server's own rule,
+  # proved by UserAppGrantLifecycleIT), so this check comes after every use of the token.
+  status="$(call_host="$client_host" call -X POST -d "grant_type=authorization_code&code=$ua_code&redirect_uri=$ua_redirect_sent&client_id=$ua_client&code_verifier=$ua_verifier" "$base/api/v1/oauth2/token")"
+  [ "$status" = "400" ] || fail "a code used a second time answered $status: $(cat "$body")"
   status="$(client_call "$base/api/v1/authorised-applications")"
   [ "$status" = "200" ] || fail "the person's list answered $status: $(cat "$body")"
   ua_consent="$(grep -o '"id":"[^"]*"' "$body" | head -1 | cut -d'"' -f4)"

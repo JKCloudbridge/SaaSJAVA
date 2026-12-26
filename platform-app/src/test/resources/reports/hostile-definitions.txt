@@ -27,7 +27,7 @@ calculated_missing | an empty entry in the calculated measures | name=Mine; scop
 bad_title | a title of a calculated measure with a space in front | name=Mine; scope=PERSONAL; format=1; measure=lbl00001::SUM::; calc=@{m0}+1@@%20Hidden
 bad_title | a title of a calculated measure over 80 characters | name=Mine; scope=PERSONAL; format=1; measure=lbl00001::SUM::; calc=@{m0}+1@@LONG
 sort_calculated | an order by a calculated measure | name=Mine; scope=PERSONAL; format=1; measure=lbl00001::SUM::; calc=@{m0}+1; sort=c0
-dataset_kind | a dataset that is not one of the three (R2, ADR-0315) | name=Mine; scope=PERSONAL; format=1; dataset=FILES
+dataset_kind | a dataset that is not one of the four (R2, ADR-0315) | name=Mine; scope=PERSONAL; format=1; dataset=FILES
 dataset_kind | a dataset with no kind named | name=Mine; scope=PERSONAL; format=1; dataset=NULL:Thing; objq=1
 dataset_object | a template report that names an object | name=Mine; scope=PERSONAL; format=1; dataset=TEMPLATE:Thing; measure=lbl00001::SUM::
 dataset_object | an object report that names no object | name=Mine; scope=PERSONAL; format=1; dataset=OBJECT; objq=1
@@ -38,3 +38,9 @@ dataset_question_missing | an approval report with no question | name=Mine; scop
 dataset_question_extra | an object report that also carries the approval question | name=Mine; scope=PERSONAL; format=1; dataset=OBJECT:Thing; objq=1; appq=1
 dataset_question_extra | an object report that carries the totals of a template | name=Mine; scope=PERSONAL; format=1; dataset=OBJECT:Thing; objq=1; measure=lbl00001::SUM::
 dataset_question_extra | a template report that carries an object question | name=Mine; scope=PERSONAL; format=1; measure=lbl00001::SUM::; objq=1
+join_kind | a template added to an object report | name=Mine; scope=PERSONAL; format=1; dataset=OBJECT:Thing; objq=1; join=OK:1
+join_template | an added template that is not an identifier | name=Mine; scope=PERSONAL; format=1; dim=PLANT; dim=MONTH; measure=lbl00001::SUM::; join=BAD:1
+join_keys | an added template with no month to match on | name=Mine; scope=PERSONAL; format=1; dim=PLANT; measure=lbl00001::SUM::; join=OK:1
+join_keys | an added template with no plant to match on | name=Mine; scope=PERSONAL; format=1; dim=MONTH; measure=lbl00001::SUM::; join=OK:1
+join_measures | an added template with no total | name=Mine; scope=PERSONAL; format=1; dim=PLANT; dim=MONTH; measure=lbl00001::SUM::; join=OK:0
+join_measures | an added template with five totals | name=Mine; scope=PERSONAL; format=1; dim=PLANT; dim=MONTH; measure=lbl00001::SUM::; join=OK:5

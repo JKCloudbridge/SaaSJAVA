@@ -24,7 +24,8 @@ import type {
 export type DatasetRef =
   | { kind: "TEMPLATE"; templateId: string }
   | { kind: "OBJECT"; object: string }
-  | { kind: "APPROVAL"; object: string };
+  | { kind: "APPROVAL"; object: string }
+  | { kind: "SYSTEM"; object: string };
 
 /** A thing to group by: a dimension of a template, a field of an object (with how a day is cut), a key of the approvals. */
 export interface DimensionPick {
@@ -64,11 +65,32 @@ export interface ChartChoices {
   axis: string;
   colours: Record<string, number>;
   decimals: number | null;
+  /** The numbers at which a heat map changes colour, as typed (separated by commas); the server judges them. */
+  bands: string;
 }
+
+/**
+ * A second template added to a template report: its totals are matched to the first template's groups on the plant and the
+ * month. `words` also asks for the word that stands with the plan of each plant and month (a dimension named `PLAN`).
+ */
+export interface JoinChoice {
+  templateId: string;
+  measures: MeasurePick[];
+  words: boolean;
+}
+
+/** The name of the dimension that holds the word of the plan; the server names it so. */
+export const PLAN_COLUMN = "PLAN";
 
 export interface OrderChoice {
   column: string;
   descending: boolean;
+}
+
+/** The table of a system dataset a report shows, with the columns its answer has (the dataset's own description). */
+export interface SystemChoice {
+  table: string;
+  columns: Column[];
 }
 
 export interface BuilderState {
@@ -88,6 +110,10 @@ export interface BuilderState {
   statuses: string[];
   order: OrderChoice | null;
   chart: ChartChoices;
+  /** The table of a system report: it has no fields to choose, only a table and a chart. */
+  system: SystemChoice | null;
+  /** The template added to a template report, none for a report on one template. */
+  join: JoinChoice | null;
 }
 
 export interface Column {
@@ -104,6 +130,7 @@ export const NO_CHART: ChartChoices = {
   axis: "",
   colours: {},
   decimals: null,
+  bands: "",
 };
 
 export function emptyState(dataset: DatasetRef | null = null): BuilderState {
@@ -118,6 +145,8 @@ export function emptyState(dataset: DatasetRef | null = null): BuilderState {
     statuses: [],
     order: null,
     chart: { ...NO_CHART },
+    system: null,
+    join: null,
   };
 }
 
@@ -126,6 +155,9 @@ export function emptyState(dataset: DatasetRef | null = null): BuilderState {
 /** The columns the answer will have, named as the server names them. */
 export function columnsOf(state: BuilderState): Column[] {
   const kind = state.dataset?.kind;
+  if (kind === "SYSTEM") {
+    return state.system?.columns ?? [];
+  }
   if (kind === "OBJECT") {
     return [
       ...state.dimensions.map((_, at) => ({ name: `k${at}`, dimension: true })),
@@ -141,6 +173,8 @@ export function columnsOf(state: BuilderState): Column[] {
   return [
     ...state.dimensions.map((pick) => ({ name: pick.field, dimension: true })),
     ...state.measures.map((_, at) => ({ name: `m${at}`, dimension: false })),
+    ...(state.join?.measures ?? []).map((_, at) => ({ name: `j${at}`, dimension: false })),
+    ...(state.join?.words ? [{ name: PLAN_COLUMN, dimension: true }] : []),
   ];
 }
 
@@ -179,6 +213,8 @@ export function chartOf(state: BuilderState, kinds: readonly ReportChartKind[]):
   const roles = spec.roles ?? [];
   const axis = roles.includes("AXIS") ? (dimensions.includes(choices.axis) ? choices.axis : dimensions[0]) : undefined;
   const split = roles.includes("SPLIT") ? dimensions.find((name) => name !== axis) : undefined;
+  // A third thing to group by is what a heat map writes in its cells.
+  const mark = roles.includes("MARK") ? dimensions.find((name) => name !== axis && name !== split) : undefined;
   const drawn = split ? totals.slice(0, 1) : totals;
   const colours = Object.fromEntries(Object.entries(choices.colours).filter(([name]) => totals.includes(name)));
   return {
@@ -189,12 +225,14 @@ export function chartOf(state: BuilderState, kinds: readonly ReportChartKind[]):
     yTitle: text(choices.yTitle),
     axis,
     split,
+    mark,
     bars: roles.includes("BARS") ? (spec.key === "ACTUAL_VS_TARGET" ? totals.slice(0, 1) : drawn) : undefined,
     lines: roles.includes("LINES") ? drawn : undefined,
     target: roles.includes("TARGET") ? totals[1] : undefined,
     value: roles.includes("VALUE") ? totals[0] : undefined,
     colours: Object.keys(colours).length > 0 ? colours : undefined,
     decimals: choices.decimals ?? undefined,
+    bands: roles.includes("BANDS") ? emptyToUndefined(choices.bands.split(/[,\s]+/).filter((band) => band !== "")) : undefined,
   };
 }
 
@@ -210,7 +248,8 @@ export function reconcileKind(state: BuilderState, kinds: readonly ReportChartKi
     return current.key ?? "";
   }
   const second = state.measures[1];
-  const choice = kinds.find((one) => one.key !== "TABLE" && fits(one, columns)
+  // A heat map is chosen by a person, never for them: three things to group by are shown as a table until they choose.
+  const choice = kinds.find((one) => one.key !== "TABLE" && one.key !== "HEAT_MAP" && fits(one, columns)
     && (one.key !== "ACTUAL_VS_TARGET" || second?.part === "TARGET"));
   return choice?.key ?? kinds.find((one) => one.key === "TABLE")?.key ?? "";
 }
@@ -267,6 +306,14 @@ function valuesOf(row: ConditionRow): unknown[] | null {
 export function toBody(state: BuilderState, kinds: readonly ReportChartKind[]): ReportDefinitionBody {
   const chart = chartOf(state, kinds);
   const dataset = state.dataset;
+  if (dataset?.kind === "SYSTEM") {
+    return {
+      formatVersion: 1,
+      dataset: { kind: "SYSTEM", object: dataset.object },
+      systemQuestion: { table: state.system?.table },
+      chart,
+    };
+  }
   if (dataset?.kind === "OBJECT") {
     const order = state.order;
     return {
@@ -307,6 +354,25 @@ export function toBody(state: BuilderState, kinds: readonly ReportChartKind[]): 
     conditions: state.filters,
     sort: state.order ? [{ key: state.order.column, descending: state.order.descending }] : undefined,
     chart,
+    join: joinOf(state.join),
+  };
+}
+
+/** The added template as the API takes it; none until a template and at least one total are chosen. */
+function joinOf(join: JoinChoice | null): ReportDefinitionBody["join"] {
+  if (!join || join.templateId === "" || join.measures.length === 0) {
+    return undefined;
+  }
+  return {
+    templateId: join.templateId,
+    measures: join.measures.map((pick) => ({
+      label: pick.ref,
+      part: pick.part === "TARGET" ? "TARGET" : undefined,
+      aggregate: pick.aggregate || undefined,
+      scale: pick.scale === 100 ? 100 : undefined,
+      title: text(pick.title ?? ""),
+    })),
+    words: join.words ? true : undefined,
   };
 }
 
@@ -348,7 +414,11 @@ export function valueKindOf(field: ObjectField | undefined): ConditionRow["value
 }
 
 /** What is chosen, from a saved report. `fields` are the fields of an object report's dataset, when it is one. */
-export function fromView(view: ReportDefinitionView, fields: readonly ObjectField[] = []): BuilderState {
+export function fromView(
+  view: ReportDefinitionView,
+  fields: readonly ObjectField[] = [],
+  systemColumns: readonly Column[] = [],
+): BuilderState {
   const body = view.definition ?? {};
   const kind = (body.dataset?.kind ?? "TEMPLATE") as DatasetKind;
   const state = emptyState(
@@ -358,7 +428,9 @@ export function fromView(view: ReportDefinitionView, fields: readonly ObjectFiel
   state.version = view.version;
   state.name = view.name ?? "";
   state.scope = view.scope === "SHARED" ? "SHARED" : "PERSONAL";
-  if (kind === "OBJECT") {
+  if (kind === "SYSTEM") {
+    state.system = { table: body.systemQuestion?.table ?? "", columns: [...systemColumns] };
+  } else if (kind === "OBJECT") {
     const question = body.objectQuestion;
     state.dimensions = (question?.keys ?? []).map((key) => ({ field: key.field ?? "", grain: key.grain }));
     state.measures = (question?.totals ?? []).map((total) => ({ ref: total.field ?? "", aggregate: total.aggregate }));
@@ -382,6 +454,19 @@ export function fromView(view: ReportDefinitionView, fields: readonly ObjectFiel
       title: measure.title,
     }));
     state.filters = body.conditions ?? {};
+    state.join = body.join
+      ? {
+          templateId: body.join.templateId ?? "",
+          measures: (body.join.measures ?? []).map((measure) => ({
+            ref: measure.label ?? "",
+            part: measure.part === "TARGET" ? "TARGET" : "VALUE",
+            aggregate: measure.aggregate,
+            scale: measure.scale,
+            title: measure.title,
+          })),
+          words: Boolean(body.join.words),
+        }
+      : null;
     const sort = body.sort?.[0];
     state.order = sort ? { column: sort.key ?? "", descending: Boolean(sort.descending) } : null;
   }
@@ -396,6 +481,7 @@ export function fromView(view: ReportDefinitionView, fields: readonly ObjectFiel
       axis: chart.axis ?? "",
       colours: { ...(chart.colours ?? {}) },
       decimals: chart.decimals ?? null,
+      bands: (chart.bands ?? []).join(", "),
     };
   }
   return state;

@@ -9,7 +9,13 @@ vi.mock("@/lib/session/SessionProvider", () => ({ useOffers: (ability: string) =
 vi.mock("@/lib/applications/ApplicationsProvider", () => ({
   useApplications: () => ({ state: { status: "ready", applications: [{ apiName: "core", label: "Core" }] } }),
 }));
-const api = vi.hoisted(() => ({ allDashboards: vi.fn(), createDashboard: vi.fn(), removeDashboard: vi.fn() }));
+const api = vi.hoisted(() => ({
+  allDashboards: vi.fn(),
+  createDashboard: vi.fn(),
+  removeDashboard: vi.fn(),
+  homeDashboard: vi.fn(),
+  chooseHome: vi.fn(),
+}));
 vi.mock("@/lib/dashboards/dashboardApi", async (original) => ({ ...(await original<typeof import("@/lib/dashboards/dashboardApi")>()), ...api }));
 // The drawing of a dashboard and the builder have their own tests: here they only say what the page gave them.
 vi.mock("./Dashboard", async () => {
@@ -35,10 +41,38 @@ beforeEach(() => {
   session.editable = false;
   Object.values(api).forEach((mock) => mock.mockReset());
   api.allDashboards.mockResolvedValue({ ok: true, data: { dashboards: rows, more: false } });
+  api.homeDashboard.mockResolvedValue({ ok: true, data: { data: { dashboardId: null, chosen: false, canChoose: false } } });
   setUrl("/dashboards?application=core");
 });
 
 describe("DashboardsPage", () => {
+  it("offers to use a shared dashboard as the Home page only to a person the server says may choose it, and goes back", async () => {
+    setUrl("/dashboards?application=core&dashboard=d-1");
+    api.homeDashboard.mockResolvedValue({ ok: true, data: { data: { dashboardId: null, chosen: false, canChoose: true } } });
+    api.chooseHome.mockResolvedValue({ ok: true, data: { data: { dashboardId: "d-1", chosen: true, canChoose: true, version: 0 } } });
+    render(<DashboardsPage />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Use as the Home page" }));
+
+    await waitFor(() => expect(api.chooseHome).toHaveBeenCalledWith("core", "d-1", undefined));
+    api.chooseHome.mockResolvedValue({ ok: true, data: { data: { dashboardId: null, chosen: false, canChoose: true } } });
+    fireEvent.click(await screen.findByRole("button", { name: "Back to the usual Home page" }));
+    await waitFor(() => expect(api.chooseHome).toHaveBeenLastCalledWith("core", undefined, 0));
+  });
+
+  it("offers it to no one the server says may not choose, and tags the dashboard that is the Home page in the list", async () => {
+    setUrl("/dashboards?application=core&dashboard=d-1");
+    render(<DashboardsPage />);
+    expect(await screen.findByText("the dashboard is drawn")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Home page/ })).toBeNull();
+  });
+
+  it("tags the dashboard that is the Home page", async () => {
+    api.homeDashboard.mockResolvedValue({ ok: true, data: { data: { dashboardId: "d-1", chosen: true, canChoose: false, version: 0 } } });
+    render(<DashboardsPage />);
+    expect(await screen.findByText("Home page")).toBeInTheDocument();
+  });
+
   it("lists the dashboards a person sees and opens one into the address", async () => {
     render(<DashboardsPage />);
 

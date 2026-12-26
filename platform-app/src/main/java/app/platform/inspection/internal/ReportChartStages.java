@@ -3,11 +3,13 @@ package app.platform.inspection.internal;
 import app.platform.inspection.internal.ReportChartKinds.Kind;
 import app.platform.inspection.internal.ReportDefinitionViews.ReportDefinitionChart;
 import app.platform.inspection.internal.ReportStages.Refusal;
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Pattern;
 
 /**
  * What the chart part of a saved report must be (R2, ADR-0314): a kind of the registry, columns that the question
@@ -23,6 +25,10 @@ final class ReportChartStages {
     }
 
     private static final String PLACE = "definition.chart";
+    private static final String HEAT_MAP = "HEAT_MAP";
+    private static final String NUMBER_TILE = "NUMBER_TILE";
+    /** A band is a plain number: digits, an optional minus and up to four decimals; never a typed word. */
+    private static final Pattern BAND = Pattern.compile("-?\\d{1,12}(\\.\\d{1,4})?");
 
     private ReportChartStages() {
     }
@@ -62,8 +68,24 @@ final class ReportChartStages {
             (column.dimension() ? dimensionNames : totalNames).add(column.name());
         }
         roles(problems, kind, chart);
+        if (NUMBER_TILE.equals(kind.key()) && dimensions == 1 && chart.axis() == null) {
+            problems.add(refusal("chart_role_missing", "axis",
+                    "A number tile that groups by something names it as its axis."));
+        }
+        if (HEAT_MAP.equals(kind.key()) && chart.split() == null) {
+            problems.add(refusal("chart_role_missing", "split", "This kind of chart needs that."));
+        }
+        bands(problems, chart.bands());
+        if (HEAT_MAP.equals(kind.key()) && dimensions == 3 && chart.mark() == null) {
+            problems.add(refusal("chart_role_missing", "mark", "This kind of chart needs that."));
+        }
         named(problems, "axis", chart.axis(), dimensionNames);
         named(problems, "split", chart.split(), dimensionNames);
+        named(problems, "mark", chart.mark(), dimensionNames);
+        if (chart.mark() != null && (chart.mark().equals(chart.axis()) || chart.mark().equals(chart.split()))) {
+            problems.add(refusal("chart_mark", "mark",
+                    "The mark is a third thing to group by, not the axis or the series."));
+        }
         if (chart.axis() != null && chart.axis().equals(chart.split())) {
             problems.add(refusal("chart_axis_split", "split", "The axis and the series cannot be the same thing."));
         }
@@ -72,6 +94,14 @@ final class ReportChartStages {
         list(problems, "lines", chart.lines(), totalNames, drawn);
         named(problems, "target", chart.target(), totalNames);
         named(problems, "value", chart.value(), totalNames);
+        named(problems, "compare", chart.compare(), totalNames);
+        named(problems, "whole", chart.whole(), totalNames);
+        named(problems, "extra", chart.extra(), totalNames);
+        for (String more : new String[] {chart.compare(), chart.whole(), chart.extra()}) {
+            if (more != null) {
+                drawn.add(more);
+            }
+        }
         if (chart.target() != null) {
             drawn.add(chart.target());
         }
@@ -81,7 +111,7 @@ final class ReportChartStages {
         if (new HashSet<>(drawn).size() != drawn.size()) {
             problems.add(refusal("chart_repeat", "bars", "A total is drawn once."));
         }
-        if (chart.split() != null) {
+        if (chart.split() != null && !HEAT_MAP.equals(kind.key())) {
             boolean actual = "ACTUAL_VS_TARGET".equals(kind.key());
             int count = chart.bars().size() + chart.lines().size();
             if (actual ? chart.bars().size() != 1 : count != 1) {
@@ -96,12 +126,41 @@ final class ReportChartStages {
     }
 
     private static void roles(List<Refusal> problems, Kind kind, ReportDefinitionChart chart) {
-        role(problems, kind, ReportChartKinds.AXIS, "axis", chart.axis() != null, true);
+        // A number tile has an axis only when it groups by something: then the dimension is named (checked in check).
+        role(problems, kind, ReportChartKinds.AXIS, "axis", chart.axis() != null, !NUMBER_TILE.equals(kind.key()));
         role(problems, kind, ReportChartKinds.SPLIT, "split", chart.split() != null, false);
         role(problems, kind, ReportChartKinds.BARS, "bars", !chart.bars().isEmpty(), true);
         role(problems, kind, ReportChartKinds.LINES, "lines", !chart.lines().isEmpty(), true);
         role(problems, kind, ReportChartKinds.TARGET, "target", chart.target() != null, true);
         role(problems, kind, ReportChartKinds.VALUE, "value", chart.value() != null, true);
+        role(problems, kind, ReportChartKinds.COMPARE, "compare", chart.compare() != null, false);
+        role(problems, kind, ReportChartKinds.WHOLE, "whole", chart.whole() != null, false);
+        role(problems, kind, ReportChartKinds.EXTRA, "extra", chart.extra() != null, false);
+        role(problems, kind, ReportChartKinds.BANDS, "bands", !chart.bands().isEmpty(), false);
+        role(problems, kind, ReportChartKinds.MARK, "mark", chart.mark() != null, false);
+    }
+
+    /** One to {@link ReportChartKinds#MAX_BANDS} plain numbers, each higher than the one before. */
+    private static void bands(List<Refusal> problems, List<String> bands) {
+        if (bands.isEmpty()) {
+            return;
+        }
+        boolean fine = bands.size() <= ReportChartKinds.MAX_BANDS;
+        BigDecimal before = null;
+        for (int index = 0; fine && index < bands.size(); index++) {
+            String band = bands.get(index);
+            if (band == null || !BAND.matcher(band).matches()) {
+                fine = false;
+            } else {
+                BigDecimal now = new BigDecimal(band);
+                fine = before == null || now.compareTo(before) > 0;
+                before = now;
+            }
+        }
+        if (!fine) {
+            problems.add(refusal("chart_bands", "bands", "Bands are 1 to " + ReportChartKinds.MAX_BANDS
+                    + " plain numbers, each higher than the one before."));
+        }
     }
 
     private static void role(List<Refusal> problems, Kind kind, String role, String part, boolean present,

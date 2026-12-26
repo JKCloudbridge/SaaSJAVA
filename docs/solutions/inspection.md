@@ -466,7 +466,7 @@ Decision: [ADR-0203](../adr/0203-the-application-grid-home-in-every-application-
 - **Home is the dashboard** (page key `home`, `solutions/inspection/home/`): `QualityHomePage` (the screen and its address state),
   `FilterBar`, `StatTile`, `ChartCard`, `charts.tsx` (area, ring, bars, stacked bars, columns), `ActivityList`, `model.ts` (pure: periods,
   the change words, number formats, the geometry of the graphs), `api.ts`. Everything on it is one answer of
-  `POST /api/v1/quality-home/summary` (`QualityHome`, `QualityHomeController`, `QualityHomeViews`, `QualityHomeStore`, `HomePeriod`,
+  *(Removed in R4 slice B, ADR-0320: the dashboard is the shipped file of the application and the endpoint, page and its tests are gone; the counting code the shipped tables use stays.)* `POST /api/v1/quality-home/summary` (`QualityHome`, `QualityHomeController`, `QualityHomeViews`, `QualityHomeStore`, `HomePeriod`,
   `QualityHomeProperties`), plus the header's own count of approval tasks.
 - **Rules for a number.** It is counted over the records the record store lists for the person (templates, fill-ins) and over
   `ChangeRequestCounts` (change requests): it equals the list it opens. The record store gives no total, so the headers are read in pages

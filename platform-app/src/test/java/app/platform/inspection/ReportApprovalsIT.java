@@ -70,9 +70,8 @@ class ReportApprovalsIT extends ReportsSupport {
     }
 
     private static long waitingTile(TestBrowser browser) {
-        Response home = browser.postJson(HOME, "{}");
-        assertThat(home.status()).as(home.body()).isEqualTo(200);
-        return JsonPath.<Number>read(home.body(), "$.data.tiles.waitingForReview.value").longValue();
+        TileTable table = tileTable(browser, "Plant comparison", "t4", null);
+        return table.rows().isEmpty() ? 0 : Long.parseLong(table.cell(0, "WAITING"));
     }
 
     @Test

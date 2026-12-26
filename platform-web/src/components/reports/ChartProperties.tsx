@@ -75,6 +75,22 @@ export function ChartProperties({
             <span className="hint">Only the labels at the marks are rounded. The tooltip and the table keep every digit.</span>
           </label>
         ) : null}
+        {roles.includes("BANDS") ? (
+          <label className="field">
+            Colour changes at
+            <input
+              type="text"
+              inputMode="decimal"
+              value={state.chart.bands}
+              placeholder="85, 90"
+              onChange={(event) => change({ bands: event.target.value })}
+            />
+            <span className="hint">
+              Numbers, lowest first, separated by commas. Below the first is red. Leave empty for one colour scale from the lowest to
+              the highest number.
+            </span>
+          </label>
+        ) : null}
         {splitting ? (
           <label className="field">
             On the axis

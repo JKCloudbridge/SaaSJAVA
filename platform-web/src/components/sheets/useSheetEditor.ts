@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useMemo, useReducer } from "react";
+import { useCallback, useEffect, useMemo, useReducer, useRef } from "react";
 import { sameDocument } from "@/lib/sheets/adapter";
 import {
   answerSet,
@@ -162,6 +162,8 @@ export interface LabelEditing {
   rename(id: string, change: { name?: string; display?: string }): string | null;
   remove(id: string): string | null;
   setContinues(id: string, continues: string | null): string | null;
+  /** Uses a cell label in the header (R4), or takes that back; the tick moves from any other label that had it. */
+  setHeader(id: string, header: labelModel.HeaderField | null): string | null;
   addSet(set: labelModel.LabelSet): string | null;
   changeSet(id: string, change: Partial<Omit<labelModel.LabelSet, "id">>): string | null;
   removeSet(id: string): string | null;
@@ -334,9 +336,19 @@ export function useSheetEditor(initial: GridDoc, limits: SheetLimits): SheetEdit
     freeze: (rowCount, columnCount) => refusal(tabStep((d) => setFreeze(d, rowCount, columnCount))),
   };
 
+  // The document the next step starts from. A click may take two steps one after the other (a label and then the next
+  // thing), and the second must see what the first made, so the answer is worked out on the latest document and not on
+  // the copy of this render (SE-7: "That label does not exist." for a label added a moment before).
+  const latest = useRef(doc);
+  useEffect(() => {
+    latest.current = doc;
+  });
   const labelStep = (op: (d: GridDoc) => OpResult): string | null => {
-    const result = op(doc);
+    const result = op(latest.current);
     dispatch({ type: "run", op });
+    if (result.ok) {
+      latest.current = result.doc;
+    }
     return result.ok ? null : result.error;
   };
   const labelEditing: LabelEditing = {
@@ -345,6 +357,7 @@ export function useSheetEditor(initial: GridDoc, limits: SheetLimits): SheetEdit
     rename: (id, change) => labelStep((d) => labelModel.renameLabel(d, id, change)),
     remove: (id) => labelStep((d) => labelModel.removeLabel(d, id)),
     setContinues: (id, continues) => labelStep((d) => labelModel.setContinues(d, id, continues)),
+    setHeader: (id, header) => labelStep((d) => labelModel.setHeader(d, id, header)),
     addSet: (set) => labelStep((d) => labelModel.addSet(d, set)),
     changeSet: (id, change) => labelStep((d) => labelModel.changeSet(d, id, change)),
     removeSet: (id) => labelStep((d) => labelModel.removeSet(d, id)),

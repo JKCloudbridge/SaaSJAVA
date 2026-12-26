@@ -101,6 +101,7 @@ describe("Dashboard (what the home pages place)", () => {
     render(<Dashboard application="core" dashboardId="d-1" />);
     await screen.findByRole("cell", { name: "111" });
 
+    fireEvent.click(await screen.findByRole("button", { name: /^Plant:/ }));
     fireEvent.click(await screen.findByRole("checkbox", { name: "Plant 1" }));
 
     expect(await screen.findByRole("cell", { name: "11" })).toBeInTheDocument();
@@ -123,6 +124,7 @@ describe("Dashboard (what the home pages place)", () => {
     render(<Dashboard application="core" dashboardId="d-1" />);
     await screen.findByRole("cell", { name: "111" });
 
+    fireEvent.click(await screen.findByRole("button", { name: /^Plant:/ }));
     fireEvent.click(await screen.findByRole("checkbox", { name: "Plant 2" }));
 
     expect(await screen.findByText("Nothing in this report matches the filters you chose.")).toBeInTheDocument();
@@ -171,6 +173,7 @@ describe("Dashboard (what the home pages place)", () => {
     render(<Dashboard application="core" dashboardId="d-1" />);
     await waitFor(() => expect(waiting).toHaveLength(1));
 
+    fireEvent.click(await screen.findByRole("button", { name: /^Plant:/ }));
     fireEvent.click(await screen.findByRole("checkbox", { name: "Plant 1" }));
     await waitFor(() => expect(waiting).toHaveLength(2));
     await act(async () => {
@@ -238,9 +241,10 @@ describe("Dashboard (what the home pages place)", () => {
 
     await waitFor(() => expect(runs.runPage).toHaveBeenCalledTimes(2));
     expect(runs.runPage.mock.calls[0]?.[3]).toEqual({ plants: ["plant-02"] });
+    fireEvent.click(screen.getByRole("button", { name: /^Plant:/ }));
     expect(screen.getByRole("checkbox", { name: "Plant 2" })).toBeChecked();
     expect(screen.queryByLabelText("First month")).toBeNull();
-    const order = screen.getAllByRole("listitem").map((cell) => cell.getAttribute("data-testid"));
+    const order = screen.getAllByTestId(/^dashboard-cell-/).map((cell) => cell.getAttribute("data-testid"));
     expect(order).toEqual(["dashboard-cell-t1", "dashboard-cell-t2", "dashboard-cell-t3"]);
   });
 

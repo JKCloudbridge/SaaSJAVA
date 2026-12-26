@@ -4,18 +4,22 @@
 #   cols (the columns the question has, as NAME:D for a dimension or NAME:T for a total, separated by commas; the default is
 #   PLANT:D,MONTH:D,m0:T,m1:T), kind, axis, split, bars (names separated by commas), lines (same), target, value,
 #   title, subtitle, xtitle, ytitle (EMPTY, LONG, CONTROL, SPACE for a space in front, BIDI for a direction mark, or a text),
-#   colour (NAME:NUMBER, repeatable), decimals (a number).
+#   colour (NAME:NUMBER, repeatable), decimals (a number), compare, whole, extra (a total a number tile carries, R4),
+#   bands (numbers separated by commas, a heat map), mark (a third dimension a heat map writes in its cells).
 # A refusal must carry the code of its line, begin at definition.chart, and repeat nothing that was typed.
 chart_kind | a kind that is not in the registry | kind=PIE; axis=MONTH; bars=m0
 chart_kind | no kind at all | kind=NONE; axis=MONTH; bars=m0
 chart_dimensions | a bar of no dimension | kind=BAR; cols=m0:T; bars=m0; axis=MONTH
 chart_dimensions | a bar of three dimensions | kind=BAR; cols=PLANT:D,MONTH:D,LABEL:D,m0:T; axis=MONTH; bars=m0
-chart_dimensions | a number tile that groups by something | kind=NUMBER_TILE; cols=PLANT:D,m0:T; value=m0
+chart_dimensions | a number tile that groups by two things | kind=NUMBER_TILE; cols=PLANT:D,MONTH:D,m0:T; value=m0; axis=MONTH
+chart_role_missing | a number tile that groups by something and names no axis | kind=NUMBER_TILE; cols=MONTH:D,m0:T; value=m0
 chart_measures | a bar of no total | kind=BAR; cols=PLANT:D; axis=PLANT; bars=m0
 chart_measures | actual against target with three totals | kind=ACTUAL_VS_TARGET; cols=MONTH:D,m0:T,m1:T,m2:T; axis=MONTH; bars=m0; target=m1
 chart_role_unused | a target on a plain bar | kind=BAR; axis=MONTH; bars=m0; target=m1
 chart_role_unused | lines on a bar | kind=BAR; axis=MONTH; bars=m0; lines=m1
-chart_role_unused | an axis on a number tile | kind=NUMBER_TILE; cols=m0:T; value=m0; axis=m0
+chart_column | an axis on a number tile that is a total | kind=NUMBER_TILE; cols=m0:T; value=m0; axis=m0
+chart_role_unused | a comparison on a bar | kind=BAR; axis=MONTH; bars=m0; compare=m1
+chart_role_unused | a whole on a line | kind=LINE; axis=MONTH; lines=m0; whole=m1
 chart_role_missing | a bar with no axis | kind=BAR; bars=m0
 chart_role_missing | a bar that draws no total | kind=BAR; axis=MONTH
 chart_role_missing | a line that draws no total | kind=LINE; axis=MONTH
@@ -28,8 +32,11 @@ chart_column | a bar that is a dimension | kind=BAR; axis=MONTH; bars=PLANT
 chart_column | a bar that the question does not have | kind=BAR; axis=MONTH; bars=m9
 chart_column | a target that is a dimension | kind=ACTUAL_VS_TARGET; axis=MONTH; bars=m0; target=PLANT
 chart_column | a value that the question does not have | kind=NUMBER_TILE; cols=m0:T; value=m5
+chart_column | a comparison that the question does not have | kind=NUMBER_TILE; cols=m0:T; value=m0; compare=m7
+chart_column | an extra figure that is a dimension | kind=NUMBER_TILE; cols=m0:T,PLANT:D; value=m0; extra=PLANT
 chart_axis_split | the same thing as axis and series | kind=BAR; axis=MONTH; split=MONTH; bars=m0
 chart_repeat | a total drawn twice as bars | kind=BAR; axis=MONTH; bars=m0,m0
+chart_repeat | a number tile that compares a total with itself | kind=NUMBER_TILE; cols=m0:T; value=m0; compare=m0
 chart_repeat | a total drawn as a bar and a target | kind=ACTUAL_VS_TARGET; axis=MONTH; bars=m0; target=m0
 chart_split_measures | series made by a dimension and two totals | kind=BAR; axis=MONTH; split=PLANT; bars=m0,m1
 chart_split_measures | series made by a dimension and no bar | kind=BAR; axis=MONTH; split=PLANT
@@ -45,3 +52,20 @@ chart_colour | a colour for a dimension | kind=BAR; axis=MONTH; bars=m0; colour=
 chart_colour | a colour for a column the question does not have | kind=BAR; axis=MONTH; bars=m0; colour=m9:2
 chart_decimals | five decimals | kind=BAR; axis=MONTH; bars=m0; decimals=5
 chart_decimals | a negative number of decimals | kind=BAR; axis=MONTH; bars=m0; decimals=-1
+chart_bands | four bands | kind=HEAT_MAP; cols=PLANT:D,MONTH:D,m0:T; axis=MONTH; split=PLANT; value=m0; bands=1,2,3,4
+chart_bands | bands that do not rise | kind=HEAT_MAP; cols=PLANT:D,MONTH:D,m0:T; axis=MONTH; split=PLANT; value=m0; bands=90,85
+chart_bands | bands that repeat a number | kind=HEAT_MAP; cols=PLANT:D,MONTH:D,m0:T; axis=MONTH; split=PLANT; value=m0; bands=85,85
+chart_bands | a band that is a word | kind=HEAT_MAP; cols=PLANT:D,MONTH:D,m0:T; axis=MONTH; split=PLANT; value=m0; bands=SOMETHING
+chart_bands | a band with too many decimals | kind=HEAT_MAP; cols=PLANT:D,MONTH:D,m0:T; axis=MONTH; split=PLANT; value=m0; bands=85.12345
+chart_role_unused | bands on a bar | kind=BAR; axis=MONTH; bars=m0; bands=85
+chart_role_unused | bars on a heat map | kind=HEAT_MAP; cols=PLANT:D,MONTH:D,m0:T; axis=MONTH; split=PLANT; value=m0; bars=m0
+chart_role_missing | a heat map with no rows to split by | kind=HEAT_MAP; cols=PLANT:D,MONTH:D,m0:T; axis=MONTH; value=m0
+chart_role_missing | a heat map with no total to colour by | kind=HEAT_MAP; cols=PLANT:D,MONTH:D,m0:T; axis=MONTH; split=PLANT
+chart_dimensions | a heat map of one thing to group by | kind=HEAT_MAP; cols=MONTH:D,m0:T; axis=MONTH; value=m0
+chart_measures | a heat map of no total | kind=HEAT_MAP; cols=PLANT:D,MONTH:D; axis=MONTH; split=PLANT
+chart_mark | a mark that is the axis | kind=HEAT_MAP; cols=PLANT:D,MONTH:D,PLAN:D,m0:T; axis=MONTH; split=PLANT; value=m0; mark=MONTH
+chart_mark | a mark that is the series | kind=HEAT_MAP; cols=PLANT:D,MONTH:D,PLAN:D,m0:T; axis=MONTH; split=PLANT; value=m0; mark=PLANT
+chart_column | a mark that is a total | kind=HEAT_MAP; cols=PLANT:D,MONTH:D,PLAN:D,m0:T; axis=MONTH; split=PLANT; value=m0; mark=m0
+chart_column | a mark the question does not have | kind=HEAT_MAP; cols=PLANT:D,MONTH:D,PLAN:D,m0:T; axis=MONTH; split=PLANT; value=m0; mark=SOMETHING
+chart_role_unused | a mark on a bar | kind=BAR; axis=MONTH; bars=m0; mark=PLANT
+chart_role_missing | a heat map of three things to group by and no mark | kind=HEAT_MAP; cols=PLANT:D,MONTH:D,PLAN:D,m0:T; axis=MONTH; split=PLANT; value=m0

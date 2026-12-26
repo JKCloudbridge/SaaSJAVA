@@ -173,6 +173,38 @@ class DashboardFiltersTest {
     }
 
     @Test
+    void aSinglePickIsAskedIsCheckedAndIsNotAppliedToAReportThatCannotTakeIt() {
+        ReportNarrowing window = new ReportNarrowing(null, null, null, null, java.util.Map.of("WINDOW",
+                List.of("90d")));
+
+        assertThat(DashboardFilters.asked(window)).isTrue();
+        assertThat(DashboardFilters.picked(window)).containsExactly("WINDOW");
+        assertThat(window.choice("WINDOW")).isEqualTo("90d");
+        assertThat(window.choice("LOCATION")).isNull();
+        assertThat(DashboardFilters.check(window, 36)).isEmpty();
+        assertThat(DashboardFilters.notNarrowable(window).notApplied()).containsExactly("WINDOW");
+        assertThat(DashboardFilters.allApplied(window).applied()).containsExactly("WINDOW");
+        assertThat(DashboardFilters.forTemplate(ReportFilters.NONE, window, true, true).narrowed().notApplied())
+                .containsExactly("WINDOW");
+        assertThat(DashboardFilters.forObject(null, window, true, true).narrowed().notApplied())
+                .containsExactly("WINDOW");
+        assertThat(DashboardFilters.asked(new ReportNarrowing(null, null, null, null, java.util.Map.of("WINDOW",
+                List.of())))).as("an empty pick asks nothing").isFalse();
+    }
+
+    @Test
+    void aPickThatIsNotOfferedOrTakesManyOrIsWrittenOddlyIsRefusedWithFixedWords() {
+        List<String> codes = new ArrayList<>();
+        for (java.util.Map<String, List<String>> choices : List.of(java.util.Map.of("OTHER", List.of("x")),
+                java.util.Map.of("WINDOW", List.of("7d", "30d")), java.util.Map.of("WINDOW", List.of("7 d")))) {
+            DashboardFilters.check(new ReportNarrowing(null, null, null, null, choices), 36)
+                    .forEach(problem -> codes.add(problem.code()));
+        }
+
+        assertThat(codes).containsExactly("narrow_choice", "narrow_choice_many", "narrow_choice_code");
+    }
+
+    @Test
     void whatIsAskedIsOnlyWhatNamesSomething() {
         assertThat(DashboardFilters.asked(null)).isFalse();
         assertThat(DashboardFilters.asked(new ReportNarrowing(null, null, null))).isFalse();

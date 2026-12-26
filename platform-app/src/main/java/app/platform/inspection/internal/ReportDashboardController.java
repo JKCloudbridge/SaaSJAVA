@@ -1,6 +1,8 @@
 package app.platform.inspection.internal;
 
 import app.platform.inspection.internal.ReportDashboardViews.ReportDashboardFiltersView;
+import app.platform.inspection.internal.ReportDashboardViews.ReportDashboardHomeRequest;
+import app.platform.inspection.internal.ReportDashboardViews.ReportDashboardHomeView;
 import app.platform.inspection.internal.ReportDashboardViews.ReportDashboardListView;
 import app.platform.inspection.internal.ReportDashboardViews.ReportDashboardOpenView;
 import app.platform.inspection.internal.ReportDashboardViews.ReportDashboardRequest;
@@ -41,10 +43,12 @@ class ReportDashboardController {
             + "and another person's personal dashboard (all answer alike), and for the platform host. ";
 
     private final ReportDashboards dashboards;
+    private final ApplicationHomes homes;
     private final RecordSets sets;
 
-    ReportDashboardController(ReportDashboards dashboards, RecordSets sets) {
+    ReportDashboardController(ReportDashboards dashboards, ApplicationHomes homes, RecordSets sets) {
         this.dashboards = dashboards;
+        this.homes = homes;
         this.sets = sets;
     }
 
@@ -74,6 +78,37 @@ class ReportDashboardController {
             @RequestParam @Parameter(description = APPLICATION) String application, PageRequest page) {
         sets.require(application);
         return dashboards.list(application, page);
+    }
+
+    @GetMapping(PATH + "/home")
+    @Operation(
+            operationId = "reportDashboardHome",
+            summary = "The dashboard that is the Home page of an application, if there is one",
+            description = "The dashboard an administrator chose, else the shipped dashboard whose file flags it as "
+                    + "Home, else none (the application keeps the page it always had). A choice that no longer "
+                    + "stands (the dashboard was removed or made personal) is ignored. Says whether the caller may "
+                    + "choose the Home and the version of the choice. It grants nothing: the dashboard is opened, "
+                    + "and every tile run, for the person who looks. Needs no ability. NOT_FOUND for the platform "
+                    + "host and an application the organization does not have.")
+    ApiResponse<ReportDashboardHomeView> home(@RequestParam @Parameter(description = APPLICATION)
+            String application) {
+        sets.require(application);
+        return ApiResponse.of(homes.current(application));
+    }
+
+    @PutMapping(PATH + "/home")
+    @Operation(
+            operationId = "chooseReportDashboardHome",
+            summary = "Choose the Home page of an application, or go back to the default",
+            description = "Needs the ability to manage application settings (FORBIDDEN without it). Only a shipped "
+                    + "dashboard of the application or a shared one can be chosen: NOT_FOUND for any other, in the "
+                    + "same words. Naming no dashboard goes back to the default. The request carries the version "
+                    + "read when a choice exists: CONFLICT when it changed since, and nothing is changed. Audited by "
+                    + "application and dashboard identifier.")
+    ApiResponse<ReportDashboardHomeView> chooseHome(@RequestParam @Parameter(description = APPLICATION)
+            String application, @RequestBody(required = false) ReportDashboardHomeRequest body) {
+        sets.require(application);
+        return ApiResponse.of(homes.choose(application, body));
     }
 
     @GetMapping(PATH + "/{dashboardId}")

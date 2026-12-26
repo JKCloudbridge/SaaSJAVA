@@ -29,7 +29,7 @@ public final class TestHttp {
 
     // The paths of the endpoints that need to be told which application's records they mean (FA13B, ADR-0226).
     private static final java.util.List<String> APPLICATION_PATHS = java.util.List.of("/api/v1/templates",
-            "/api/v1/fill-ins", "/api/v1/change-requests", "/api/v1/quality-home");
+            "/api/v1/fill-ins", "/api/v1/change-requests");
 
     /**
      * The path with {@code application=inspection} added when it is an endpoint of the template, fill-in, change

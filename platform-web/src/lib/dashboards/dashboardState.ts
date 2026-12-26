@@ -102,6 +102,7 @@ export function toRequest(state: DashboardState): DashboardRequest {
         dimension: filter.dimension,
         ...((filter.plants ?? []).length > 0 ? { plants: filter.plants } : {}),
         ...(filter.fromMonth ? { fromMonth: filter.fromMonth, toMonth: filter.toMonth } : {}),
+        ...(filter.width ? { width: filter.width } : {}),
       })),
     },
   };
@@ -170,5 +171,19 @@ export function toggleFilter(state: DashboardState, dimension: string, on: boole
 
 /** Sets the values a filter starts with. */
 export function startFilter(state: DashboardState, start: DashboardFilterStart): DashboardState {
-  return { ...state, filters: state.filters.map((filter) => (filter.dimension === start.dimension ? start : filter)) };
+  // The width a person chose stays when the starting values change.
+  return {
+    ...state,
+    filters: state.filters.map((filter) =>
+      filter.dimension === start.dimension ? { ...start, width: start.width ?? filter.width } : filter,
+    ),
+  };
+}
+
+/** Sets how many of the twelve columns a filter takes; none puts it back to the usual width. The server judges the number. */
+export function widenFilter(state: DashboardState, dimension: string, width: number | undefined): DashboardState {
+  return {
+    ...state,
+    filters: state.filters.map((filter) => (filter.dimension === dimension ? { ...filter, width } : filter)),
+  };
 }

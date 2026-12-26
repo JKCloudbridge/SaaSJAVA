@@ -411,7 +411,7 @@ class ReportDefinitionsIT extends ReportDefinitionsSupport {
         var setting = plants.world().setting();
         Person sharer = maker(setting, "reports.build", "reports.share");
         TestBrowser admin = plants.world().approver().browser();
-        BigDecimal limit = tileLimit(admin, CURRENT);
+        BigDecimal limit = tileLimit(setting.admin());
         // The limit is a number typed in the formula, as the same number of the application's setting.
         String choices = withCalculated(choices("AVERAGE", null, "Score"), "@{m0}-" + limit.toPlainString(),
                 "IF(@{m0}<" + limit.toPlainString() + ",1,0)");

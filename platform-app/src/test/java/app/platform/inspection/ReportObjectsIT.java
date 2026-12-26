@@ -78,14 +78,18 @@ class ReportObjectsIT extends ReportsSupport {
 
         long seen = 0;
         for (var viewer : viewers.entrySet()) {
-            Response home = viewer.getValue().postJson(HOME, "{}");
-            assertThat(home.status()).as(home.body()).isEqualTo(200);
-            List<String> months = JsonPath.read(home.body(), "$.data.months");
+            TileTable chartTable = tileTable(viewer.getValue(), "Plant comparison", "t9", null);
+            List<String> months = new java.util.ArrayList<>();
+            for (int row = 0; row < chartTable.rows().size(); row++) {
+                months.add(chartTable.cell(row, "MONTH"));
+            }
+            if (months.isEmpty()) {
+                continue;
+            }
             Map<String, Long> engine = engineByMonthAndStatus(viewer.getValue(), months);
             for (int index = 0; index < months.size(); index++) {
-                String base = "$.data.charts.fillsByMonth[" + index + "].";
                 for (String status : List.of("draft", "submitted", "returned", "approved")) {
-                    long chart = JsonPath.<Number>read(home.body(), base + status).longValue();
+                    long chart = Long.parseLong(chartTable.cell(index, status.toUpperCase()));
                     long counted = engine.getOrDefault(months.get(index) + "|" + status.toUpperCase(), 0L);
                     assertThat(counted).as(viewer.getKey() + ", " + months.get(index) + ", " + status)
                             .isEqualTo(chart);
@@ -96,10 +100,10 @@ class ReportObjectsIT extends ReportsSupport {
         assertThat(seen).as("the comparison is not between two empty answers").isGreaterThan(4);
     }
 
-    // ---- proof (b): the chart of templates by level and document type ----
+    // ---- proof (b): templates by level and document type (the page that once drew the chart was removed in R4) ----
 
     @Test
-    void theEngineReproducesTheChartOfTemplatesByLevelAndDocumentTypeForEveryViewer() {
+    void theEngineCountsTemplatesByLevelAndDocumentTypeForEveryViewer() {
         Filled filled = filled();
         var setting = filled.plants().world().setting();
         entitlements.override(setting.organization().id(), "document-management", true, ActorId.SYSTEM);
@@ -114,14 +118,6 @@ class ReportObjectsIT extends ReportsSupport {
         viewers.put("approver", filled.plants().world().approver().browser());
         long seen = 0;
         for (var viewer : viewers.entrySet()) {
-            Response chart = viewer.getValue().postJson("/api/v1/quality-home/summary?application=document-management",
-                    "{}");
-            assertThat(chart.status()).as(chart.body()).isEqualTo(200);
-            Map<String, Long> fromTheChart = new TreeMap<>();
-            List<Map<String, Object>> shown = JsonPath.read(chart.body(), "$.data.charts.templatesByLevelAndType");
-            for (Map<String, Object> one : shown) {
-                fromTheChart.put(one.get("level") + "|" + one.get("type"), ((Number) one.get("count")).longValue());
-            }
             Response answer = query(viewer.getValue(), TEMPLATE, "document-management", "{\"filter\":{\"op\":\"OR\","
                     + "\"items\":[{\"op\":\"EQ\",\"field\":\"retired\",\"values\":[false]},"
                     + "{\"op\":\"IS_EMPTY\",\"field\":\"retired\"}]},"
@@ -132,7 +128,10 @@ class ReportObjectsIT extends ReportsSupport {
                 fromTheEngine.put((row.get(0) == null ? "" : row.get(0)) + "|" + (row.get(1) == null ? ""
                         : row.get(1)), Long.parseLong(row.get(2)));
             }
-            assertThat(fromTheEngine).as(viewer.getKey()).isEqualTo(fromTheChart);
+            if ("owner".equals(viewer.getKey())) {
+                assertThat(fromTheEngine).as("the owner sees the three documents just made")
+                        .containsEntry("L1|DOCA", 2L).containsEntry("L2|DOCC", 1L);
+            }
             seen += fromTheEngine.values().stream().mapToLong(Long::longValue).sum();
         }
         assertThat(seen).isGreaterThan(3);

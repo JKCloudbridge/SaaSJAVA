@@ -39,3 +39,8 @@ R2 gave a person a screen to build, save, open and share one saved report. R3 is
 ## Consequences
 
 Dashboards are one more tenant table with the usual guards and one more pair of abilities, and nothing about who may see a record changed: every number a tile shows is the ordinary run of a saved report for the person looking. The cost is one array of tile references per dashboard and an additive field on the run request and answer, which older clients ignore.
+
+## Amendment of 2026-12-26: the width of a filter
+
+A filter of a dashboard (`definition.filters[n]`) may carry an optional `width`, a whole number from 1 to 12: how many of the twelve columns of the page the filter takes (none: the usual width of three). `DashboardStages` refuses another number with the code `dash_filter_width` (two lines in `reports/hostile-dashboards.txt`). It is presentation only: it changes no number and no run, a shipped dashboard file may state it and an older dashboard reads as before. The contract gained the one optional property.
+

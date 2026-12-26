@@ -198,13 +198,12 @@ try {
   }
   check("T2 six series of sixty points are drawn within 250 ms (median of 5)", median(drawTimes) <= 250, `median ${median(drawTimes)} ms; ${drawTimes.join(", ")}`);
 
-  // ---- T1 (b): fill-ins by month and status equal the chart of the Management Core home page ----
+  // ---- T1 (b): fill-ins by month and status equal the same question written out ----
   await startOnObject(page);
   await page.getByRole("button", { name: "Status", exact: true }).click();
   await page.getByRole("button", { name: "Measures", exact: true }).click();
   await page.getByRole("button", { name: "Count of records", exact: true }).click();
   await page.getByTestId("report-plot").waitFor({ timeout: 20000 }).catch(() => undefined);
-  const home = await post(page, `/api/v1/management-home/summary?application=${APPLICATION}`, {});
   const written = await post(page, `/api/v1/reports/objects/${OBJECT}/query?application=${APPLICATION}`, {
     keys: [{ field: "status" }],
     totals: [{ aggregate: "COUNT" }],
@@ -215,11 +214,6 @@ try {
     const expected = Object.fromEntries(written.body.data.rows.map((row) => [row[0], row[1]]));
     const drawn = Object.fromEntries((await tableRows(page)).map((row) => [row[0], row[1]]));
     check("T1 the table view of the chart equals the same question written out, for the same person", JSON.stringify(drawn) === JSON.stringify(expected), JSON.stringify(drawn));
-  }
-  if (home.status === 200 && home.body?.data?.months?.length) {
-    info("T1 the hand-coded chart of fill-ins by month", `${home.body.data.months.length} months on the home page; compared month by month by ReportObjectsIT, in the database tests`);
-  } else {
-    info("T1 the hand-coded home page", "not seen: the organization has no fill-ins to compare, so this proof is not seen in the browser");
   }
   await shot(page, "report-builder-parity");
 

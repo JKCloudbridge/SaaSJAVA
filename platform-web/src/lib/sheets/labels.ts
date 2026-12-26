@@ -29,7 +29,12 @@ export interface Label {
   axis?: LabelAxis;
   target?: { row?: string; column?: string };
   continues?: string;
+  /** Use in header (R4): the header field this label's value is copied to at every approval. Only a cell label. */
+  header?: HeaderField;
 }
+
+/** The header fields a label may fill. The server holds the rule; this is the one the screen draws. */
+export type HeaderField = "score";
 
 /** A group of labels, for example every KPI row of a sheet. */
 export interface LabelSet {
@@ -110,22 +115,52 @@ function covers(label: Label, rowId: string, columnId: string): boolean {
 }
 
 /**
- * The cells of the sheet that carry a marker, with the display names of the labels they have: a cell label's cell, the
+ * The cells of the sheet that carry a marker, with the labels they have, each as "text, name x" (SE-3: the text people read and
+ * the permanent short name, which is what a hover and a screen reader say): a cell label's cell, the
  * first point of a series and the first header cell of a list column. The first point is enough to say "this line is
  * labelled"; a marker on every point of a row would hide the numbers.
  */
 export function markedCells(doc: GridDoc): Map<string, string[]> {
   const marks = new Map<string, string[]>();
-  const add = (key: string, display: string) => marks.set(key, [...(marks.get(key) ?? []), display]);
+  const add = (key: string, display: string, name: string) =>
+    marks.set(key, [...(marks.get(key) ?? []), `${display} (name ${name})`]);
   const firstHeader = doc.headerRows[0]?.id ?? doc.rows[0]?.id;
   for (const label of labelsOf(doc)) {
     if (label.sheet !== doc.sheet.key) continue;
-    if (label.kind === "cell" && label.row && label.column) add(`${label.row}:${label.column}`, label.display);
-    else if (label.kind === "series" && label.row && label.points?.[0]) add(`${label.row}:${label.points[0]}`, label.display);
-    else if (label.kind === "series" && label.column && label.points?.[0]) add(`${label.points[0]}:${label.column}`, label.display);
-    else if (label.kind === "list" && label.column && firstHeader) add(`${firstHeader}:${label.column}`, label.display);
+    if (label.kind === "cell" && label.row && label.column) add(`${label.row}:${label.column}`, label.display, label.name);
+    else if (label.kind === "series" && label.row && label.points?.[0]) add(`${label.row}:${label.points[0]}`, label.display, label.name);
+    else if (label.kind === "series" && label.column && label.points?.[0]) add(`${label.points[0]}:${label.column}`, label.display, label.name);
+    else if (label.kind === "list" && label.column && firstHeader) add(`${firstHeader}:${label.column}`, label.display, label.name);
   }
   return marks;
+}
+
+/** A heading the sheet gave itself (`column_14`, `row_3`): never a good name for a label (SE-2). */
+const GENERATED_HEADING = /^(column|row)[ _-]?\d+$/i;
+
+/**
+ * The text proposed for a new label of a cell (SE-2): the cell's own text; else the first text to the left in the same row
+ * (the words of the row, in an uploaded form); else the nearest text above in the same column; else the row's or the
+ * column's own heading, unless the sheet generated it. Never a heading such as `column_14`. A proposal only: the person
+ * changes it, the server judges the name.
+ */
+export function proposeText(doc: GridDoc, rowId: string, columnId: string): string {
+  const text = (row: string, column: string) => textAt(doc, row, column).trim();
+  const own = text(rowId, columnId);
+  if (own !== "") return own;
+  const across = doc.columns.findIndex((column) => column.id === columnId);
+  for (let i = across - 1; i >= 0; i--) {
+    const found = text(rowId, doc.columns[i]?.id ?? "");
+    if (found !== "") return found;
+  }
+  const lines = [...doc.headerRows, ...doc.rows];
+  const down = lines.findIndex((row) => row.id === rowId);
+  for (let i = down - 1; i >= 0; i--) {
+    const found = text(lines[i]?.id ?? "", columnId);
+    if (found !== "") return found;
+  }
+  const headings = [lines[down]?.label, doc.columns[across]?.label].map((one) => (one ?? "").trim());
+  return headings.find((one) => one !== "" && !GENERATED_HEADING.test(one)) ?? "";
 }
 
 /** What a label points at, in words a person reads: the row and the column by their names. */
@@ -148,7 +183,17 @@ export function placeWords(doc: GridDoc, label: Label): string {
 
 /** The labels with this one added; the server judges the name, the place and the rest on save. */
 export function addLabel(doc: GridDoc, label: Label): OpResult {
-  return { ok: true, doc: withLabels(doc, [...labelsOf(doc), label], setsOf(doc)), note: "Label added." };
+  // A header field has one label in a template: a new label that uses it takes the tick from the label that had it,
+  // in the same step, so adding and ticking are one change of the history (SE-7).
+  const others = label.header
+    ? labelsOf(doc).map((one) => {
+        if (one.header !== label.header) return one;
+        const next = { ...one };
+        delete next.header;
+        return next;
+      })
+    : labelsOf(doc);
+  return { ok: true, doc: withLabels(doc, [...others, label], setsOf(doc)), note: "Label added." };
 }
 
 /** Adds several labels as one step (the helper's proposal once the person confirmed it). */
@@ -190,6 +235,34 @@ export function setContinues(doc: GridDoc, id: string, continues: string | null)
     delete next.continues;
     if (continues) next.continues = continues;
     return next;
+  });
+  return { ok: true, doc: withLabels(doc, labels, setsOf(doc)) };
+}
+
+/**
+ * Uses a cell label in the header (R4), or takes that back. A header field has one label in a template, so ticking
+ * another label moves the tick to it. Only a label of one cell can be used; the server judges the cell itself (it must hold
+ * a number) when the draft is saved.
+ */
+export function setHeader(doc: GridDoc, id: string, header: HeaderField | null): OpResult {
+  const label = labelsOf(doc).find((one) => one.id === id);
+  if (!label) return { ok: false, error: "That label does not exist." };
+  if (header && label.kind !== "cell") {
+    return { ok: false, error: "Only a label of one cell can be used in the header." };
+  }
+  const labels = labelsOf(doc).map((one) => {
+    if (one.id === id) {
+      const next = { ...one };
+      delete next.header;
+      if (header) next.header = header;
+      return next;
+    }
+    if (header && one.header === header) {
+      const next = { ...one };
+      delete next.header;
+      return next;
+    }
+    return one;
   });
   return { ok: true, doc: withLabels(doc, labels, setsOf(doc)) };
 }

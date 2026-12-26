@@ -138,12 +138,12 @@
    * Each one reads at 3 to 1 or better on a panel (a mark) and, mixed toward the text colour, at 4.5 to 1 (a word).
    * A chart never relies on colour alone: it also labels, and it draws a pattern where marks touch.
    */
-  --series-1: #93418b;
-  --series-2: #1d6fa5;
-  --series-3: #a85600;
-  --series-4: #1f7a4d;
-  --series-5: #c2255c;
-  --series-6: #5b5fc7;
+  --series-1: #1a80bb;
+  --series-2: #e07818;
+  --series-3: #298c8c;
+  --series-4: #8e2a86;
+  --series-5: #c0392b;
+  --series-6: #b88a00;
   /* the plants of the Management Core board: blue, orange and teal first, so neighbouring lines never look alike */
   --plant-1: #2f6fdb;
   --plant-2: #c9701a;
@@ -198,6 +198,8 @@
   --filter-bar-gap: var(--space-2-5);
   --glow-size: 18rem;
   --font-size-stat: 2.25rem;
+  /* The width of an average character of a bold heading, in em: a number tile's heading is lowered until its length times this fits. */
+  --tile-glyph-em: 0.58;
   /* the plant board, Option 1 of the Management Core home (ADR-0266) */
   --pb-tile-min: 15rem;
   --pb-cell-min: 3.75rem;
@@ -215,6 +217,9 @@
   --report-pane-min: 14rem;
   --report-pane-wide: 18rem;
   --report-tip-min: 9rem;
+  --heat-cell-min: 3.5rem;
+  --pick-list-max: 14rem;
+  --heat-head-min: 6rem;
 
   /* the dashboard builder (R3, ADR-0316): the height of one row of the grid and the width of the side panes */
   --dashboard-row: 5.5rem;
@@ -253,12 +258,12 @@
     --shadow-1: 0 1px 2px rgb(0 0 0 / 40%);
     --shadow-2: 0 10px 30px rgb(0 0 0 / 50%);
     --color-overlay: rgb(0 0 0 / 60%);
-    --series-1: #d68fcf;
-    --series-2: #6fb4e8;
-    --series-3: #f0a45a;
-    --series-4: #5fd08a;
-    --series-5: #f07aa3;
-    --series-6: #9ea2f0;
+    --series-1: #5db4e8;
+    --series-2: #f4a259;
+    --series-3: #4fd1c5;
+    --series-4: #d68fcf;
+    --series-5: #ff8b8b;
+    --series-6: #f2c45f;
     --plant-1: #6aa2ff;
     --plant-2: #f0a04b;
     --plant-3: #3fc5b3;

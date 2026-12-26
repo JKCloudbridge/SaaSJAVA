@@ -208,8 +208,6 @@ public abstract class ApplicationOfTheKindTests extends SolutionSupport {
                 .isEqualTo(404);
         assertThat(admin.postJson("/api/v1/change-requests/query?application=" + application(), "{}").status())
                 .isEqualTo(404);
-        assertThat(admin.postJson("/api/v1/quality-home/summary?application=" + application(), "{}").status())
-                .isEqualTo(404);
     }
 
     @Test
@@ -258,19 +256,21 @@ public abstract class ApplicationOfTheKindTests extends SolutionSupport {
         assertThat(both.browser().get("/api/v1/templates/" + there + "/change-requests?application="
                 + application()).status()).isEqualTo(404);
         // The home page of each counts its own records only (a new template has no sheet yet).
-        assertThat(statusCount(hereAuthor.browser(), application(), "NO_SHEET")).isEqualTo(1);
-        assertThat(statusCount(thereAuthor.browser(), OTHER, "NO_SHEET")).isEqualTo(1);
+        assertThat(templateCount(hereAuthor.browser(), application())).isEqualTo(1);
+        assertThat(templateCount(thereAuthor.browser(), OTHER)).isEqualTo(1);
         newTemplate(hereAuthor.browser(), templateObject(), null);
-        assertThat(statusCount(hereAuthor.browser(), application(), "NO_SHEET")).isEqualTo(2);
-        assertThat(statusCount(thereAuthor.browser(), OTHER, "NO_SHEET")).isEqualTo(1);
+        assertThat(templateCount(hereAuthor.browser(), application())).isEqualTo(2);
+        assertThat(templateCount(thereAuthor.browser(), OTHER)).isEqualTo(1);
     }
 
-    private static int statusCount(TestBrowser browser, String application, String status) {
-        Response home = browser.postJson("/api/v1/quality-home/summary?application=" + application, "{}");
-        assertThat(home.status()).as(home.body()).isEqualTo(200);
-        List<Integer> counts = JsonPath.read(home.body(), "$.data.charts.templatesByStatus[?(@.key=='" + status
-                + "')].count");
-        return counts.isEmpty() ? 0 : counts.get(0);
+    /** The templates of an application, counted by the object report: it narrows to the application like a list. */
+    private int templateCount(TestBrowser browser, String application) {
+        String object = OTHER.equals(application) ? OTHER_TEMPLATE : templateObject();
+        Response answer = browser.postJson("/api/v1/reports/objects/" + object + "/query?application=" + application,
+                "{\"keys\":[{\"field\":\"level\"}],\"totals\":[{\"aggregate\":\"COUNT\"}]}");
+        assertThat(answer.status()).as(answer.body()).isEqualTo(200);
+        List<List<String>> rows = JsonPath.read(answer.body(), "$.data.rows");
+        return rows.stream().mapToInt(row -> Integer.parseInt(row.get(row.size() - 1))).sum();
     }
 
     @Test

@@ -1,0 +1,125 @@
+{
+  "application": "management-core",
+  "key": "plant-comparison",
+  "name": "Plant comparison",
+  "home": false,
+  "filters": [
+    { "dimension": "PERIOD" },
+    { "dimension": "PLANT" },
+    { "dimension": "FORM" }
+  ],
+  "reports": [
+    {
+      "key": "plants-sent",
+      "name": "Plants that sent",
+      "definition": {
+        "formatVersion": 1,
+        "dataset": { "kind": "SYSTEM", "object": "MANAGEMENT" },
+        "systemQuestion": { "table": "PLANTS_SENT" },
+        "chart": { "kind": "NUMBER_TILE", "title": "Plants that sent", "value": "SENT", "compare": "PREVIOUS", "whole": "PLANTS" }
+      }
+    },
+    {
+      "key": "average-score",
+      "name": "Average score",
+      "definition": {
+        "formatVersion": 1,
+        "dataset": { "kind": "SYSTEM", "object": "MANAGEMENT" },
+        "systemQuestion": { "table": "AVERAGE_SCORE" },
+        "chart": { "kind": "NUMBER_TILE", "title": "Average score of the plants", "value": "AVERAGE", "compare": "PREVIOUS" }
+      }
+    },
+    {
+      "key": "plants-below-limit",
+      "name": "Plants below the limit",
+      "definition": {
+        "formatVersion": 1,
+        "dataset": { "kind": "SYSTEM", "object": "MANAGEMENT" },
+        "systemQuestion": { "table": "PLANTS_BELOW_LIMIT" },
+        "chart": { "kind": "NUMBER_TILE", "title": "Plants below the limit", "value": "PLANTS", "compare": "PREVIOUS", "extra": "WITHOUT_PLAN" }
+      }
+    },
+    {
+      "key": "waiting-for-review",
+      "name": "Waiting for review",
+      "definition": {
+        "formatVersion": 1,
+        "dataset": { "kind": "SYSTEM", "object": "MANAGEMENT" },
+        "systemQuestion": { "table": "WAITING_REVIEW" },
+        "chart": { "kind": "NUMBER_TILE", "title": "Waiting for review", "value": "WAITING" }
+      }
+    },
+    {
+      "key": "open-action-plans",
+      "name": "Open Action plans",
+      "definition": {
+        "formatVersion": 1,
+        "dataset": { "kind": "SYSTEM", "object": "MANAGEMENT" },
+        "systemQuestion": { "table": "OPEN_ACTION_PLANS" },
+        "chart": { "kind": "NUMBER_TILE", "title": "Open Action plans", "value": "OPEN" }
+      }
+    },
+    {
+      "key": "scores-by-plant",
+      "name": "Scores by plant",
+      "definition": {
+        "formatVersion": 1,
+        "dataset": { "kind": "SYSTEM", "object": "MANAGEMENT" },
+        "systemQuestion": { "table": "SCORES_BY_PLANT" },
+        "chart": { "kind": "BAR", "title": "Score of each plant this month", "axis": "PLANT_LABEL", "split": "BAND", "bars": ["SCORE"], "decimals": 2 }
+      }
+    },
+    {
+      "key": "plants-over-months",
+      "name": "Plants over the months",
+      "definition": {
+        "formatVersion": 1,
+        "dataset": { "kind": "SYSTEM", "object": "MANAGEMENT" },
+        "systemQuestion": { "table": "PLANTS_OVER_MONTHS" },
+        "chart": { "kind": "LINE", "title": "Score of each plant over the months", "axis": "MONTH", "split": "PLANT_LABEL", "lines": ["SCORE"], "decimals": 2 }
+      }
+    },
+    {
+      "key": "average-by-month",
+      "name": "Average of the plants by month",
+      "definition": {
+        "formatVersion": 1,
+        "dataset": { "kind": "SYSTEM", "object": "MANAGEMENT" },
+        "systemQuestion": { "table": "AVERAGE_BY_MONTH" },
+        "chart": { "kind": "LINE", "title": "Average of the plants by month", "axis": "MONTH", "lines": ["AVERAGE"], "decimals": 2 }
+      }
+    },
+    {
+      "key": "plans-by-plant",
+      "name": "Action plans by plant",
+      "definition": {
+        "formatVersion": 1,
+        "dataset": { "kind": "SYSTEM", "object": "MANAGEMENT" },
+        "systemQuestion": { "table": "PLANS_BY_PLANT" },
+        "chart": { "kind": "STACKED_BAR", "title": "Action plans by plant and where they stand", "axis": "PLANT_LABEL", "bars": ["OPEN", "SENT", "APPROVED", "OWED"] }
+      }
+    },
+    {
+      "key": "fills-by-month",
+      "name": "Fill-ins by month",
+      "definition": {
+        "formatVersion": 1,
+        "dataset": { "kind": "SYSTEM", "object": "MANAGEMENT" },
+        "systemQuestion": { "table": "FILLS_BY_MONTH" },
+        "chart": { "kind": "STACKED_BAR", "title": "Fill-ins by month and status", "axis": "MONTH", "bars": ["DRAFT", "SUBMITTED", "RETURNED", "APPROVED"] }
+      }
+    }
+  ],
+  "tiles": [
+    { "key": "t1", "kind": "REPORT", "report": "plants-sent", "x": 0, "y": 0, "w": 3, "h": 2 },
+    { "key": "t2", "kind": "REPORT", "report": "average-score", "x": 3, "y": 0, "w": 3, "h": 2 },
+    { "key": "t3", "kind": "REPORT", "report": "plants-below-limit", "x": 6, "y": 0, "w": 2, "h": 2 },
+    { "key": "t4", "kind": "REPORT", "report": "waiting-for-review", "x": 8, "y": 0, "w": 2, "h": 2 },
+    { "key": "t5", "kind": "REPORT", "report": "open-action-plans", "x": 10, "y": 0, "w": 2, "h": 2 },
+    { "key": "t6", "kind": "REPORT", "report": "scores-by-plant", "x": 0, "y": 2, "w": 6, "h": 4 },
+    { "key": "t7", "kind": "REPORT", "report": "plants-over-months", "x": 6, "y": 2, "w": 6, "h": 4 },
+    { "key": "t8", "kind": "REPORT", "report": "average-by-month", "x": 0, "y": 6, "w": 4, "h": 4 },
+    { "key": "t9", "kind": "REPORT", "report": "fills-by-month", "x": 4, "y": 6, "w": 4, "h": 4 },
+    { "key": "t10", "kind": "REPORT", "report": "plans-by-plant", "x": 8, "y": 6, "w": 4, "h": 4 }
+  ]
+}

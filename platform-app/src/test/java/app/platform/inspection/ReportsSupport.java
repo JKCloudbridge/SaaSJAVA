@@ -15,7 +15,7 @@ import java.util.Map;
  * with the score cell of the document labelled, and the two ways to ask the same thing: the tile of the Home page and
  * the report engine.
  */
-abstract class ReportsSupport extends ManagementHomeSupport {
+abstract class ReportsSupport extends PlantWorldSupport {
 
     protected static final String SCORE_LABEL = "scorelbl1";
     private static final String LABEL = "{\"id\":\"" + SCORE_LABEL + "\",\"name\":\"score\",\"display\":\"Score\","
@@ -87,26 +87,45 @@ abstract class ReportsSupport extends ManagementHomeSupport {
         return scores;
     }
 
-    /** What the tile of the Home page says for the month, by plant: a plant with no score is not in the map. */
+    /** The plant code in the label of a table: "PLANT1 - PLANT1" and "Plant 1" both mean PLANT1. */
+    protected static String plantCode(String label) {
+        String first = label.split(" - ", 2)[0];
+        return first.replaceAll("\\s", "").toUpperCase(java.util.Locale.ROOT);
+    }
+
+    /**
+     * What the "Score of each plant this month" tile of the shipped plant-comparison dashboard says for the month, by
+     * plant code: a plant with no score is not in the map, and a person who may see no such tile gets an empty map.
+     */
     protected static Map<String, BigDecimal> tile(TestBrowser browser, String month) {
-        Response answer = browser.postJson(HOME, "{\"month\":\"" + month + "\"}");
-        assertThat(answer.status()).as(answer.body()).isEqualTo(200);
-        Object charts;
-        try {
-            charts = JsonPath.read(answer.body(), "$.data.charts.scoresByPlant");
-        } catch (com.jayway.jsonpath.PathNotFoundException left) {
-            charts = null;
-        }
+        Response list = browser.get("/api/v1/reports/dashboards?application=" + CORE);
+        assertThat(list.status()).as(list.body()).isEqualTo(200);
+        List<String> dashboards = JsonPath.read(list.body(),
+                "$.data[?(@.shipped == true && @.name == 'Plant comparison')].id");
         Map<String, BigDecimal> scores = new LinkedHashMap<>();
-        if (charts == null) {
+        if (dashboards.isEmpty()) {
             return scores;
         }
-        List<Map<String, Object>> plants = JsonPath.read(answer.body(), "$.data.charts.scoresByPlant");
-        for (Map<String, Object> plant : plants) {
-            Object score = plant.get("score");
-            if (score != null) {
-                scores.put((String) plant.get("plant"), new BigDecimal(score.toString()).setScale(2,
-                        java.math.RoundingMode.HALF_UP));
+        Response opened = browser.get("/api/v1/reports/dashboards/" + dashboards.get(0) + "?application=" + CORE);
+        assertThat(opened.status()).as(opened.body()).isEqualTo(200);
+        List<String> reports = JsonPath.read(opened.body(), "$.data.tiles[?(@.tile.key == 't6')].tile.reportId");
+        if (reports.isEmpty()) {
+            return scores;
+        }
+        Response answer = browser.postJson("/api/v1/reports/definitions/" + reports.get(0) + "/run?application=" + CORE,
+                "{\"narrowing\":{\"fromMonth\":\"" + month + "\",\"toMonth\":\"" + month + "\"}}");
+        assertThat(answer.status()).as(answer.body()).isEqualTo(200);
+        List<String> columns = JsonPath.read(answer.body(), "$.data.result.columns[*].name");
+        List<List<String>> rows = JsonPath.read(answer.body(), "$.data.result.rows");
+        int plant = columns.indexOf("PLANT_LABEL");
+        int score = columns.indexOf("SCORE");
+        assertThat(plant).as("columns " + columns).isGreaterThanOrEqualTo(0);
+        assertThat(score).as("columns " + columns).isGreaterThanOrEqualTo(0);
+        for (List<String> row : rows) {
+            if (row.get(score) != null) {
+                // The table says "Plant 1" where the code is PLANT1.
+                scores.put(plantCode(row.get(plant)),
+                        new BigDecimal(row.get(score)).setScale(2, java.math.RoundingMode.HALF_UP));
             }
         }
         return scores;

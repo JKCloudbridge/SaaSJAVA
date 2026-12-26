@@ -24,11 +24,25 @@ final class DashboardFilters {
 
     static final String PLANT = "PLANT";
     static final String PERIOD = "PERIOD";
+    /** The documents (forms) whose fill-ins count (R4, ADR-0318). */
+    static final String FORM = "FORM";
+    /** The period of the Quality page, in days or months back from today: 7d, 30d, 90d or 12m (R4, ADR-0318). */
+    static final String WINDOW = "WINDOW";
+    /** One location of the organization (a single pick). */
+    static final String LOCATION = "LOCATION";
+    /** One department of the organization (a single pick). */
+    static final String DEPARTMENT = "DEPARTMENT";
+    /** The filters that take one code from a list the server gives. */
+    static final java.util.Set<String> PICKS = java.util.Set.of(WINDOW, LOCATION, DEPARTMENT);
 
     /** The most plants one dashboard filter names. */
     static final int MAX_PLANTS = 100;
+    /** The most documents one dashboard filter names. */
+    static final int MAX_FORMS = 100;
 
     private static final Pattern PLANT_CODE = Pattern.compile("[A-Za-z0-9_-]{1,40}");
+    private static final Pattern FORM_ID = Pattern.compile(
+            "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}");
     private static final Pattern MONTH = Pattern.compile("[0-9]{4}-(0[1-9]|1[0-2])");
 
     private DashboardFilters() {
@@ -45,7 +59,20 @@ final class DashboardFilters {
     /** Whether the run asks for any filter at all. */
     static boolean asked(ReportNarrowing narrowing) {
         return narrowing != null && (!narrowing.plants().isEmpty() || narrowing.fromMonth() != null
-                || narrowing.toMonth() != null);
+                || narrowing.toMonth() != null || !narrowing.forms().isEmpty() || !picked(narrowing).isEmpty());
+    }
+
+    /** The single-pick filters that were asked, in a fixed order. */
+    static List<String> picked(ReportNarrowing narrowing) {
+        List<String> asked = new ArrayList<>();
+        if (narrowing != null) {
+            narrowing.choices().forEach((key, codes) -> {
+                if (!codes.isEmpty()) {
+                    asked.add(key);
+                }
+            });
+        }
+        return asked;
     }
 
     /** The problems of what a dashboard sent; empty when it can be combined. Places start with {@code narrowing}. */
@@ -65,6 +92,29 @@ final class DashboardFilters {
                         "A plant is written as it is in the list of locations."));
             }
         }
+        if (narrowing.forms().size() > MAX_FORMS) {
+            problems.add(new Refusal("narrow_forms", "narrowing.forms",
+                    "A filter names at most " + MAX_FORMS + " documents."));
+        }
+        for (int index = 0; index < Math.min(narrowing.forms().size(), MAX_FORMS); index++) {
+            String form = narrowing.forms().get(index);
+            if (form == null || !FORM_ID.matcher(form).matches()) {
+                problems.add(new Refusal("narrow_form", "narrowing.forms[" + index + "]",
+                        "A document is written as the list of documents gives it."));
+            }
+        }
+        narrowing.choices().forEach((key, codes) -> {
+            if (!PICKS.contains(key)) {
+                problems.add(new Refusal("narrow_choice", "narrowing.choices",
+                        "Choose a filter from the list the server gives."));
+            } else if (codes.size() > 1) {
+                problems.add(new Refusal("narrow_choice_many", "narrowing.choices",
+                        "This filter takes one choice."));
+            } else if (codes.size() == 1 && (codes.get(0) == null || !PLANT_CODE.matcher(codes.get(0)).matches())) {
+                problems.add(new Refusal("narrow_choice_code", "narrowing.choices",
+                        "A choice is written as the list gives it."));
+            }
+        });
         boolean from = narrowing.fromMonth() != null;
         boolean to = narrowing.toMonth() != null;
         if (from != to) {
@@ -126,6 +176,11 @@ final class DashboardFilters {
                 notApplied.add(PERIOD);
             }
         }
+        // A template report is already one document: a document filter cannot narrow it (R4).
+        if (!narrowing.forms().isEmpty()) {
+            notApplied.add(FORM);
+        }
+        notApplied.addAll(picked(narrowing));
         // When nothing is in common the question is kept as it was: it is not run, and an empty list of plants would
         // mean "every plant" to the engine.
         ReportFilters filters = none ? base : new ReportFilters(plants, from, to, base.financialYears(),
@@ -140,6 +195,12 @@ final class DashboardFilters {
      */
     static ForObject forObject(QueryFilterNode base, ReportNarrowing narrowing, boolean plantField,
             boolean periodField) {
+        return forObject(base, narrowing, plantField, periodField, false);
+    }
+
+    /** The same, and the document filter on the field that names the document, where the person can read it. */
+    static ForObject forObject(QueryFilterNode base, ReportNarrowing narrowing, boolean plantField,
+            boolean periodField, boolean formField) {
         List<String> applied = new ArrayList<>();
         List<String> notApplied = new ArrayList<>();
         List<QueryFilterNode> items = new ArrayList<>();
@@ -168,9 +229,35 @@ final class DashboardFilters {
                 notApplied.add(PERIOD);
             }
         }
+        if (!narrowing.forms().isEmpty()) {
+            if (formField) {
+                applied.add(FORM);
+                items.add(new QueryFilterNode("IN", null, Fills.TEMPLATE_ID, List.copyOf(
+                        narrowing.forms().stream().distinct().toList())));
+            } else {
+                notApplied.add(FORM);
+            }
+        }
+        notApplied.addAll(picked(narrowing));
         QueryFilterNode filter = items.isEmpty() ? null : items.size() == 1 ? items.get(0)
                 : new QueryFilterNode("AND", items, null, null);
         return new ForObject(filter, new ReportNarrowed(applied, notApplied, false));
+    }
+
+    /** What a report that takes every filter itself did: each filter that was asked was used (R4). */
+    static ReportNarrowed allApplied(ReportNarrowing narrowing) {
+        List<String> applied = new ArrayList<>();
+        if (!narrowing.plants().isEmpty()) {
+            applied.add(PLANT);
+        }
+        if (narrowing.fromMonth() != null) {
+            applied.add(PERIOD);
+        }
+        if (!narrowing.forms().isEmpty()) {
+            applied.add(FORM);
+        }
+        applied.addAll(picked(narrowing));
+        return new ReportNarrowed(applied, List.of(), false);
     }
 
     /** What every filter was asked of a report that none can narrow (the approval requests). */
@@ -182,6 +269,10 @@ final class DashboardFilters {
         if (narrowing.fromMonth() != null) {
             notApplied.add(PERIOD);
         }
+        if (!narrowing.forms().isEmpty()) {
+            notApplied.add(FORM);
+        }
+        notApplied.addAll(picked(narrowing));
         return new ReportNarrowed(List.of(), notApplied, false);
     }
 

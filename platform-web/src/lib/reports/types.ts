@@ -15,6 +15,8 @@ export type TemplateDataset = components["schemas"]["ReportDatasetView"];
 export type ObjectDataset = components["schemas"]["ObjectReportDatasetView"];
 export type ObjectField = components["schemas"]["ObjectReportFieldView"];
 export type ApprovalDataset = components["schemas"]["ApprovalReportDatasetView"];
+export type SystemDataset = components["schemas"]["SystemReportDatasetView"];
+export type SystemTable = components["schemas"]["SystemReportTableView"];
 export type ReportNarrowing = components["schemas"]["ReportNarrowing"];
 export type ReportNarrowed = components["schemas"]["ReportNarrowed"];
 export type QueryFilterNode = components["schemas"]["QueryFilterNode"];
@@ -25,5 +27,5 @@ export interface ReportTable {
   rows: readonly (readonly (string | null)[])[];
 }
 
-/** The three kinds of dataset a saved report can stand on. */
-export type DatasetKind = "TEMPLATE" | "OBJECT" | "APPROVAL";
+/** The kinds of dataset a saved report can stand on; a system one is a table the platform works out itself. */
+export type DatasetKind = "TEMPLATE" | "OBJECT" | "APPROVAL" | "SYSTEM";
