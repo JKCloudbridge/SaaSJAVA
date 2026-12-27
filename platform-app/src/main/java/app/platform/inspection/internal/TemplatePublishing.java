@@ -91,6 +91,7 @@ class TemplatePublishing {
     private final QualityHomeStore home;
     private final RecordSets sets;
     private final DocumentPublishedNotices publishedNotices;
+    private final TemplateReadGraph readGraph;
     private final PlantPublicationStore plants;
 
     TemplatePublishing(TemplateAccess access, PublicationStore store, SheetLifecycle sheets, RecordShares shares,
@@ -98,7 +99,8 @@ class TemplatePublishing {
             AuditRecorder audit, TenantContexts contexts, MeterRegistry meters, NumberSeries numbers,
             ChangeRequestCounts requestCounts, AudienceSuggestions suggestions, TemplateOptionStore optionStore,
             TemplateRevisions revisions, RecordLocks locks, QualityHomeStore home, RecordSets sets,
-            DocumentPublishedNotices publishedNotices, PlantPublicationStore plants) {
+            DocumentPublishedNotices publishedNotices, PlantPublicationStore plants, TemplateReadGraph readGraph) {
+        this.readGraph = readGraph;
         this.plants = plants;
         this.sets = sets;
         this.publishedNotices = publishedNotices;
@@ -182,6 +184,22 @@ class TemplatePublishing {
     }
 
     /**
+     * What publishing a version would take away from other templates (X1, ADR-0322): counts only, asked by the people
+     * who may publish before they do. The version is the one publish would make current when none is named.
+     */
+    @Transactional(readOnly = true)
+    TemplateViews.PublishCheckView check(RecordSet set, UUID templateId, Integer versionNo) {
+        access.require(set, templateId, Ability.SHEETS_PUBLISH);
+        SheetLifecycle.Summary summary = summary(set, templateId);
+        int wanted = versionNo != null ? versionNo : summary.approved() > 0 ? summary.approved() : summary.active();
+        if (wanted <= 0 || wanted == summary.active()) {
+            return new TemplateViews.PublishCheckView(0, 0);
+        }
+        int[] removed = readGraph.removedFor(set, templateId, wanted);
+        return new TemplateViews.PublishCheckView(removed[0], removed[1]);
+    }
+
+    /**
      * Makes an approved version the one in use for the people of the departments, or changes who the version in use is
      * published to. Every pair is resolved before anything is shared.
      *
@@ -210,6 +228,7 @@ class TemplatePublishing {
         int replaced = 0;
         if (wanted != summary.active()) {
             try {
+                readGraph.admit(set, templateId, wanted, caller.userId());
                 replaced = sheets.publish(set.template(), templateId, wanted, caller.userId());
             } catch (SheetMoveRefusal refusal) {
                 refuse("publish", refusal.reason().name().toLowerCase(Locale.ROOT));
@@ -261,6 +280,7 @@ class TemplatePublishing {
             boolean viewOnly, boolean allowDownload) {
         store.lock(templateId);
         List<Resolved> resolved = resolvePicks(set, picks);
+        readGraph.admit(set, templateId, versionNo, actor);
         int replaced = sheets.publish(set.template(), templateId, versionNo, actor);
         // The last approval of a change request is not limited (FA15, ADR-0265): the choice made there is the publish.
         Counts counts = shareWith(set, actor, templateId, versionNo, resolved, null);
@@ -302,6 +322,7 @@ class TemplatePublishing {
         int version;
         try {
             version = sheets.unpublish(set.template(), templateId, caller.userId());
+            readGraph.release(templateId, caller.userId());
         } catch (SheetMoveRefusal refusal) {
             refuse("unpublish", refusal.reason().name().toLowerCase(Locale.ROOT));
             throw new ApiException(ErrorCode.CONFLICT, "This template is not published.");
@@ -378,6 +399,7 @@ class TemplatePublishing {
                     : "The template could not be retired right now.");
         }
         int version = sheets.retire(set.template(), templateId, caller.userId());
+        readGraph.release(templateId, caller.userId());
         home.recordEvent(set.template(), templateId, "RETIRED", version, null, caller.userId());
         audit.record(base(set, "inspection.template.retired", caller, templateId).with("version_no",
                 Integer.toString(version)));

@@ -10,6 +10,8 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 /**
@@ -24,9 +26,17 @@ import org.springframework.stereotype.Component;
 class FillCalculations {
 
     private final FormulaProperties formulas;
+    private final FillReadStore reads;
 
-    FillCalculations(FormulaProperties formulas) {
+    @Autowired
+    FillCalculations(FormulaProperties formulas, FillReadStore reads) {
         this.formulas = formulas;
+        this.reads = reads;
+    }
+
+    /** Calculations of a fill-in that reads nothing from other templates, with no store of kept values (tests). */
+    FillCalculations(FormulaProperties formulas) {
+        this(formulas, null);
     }
 
     /**
@@ -35,6 +45,24 @@ class FillCalculations {
      * that is not filled in is calculated from what it fixes.
      */
     Map<String, SheetCalculator.Outcome> calculate(FillStructures structures, FillCells cells) {
+        return calculate(structures, cells, Map.of());
+    }
+
+    /**
+     * The same for a fill-in that may read cells of other templates (X1, ADR-0322): the values it kept are loaded here,
+     * once, and handed to the calculator, which reads no database. A fill-in that reads nothing costs no query.
+     */
+    Map<String, SheetCalculator.Outcome> calculate(String fillObject, UUID fillId, FillStructures structures,
+            FillCells cells) {
+        Map<String, Map<String, Object>> kept = Map.of();
+        if (structures.hasFormulas() && ExternalReads.any(structures.document())) {
+            kept = FillReadValues.byKey(reads.find(fillObject, fillId));
+        }
+        return calculate(structures, cells, kept);
+    }
+
+    private Map<String, SheetCalculator.Outcome> calculate(FillStructures structures, FillCells cells,
+            Map<String, Map<String, Object>> kept) {
         if (!structures.hasFormulas()) {
             return null;
         }
@@ -42,9 +70,33 @@ class FillCalculations {
         for (FillStructure structure : structures.fillable()) {
             FillDoc doc = cells.tab(structure.sheetKey());
             values.put(structure.sheetKey(),
-                    inputs(structure, doc == null ? new FillDoc(structure.sheetKey(), List.of()) : doc));
+                    inputs(structure, doc == null ? new FillDoc(structure.sheetKey(), List.of()) : doc)
+                            .withExternals(kept.getOrDefault(structure.sheetKey(), Map.of())));
+        }
+        for (SheetDocument.Tab tab : structures.tabs()) {
+            if (!values.containsKey(tab.key()) && kept.containsKey(tab.key())) {
+                values.put(tab.key(), SheetCalculator.Inputs.none().withExternals(kept.get(tab.key())));
+            }
         }
         return SheetCalculator.calculateAll(structures.tabs(), values, formulas.limits());
+    }
+
+    /**
+     * The value of one cell of a fill-in, as a formula of another template reads it: the cells it holds and the values
+     * it kept itself, calculated together.
+     */
+    Object valueAt(String fillObject, UUID fillId, FillStructures structures, FillCells cells, String sheetKey,
+            String row, String column) {
+        Map<String, Map<String, Object>> kept = ExternalReads.any(structures.document())
+                ? FillReadValues.byKey(reads.find(fillObject, fillId)) : Map.of();
+        Map<String, SheetCalculator.Inputs> values = new HashMap<>();
+        for (FillStructure structure : structures.fillable()) {
+            FillDoc doc = cells.tab(structure.sheetKey());
+            values.put(structure.sheetKey(),
+                    inputs(structure, doc == null ? new FillDoc(structure.sheetKey(), List.of()) : doc)
+                            .withExternals(kept.getOrDefault(structure.sheetKey(), Map.of())));
+        }
+        return SheetCalculator.valueAt(structures.tabs(), values, formulas.limits(), sheetKey, row, column);
     }
 
     /**
@@ -111,8 +163,9 @@ class FillCalculations {
      *
      * @param sheetKey the sheet whose answers are wanted: a sheet of the template, filled in or not
      */
-    SheetCalculationView view(FillStructures structures, FillCells cells, String sheetKey) {
-        Map<String, SheetCalculator.Outcome> all = calculate(structures, cells);
+    SheetCalculationView view(String fillObject, UUID fillId, FillStructures structures, FillCells cells,
+            String sheetKey) {
+        Map<String, SheetCalculator.Outcome> all = calculate(fillObject, fillId, structures, cells);
         SheetCalculator.Outcome outcome = all == null ? null : all.get(sheetKey);
         FillStructure structure = structures.of(sheetKey);
         FillDoc doc = cells.tab(sheetKey);

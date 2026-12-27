@@ -17,7 +17,8 @@ import tools.jackson.databind.JsonNode;
  */
 @Configuration
 @EnableConfigurationProperties({SheetProperties.class, FormulaProperties.class, LabelProperties.class,
-        FillProperties.class, FillArchiveProperties.class, ImportProperties.class, ExportProperties.class})
+        FillProperties.class, FillArchiveProperties.class, ImportProperties.class, ExportProperties.class,
+        ReferenceProperties.class})
 class SheetModuleConfiguration {
 
     @Bean

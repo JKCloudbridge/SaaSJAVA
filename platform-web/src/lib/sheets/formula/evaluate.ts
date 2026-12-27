@@ -14,6 +14,7 @@ import {
   toNumber,
   toText,
 } from "./values";
+import { externalRefs } from "./external";
 import { E, XlError, type Grid, type Node, type Value } from "./types";
 
 /**
@@ -47,6 +48,9 @@ export interface Bounds {
  */
 export function evaluate(tree: Node, ownRow: string, grid: Grid, bounds: Bounds): Value {
   let steps = 0;
+  /** The position of each reference to another template among those of the formula (X1, ADR-0322), by identity. */
+  const ordinals = new Map<Node, number>();
+  externalRefs(tree).forEach((ref, i) => ordinals.set(ref, i));
   const tick = (count: number): void => {
     steps += count;
     if (steps > bounds.maxSteps) throw new LimitReached();
@@ -104,6 +108,10 @@ export function evaluate(tree: Node, ownRow: string, grid: Grid, bounds: Bounds)
       case "group":
         return ev(node.inner);
       case "ref": {
+        if (node.owner !== undefined) {
+          const ordinal = ordinals.get(node);
+          return ordinal === undefined ? E.REF : (grid.external?.(ordinal, node) ?? E.NA);
+        }
         const there = gridOf(node);
         if (there === null) return E.REF;
         if (node.growing) return growing(there, node.column);

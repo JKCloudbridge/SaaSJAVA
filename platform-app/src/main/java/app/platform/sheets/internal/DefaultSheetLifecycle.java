@@ -260,6 +260,57 @@ class DefaultSheetLifecycle implements SheetLifecycle {
 
     @Override
     @Transactional(readOnly = true)
+    public Optional<String> cellLabelOf(String ownerObject, UUID ownerId, int versionNo, String sheetKey,
+            String row, String column) {
+        return store.findGrid(ownerObject, ownerId, versionNo).flatMap(found -> SheetDocumentReader
+                .read(json.readTree(found.grid())).labels().labels().stream()
+                .filter(label -> label.kind() == SheetLabels.Kind.CELL && label.sheet().equals(sheetKey)
+                        && row.equals(label.row()) && column.equals(label.column()))
+                .map(SheetLabels.Label::id).findFirst());
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<VersionLayout> versionLayout(String ownerObject, UUID ownerId, int versionNo) {
+        return store.findGrid(ownerObject, ownerId, versionNo).map(found -> {
+            SheetDocument document = SheetDocumentReader.read(json.readTree(found.grid()));
+            List<TabLayout> tabs = new java.util.ArrayList<>();
+            for (SheetDocument.Tab tab : document.sheets()) {
+                SheetGrid grid = tab.body();
+                List<Line> columns = grid.columns().stream().map(one -> new Line(one.id(), label(one.label())))
+                        .toList();
+                List<Line> rows = new java.util.ArrayList<>();
+                grid.headerRows().forEach(one -> rows.add(new Line(one.id(), label(one.label()))));
+                grid.rows().forEach(one -> rows.add(new Line(one.id(), label(one.label()))));
+                tabs.add(new TabLayout(tab.key(), tab.title() == null || tab.title().isBlank() ? tab.key()
+                        : tab.title(), columns, rows, grid.dimension() == 1));
+            }
+            List<NamedCell> labels = document.labels().labels().stream()
+                    .filter(one -> one.kind() == SheetLabels.Kind.CELL)
+                    .map(one -> new NamedCell(one.name(), one.sheet(), one.row(), one.column())).toList();
+            return new VersionLayout(tabs, labels);
+        });
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<CellRead> externalReadsOf(String ownerObject, UUID ownerId, int versionNo) {
+        return store.findGrid(ownerObject, ownerId, versionNo).map(found -> {
+            SheetDocument document = SheetDocumentReader.read(json.readTree(found.grid()));
+            if (!ExternalReads.any(document)) {
+                return List.<CellRead>of();
+            }
+            java.util.LinkedHashSet<CellRead> distinct = new java.util.LinkedHashSet<>();
+            for (ExternalReads.Read read : ExternalReads.of(document, ExternalReads.LISTING)) {
+                distinct.add(new CellRead(UUID.fromString(read.ref().owner()), read.ref().sheet(), read.ref().row(),
+                        read.ref().column()));
+            }
+            return List.copyOf(distinct);
+        }).orElse(List.of());
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public Set<String> labelIdsEverUsed(String ownerObject, UUID ownerId) {
         return store.labelIdsInUse(ownerObject, ownerId);
     }

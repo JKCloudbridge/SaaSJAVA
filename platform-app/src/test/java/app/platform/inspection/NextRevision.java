@@ -58,6 +58,31 @@ final class NextRevision {
         Response saved = TemplateSupport.saveGrid(decider.browser(), template, copy, TemplateSupport.rowVersion(read),
                 grid);
         assertThat(saved.status()).as(saved.body()).isEqualTo(200);
+        return finish(decider, template, made, copy);
+    }
+
+    /**
+     * Starts the change request and the revised copy and tries to save this sheet over it; answers what the save said,
+     * for a test of what a draft may not hold (the request is left open).
+     */
+    static Response tryDraft(Setting setting, TestBrowser asker, Person decider, String template, String grid) {
+        if (WITH_PROCESS.add(setting.organization().id().value())) {
+            ChangeRequestSupport.reviewProcess(setting.admin(), "Changes" + System.nanoTime(),
+                    TemplateSupport.step("Decide", TemplateSupport.user(decider.userId())));
+        }
+        Response active = asker.get(TemplateSupport.versions(template));
+        List<Integer> inUse = JsonPath.read(active.body(), "$.data.versions[?(@.status=='ACTIVE')].versionNo");
+        Response made = asker.postJson(ChangeRequestSupport.changes(template), "{\"versionNo\":" + inUse.get(0)
+                + ",\"register\":{\"requestNo\":\"DCN-" + NUMBERS.incrementAndGet()
+                + "\",\"changeRequested\":\"A new revision\"},\"comments\":[]}");
+        assertThat(made.status()).as(made.body()).isEqualTo(201);
+        String request = JsonPath.read(made.body(), "$.data.id");
+        int copy = ChangeRequestSupport.copied(decider.browser(), template, request);
+        Response read = TemplateSupport.version(decider.browser(), template, copy);
+        return TemplateSupport.saveGrid(decider.browser(), template, copy, TemplateSupport.rowVersion(read), grid);
+    }
+
+    private static int finish(Person decider, String template, Response made, int copy) {
         String approval = ChangeRequestSupport.approvalOf(decider.browser(), ChangeRequestSupport.reviewIdOf(made));
         Response last = ChangeRequestSupport.approveWith(decider.browser(), approval,
                 ChangeRequestSupport.PUBLISH_CHOICE);

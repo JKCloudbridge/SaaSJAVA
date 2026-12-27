@@ -15970,6 +15970,98 @@
         "tags" : [ "Sheet fill-ins" ]
       }
     },
+    "/api/v1/sheet-fills/{fillObject}/{fillId}/references" : {
+      "get" : {
+        "description" : "One entry for each reference to a cell of another template, in the order of the formulas: the value that was kept, its state with fixed words, and where it came from. Opening never changes anything and never reads the other template for the page: the calculation of the fill-in uses what was kept. For the person who fills the fill-in while it can still change, changed says that the other template now answers differently; nothing is written until they save, send or refresh. Where a value came from is shown only to a person who may read that fill-in. Readable by whoever may read the fill-in. NOT_FOUND for an object that has no fill-ins, for a fill-in that does not exist and for a header record the caller may not read (all three answer alike). A fill-in has no permission of its own: reading it needs the right to read the header record and changing it the right to update the header record. ",
+        "operationId" : "getSheetFillReferences",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "fillObject",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "path",
+          "name" : "fillId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseSheetFillReferencesView"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "default" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description" : "Error. The code says what went wrong; the message is safe to show."
+          }
+        },
+        "summary" : "What a fill-in holds for each cell it reads from another template",
+        "tags" : [ "Sheet fill-ins" ]
+      }
+    },
+    "/api/v1/sheet-fills/{fillObject}/{fillId}/references/refresh" : {
+      "post" : {
+        "description" : "The act of the person who fills the fill-in, while it is a draft or was returned: the server reads every cell of another template the fill-in names, as that person may, and keeps the values with their source. No cell and no version of the fill-in changes. FORBIDDEN for anyone else and once the fill-in was sent, CONFLICT when it is archived or its sheet is retired. Audited by the number of references, never by a value. NOT_FOUND for an object that has no fill-ins, for a fill-in that does not exist and for a header record the caller may not read (all three answer alike). A fill-in has no permission of its own: reading it needs the right to read the header record and changing it the right to update the header record. ",
+        "operationId" : "refreshSheetFillReferences",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "fillObject",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "path",
+          "name" : "fillId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseSheetFillReferencesView"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "default" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description" : "Error. The code says what went wrong; the message is safe to show."
+          }
+        },
+        "summary" : "Read the cells of other templates again and keep what is read",
+        "tags" : [ "Sheet fill-ins" ]
+      }
+    },
     "/api/v1/sheet-fills/{fillObject}/{fillId}/tabs" : {
       "get" : {
         "description" : "Every tab of the sheet version the fill-in is pinned to, in its order: the key, the title, whether the tab takes a fill-in (an information tab does not), how many required values it still lacks (the ones Submit would ask for, counted from the cells as they are stored now), whether the reviewer types in it, and whether the caller may type in it now with the reason when the reason is the tab's own. The screen shows these on the tab strip and decides nothing; every save is decided again. Readable by whoever may read the fill-in. NOT_FOUND for an object that has no fill-ins, for a fill-in that does not exist and for a header record the caller may not read (all three answer alike). A fill-in has no permission of its own: reading it needs the right to read the header record and changing it the right to update the header record. ",
@@ -16771,6 +16863,55 @@
           }
         },
         "summary" : "The templates the caller may see, for a search, a filter and an order",
+        "tags" : [ "Templates" ]
+      }
+    },
+    "/api/v1/templates/reference-layout" : {
+      "post" : {
+        "description" : "Takes the number of a template and answers its permanent identifier, the tabs of its Revision in use with the permanent identifiers of their columns and rows in order, and its cell labels. The editor writes the typed form [number]Tab!B5 into identifiers with it; the server judges every reference again when the draft is saved. NOT_FOUND, in one set of words, for a number that does not exist, a template the caller may not read and a draft (a template has a number only after its first approval); CONFLICT for a template with no Revision in use. A post, because what is typed does not belong in an address; nothing typed is logged.",
+        "operationId" : "templateReferenceLayout",
+        "parameters" : [ {
+          "description" : "The application whose records are meant (its API name). It chooses among the sets of records only and proves nothing: NOT_FOUND, in the same words, for an application that does not exist, one the organization does not have and the platform host. What the caller may do inside the set is decided by the same rights as ever.",
+          "in" : "query",
+          "name" : "application",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ReferenceLayoutRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseReferenceLayoutView"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "default" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description" : "Error. The code says what went wrong; the message is safe to show."
+          }
+        },
+        "summary" : "The tabs, rows and columns of another template, for an author who writes a formula that reads it",
         "tags" : [ "Templates" ]
       }
     },
@@ -18253,6 +18394,61 @@
           }
         },
         "summary" : "Publish an approved version to the people of departments",
+        "tags" : [ "Templates" ]
+      }
+    },
+    "/api/v1/templates/{templateId}/publish-check" : {
+      "get" : {
+        "description" : "Needs the ability to publish sheets. Counts the cells that Revisions in use of other templates read and that the version does not have, and the templates that read them: the screen says \"N templates read this cell\" before the person publishes. A count only, never a name, and a publish is never refused for it: those formulas show a reference error until their authors change them. NOT_FOUND for a template the caller cannot see, for one that does not exist and on the platform host (all alike). A template is visible by the rules of every record: the object permission, the private default of a template, and the shares. ",
+        "operationId" : "templatePublishCheck",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "templateId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "The application whose records are meant (its API name). It chooses among the sets of records only and proves nothing: NOT_FOUND, in the same words, for an application that does not exist, one the organization does not have and the platform host. What the caller may do inside the set is decided by the same rights as ever.",
+          "in" : "query",
+          "name" : "application",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "versionNo",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponsePublishCheckView"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "default" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description" : "Error. The code says what went wrong; the message is safe to show."
+          }
+        },
+        "summary" : "What publishing a version would take away from other templates",
         "tags" : [ "Templates" ]
       }
     },
@@ -21564,6 +21760,15 @@
         },
         "required" : [ "data" ]
       },
+      "ApiResponsePublishCheckView" : {
+        "type" : "object",
+        "properties" : {
+          "data" : {
+            "$ref" : "#/components/schemas/PublishCheckView"
+          }
+        },
+        "required" : [ "data" ]
+      },
       "ApiResponseRecordApprovalView" : {
         "type" : "object",
         "properties" : {
@@ -21659,6 +21864,15 @@
         "properties" : {
           "data" : {
             "$ref" : "#/components/schemas/RecordView"
+          }
+        },
+        "required" : [ "data" ]
+      },
+      "ApiResponseReferenceLayoutView" : {
+        "type" : "object",
+        "properties" : {
+          "data" : {
+            "$ref" : "#/components/schemas/ReferenceLayoutView"
           }
         },
         "required" : [ "data" ]
@@ -21830,6 +22044,15 @@
         "properties" : {
           "data" : {
             "$ref" : "#/components/schemas/SheetCalculationView"
+          }
+        },
+        "required" : [ "data" ]
+      },
+      "ApiResponseSheetFillReferencesView" : {
+        "type" : "object",
+        "properties" : {
+          "data" : {
+            "$ref" : "#/components/schemas/SheetFillReferencesView"
           }
         },
         "required" : [ "data" ]
@@ -29899,6 +30122,20 @@
         },
         "required" : [ "displayName", "email", "planKey", "slug" ]
       },
+      "PublishCheckView" : {
+        "type" : "object",
+        "properties" : {
+          "cellsRead" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "templatesReading" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        },
+        "required" : [ "cellsRead", "templatesReading" ]
+      },
       "PublishPlantsRequest" : {
         "type" : "object",
         "properties" : {
@@ -30545,6 +30782,98 @@
           }
         },
         "required" : [ "createdAt", "fields", "id", "objectApiName", "ownerId", "updatedAt", "version" ]
+      },
+      "ReferenceLabelView" : {
+        "type" : "object",
+        "properties" : {
+          "column" : {
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "row" : {
+            "type" : "string"
+          },
+          "sheet" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "column", "name", "row", "sheet" ]
+      },
+      "ReferenceLayoutRequest" : {
+        "type" : "object",
+        "properties" : {
+          "number" : {
+            "type" : "string",
+            "maxLength" : 120,
+            "minLength" : 1
+          }
+        },
+        "required" : [ "number" ]
+      },
+      "ReferenceLayoutView" : {
+        "type" : "object",
+        "properties" : {
+          "labels" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/ReferenceLabelView"
+            }
+          },
+          "number" : {
+            "type" : "string"
+          },
+          "tabs" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/ReferenceTabView"
+            }
+          },
+          "template" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "labels", "number", "tabs", "template" ]
+      },
+      "ReferenceLineView" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "string"
+          },
+          "label" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "id", "label" ]
+      },
+      "ReferenceTabView" : {
+        "type" : "object",
+        "properties" : {
+          "columns" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/ReferenceLineView"
+            }
+          },
+          "growing" : {
+            "type" : "boolean"
+          },
+          "key" : {
+            "type" : "string"
+          },
+          "rows" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/ReferenceLineView"
+            }
+          },
+          "title" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "columns", "growing", "key", "rows", "title" ]
       },
       "RegisterCompletion" : {
         "type" : "object",
@@ -33103,6 +33432,73 @@
           }
         },
         "required" : [ "formulas", "maxBytes", "maxCellChars", "maxRows" ]
+      },
+      "SheetFillReferenceView" : {
+        "type" : "object",
+        "properties" : {
+          "cell" : {
+            "type" : "string"
+          },
+          "changed" : {
+            "type" : "boolean"
+          },
+          "kind" : {
+            "type" : "string"
+          },
+          "ordinal" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "readAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "sheetKey" : {
+            "type" : "string"
+          },
+          "sourceCount" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "sourceFillId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "sourceFillObject" : {
+            "type" : "string"
+          },
+          "sourcePeriod" : {
+            "type" : "string"
+          },
+          "sourceStatus" : {
+            "type" : "string"
+          },
+          "state" : {
+            "type" : "string"
+          },
+          "value" : {
+            "type" : "string"
+          },
+          "words" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "cell", "changed", "ordinal", "sheetKey", "state", "words" ]
+      },
+      "SheetFillReferencesView" : {
+        "type" : "object",
+        "properties" : {
+          "canRefresh" : {
+            "type" : "boolean"
+          },
+          "references" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/SheetFillReferenceView"
+            }
+          }
+        },
+        "required" : [ "canRefresh", "references" ]
       },
       "SheetFillSummaryView" : {
         "type" : "object",

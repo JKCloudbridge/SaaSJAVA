@@ -229,3 +229,28 @@ export function useFill(owner: FillOwner, refresh = 0): { state: FillState; relo
   const reload = useCallback(() => setAttempt((value) => value + 1), []);
   return { state: loaded?.key === key ? loaded.state : { status: "loading" }, reload };
 }
+
+export type FillReferences = components["schemas"]["SheetFillReferencesView"];
+export type FillReference = components["schemas"]["SheetFillReferenceView"];
+
+/** What a fill-in holds for each cell it reads from another template (X1, ADR-0322); asking changes nothing. */
+export function getFillReferences(owner: FillOwner): Promise<Outcome<FillReferences>> {
+  return unwrap(
+    call(() =>
+      api.GET("/api/v1/sheet-fills/{fillObject}/{fillId}/references", {
+        params: { path: { fillObject: owner.object, fillId: owner.id } },
+      }),
+    ),
+  );
+}
+
+/** The filler's own act: read the cells of other templates again and keep what is read. */
+export function refreshFillReferences(owner: FillOwner): Promise<Outcome<FillReferences>> {
+  return unwrap(
+    call(() =>
+      api.POST("/api/v1/sheet-fills/{fillObject}/{fillId}/references/refresh", {
+        params: { path: { fillObject: owner.object, fillId: owner.id } },
+      }),
+    ),
+  );
+}

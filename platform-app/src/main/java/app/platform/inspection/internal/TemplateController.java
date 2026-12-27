@@ -64,10 +64,12 @@ class TemplateController {
     private final RecordSets sets;
     private final TemplateContexts templateContexts;
     private final TemplateReporting reporting;
+    private final TemplateReferenceLayouts referenceLayouts;
 
     TemplateController(TemplateList list, TemplatePublishing publishing, TemplateDownloads downloads,
             TemplateNumbering numbering, RecordSets sets, TemplateContexts templateContexts,
-            TemplateReporting reporting) {
+            TemplateReporting reporting, TemplateReferenceLayouts referenceLayouts) {
+        this.referenceLayouts = referenceLayouts;
         this.reporting = reporting;
         this.templateContexts = templateContexts;
         this.sets = sets;
@@ -134,6 +136,23 @@ class TemplateController {
         return ApiResponse.of(numbering.info(sets.require(application), body));
     }
 
+    @PostMapping(BASE + "/reference-layout")
+    @Operation(
+            operationId = "templateReferenceLayout",
+            summary = "The tabs, rows and columns of another template, for a formula that reads it",
+            description = "Takes the number of a template and answers its permanent identifier, the tabs of its "
+                    + "Revision in use with the permanent identifiers of their columns and rows in order, and its cell "
+                    + "labels. The editor writes the typed form [number]Tab!B5 into identifiers with it; the server "
+                    + "judges every reference again when the draft is saved. NOT_FOUND, in one set of words, for a "
+                    + "number that does not exist, a template the caller may not read and a draft (a template has a "
+                    + "number only after its first approval); CONFLICT for a template with no Revision in use. A post, "
+                    + "because what is typed does not belong in an address; nothing typed is logged.")
+    ApiResponse<TemplateViews.ReferenceLayoutView> referenceLayout(
+            @RequestParam @Parameter(description = APPLICATION) String application,
+            @Valid @RequestBody TemplateViews.ReferenceLayoutRequest body) {
+        return ApiResponse.of(referenceLayouts.of(sets.require(application), body.number()));
+    }
+
     @GetMapping(BASE + "/audience-options")
     @Operation(
             operationId = "templateAudienceOptions",
@@ -168,6 +187,21 @@ class TemplateController {
     ApiResponse<TemplateLifecycleView> lifecycle(@PathVariable UUID templateId,
             @RequestParam @Parameter(description = APPLICATION) String application) {
         return ApiResponse.of(publishing.lifecycle(sets.require(application), templateId));
+    }
+
+    @GetMapping(BASE + "/{templateId}/publish-check")
+    @Operation(
+            operationId = "templatePublishCheck",
+            summary = "What publishing a version would take away from other templates",
+            description = "Needs the ability to publish sheets. Counts the cells that Revisions in use of other "
+                    + "templates read and that the version does not have, and the templates that read them: the "
+                    + "screen says \"N templates read this cell\" before the person publishes. A count only, never "
+                    + "a name, and a publish is never refused for it: those formulas show a reference error until "
+                    + "their authors change them. " + SEES)
+    ApiResponse<TemplateViews.PublishCheckView> publishCheck(@PathVariable UUID templateId,
+            @RequestParam @Parameter(description = APPLICATION) String application,
+            @RequestParam(required = false) Integer versionNo) {
+        return ApiResponse.of(publishing.check(sets.require(application), templateId, versionNo));
     }
 
     @PostMapping(BASE + "/{templateId}/publish")

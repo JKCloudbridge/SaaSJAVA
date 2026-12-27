@@ -1656,3 +1656,26 @@ A dashboard is a grid of tiles on one page: saved reports and short texts. It ho
 **When a report is removed.** The tile stays on the dashboard. People who can change the dashboard see "This report is not available. It was removed, or you cannot open it." in its place and can take it out; everyone else sees no tile. Saving the dashboard keeps such a tile, so nobody loses a place by not being able to read it.
 
 **Making a copy.** *Make a copy* makes a personal dashboard of what you can see, named "… copy".
+
+## 61. A formula that reads a cell of another template (X1)
+
+For the author of a template. In a cell, type a formula the way a spreadsheet program writes a cell of another workbook:
+`=[CP/QA/3]Costs!B5`, the number of the other template in square brackets, the name of its tab, an exclamation mark and the
+cell. A tab name with a space is quoted: `='[CP/QA/3]Cost sheet'!B5`. A cell that carries a label can be written by its name:
+`=[CP/QA/3]copq_pct`. A template has a number only after its first approval, and only a template with a Revision in use can be
+read.
+
+**Which fill-in is read.** The platform chooses it: the same plant, and the same month for two monthly templates, the same year
+for two yearly ones, the year that holds the month when a monthly template reads a yearly one. When a yearly template reads a
+monthly one you choose inside the brackets: `|column` (the month this cell stands in, when its row or column is a row of months),
+`|month=4` (the fourth month of the year) or `|year` (the total of the year, by the way of totalling of the label on that cell).
+`|approved` reads approved fill-ins only; otherwise the latest saved one is read and its status is shown.
+
+**When it is read.** When the person who fills the fill-in saves it, when they send it, and when they press Refresh. Opening a
+fill-in changes nothing. From the moment it is sent the values are frozen. If the other template has moved on, the fill-in says so
+and the filler decides when to read again.
+
+**What a person sees.** A value they may not read, a fill-in that does not exist yet and a plant with none give the same
+sentence and `#N/A` in the cell (never zero; `IFERROR(reference, 0)` is how you choose a zero). A cell that was taken out of the
+other template shows `#REF!`. Publishing a Revision that takes out a cell other templates read says how many templates read it; it
+does not stop the publish. Two templates can never read each other, directly or through others.

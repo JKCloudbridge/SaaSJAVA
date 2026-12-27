@@ -6000,6 +6000,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/sheet-fills/{fillObject}/{fillId}/references": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What a fill-in holds for each cell it reads from another template
+         * @description One entry for each reference to a cell of another template, in the order of the formulas: the value that was kept, its state with fixed words, and where it came from. Opening never changes anything and never reads the other template for the page: the calculation of the fill-in uses what was kept. For the person who fills the fill-in while it can still change, changed says that the other template now answers differently; nothing is written until they save, send or refresh. Where a value came from is shown only to a person who may read that fill-in. Readable by whoever may read the fill-in. NOT_FOUND for an object that has no fill-ins, for a fill-in that does not exist and for a header record the caller may not read (all three answer alike). A fill-in has no permission of its own: reading it needs the right to read the header record and changing it the right to update the header record.
+         */
+        get: operations["getSheetFillReferences"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sheet-fills/{fillObject}/{fillId}/references/refresh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Read the cells of other templates again and keep what is read
+         * @description The act of the person who fills the fill-in, while it is a draft or was returned: the server reads every cell of another template the fill-in names, as that person may, and keeps the values with their source. No cell and no version of the fill-in changes. FORBIDDEN for anyone else and once the fill-in was sent, CONFLICT when it is archived or its sheet is retired. Audited by the number of references, never by a value. NOT_FOUND for an object that has no fill-ins, for a fill-in that does not exist and for a header record the caller may not read (all three answer alike). A fill-in has no permission of its own: reading it needs the right to read the header record and changing it the right to update the header record.
+         */
+        post: operations["refreshSheetFillReferences"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/sheet-fills/{fillObject}/{fillId}/tabs": {
         parameters: {
             query?: never;
@@ -6278,6 +6318,26 @@ export interface paths {
          * @description The same page as the list, for a question a list view holds: search (a name or a number, or a whole identification code or Part A), a filter (the closed query model of the record store, conditions combined with AND or OR), up to two sort keys, and a lifecycle state. A post, because the filter does not belong in an address. A field the caller may not read is answered like a field that does not exist, and an order or a filter that cannot use an index is bounded by the query engine's scan limit (and refused above it, naming the field). The page is read through the record store, so the caller sees exactly the templates they may see. Nothing typed is logged.
          */
         post: operations["queryTemplates"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/templates/reference-layout": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * The tabs, rows and columns of another template, for an author who writes a formula that reads it
+         * @description Takes the number of a template and answers its permanent identifier, the tabs of its Revision in use with the permanent identifiers of their columns and rows in order, and its cell labels. The editor writes the typed form [number]Tab!B5 into identifiers with it; the server judges every reference again when the draft is saved. NOT_FOUND, in one set of words, for a number that does not exist, a template the caller may not read and a draft (a template has a number only after its first approval); CONFLICT for a template with no Revision in use. A post, because what is typed does not belong in an address; nothing typed is logged.
+         */
+        post: operations["templateReferenceLayout"];
         delete?: never;
         options?: never;
         head?: never;
@@ -6738,6 +6798,26 @@ export interface paths {
          * @description Needs the ability to publish sheets. Makes the approved version (the latest one when versionNo is left out) the one in use, replacing the one that was, and shares the template, read only, with the group an administrator set up for each location and department asked for. A group published to and not asked for again is taken back. Every pair is checked before anything is shared and a pair that cannot be published to refuses the whole request: VALIDATION_ERROR with audiences[i] naming it (no group is set up, several are, the group was removed or has no members). CONFLICT for a retired template or when there is nothing approved to publish. Allowed while another version is in review. Audited by counts and version numbers, never by a name. NOT_FOUND for a template the caller cannot see, for one that does not exist and on the platform host (all alike). A template is visible by the rules of every record: the object permission, the private default of a template, and the shares.
          */
         post: operations["publishTemplate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/templates/{templateId}/publish-check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What publishing a version would take away from other templates
+         * @description Needs the ability to publish sheets. Counts the cells that Revisions in use of other templates read and that the version does not have, and the templates that read them: the screen says "N templates read this cell" before the person publishes. A count only, never a name, and a publish is never refused for it: those formulas show a reference error until their authors change them. NOT_FOUND for a template the caller cannot see, for one that does not exist and on the platform host (all alike). A template is visible by the rules of every record: the object permission, the private default of a template, and the shares.
+         */
+        get: operations["templatePublishCheck"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -7893,6 +7973,9 @@ export interface components {
         ApiResponseProfileView: {
             data: components["schemas"]["ProfileView"];
         };
+        ApiResponsePublishCheckView: {
+            data: components["schemas"]["PublishCheckView"];
+        };
         ApiResponseRecordApprovalView: {
             data: components["schemas"]["RecordApprovalView"];
         };
@@ -7925,6 +8008,9 @@ export interface components {
         };
         ApiResponseRecordView: {
             data: components["schemas"]["RecordView"];
+        };
+        ApiResponseReferenceLayoutView: {
+            data: components["schemas"]["ReferenceLayoutView"];
         };
         ApiResponseRegisterFileView: {
             data: components["schemas"]["RegisterFileView"];
@@ -7982,6 +8068,9 @@ export interface components {
         };
         ApiResponseSheetCalculationView: {
             data: components["schemas"]["SheetCalculationView"];
+        };
+        ApiResponseSheetFillReferencesView: {
+            data: components["schemas"]["SheetFillReferencesView"];
         };
         ApiResponseSheetFillSummaryView: {
             data: components["schemas"]["SheetFillSummaryView"];
@@ -10584,6 +10673,12 @@ export interface components {
             planKey: string;
             slug: string;
         };
+        PublishCheckView: {
+            /** Format: int32 */
+            cellsRead: number;
+            /** Format: int32 */
+            templatesReading: number;
+        };
         PublishPlantsRequest: {
             plants: components["schemas"]["PlantPick"][];
         };
@@ -10784,6 +10879,32 @@ export interface components {
             updatedAt: string;
             /** Format: int64 */
             version: number;
+        };
+        ReferenceLabelView: {
+            column: string;
+            name: string;
+            row: string;
+            sheet: string;
+        };
+        ReferenceLayoutRequest: {
+            number: string;
+        };
+        ReferenceLayoutView: {
+            labels: components["schemas"]["ReferenceLabelView"][];
+            number: string;
+            tabs: components["schemas"]["ReferenceTabView"][];
+            template: string;
+        };
+        ReferenceLineView: {
+            id: string;
+            label: string;
+        };
+        ReferenceTabView: {
+            columns: components["schemas"]["ReferenceLineView"][];
+            growing: boolean;
+            key: string;
+            rows: components["schemas"]["ReferenceLineView"][];
+            title: string;
         };
         RegisterCompletion: {
             approvedBy?: string;
@@ -11602,6 +11723,30 @@ export interface components {
             maxCellChars: number;
             /** Format: int32 */
             maxRows: number;
+        };
+        SheetFillReferenceView: {
+            cell: string;
+            changed: boolean;
+            kind?: string;
+            /** Format: int32 */
+            ordinal: number;
+            /** Format: date-time */
+            readAt?: string;
+            sheetKey: string;
+            /** Format: int32 */
+            sourceCount?: number;
+            /** Format: uuid */
+            sourceFillId?: string;
+            sourceFillObject?: string;
+            sourcePeriod?: string;
+            sourceStatus?: string;
+            state: string;
+            value?: string;
+            words: string;
+        };
+        SheetFillReferencesView: {
+            canRefresh: boolean;
+            references: components["schemas"]["SheetFillReferenceView"][];
         };
         SheetFillSummaryView: {
             /** Format: date-time */
@@ -25063,6 +25208,70 @@ export interface operations {
             };
         };
     };
+    getSheetFillReferences: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                fillObject: string;
+                fillId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseSheetFillReferencesView"];
+                };
+            };
+            /** @description Error. The code says what went wrong; the message is safe to show. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
+    refreshSheetFillReferences: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                fillObject: string;
+                fillId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseSheetFillReferencesView"];
+                };
+            };
+            /** @description Error. The code says what went wrong; the message is safe to show. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
     getSheetFillTabs: {
         parameters: {
             query?: never;
@@ -25564,6 +25773,42 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApiResponseTemplatePage"];
+                };
+            };
+            /** @description Error. The code says what went wrong; the message is safe to show. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
+    templateReferenceLayout: {
+        parameters: {
+            query: {
+                /** @description The application whose records are meant (its API name). It chooses among the sets of records only and proves nothing: NOT_FOUND, in the same words, for an application that does not exist, one the organization does not have and the platform host. What the caller may do inside the set is decided by the same rights as ever. */
+                application: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReferenceLayoutRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseReferenceLayoutView"];
                 };
             };
             /** @description Error. The code says what went wrong; the message is safe to show. */
@@ -26551,6 +26796,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApiResponseTemplateLifecycleView"];
+                };
+            };
+            /** @description Error. The code says what went wrong; the message is safe to show. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
+    templatePublishCheck: {
+        parameters: {
+            query: {
+                /** @description The application whose records are meant (its API name). It chooses among the sets of records only and proves nothing: NOT_FOUND, in the same words, for an application that does not exist, one the organization does not have and the platform host. What the caller may do inside the set is decided by the same rights as ever. */
+                application: string;
+                versionNo?: number;
+            };
+            header?: never;
+            path: {
+                templateId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponsePublishCheckView"];
                 };
             };
             /** @description Error. The code says what went wrong; the message is safe to show. */

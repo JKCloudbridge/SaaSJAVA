@@ -1,15 +1,19 @@
 import { describe, expect, it } from "vitest";
 import {
+  cellsOnly,
   flatLayout,
   gridOf,
   growingLayout,
   inputs,
+  keptOnly,
   same,
   section,
   specFromCases,
   wireFromCases,
+  withKept,
   withSheets,
 } from "./caseFile";
+import { externalRefs } from "./external";
 import { evaluate, show } from "./evaluate";
 import { parse } from "./parse";
 import { canonical, print } from "./print";
@@ -148,6 +152,51 @@ describe("the shared case file", () => {
     expect(lines.length).toBeGreaterThan(5);
     for (const line of lines) {
       expect(canonical(toIds(line.fields[0] ?? "", 1, flat, others), spec), `line ${line.number}`).toBe(line.fields[1]);
+    }
+  });
+
+  it("gives the documented value on every case that reads a cell of another template", () => {
+    const wrong: string[] = [];
+    const lines = section("external");
+    for (const line of lines) {
+      const [name, formula, kept, expected] = line.fields;
+      const world = withKept(gridOf(cellsOnly(kept ?? "")), keptOnly(kept ?? ""));
+      const got = evaluate(parse(formula ?? "", spec), "r1", world, bounds);
+      if (!same(expected ?? "", got)) wrong.push(`line ${line.number} ${name}: expected ${expected} got ${show(got)}`);
+    }
+    expect(lines.length).toBeGreaterThan(20);
+    expect(wrong).toEqual([]);
+  });
+
+  it("refuses every reference to another template that is written wrongly, with its reason", () => {
+    const wrong: string[] = [];
+    const lines = section("externalrefuse");
+    for (const line of lines) {
+      const [name, formula, reason] = line.fields;
+      const got = reasonOf(formula ?? "");
+      if (got !== reason) wrong.push(`line ${line.number} ${name}: ${got} not ${reason}`);
+      expect(WORDS[reason ?? ""]).toBeTruthy();
+    }
+    expect(lines.length).toBeGreaterThan(10);
+    expect(wrong).toEqual([]);
+  });
+
+  it("has the one canonical form of every reference to another template", () => {
+    const lines = section("externalcanonical");
+    expect(lines.length).toBeGreaterThan(4);
+    for (const line of lines) {
+      const text = canonical(line.fields[0] ?? "", spec);
+      expect(text, `line ${line.number}`).toBe(line.fields[1]);
+      expect(canonical(text, spec), `fixed point, line ${line.number}`).toBe(text);
+    }
+  });
+
+  it("lists the references to other templates in the order they are written", () => {
+    for (const line of section("externallist")) {
+      const listed = externalRefs(parse(line.fields[0] ?? "", spec)).map(
+        (ref) => `${ref.column} ${ref.row} ${ref.sheet} ${ref.options ?? "-"}`,
+      );
+      expect(listed.join("; "), `line ${line.number}`).toBe(line.fields[1] ?? "");
     }
   });
 

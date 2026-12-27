@@ -50,6 +50,9 @@ public final class FormulaWords {
         WORDS.put("too_many_formulas", "A sheet has more formulas than the allowed number.");
         WORDS.put("no_body_rows", "The sheet has no rows to draw this formula at.");
         WORDS.put("empty_formula", "A formula is empty.");
+        WORDS.put("external_range", "A reference to another template names one cell, not a range.");
+        WORDS.put("reference_option", "A reference to another template has a choice that is not one of the allowed "
+                + "ones.");
     }
 
     private FormulaWords() {

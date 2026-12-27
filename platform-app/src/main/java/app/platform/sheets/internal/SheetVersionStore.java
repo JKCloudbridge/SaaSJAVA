@@ -328,6 +328,14 @@ class SheetVersionStore {
                         rs.getObject("draft") == null ? null : rs.getInt("draft"))).single();
     }
 
+    /** The number of the version in use of a sheet, or empty when none is (X1: a reference reads that one). */
+    Optional<Integer> activeNo(String object, UUID owner) {
+        return jdbc.sql("select version_no from sheet_version where " + WHERE_OWNER
+                        + " and status = 'ACTIVE' order by version_no desc limit 1")
+                .param("tenant", tenant()).param("object", object).param("owner", owner).query(Integer.class)
+                .optional();
+    }
+
     /** The version a new draft is copied from when none is named: the active one, else the latest. */
     Optional<Integer> defaultBase(String object, UUID owner) {
         return jdbc.sql("select version_no from sheet_version where " + WHERE_OWNER

@@ -1,3 +1,4 @@
+import { optionsSpelling, ownerShape, parseOptions } from "./external";
 import { FormulaRefused, type FormulaSpec, type Node, type Ref } from "./types";
 
 /**
@@ -37,7 +38,8 @@ function sheetKey(s: string): boolean {
 export function referenceToken(inside: string): Ref {
   const parts = inside.split(",");
   const first = parts[0] ?? "";
-  if (parts.length > 4 || !identifier(first)) throw new FormulaRefused("bad_reference_token");
+  if (parts.length > 6 || !identifier(first)) throw new FormulaRefused("bad_reference_token");
+  if (parts.length > 4) return externalToken(parts);
   const row = parts.length > 1 ? (parts[1] ?? "") : "";
   const flags = parts.length > 2 ? (parts[2] ?? "") : "";
   const sheet = parts.length === 4 ? (parts[3] ?? "") : null;
@@ -57,6 +59,38 @@ export function referenceToken(inside: string): Ref {
   if (row === "" && absoluteRow) throw new FormulaRefused("bad_reference_token");
   const ref: Ref = { t: "ref", column: first, row: row === "" ? null : row, absoluteColumn, absoluteRow, growing: false };
   return sheet === null ? ref : { ...ref, sheet };
+}
+
+/**
+ * A reference to one cell of a sheet of another owner (X1, ADR-0322): COL,ROW,flags,SHEET,OWNER with the choices as a
+ * sixth part when there are any. The row, the sheet and the owner are required and the choices must be the canonical
+ * spelling, as on the server.
+ */
+function externalToken(parts: string[]): Ref {
+  const [column = "", row = "", flags = "", sheet = "", owner = "", options = ""] = parts;
+  if (
+    row === "" ||
+    row === "*" ||
+    !identifier(row) ||
+    !sheetKey(sheet) ||
+    !ownerShape(owner) ||
+    !(flags === "" || flags === "c" || flags === "r" || flags === "cr") ||
+    (parts.length === 6 && options === "")
+  ) {
+    throw new FormulaRefused("bad_reference_token");
+  }
+  if (optionsSpelling(parseOptions(options)) !== options) throw new FormulaRefused("reference_option");
+  const ref: Ref = {
+    t: "ref",
+    column,
+    row,
+    absoluteColumn: flags.includes("c"),
+    absoluteRow: flags.includes("r"),
+    growing: false,
+    sheet,
+    owner,
+  };
+  return options === "" ? ref : { ...ref, options };
 }
 
 /** The one spelling of a number: plain digits, no leading zero, no trailing zero after the point, no exponent. */
@@ -308,6 +342,7 @@ export function parse(stored: string, spec: FormulaSpec): Node {
       if (second === undefined || second.k !== "ref") throw new FormulaRefused("bad_range");
       at++;
       const to = second.ref;
+      if (first.owner !== undefined || to.owner !== undefined) throw new FormulaRefused("external_range");
       if (((first.growing || to.growing) && first.column !== to.column) || (first.sheet ?? null) !== (to.sheet ?? null)) {
         throw new FormulaRefused("bad_range");
       }

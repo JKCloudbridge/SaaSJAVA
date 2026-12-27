@@ -1,5 +1,6 @@
 "use client";
 
+import { FillReferencesPanel } from "./FillReferences";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { fromApi } from "@/lib/sheets/adapter";
@@ -323,9 +324,10 @@ function FillPane({
   const { saving, saved } = autosave;
   // The server's answers of the formulas (SH5): asked for again after every save. The row an answer belongs to is read
   // from the cells as they were saved, because that is the document the server calculated.
+  const [readsAgain, setReadsAgain] = useState(0);
   const { answer: calculation, pending } = useFillCalculation(
     owner,
-    summary.version,
+    summary.version * 10_000 + readsAgain,
     hasFormulas(grid),
     several ? editor.tabKey : undefined,
   );
@@ -650,6 +652,13 @@ function FillPane({
         <p className="hint" role="note">
           The changes could not be saved. Press Cancel again to leave without them, or press Save to try again.
         </p>
+      ) : null}
+      {hasFormulas(grid) ? (
+        <FillReferencesPanel
+          owner={owner}
+          stamp={summary.version * 10_000 + readsAgain}
+          onRefreshed={() => setReadsAgain((n) => n + 1)}
+        />
       ) : null}
       {summary.archivedAt ? (
         <p className="hint" role="note" data-testid="fill-archived-note">

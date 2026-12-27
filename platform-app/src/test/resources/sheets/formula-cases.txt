@@ -532,3 +532,74 @@ Other!$A$1 | @{c1,r1,cr,other}
 Other!A$1 | @{c1,r1,r,other}
 IF(Other!A1>1,"x",0) | IF(@{c1,r1,,other}>1,"x",0)
 SUM(Other!A1:B2)+SUM(A1:B2) | SUM(@{c1,r1,,other}:@{c2,r2,,other})+SUM(@{c1}:@{c2,r2})
+
+# [external]       name | stored formula that reads cells of other templates (the owner is the one all-zero identifier ending 1) |
+#                  inputs | expected   (X1, ADR-0322). An input that starts with a column letter is a cell of the sheet, as in
+#                  [eval] (A1=1); one that starts with a digit is the value kept for the reference at that position, in the
+#                  order the references are written (0=5; 1="x"; 2=#DIV/0!); a position that is not listed has no value
+# [externalrefuse] name | stored formula | the stable reason it is refused with
+# [externalcanonical] stored formula | the one canonical stored form: parsed and printed
+# [externallist]   stored formula | the references it holds, in order, as "column row sheet options" separated by semicolons
+
+[external]
+a kept number | @{c1,r1,,main,00000000-0000-4000-8000-000000000001} | 0=5 | 5
+a kept number and a cell of its own | @{c1,r1,,main,00000000-0000-4000-8000-000000000001}+@{c1,r1} | 0=5 | 5
+arithmetic on a kept number | @{c1,r1,,main,00000000-0000-4000-8000-000000000001}*2+1 | 0=5 | 11
+a kept text | @{c1,r1,,main,00000000-0000-4000-8000-000000000001} | 0="x" | "x"
+a kept yes | @{c1,r1,,main,00000000-0000-4000-8000-000000000001} | 0=TRUE | TRUE
+a kept error stays that error | @{c1,r1,,main,00000000-0000-4000-8000-000000000001} | 0=#DIV/0! | #DIV/0!
+a removed cell is a reference error | @{c1,r1,,main,00000000-0000-4000-8000-000000000001} | 0=#REF! | #REF!
+no kept value is not available | @{c1,r1,,main,00000000-0000-4000-8000-000000000001} | | #N/A
+no kept value is never zero in arithmetic | @{c1,r1,,main,00000000-0000-4000-8000-000000000001}*2 | | #N/A
+no kept value is never zero in a sum | SUM(@{c1,r1,,main,00000000-0000-4000-8000-000000000001},1) | | #N/A
+IFERROR turns not available into a choice | IFERROR(@{c1,r1,,main,00000000-0000-4000-8000-000000000001},0) | | 0
+IFERROR keeps a kept number | IFERROR(@{c1,r1,,main,00000000-0000-4000-8000-000000000001},0) | 0=7 | 7
+two references in the order they are written | @{c1,r1,,main,00000000-0000-4000-8000-000000000001}+@{c2,r1,,main,00000000-0000-4000-8000-000000000001} | 0=2; 1=3 | 5
+the same cell written twice is two references | @{c1,r1,,main,00000000-0000-4000-8000-000000000001}+@{c1,r1,,main,00000000-0000-4000-8000-000000000001} | 0=2; 1=3 | 5
+the second has no value | @{c1,r1,,main,00000000-0000-4000-8000-000000000001}+@{c2,r1,,main,00000000-0000-4000-8000-000000000001} | 0=2 | #N/A
+inside IF | IF(@{c1,r1,,main,00000000-0000-4000-8000-000000000001}>1,"big","small") | 0=2 | "big"
+inside IF the other branch is not asked | IF(@{c1,r1}>0,1,@{c1,r1,,main,00000000-0000-4000-8000-000000000001}) | A1=1 | 1
+a reference in the condition | IF(ISNUMBER(@{c1,r1,,main,00000000-0000-4000-8000-000000000001}),1,2) | 0=4 | 1
+a text function over a kept text | UPPER(@{c1,r1,,main,00000000-0000-4000-8000-000000000001}) | 0="ab" | "AB"
+a number over a kept number | ROUND(@{c1,r1,,main,00000000-0000-4000-8000-000000000001},1) | 0=2.34 | 2.3
+a kept number among the arguments of SUM | SUM(@{c1,r1,,main,00000000-0000-4000-8000-000000000001},@{c1,r1},@{c1,r2}) | A1=1; A2=2; 0=3 | 6
+a kept number as one cell of COUNT | COUNT(@{c1,r1,,main,00000000-0000-4000-8000-000000000001}) | 0=3 | 1
+the choices change which fill-in is read and not how it is calculated | @{c1,r1,,main,00000000-0000-4000-8000-000000000001,ac} | 0=7 | 7
+a year total reads the kept value too | @{c1,r1,,main,00000000-0000-4000-8000-000000000001,y}+1 | 0=7 | 8
+a named month | @{c1,r1,,main,00000000-0000-4000-8000-000000000001,m4} | 0=9 | 9
+absolute flags | @{c1,r1,cr,main,00000000-0000-4000-8000-000000000001} | 0=1 | 1
+a percent of a kept number | @{c1,r1,,main,00000000-0000-4000-8000-000000000001}% | 0=50 | 0.5
+a negative of a kept number | -@{c1,r1,,main,00000000-0000-4000-8000-000000000001} | 0=2 | -2
+
+[externalrefuse]
+a range across templates | @{c1,r1,,main,00000000-0000-4000-8000-000000000001}:@{c1,r2,,main,00000000-0000-4000-8000-000000000001} | external_range
+a range that has one end of its own | @{c1,r1,,main,00000000-0000-4000-8000-000000000001}:@{c2,r1} | external_range
+the whole body of a column | @{c1,*,,main,00000000-0000-4000-8000-000000000001} | bad_reference_token
+no row | @{c1,,,main,00000000-0000-4000-8000-000000000001} | bad_reference_token
+no sheet | @{c1,r1,,,00000000-0000-4000-8000-000000000001} | bad_reference_token
+a sheet key in capitals | @{c1,r1,,Main,00000000-0000-4000-8000-000000000001} | bad_reference_token
+an owner that is not an identifier | @{c1,r1,,main,not-an-id} | bad_reference_token
+an owner in capitals | @{c1,r1,,main,0000000A-0000-4000-8000-000000000001} | bad_reference_token
+an unknown choice | @{c1,r1,,main,00000000-0000-4000-8000-000000000001,x} | reference_option
+the choices in the wrong order | @{c1,r1,,main,00000000-0000-4000-8000-000000000001,ca} | reference_option
+a month that is not one | @{c1,r1,,main,00000000-0000-4000-8000-000000000001,m13} | reference_option
+a month with a leading zero | @{c1,r1,,main,00000000-0000-4000-8000-000000000001,m04} | reference_option
+two months | @{c1,r1,,main,00000000-0000-4000-8000-000000000001,m4m5} | reference_option
+an empty choice | @{c1,r1,,main,00000000-0000-4000-8000-000000000001,} | bad_reference_token
+a seventh part | @{c1,r1,,main,00000000-0000-4000-8000-000000000001,a,b} | bad_reference_token
+a reference that is not closed | @{c1,r1,,main,00000000-0000-4000-8000-000000000001 | bad_reference_token
+flags that are not flags | @{c1,r1,x,main,00000000-0000-4000-8000-000000000001} | bad_reference_token
+
+[externalcanonical]
+@{c1,r1,,main,00000000-0000-4000-8000-000000000001} | @{c1,r1,,main,00000000-0000-4000-8000-000000000001}
+@{c1,r1,cr,main,00000000-0000-4000-8000-000000000001} | @{c1,r1,cr,main,00000000-0000-4000-8000-000000000001}
+@{c1,r1,c,main,00000000-0000-4000-8000-000000000001,am4} | @{c1,r1,c,main,00000000-0000-4000-8000-000000000001,am4}
+@{c1,r1,r,main,00000000-0000-4000-8000-000000000001,y} | @{c1,r1,r,main,00000000-0000-4000-8000-000000000001,y}
+SUM(@{c1,r1,,main,00000000-0000-4000-8000-000000000001},@{c2,r2,,main,00000000-0000-4000-8000-000000000001,a}) | SUM(@{c1,r1,,main,00000000-0000-4000-8000-000000000001},@{c2,r2,,main,00000000-0000-4000-8000-000000000001,a})
+( @{c1,r1,,main,00000000-0000-4000-8000-000000000001} ) + 1 | (@{c1,r1,,main,00000000-0000-4000-8000-000000000001})+1
+
+[externallist]
+@{c1,r1,,main,00000000-0000-4000-8000-000000000001} | c1 r1 main -
+@{c1,r1,,main,00000000-0000-4000-8000-000000000001}+@{c2,r3,,t2,00000000-0000-4000-8000-000000000001,ac} | c1 r1 main -; c2 r3 t2 ac
+IF(@{c1,r1}>0,@{c2,r1,,main,00000000-0000-4000-8000-000000000001,y},@{c1,r1,,main,00000000-0000-4000-8000-000000000001}) | c2 r1 main y; c1 r1 main -
+1+2 |

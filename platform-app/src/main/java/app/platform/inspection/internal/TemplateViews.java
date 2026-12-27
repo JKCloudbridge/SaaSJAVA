@@ -301,6 +301,81 @@ public final class TemplateViews {
     }
 
     /**
+     * What publishing a version would take away from other templates (X1, ADR-0322): counts only, never a name.
+     *
+     * @param cellsRead how many cells that other templates read are not in the version
+     * @param templatesReading how many templates read them
+     */
+    public record PublishCheckView(@NotNull Integer cellsRead, @NotNull Integer templatesReading) {
+    }
+
+    /**
+     * A question of an author who writes a formula that reads another template (X1, ADR-0322): the number they typed.
+     *
+     * @param number the number of the template to read
+     */
+    public record ReferenceLayoutRequest(@NotNull @Size(min = 1, max = 120) String number) {
+
+        @Override
+        public String toString() {
+            return "ReferenceLayoutRequest[redacted]";
+        }
+    }
+
+    /**
+     * What an author needs to point at a cell of another template: its tabs with the permanent identifiers of their
+     * columns and rows in order, and its cell labels. Identifiers and the template's own words only.
+     *
+     * @param template the permanent identifier of the template, which the formula stores
+     * @param number the number as it is
+     * @param tabs the tabs of the Revision in use
+     * @param labels the cell labels of the Revision in use, as names an author may type
+     */
+    public record ReferenceLayoutView(@NotNull String template, @NotNull String number,
+            @NotNull List<ReferenceTabView> tabs, @NotNull List<ReferenceLabelView> labels) {
+
+        @Override
+        public String toString() {
+            return "ReferenceLayoutView[redacted]";
+        }
+    }
+
+    /**
+     * One tab of a template that is read.
+     *
+     * @param key the permanent key
+     * @param title what an author types for it
+     * @param columns the columns in order
+     * @param rows the rows that have an identifier, in order
+     * @param growing whether the filler adds all the rows of this tab (its body rows cannot be read)
+     */
+    public record ReferenceTabView(@NotNull String key, @NotNull String title,
+            @NotNull List<ReferenceLineView> columns, @NotNull List<ReferenceLineView> rows,
+            @NotNull Boolean growing) {
+    }
+
+    /**
+     * A column or a row of a tab that is read.
+     *
+     * @param id the permanent identifier
+     * @param label the label it carries, possibly empty
+     */
+    public record ReferenceLineView(@NotNull String id, @NotNull String label) {
+    }
+
+    /**
+     * A cell label of a template that is read.
+     *
+     * @param name the label's name
+     * @param sheet the tab
+     * @param row the row
+     * @param column the column
+     */
+    public record ReferenceLabelView(@NotNull String name, @NotNull String sheet, @NotNull String row,
+            @NotNull String column) {
+    }
+
+    /**
      * What the format of the chosen identification asks for and where its counter stands.
      *
      * @param known whether the identification has a number format; false means nothing is asked and no number is shown

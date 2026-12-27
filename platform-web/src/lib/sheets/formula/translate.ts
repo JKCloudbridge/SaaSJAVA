@@ -1,5 +1,6 @@
+import { externalByNumber, externalByOwner, externalRefusal, type ExternalTemplate } from "./externals";
 import { referenceToken } from "./parse";
-import { DEFAULT_BOUNDS, FormulaRefused } from "./types";
+import { DEFAULT_BOUNDS, FormulaRefused, type Ref } from "./types";
 
 /**
  * Translates between the text a spreadsheet program writes (`SUM(D4:D9)`) and the stored form in which every reference
@@ -187,6 +188,119 @@ function otherToken(found: Found, there: Layout, key: string): string {
   return `@{${there.columnIds[found.column]},${id},${found.absoluteColumn ? "c" : ""}${found.absoluteRow ? "r" : ""},${key}}`;
 }
 
+/** What an author typed in square brackets: the number, the choices, and what follows (a tab and a cell, or a label). */
+interface External {
+  number: string;
+  choices: string[];
+  tab: string | null;
+  label: string | null;
+  after: number;
+}
+
+/** The text between `[` and `]` split into the number and the choices. */
+function bracket(inside: string): { number: string; choices: string[] } {
+  const [number = "", ...choices] = inside.split("|").map((part) => part.trim());
+  if (number === "") throw new FormulaRefused("external_unavailable");
+  return { number, choices };
+}
+
+/** A reference to a cell of another template that starts at the position (`[no]Tab!B5`, `'[no]Tab name'!B5`, `[no]label`); or null. */
+function externalAt(s: string, i: number): External | null {
+  const c = s.charAt(i);
+  if (c === "'" && s.charAt(i + 1) === "[") {
+    const prefix = prefixAt(s, i);
+    if (prefix === null) throw new FormulaRefused("character_not_allowed");
+    const close = prefix.name.indexOf("]");
+    if (!prefix.name.startsWith("[") || close < 0) throw new FormulaRefused("character_not_allowed");
+    return { ...bracket(prefix.name.slice(1, close)), tab: prefix.name.slice(close + 1), label: null, after: prefix.end };
+  }
+  if (c !== "[") return null;
+  const close = s.indexOf("]", i);
+  if (close < 0) throw new FormulaRefused("character_not_allowed");
+  const head = bracket(s.slice(i + 1, close));
+  let k = close + 1;
+  const start = k;
+  while (k < s.length && wordChar(s.charAt(k))) k++;
+  if (k === start) throw new FormulaRefused("bad_reference_token");
+  const word = s.slice(start, k);
+  if (s.charAt(k) === "!") return { ...head, tab: word, label: null, after: k + 1 };
+  return { ...head, tab: null, label: word, after: k };
+}
+
+/** The choices an author typed, in the one canonical spelling of the stored form. */
+function optionsOf(choices: readonly string[]): string {
+  let approved = false;
+  let period = "";
+  for (const choice of choices) {
+    const lower = choice.toLowerCase();
+    const month = /^month\s*=\s*(\d{1,2})$/.exec(lower);
+    if (lower === "approved") approved = true;
+    else if (lower === "column") period = "c";
+    else if (lower === "year") period = "y";
+    else if (month !== null && Number(month[1]) >= 1 && Number(month[1]) <= 12) period = `m${Number(month[1])}`;
+    else throw new FormulaRefused("reference_option");
+  }
+  return (approved ? "a" : "") + period;
+}
+
+/** One reference to a cell of another template, written by identifiers; returns the text and the position after it. */
+function externalReference(excel: string, ext: External): [string, number] {
+  const template: ExternalTemplate | undefined = externalByNumber(ext.number);
+  if (template === undefined) {
+    // A number the server refused has its words; a number nobody asked about (no lookup here) is another file.
+    throw new FormulaRefused(externalRefusal(ext.number) === undefined ? "character_not_allowed" : "external_unavailable");
+  }
+  const options = optionsOf(ext.choices);
+  const tail = options === "" ? "" : `,${options}`;
+  if (ext.label !== null) {
+    const label = template.labels.find((one) => one.name === ext.label);
+    if (label === undefined) throw new FormulaRefused("bad_reference_token");
+    const tab = template.tabs.find((one) => one.key === label.sheet);
+    const column = tab?.layout.columnIds.indexOf(label.column) ?? -1;
+    if (tab === undefined || column < 0 || !tab.layout.rowIds.includes(label.row)) {
+      throw new FormulaRefused("bad_reference_token");
+    }
+    return [`@{${label.column},${label.row},,${tab.key},${template.owner}${tail}}`, ext.after];
+  }
+  const tab = template.tabs.find((one) => one.name.toLowerCase() === (ext.tab ?? "").toLowerCase());
+  if (tab === undefined) throw new FormulaRefused("unknown_sheet");
+  const found = referenceAt(excel, ext.after);
+  if (found === null) throw new FormulaRefused("bad_reference_token");
+  if (excel.charAt(found.end) === ":") throw new FormulaRefused("external_range");
+  if (found.column >= tab.layout.columnIds.length) throw new FormulaRefused("column_outside_sheet");
+  const rowId = tab.layout.rowIds[found.row - 1];
+  if (found.row < 1 || rowId === undefined || rowId === "") throw new FormulaRefused("row_outside_sheet");
+  const flags = `${found.absoluteColumn ? "c" : ""}${found.absoluteRow ? "r" : ""}`;
+  return [`@{${tab.layout.columnIds[found.column]},${rowId},${flags},${tab.key},${template.owner}${tail}}`, found.end];
+}
+
+/** The choices of a stored reference as an author types them. */
+function choicesOf(options: string | undefined): string {
+  if (options === undefined || options === "") return "";
+  const approved = options.startsWith("a");
+  const rest = approved ? options.slice(1) : options;
+  const parts: string[] = [];
+  if (approved) parts.push("approved");
+  if (rest === "c") parts.push("column");
+  else if (rest === "y") parts.push("year");
+  else if (rest.startsWith("m")) parts.push(`month=${rest.slice(1)}`);
+  return parts.length === 0 ? "" : `|${parts.join("|")}`;
+}
+
+/** A reference to another template drawn the way an author types it. */
+function externalText(ref: Ref, template: ExternalTemplate): string {
+  const tab = template.tabs.find((one) => one.key === ref.sheet);
+  if (tab === undefined) throw new FormulaRefused("unknown_sheet");
+  const column = tab.layout.columnIds.indexOf(ref.column);
+  const row = tab.layout.rowIds.indexOf(ref.row ?? "");
+  if (column < 0) throw new FormulaRefused("unknown_column");
+  if (row < 0) throw new FormulaRefused("unknown_row");
+  const cell = `${ref.absoluteColumn ? "$" : ""}${letters(column)}${ref.absoluteRow ? "$" : ""}${row + 1}`;
+  const head = `[${template.number}${choicesOf(ref.options)}]`;
+  if (/^[A-Za-z_][A-Za-z0-9_.]*$/.test(tab.name)) return `${head}${tab.name}!${cell}`;
+  return `'${head}${tab.name.replaceAll("'", "''")}'!${cell}`;
+}
+
 /** Writes the reference or range that follows the name of another sheet; returns the position after it. */
 function otherReference(excel: string, prefix: { name: string; end: number }, others: readonly Other[]): [string, number] {
   const target = others.find((one) => one.name.toLowerCase() === prefix.name.toLowerCase());
@@ -220,6 +334,14 @@ export function toIds(excel: string, row: number, layout: Layout, others: readon
     if (c === '"') {
       const end = endOfText(excel, i);
       out += excel.slice(i, end);
+      i = end;
+      continue;
+    }
+    const external = excel.charAt(i) === "[" || (excel.charAt(i) === "'" && excel.charAt(i + 1) === "[")
+      ? externalAt(excel, i) : null;
+    if (external !== null) {
+      const [text, end] = externalReference(excel, external);
+      out += text;
       i = end;
       continue;
     }
@@ -288,6 +410,13 @@ export function toExcel(stored: string, row: number, layout: Layout, others: rea
     const close = stored.indexOf("}", i);
     if (!stored.startsWith("@{", i) || close < 0) throw new FormulaRefused("bad_reference_token");
     const ref = referenceToken(stored.slice(i + 2, close));
+    if (ref.owner !== undefined) {
+      const template = externalByOwner(ref.owner);
+      if (template === undefined) throw new FormulaRefused("external_unavailable");
+      out += externalText(ref, template);
+      i = close + 1;
+      continue;
+    }
     let use = layout;
     let sheetName: string | null = null;
     if (ref.sheet !== undefined) {

@@ -14,6 +14,7 @@ import {
 import { RecordDetails } from "@/components/records/RecordDetails";
 import { RecordForm, type FormSlotAccess } from "@/components/records/RecordForm";
 import { useRecord } from "@/components/records/RecordFormPage";
+import { ExternalLookupProvider } from "@/components/sheets/ExternalLookup";
 import { SheetWorkspace } from "@/components/sheets/SheetWorkspace";
 import { useSheetParam } from "@/components/sheets/useSheetParam";
 import { Modal } from "@/components/ui/Modal";
@@ -27,6 +28,7 @@ import {
   downloadTemplateSheet,
   getTemplateContext,
   getTemplateReporting,
+  lookUpTemplate,
   retireTemplate,
   unpublishTemplate,
   useLifecycle,
@@ -525,6 +527,7 @@ export function TemplateDetail({ id, onBack }: { id: string; onBack: () => void 
 
         {tab === "sheet" ? (
           <>
+            <ExternalLookupProvider value={lookUpTemplate}>
             <SheetWorkspace
               sheet={sheet}
               onSheet={setSheet}
@@ -555,6 +558,7 @@ export function TemplateDetail({ id, onBack }: { id: string; onBack: () => void 
                 ) : null
               }
             />
+            </ExternalLookupProvider>
             {mayAsk && view ? (
               <AskForChange
                 templateId={id}

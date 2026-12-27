@@ -71,6 +71,13 @@ export interface Ref {
    * column.
    */
   sheet?: string;
+  /**
+   * The permanent identifier of the owner (a template, to the platform) of another sheet this reference reads a cell of
+   * (X1, ADR-0322); absent for a reference inside the template. It names exactly one cell.
+   */
+  owner?: string;
+  /** The choices that decide which fill-in of that owner is read, in their canonical spelling; absent for none. */
+  options?: string;
 }
 
 export type Node =
@@ -92,6 +99,11 @@ export interface Grid {
   bodyRows(): string[];
   /** Another sheet of the same template by its key; null when there is none (a reference to it is #REF!). */
   sheet?(key: string): Grid | null;
+  /**
+   * The value the fill-in kept for a reference to a cell of another template (X1, ADR-0322): `ordinal` is the position
+   * of the reference among the external references of the formula. Absent means no value is available.
+   */
+  external?(ordinal: number, ref: Ref): Value;
 }
 
 /** The fixed words for every reason a formula is refused. They repeat nothing that was typed. */
@@ -129,6 +141,10 @@ export const WORDS: Record<string, string> = {
   too_many_formulas: "A sheet has more formulas than the allowed number.",
   no_body_rows: "The sheet has no rows to draw this formula at.",
   empty_formula: "A formula is empty.",
+  external_range: "A reference to another template names one cell, not a range.",
+  external_unavailable:
+    "The template named in square brackets cannot be read. Check its number: a template has a number only after its first approval.",
+  reference_option: "A reference to another template has a choice that is not one of the allowed ones.",
 };
 
 /** The words of a reason. */

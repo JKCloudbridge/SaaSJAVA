@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { cellAddress } from "@/lib/sheets/addresses";
 import type { SheetEditor } from "./useSheetEditor";
 
@@ -52,6 +52,9 @@ function FormulaBarInput({
   const id = useId();
   const [draft, setDraft] = useState(current);
   const problem = rowId ? editor.checkFormula(rowId, draft) : null;
+  useEffect(() => {
+    if (draft.startsWith("=")) editor.prefetchFormula(draft);
+  }, [draft, editor]);
   const apply = () => {
     if (!rowId || !columnId || draft === current) return;
     editor.setText(rowId, columnId, draft);

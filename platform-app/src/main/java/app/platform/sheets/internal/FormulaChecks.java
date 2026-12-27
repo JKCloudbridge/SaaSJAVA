@@ -233,6 +233,10 @@ final class FormulaChecks {
 
     /** A reference names a column and a row that exist, on its own sheet or on the sheet it names. */
     private static void reference(Ref r, Ctx own, Map<String, Ctx> all) {
+        if (r.external()) {
+            // A cell of another template is judged by the module that knows the templates (X1, ADR-0322), never here.
+            return;
+        }
         Ctx there = own;
         if (r.sheet() != null) {
             there = all.get(r.sheet());
@@ -311,6 +315,9 @@ final class FormulaChecks {
     private void dependencies(Node node, One one, Map<String, Ctx> all, Set<String> to) {
         switch (node) {
             case Ref r -> {
+                if (r.external()) {
+                    return;
+                }
                 Ctx there = r.sheet() == null ? one.sheet() : all.get(r.sheet());
                 if (r.growing()) {
                     column(r.column(), there.tab(), to);
