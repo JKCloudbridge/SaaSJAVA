@@ -16911,7 +16911,7 @@
             "description" : "Error. The code says what went wrong; the message is safe to show."
           }
         },
-        "summary" : "The tabs, rows and columns of another template, for an author who writes a formula that reads it",
+        "summary" : "The tabs, rows and columns of another template, for a formula that reads it",
         "tags" : [ "Templates" ]
       }
     },

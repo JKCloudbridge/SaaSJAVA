@@ -6334,7 +6334,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * The tabs, rows and columns of another template, for an author who writes a formula that reads it
+         * The tabs, rows and columns of another template, for a formula that reads it
          * @description Takes the number of a template and answers its permanent identifier, the tabs of its Revision in use with the permanent identifiers of their columns and rows in order, and its cell labels. The editor writes the typed form [number]Tab!B5 into identifiers with it; the server judges every reference again when the draft is saved. NOT_FOUND, in one set of words, for a number that does not exist, a template the caller may not read and a draft (a template has a number only after its first approval); CONFLICT for a template with no Revision in use. A post, because what is typed does not belong in an address; nothing typed is logged.
          */
         post: operations["templateReferenceLayout"];
