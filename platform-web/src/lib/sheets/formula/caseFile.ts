@@ -116,6 +116,27 @@ export function withSheets(own: Grid, others: Record<string, Grid>): Grid {
   return { ...own, sheet: (key: string) => others[key] ?? null };
 }
 
+/** The cells of an [external] case's inputs: the entries that start with a column letter. */
+export function cellsOnly(spec: string): Map<string, Value> {
+  return inputs(splitInputs(spec).filter((part) => !/^\d/.test(part)).join("; "));
+}
+
+/** The values kept for the references of an [external] case, by position: the entries that start with a digit. */
+export function keptOnly(spec: string): Map<number, Value> {
+  const kept = new Map<number, Value>();
+  for (const part of splitInputs(spec)) {
+    if (!/^\d/.test(part)) continue;
+    const equals = part.indexOf("=");
+    kept.set(Number(part.slice(0, equals).trim()), valueOf(part.slice(equals + 1).trim()));
+  }
+  return kept;
+}
+
+/** A grid that also answers what was kept for the references to other templates (X1, ADR-0322). */
+export function withKept(own: Grid, kept: Map<number, Value>): Grid {
+  return { ...own, external: (ordinal) => (kept.has(ordinal) ? (kept.get(ordinal) ?? null) : E.NA) };
+}
+
 /** A grid over the cells of a case. */
 export function gridOf(cells: Map<string, Value>, bodyRows: string[] = []): Grid {
   const index = (id: string): number => Number(id.slice(1));

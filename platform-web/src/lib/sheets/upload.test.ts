@@ -8,6 +8,7 @@ import {
   limitWords,
   placesWords,
   refusalBeforeSending,
+  chartLines,
   embeddedGroups,
   placeCount,
   reportSummary,
@@ -151,6 +152,7 @@ describe("what a workbook of several worksheets gives", () => {
     firstRowIsTitle: false,
     embeddedFilePlaces: [],
     unplacedBoxPlaces: [],
+    chartsLeftOut: 0,
     ...places,
   });
   const CHECKLIST = tab("main", "Checklist", 0, 2, { embeddedFilePlaces: [{ row: 5, column: "B" }] });
@@ -182,6 +184,23 @@ describe("what a workbook of several worksheets gives", () => {
     expect(embeddedGroups(TWO)).toEqual([{ name: "Checklist", places: [{ row: 5, column: "B" }] }]);
     expect(unplacedGroups(TWO)).toEqual([{ name: "Worksheet 2", places: [{ row: 9, column: "C", sheetRow: 9 }] }]);
     expect(placeCount(embeddedGroups(TWO)) + placeCount(unplacedGroups(TWO))).toBe(2);
+  });
+
+  it("says where the charts that were not brought in stood, by the position of the tab and never by its name", () => {
+    const charted: ImportReport = {
+      ...TWO,
+      tabs: [{ ...CHECKLIST, chartsLeftOut: 1 }, UNTITLED, { ...UNTITLED, key: "t3", chartsLeftOut: 120 }],
+    };
+
+    expect(chartLines(charted)).toEqual(["1 chart on tab 1 was not imported.", "120 charts on tab 3 were not imported."]);
+    expect(chartLines(TWO)).toEqual([]);
+  });
+
+  it("says nothing by tab for a file that made one sheet, or for an older server that sends no count", () => {
+    expect(chartLines({ ...TWO, tabs: [{ ...CHECKLIST, chartsLeftOut: 4 }] })).toEqual([]);
+    const older = { ...UNTITLED } as Partial<typeof UNTITLED>;
+    delete older.chartsLeftOut;
+    expect(chartLines({ ...TWO, tabs: [CHECKLIST, older as typeof UNTITLED] })).toEqual([]);
   });
 
   it("groups the places of a file that made one sheet without a name, and reads an older server that sends no tabs", () => {

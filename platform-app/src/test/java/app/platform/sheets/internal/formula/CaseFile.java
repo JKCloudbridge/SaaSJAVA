@@ -85,7 +85,7 @@ final class CaseFile {
         return cells;
     }
 
-    private static List<String> split(String spec) {
+    static List<String> split(String spec) {
         List<String> parts = new ArrayList<>();
         StringBuilder current = new StringBuilder();
         boolean quoted = false;
@@ -130,6 +130,49 @@ final class CaseFile {
             return got instanceof Double g && Math.abs(g - d) <= 1e-9;
         }
         return want.equals(got);
+    }
+
+    /** The cells of an [external] case's inputs: the entries that start with a column letter. */
+    static Map<String, Object> cellsOf(String spec) {
+        return inputs(String.join("; ", split(spec).stream().filter(part -> !Character.isDigit(part.charAt(0)))
+                .toList()));
+    }
+
+    /** The values kept for the references of an [external] case, by position: the entries that start with a digit. */
+    static Map<Integer, Object> keptOf(String spec) {
+        Map<Integer, Object> kept = new HashMap<>();
+        for (String part : split(spec)) {
+            if (!part.isEmpty() && Character.isDigit(part.charAt(0))) {
+                int equals = part.indexOf('=');
+                kept.put(Integer.parseInt(part.substring(0, equals).trim()), value(part.substring(equals + 1).trim()));
+            }
+        }
+        return kept;
+    }
+
+    /** A grid that also answers what was kept for the references to other templates (X1, ADR-0322). */
+    static FormulaEvaluator.Grid withKept(FormulaEvaluator.Grid own, Map<Integer, Object> kept) {
+        return new FormulaEvaluator.Grid() {
+            @Override
+            public Object cell(String column, String row) {
+                return own.cell(column, row);
+            }
+
+            @Override
+            public List<Object> range(String fromColumn, String fromRow, String toColumn, String toRow) {
+                return own.range(fromColumn, fromRow, toColumn, toRow);
+            }
+
+            @Override
+            public List<String> bodyRows() {
+                return own.bodyRows();
+            }
+
+            @Override
+            public Object external(int ordinal, Node.Ref reference) {
+                return kept.containsKey(ordinal) ? kept.get(ordinal) : XlError.NA;
+            }
+        };
     }
 
     /** A grid that also reaches other sheets of the template by their key (SH7). */

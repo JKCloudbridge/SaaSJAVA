@@ -177,6 +177,109 @@ public interface SheetLifecycle {
     }
 
     /**
+     * The identifier of the cell label that sits on one cell of a version (X1, ADR-0322: a year total of another
+     * template's cell is combined by that label's way of totalling). Empty when the version, the tab or a label on that
+     * cell is not there. Reads the grid of that one version and returns an identifier only.
+     */
+    default Optional<String> cellLabelOf(String ownerObject, UUID ownerId, int versionNo, String sheetKey,
+            String row, String column) {
+        return Optional.empty();
+    }
+
+    /**
+     * What an author needs to point at a cell of this sheet from another template (X1, ADR-0322): every tab of one
+     * version with the permanent identifiers of its columns and rows in order, and the cell labels. Reads the grid of
+     * that one version and returns identifiers, titles and labels only. Empty when the sheet has no such version.
+     */
+    default Optional<VersionLayout> versionLayout(String ownerObject, UUID ownerId, int versionNo) {
+        return Optional.empty();
+    }
+
+    /**
+     * One tab as an author points at it.
+     *
+     * @param key the permanent key
+     * @param title the title (its key when it has none)
+     * @param columns the columns in order
+     * @param rows the rows that have an identifier in order: the header rows, then the named rows
+     * @param growing whether the filler adds all the rows (then the body rows have no identifier and cannot be read)
+     */
+    record TabLayout(String key, String title, List<Line> columns, List<Line> rows, boolean growing) {
+
+        /** Copies the lists. */
+        public TabLayout {
+            columns = List.copyOf(columns);
+            rows = List.copyOf(rows);
+        }
+
+        @Override
+        public String toString() {
+            return "TabLayout[redacted]";
+        }
+    }
+
+    /**
+     * A column or a row.
+     *
+     * @param id the permanent identifier
+     * @param label the label it carries, possibly empty
+     */
+    record Line(String id, String label) {
+    }
+
+    /**
+     * A cell label as a name an author may type.
+     *
+     * @param name the label's name
+     * @param sheetKey the tab
+     * @param row the row
+     * @param column the column
+     */
+    record NamedCell(String name, String sheetKey, String row, String column) {
+    }
+
+    /**
+     * The tabs and the cell labels of one version.
+     *
+     * @param tabs the tabs in order
+     * @param labels the cell labels
+     */
+    record VersionLayout(List<TabLayout> tabs, List<NamedCell> labels) {
+
+        /** Copies the lists. */
+        public VersionLayout {
+            tabs = List.copyOf(tabs);
+            labels = List.copyOf(labels);
+        }
+    }
+
+    /**
+     * The cells of other owners' sheets that one version reads through its formulas (X1, ADR-0322), each once and in a
+     * fixed order: what a module that keeps the graph of owners that read each other needs when a version is published.
+     * Reads the grid of that one version and returns identifiers only. Empty when the version reads nothing, when
+     * there is no such version and for a stand-in that holds no sheets.
+     */
+    default List<CellRead> externalReadsOf(String ownerObject, UUID ownerId, int versionNo) {
+        return List.of();
+    }
+
+    /**
+     * A cell of another owner's sheet that a formula reads.
+     *
+     * @param sourceOwner the owner whose sheet it is
+     * @param sheetKey the sheet of that owner
+     * @param row the row of the cell
+     * @param column the column of the cell
+     */
+    record CellRead(UUID sourceOwner, String sheetKey, String row, String column) {
+
+        @Override
+        public String toString() {
+            return "CellRead[redacted]";
+        }
+    }
+
+    /**
      * The identifiers of every label a Revision of this sheet that was in use had (a draft takes no part): the labels
      * a template's reporting details may speak of.
      */

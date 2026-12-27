@@ -202,7 +202,8 @@ class SheetController {
                 report.tabs().stream().map(tab -> new SheetImportTabView(tab.key(), tab.title(), tab.worksheet(),
                         tab.dimension(), tab.columns(), tab.rows(), tab.mergedAreas(), tab.firstRowLabels(),
                         tab.firstRowIsTitle(), places(tab.firstBodyRow(), tab.rows(), tab.embeddedFilePlaces()),
-                        places(tab.firstBodyRow(), tab.rows(), tab.unplacedBoxPlaces()))).toList());
+                        places(tab.firstBodyRow(), tab.rows(), tab.unplacedBoxPlaces()),
+                        tab.chartsLeftOut())).toList());
     }
 
     private static List<SheetImportPlaceView> places(int firstBodyRow, int sheetRows, List<RawSheet.Place> places) {

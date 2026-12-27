@@ -5,6 +5,7 @@ import app.platformapi.ApiPaths;
 import app.platformapi.ApiResponse;
 import app.platformapi.ErrorCode;
 import app.platformapi.SheetCalculationView;
+import app.platformapi.SheetFillReferencesView;
 import app.platformapi.SheetFillSummaryView;
 import app.platformapi.SheetFillTabsView;
 import app.platformapi.SheetFillView;
@@ -21,6 +22,7 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -97,6 +99,36 @@ class SheetFillController {
     ResponseEntity<ApiResponse<SheetFillTabsView>> tabs(@PathVariable String fillObject, @PathVariable UUID fillId) {
         return ResponseEntity.ok().header(HttpHeaders.CACHE_CONTROL, "no-store")
                 .body(ApiResponse.of(fills.tabs(fillObject, fillId)));
+    }
+
+    @GetMapping(FILL + "/references")
+    @Operation(
+            operationId = "getSheetFillReferences",
+            summary = "What a fill-in holds for each cell it reads from another template",
+            description = "One entry for each reference to a cell of another template, in the order of the formulas: "
+                    + "the value that was kept, its state with fixed words, and where it came from. Opening never "
+                    + "changes anything and never reads the other template for the page: the calculation of the "
+                    + "fill-in uses what was kept. For the person who fills the fill-in while it can still change, "
+                    + "changed says that the other template now answers differently; nothing is written until they "
+                    + "save, send or refresh. Where a value came from is shown only to a person who may read that "
+                    + "fill-in. Readable by whoever may read the fill-in. " + UNKNOWN)
+    ResponseEntity<ApiResponse<SheetFillReferencesView>> references(@PathVariable String fillObject,
+            @PathVariable UUID fillId) {
+        return ResponseEntity.ok().header(HttpHeaders.CACHE_CONTROL, "no-store")
+                .body(ApiResponse.of(fills.references(fillObject, fillId)));
+    }
+
+    @PostMapping(FILL + "/references/refresh")
+    @Operation(
+            operationId = "refreshSheetFillReferences",
+            summary = "Read the cells of other templates again and keep what is read",
+            description = "The act of the person who fills the fill-in, while it is a draft or was returned: the "
+                    + "server reads every cell of another template the fill-in names, as that person may, and keeps "
+                    + "the values with their source. No cell and no version of the fill-in changes. FORBIDDEN for "
+                    + "anyone else and once the fill-in was sent, CONFLICT when it is archived or its sheet is "
+                    + "retired. Audited by the number of references, never by a value. " + UNKNOWN)
+    ApiResponse<SheetFillReferencesView> refresh(@PathVariable String fillObject, @PathVariable UUID fillId) {
+        return ApiResponse.of(fills.refresh(fillObject, fillId));
     }
 
     @PutMapping(value = FILL + "/cells", consumes = MediaType.APPLICATION_JSON_VALUE)

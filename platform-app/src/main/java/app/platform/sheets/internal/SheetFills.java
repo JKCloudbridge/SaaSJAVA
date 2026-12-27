@@ -4,12 +4,13 @@ import app.platform.sharedkernel.approval.RecordLocks;
 import app.platform.sharedkernel.directory.ReferenceLabels;
 import app.platform.sharedkernel.files.RecordFileDirectory;
 import app.platform.sharedkernel.solution.FillCorrections;
-import app.platform.sheets.FillContext;
 import app.platform.sheets.FillStatus;
 import app.platformapi.ApiException;
 import app.platformapi.ErrorCode;
 import app.platformapi.SheetCalculationView;
 import app.platformapi.SheetFillLimitsView;
+import app.platformapi.SheetFillReferenceView;
+import app.platformapi.SheetFillReferencesView;
 import app.platformapi.SheetFillSummaryView;
 import app.platformapi.SheetFillTabView;
 import app.platformapi.SheetFillTabsView;
@@ -62,6 +63,8 @@ class SheetFills {
     private final LabelProperties labels;
     private final FillArchive archive;
     private final FillCalculations calculations;
+    private final FillReads reads;
+    private final FillLabelValues labelValues;
     private final FormulaProperties formulas;
     private final RecordFileDirectory directory;
     private final List<FillCorrections> corrections;
@@ -72,8 +75,10 @@ class SheetFills {
             FillChanges changes, FillProperties properties, SheetProperties sheetProperties, RecordLocks locks,
             FillValueStore valueStore, FillArchive archive, FillCalculations calculations, FormulaProperties formulas,
             RecordFileDirectory directory, List<FillCorrections> corrections, List<ReferenceLabels> people,
-            LabelProperties labels) {
+            LabelProperties labels, FillReads reads, FillLabelValues labelValues) {
         this.labels = labels;
+        this.reads = reads;
+        this.labelValues = labelValues;
         this.corrections = List.copyOf(corrections);
         this.people = List.copyOf(people);
         this.owners = owners;
@@ -136,6 +141,129 @@ class SheetFills {
                     note));
         }
         return new SheetFillTabsView(out);
+    }
+
+    private static final Map<FillReadStore.State, String> REFERENCE_WORDS = Map.of(
+            FillReadStore.State.KEPT, "A value was read from another template.",
+            FillReadStore.State.EMPTY, "The other template has nothing in this cell yet.",
+            FillReadStore.State.CANNOT_READ, "No value is available for this cell yet.",
+            FillReadStore.State.GONE, "The other template no longer has this cell.",
+            FillReadStore.State.YEAR_MISMATCH, "The two templates do not start their financial year in the same "
+                    + "month.");
+    private static final String NOT_READ_WORDS = "Save to read this value from the other template.";
+
+    /**
+     * What the fill-in holds for each reference to a cell of another template (X1, ADR-0322), and whether a fresh read
+     * by the person asking would give something else. Asking changes nothing. A kept value is shown to everyone who may
+     * read the fill-in, like any figure its filler chose; where it came from is shown only to a person who may read
+     * that fill-in too.
+     */
+    @Transactional(readOnly = true)
+    SheetFillReferencesView references(String fillObject, UUID fillId) {
+        Loaded loaded = load(fillObject, fillId);
+        List<ExternalReads.Read> wanted = reads.readsOf(loaded.shape());
+        if (wanted.isEmpty()) {
+            return new SheetFillReferencesView(List.of(), false);
+        }
+        boolean mayRefresh = loaded.canEdit() && "FILLER".equals(loaded.editAs());
+        Map<String, FillReadStore.Kept> kept = new LinkedHashMap<>();
+        reads.kept(fillObject, fillId).forEach(one -> kept.put(one.sheetKey() + "|" + one.calculatorKey(), one));
+        Map<String, FillReadStore.Kept> fresh = new LinkedHashMap<>();
+        if (mayRefresh) {
+            reads.read(fillObject, fillId, loaded.row(), loaded.shape())
+                    .forEach(one -> fresh.put(one.sheetKey() + "|" + one.calculatorKey(), one));
+        }
+        List<SheetFillReferenceView> out = new ArrayList<>();
+        for (ExternalReads.Read read : wanted) {
+            String name = read.key();
+            FillReadStore.Kept one = kept.get(name);
+            boolean changed = mayRefresh && (one == null || !sameAnswer(one, fresh.get(name)));
+            out.add(referenceView(read, one, changed));
+        }
+        return new SheetFillReferencesView(out, mayRefresh);
+    }
+
+    private SheetFillReferenceView referenceView(ExternalReads.Read read, FillReadStore.Kept one, boolean changed) {
+        String cell = read.node().startsWith("c:") ? read.node().substring(2) : "column:" + read.node().substring(2);
+        if (one == null) {
+            return new SheetFillReferenceView(read.sheetKey(), cell, read.ordinal(), "NOT_READ", NOT_READ_WORDS, null,
+                    null, null, null, null, null, null, null, changed);
+        }
+        boolean mayKnow = one.sourceFillId() != null
+                && owners.reachIfReadable(one.sourceFillObject(), one.sourceFillId()).isPresent();
+        String value = one.kind() == null ? null : switch (one.kind()) {
+            case TEXT -> one.text();
+            case NUMBER -> one.number().toPlainString();
+            case BOOLEAN -> one.flag() ? "TRUE" : "FALSE";
+            case ERROR -> one.error();
+        };
+        return new SheetFillReferenceView(read.sheetKey(), cell, read.ordinal(), one.state().name(),
+                REFERENCE_WORDS.get(one.state()), one.kind() == null ? null : one.kind().name(), value,
+                mayKnow ? one.sourceStatus() : null, mayKnow ? one.sourcePeriod() : null,
+                mayKnow ? one.sourceCount() : null, one.readAt(), mayKnow ? one.sourceFillObject() : null,
+                mayKnow ? one.sourceFillId() : null, changed);
+    }
+
+    /** Whether two reads of a reference say the same: the state, the fill-in, its status and the value. */
+    private static boolean sameAnswer(FillReadStore.Kept kept, FillReadStore.Kept fresh) {
+        if (fresh == null) {
+            return false;
+        }
+        boolean sameNumber = kept.number() == null ? fresh.number() == null
+                : fresh.number() != null && kept.number().compareTo(fresh.number()) == 0;
+        return kept.state() == fresh.state() && java.util.Objects.equals(kept.sourceFillId(), fresh.sourceFillId())
+                && java.util.Objects.equals(kept.sourceStatus(), fresh.sourceStatus()) && sameNumber
+                && java.util.Objects.equals(kept.text(), fresh.text())
+                && java.util.Objects.equals(kept.flag(), fresh.flag())
+                && java.util.Objects.equals(kept.error(), fresh.error())
+                && java.util.Objects.equals(kept.sourceCount(), fresh.sourceCount());
+    }
+
+    /**
+     * Reads the cells of other templates again and keeps what was read (X1, ADR-0322): the filler's own act, for a
+     * fill-in that can still change. It changes no cell and no version of the fill-in; the label values are made again
+     * from the new kept values. Nothing a person may not read is kept.
+     *
+     * @throws ApiException {@code NOT_FOUND}, {@code FORBIDDEN} (not the person who fills it, or it was sent), and
+     *         {@code CONFLICT} (the sheet was retired, or the fill-in is archived)
+     */
+    SheetFillReferencesView refresh(String fillObject, UUID fillId) {
+        FillOwners.Caller caller = owners.caller(fillObject);
+        Optional<FillOwners.Reach> reach = owners.reachIfReadable(fillObject, fillId);
+        if (reach.isEmpty()) {
+            throw ApiException.notFound(NO_FILL);
+        }
+        store.lock(fillObject, fillId);
+        SheetFillStore.Row current = store.find(fillObject, fillId).orElseThrow(() -> ApiException.notFound(NO_FILL));
+        FillStatus status = FillStatus.valueOf(current.status());
+        if (current.archived()) {
+            changes.refused("refresh", "archived");
+            throw new ApiException(ErrorCode.CONFLICT, "This fill-in is archived, so it can no longer be changed.");
+        }
+        if (!status.fillerMayChange()) {
+            changes.refused("refresh", "sent");
+            throw new ApiException(ErrorCode.FORBIDDEN, "The values read from other templates are fixed once a "
+                    + "fill-in is sent.");
+        }
+        if (!reach.get().canChange() || !reach.get().userId().equals(current.createdBy())) {
+            changes.refused("refresh", "not_the_filler");
+            throw new ApiException(ErrorCode.FORBIDDEN, "Only the person who started a fill-in can refresh it.");
+        }
+        SheetVersionStore.WithGrid pinned = versions.findGrid(current.ownerObject(), current.ownerId(),
+                current.versionNo()).orElseThrow(() -> ApiException.notFound(NO_FILL));
+        if (retired(pinned)) {
+            changes.refused("refresh", "retired");
+            throw new ApiException(ErrorCode.CONFLICT, "The sheet this fill-in was made for is retired, so the "
+                    + "fill-in can no longer be changed.");
+        }
+        FillStructures structure = FillStructures.of(json.readTree(pinned.grid()));
+        int count = reads.keep(fillObject, fillId, current, structure, caller.userId());
+        if (count > 0) {
+            FillCells cells = validator.read(store.findCells(fillObject, fillId).orElseThrow().cells());
+            labelValues.keep(fillObject, fillId, current, structure, cells, caller.userId(), "refresh");
+            changes.refreshed(caller.userId(), fillObject, fillId, count);
+        }
+        return references(fillObject, fillId);
     }
 
     private Loaded load(String fillObject, UUID fillId) {
@@ -204,7 +332,7 @@ class SheetFills {
             throw ApiException.notFound(NO_FILL);
         }
         String cells = row.archived() ? archive.read(row) : found.cells();
-        return calculations.view(structures, validator.read(cells), key);
+        return calculations.view(fillObject, fillId, structures, validator.read(cells), key);
     }
 
     /**
@@ -312,11 +440,14 @@ class SheetFills {
             }
             throw new ApiException(ErrorCode.CONCURRENT_MODIFICATION);
         }
-        if (FillValues.hasLabels(structure)) {
-            // In the transaction of the save: the copy a report reads is never ahead of or behind the cells (ADR-0193).
-            // Every label is copied in one replacement, so the copy is never a mixture of two saves.
-            keepValues(fillObject, fillId, current, structure, checked.cells(), actor);
+        if (!correction && !review) {
+            // The cells of other templates this fill-in reads are read now, by the person who fills it, and kept with
+            // where they came from (X1, ADR-0322); the label values below are made from them.
+            reads.keep(fillObject, fillId, saved, structure, actor);
         }
+        // In the transaction of the save: the copy a report reads is never ahead of or behind the cells (ADR-0193).
+        // Every label is copied in one replacement, so the copy is never a mixture of two saves.
+        labelValues.keep(fillObject, fillId, current, structure, checked.cells(), actor, "save");
         if (review) {
             changes.reviewEdited(actor, fillObject, fillId, saved.version(), checked);
         } else if (correction) {
@@ -365,25 +496,6 @@ class SheetFills {
     }
 
     // ---- helpers ----
-
-    /**
-     * Replaces the copy of the label values of a fill-in (L1, ADR-0306): the sheets are calculated together, once, and
-     * each value is kept with the fill-in's dimension and period. More values than the bound allows refuses the whole
-     * save, so the copy is never a part of a fill-in.
-     */
-    private void keepValues(String fillObject, UUID fillId, SheetFillStore.Row current, FillStructures structures,
-            FillCells cells, UUID actor) {
-        FillContext context = store.contextOf(fillObject, fillId);
-        List<FillValues.Value> values = FillValues.of(structures, cells, calculations.calculate(structures, cells),
-                context);
-        if (values.size() > labels.maxValuesPerFill()) {
-            changes.refused("save", "too_many_values");
-            throw ApiException.validation("cells", "This fill-in holds more labelled values than the allowed "
-                    + labels.maxValuesPerFill() + ".");
-        }
-        valueStore.replace(fillObject, fillId, current.ownerObject(), current.ownerId(), current.versionNo(), values,
-                context, actor);
-    }
 
     private static boolean retired(SheetVersionStore.WithGrid pinned) {
         return "RETIRED".equals(pinned.row().status());

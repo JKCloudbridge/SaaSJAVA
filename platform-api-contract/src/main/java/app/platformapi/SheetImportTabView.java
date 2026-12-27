@@ -19,11 +19,13 @@ import java.util.List;
  * @param embeddedFilePlaces the cells where an embedded file stood that did not become an attachment cell, at most a
  *         hundred
  * @param unplacedBoxPlaces the cells where a check box stood that could not be made part of a cell, at most a hundred
+ * @param chartsLeftOut the charts of this worksheet that were not brought in (SE-5); a count, never a name or a text
  */
 public record SheetImportTabView(@NotNull String key, String title, @NotNull Integer worksheet,
         @NotNull Integer dimension, @NotNull Integer columns, @NotNull Integer rows, @NotNull Integer mergedAreas,
         @NotNull Boolean firstRowLabels, @NotNull Boolean firstRowIsTitle,
-        @NotNull List<SheetImportPlaceView> embeddedFilePlaces, @NotNull List<SheetImportPlaceView> unplacedBoxPlaces) {
+        @NotNull List<SheetImportPlaceView> embeddedFilePlaces, @NotNull List<SheetImportPlaceView> unplacedBoxPlaces,
+        @NotNull Integer chartsLeftOut) {
 
     /** Copies the lists, so that they cannot be changed from outside. */
     public SheetImportTabView {

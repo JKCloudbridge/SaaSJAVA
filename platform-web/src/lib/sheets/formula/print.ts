@@ -34,6 +34,11 @@ export function print(node: Node): string {
 /** One reference token in its one form. */
 export function token(ref: Ref): string {
   let out = `@{${ref.column}`;
+  if (ref.owner !== undefined) {
+    out += `,${ref.row ?? ""},${ref.absoluteColumn ? "c" : ""}${ref.absoluteRow ? "r" : ""},${ref.sheet ?? ""},${ref.owner}`;
+    if (ref.options !== undefined && ref.options !== "") out += `,${ref.options}`;
+    return `${out}}`;
+  }
   if (ref.growing) {
     out += ",*";
     if (ref.sheet !== undefined) out += `,,${ref.sheet}`;

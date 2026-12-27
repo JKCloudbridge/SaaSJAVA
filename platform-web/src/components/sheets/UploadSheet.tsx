@@ -5,6 +5,7 @@ import { Modal } from "@/components/ui/Modal";
 import { importSpreadsheet, type ImportReport, type SheetOwner, type VersionSummary } from "@/lib/sheets/api";
 import {
   changedOnTheWay,
+  chartLines,
   embeddedGroups,
   hasWorksheetChoice,
   kindOfFile,
@@ -335,6 +336,11 @@ export function UploadSheet({
                     <ul>
                       {leftOut(report).map((note) => (
                         <li key={note.code}>{note.words}</li>
+                      ))}
+                      {chartLines(report).map((line) => (
+                        <li key={line} data-testid="upload-chart-line">
+                          {line}
+                        </li>
                       ))}
                     </ul>
                   </div>

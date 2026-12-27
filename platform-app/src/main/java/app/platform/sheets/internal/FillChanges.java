@@ -49,6 +49,16 @@ class FillChanges {
     }
 
     /**
+     * The filler read the cells of other templates again (X1, ADR-0322). Only the number of references says that it
+     * happened; no value, number or name of a template is ever written down.
+     */
+    void refreshed(UUID actor, String object, UUID fill, int references) {
+        audit.record(base("sheets.fill.references_read", actor, object, fill).with("references",
+                Integer.toString(references)));
+        meters.counter("platform.sheets.fills", "operation", "refresh", "result", "ok").increment();
+    }
+
+    /**
      * A person who may correct a fill-in that was sent changed its cells (decision 11 of the business analysis: no
      * tracking of the change beyond the normal audit record). The size, the counts and the hash say that it changed and
      * how much; the cells are never written down.

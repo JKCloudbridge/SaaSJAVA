@@ -56,13 +56,29 @@ public sealed interface Node {
      * @param sheet the permanent key of the other sheet (tab) of the same template this reference reads, or null for
      *        the formula's own sheet (SH7, ADR-0264); a reference to another sheet always names its row, or is the
      *        whole body of a column
+     * @param owner the permanent identifier of the owner of another sheet (a template, to the cluster that gives it
+     *        a meaning), or null for a reference inside the template (X1, ADR-0322); such a reference names one cell of
+     *        a sheet and nothing else
+     * @param options the choices that decide which fill-in of that owner is read, in their one canonical spelling
+     *        (see {@link ExternalOptions}), or null for none; only with an owner
      */
-    record Ref(String column, String row, boolean absoluteColumn, boolean absoluteRow, boolean growing, String sheet)
-            implements Node {
+    record Ref(String column, String row, boolean absoluteColumn, boolean absoluteRow, boolean growing, String sheet,
+            String owner, String options) implements Node {
 
         /** A reference to a cell, or a column, of the formula's own sheet. */
         public Ref(String column, String row, boolean absoluteColumn, boolean absoluteRow, boolean growing) {
-            this(column, row, absoluteColumn, absoluteRow, growing, null);
+            this(column, row, absoluteColumn, absoluteRow, growing, null, null, null);
+        }
+
+        /** A reference to a cell, or a column, of the formula's own sheet or another sheet of the template. */
+        public Ref(String column, String row, boolean absoluteColumn, boolean absoluteRow, boolean growing,
+                String sheet) {
+            this(column, row, absoluteColumn, absoluteRow, growing, sheet, null, null);
+        }
+
+        /** Whether this reads a cell of another owner's sheet (X1): a value that is kept with the fill-in. */
+        public boolean external() {
+            return owner != null;
         }
 
         @Override

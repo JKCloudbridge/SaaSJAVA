@@ -839,7 +839,7 @@ Name the object in `sheetOwners` in the `solution.yml` of the solution that brin
 
 ### 27.5 Settings
 
-`platform.sheets.limits.max-bytes` (1,000,000), `max-rows` (500), `max-columns` (100), `max-header-rows` (10), `max-cell-chars` (1,000), `max-label-chars` (200), `max-picklist-values` (100), `max-merges` (2,000), `max-depth` (12), `max-versions-per-owner` (1,000); `platform.sheets.small-body-bytes` (4,096); the upload of a spreadsheet file (UI3B): `platform.sheets.imports.max-file-bytes` (5,000,000), `max-part-bytes` (20,000,000), `max-inflated-bytes` (100,000,000), `max-entries` (100), `max-cells` (200,000), `max-concurrent` (4). The database refuses a grid above 5,000,000 bytes whatever `max-bytes` says. The proxy in front of the application should set a request size limit too (the application bounds a body with no announced length, the proxy bounds the connection); for the upload path it must allow at least `max-file-bytes`.
+`platform.sheets.limits.max-bytes` (1,000,000), `max-rows` (500), `max-columns` (100), `max-header-rows` (10), `max-cell-chars` (1,000), `max-label-chars` (200), `max-picklist-values` (100), `max-merges` (2,000), `max-depth` (12), `max-versions-per-owner` (1,000); `platform.sheets.small-body-bytes` (4,096); the upload of a spreadsheet file (UI3B): `platform.sheets.imports.max-file-bytes` (5,000,000), `max-part-bytes` (20,000,000), `max-inflated-bytes` (100,000,000), `max-entries` (100, the parts the reader opens), `max-skipped-entries` (2,000, the parts it never opens: charts, chart styles, pictures, printer settings; range 100 to 20,000; SE-5), `max-cells` (200,000), `max-concurrent` (4). The database refuses a grid above 5,000,000 bytes whatever `max-bytes` says. The proxy in front of the application should set a request size limit too (the application bounds a body with no announced length, the proxy bounds the connection); for the upload path it must allow at least `max-file-bytes`.
 
 ## 28. A step that is skipped when nobody can decide it, and what a business module can do with an approval (Functional track FA4A)
 
@@ -1656,3 +1656,26 @@ A dashboard is a grid of tiles on one page: saved reports and short texts. It ho
 **When a report is removed.** The tile stays on the dashboard. People who can change the dashboard see "This report is not available. It was removed, or you cannot open it." in its place and can take it out; everyone else sees no tile. Saving the dashboard keeps such a tile, so nobody loses a place by not being able to read it.
 
 **Making a copy.** *Make a copy* makes a personal dashboard of what you can see, named "… copy".
+
+## 61. A formula that reads a cell of another template (X1)
+
+For the author of a template. In a cell, type a formula the way a spreadsheet program writes a cell of another workbook:
+`=[CP/QA/3]Costs!B5`, the number of the other template in square brackets, the name of its tab, an exclamation mark and the
+cell. A tab name with a space is quoted: `='[CP/QA/3]Cost sheet'!B5`. A cell that carries a label can be written by its name:
+`=[CP/QA/3]copq_pct`. A template has a number only after its first approval, and only a template with a Revision in use can be
+read.
+
+**Which fill-in is read.** The platform chooses it: the same plant, and the same month for two monthly templates, the same year
+for two yearly ones, the year that holds the month when a monthly template reads a yearly one. When a yearly template reads a
+monthly one you choose inside the brackets: `|column` (the month this cell stands in, when its row or column is a row of months),
+`|month=4` (the fourth month of the year) or `|year` (the total of the year, by the way of totalling of the label on that cell).
+`|approved` reads approved fill-ins only; otherwise the latest saved one is read and its status is shown.
+
+**When it is read.** When the person who fills the fill-in saves it, when they send it, and when they press Refresh. Opening a
+fill-in changes nothing. From the moment it is sent the values are frozen. If the other template has moved on, the fill-in says so
+and the filler decides when to read again.
+
+**What a person sees.** A value they may not read, a fill-in that does not exist yet and a plant with none give the same
+sentence and `#N/A` in the cell (never zero; `IFERROR(reference, 0)` is how you choose a zero). A cell that was taken out of the
+other template shows `#REF!`. Publishing a Revision that takes out a cell other templates read says how many templates read it; it
+does not stop the publish. Two templates can never read each other, directly or through others.

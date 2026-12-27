@@ -47,11 +47,16 @@ class DefaultFillLifecycle implements FillLifecycle {
     private final FillChanges changes;
     private final RecordFileDirectory directory;
     private final FillCalculations calculations;
+    private final FillReads reads;
+    private final FillLabelValues labelValues;
     private final JsonMapper json = JsonMapper.builder().build();
 
     DefaultFillLifecycle(SheetFillStore store, SheetVersionStore versions, FillValidator validator,
-            FillChanges changes, RecordFileDirectory directory, FillCalculations calculations) {
+            FillChanges changes, RecordFileDirectory directory, FillCalculations calculations,
+            FillReads reads, FillLabelValues labelValues) {
         this.calculations = calculations;
+        this.reads = reads;
+        this.labelValues = labelValues;
         this.store = store;
         this.versions = versions;
         this.validator = validator;
@@ -120,6 +125,11 @@ class DefaultFillLifecycle implements FillLifecycle {
         String lost = requiredFileGone(structure, doc, fillId);
         if (lost != null) {
             throw refused("submit", Reason.INCOMPLETE, lost);
+        }
+        if (actor != null && reads.keep(fillObject, fillId, row, structure, actor) > 0) {
+            // What is sent is what was just read from the other templates (X1, ADR-0322): the copy a report reads is
+            // made again from it, before the values are frozen by the move to SUBMITTED.
+            labelValues.keep(fillObject, fillId, row, structure, doc, actor, "submit");
         }
         store.submit(fillObject, fillId, requestId, actor).orElseThrow(() -> refused("submit", Reason.NOT_FILLABLE));
         changes.submitted(actor, fillObject, fillId, row.versionNo(), requestId, row.rowCount());
@@ -281,7 +291,7 @@ class DefaultFillLifecycle implements FillLifecycle {
         if (marked == null) {
             return Score.notMarked();
         }
-        Map<String, SheetCalculator.Outcome> answers = calculations.calculate(structures,
+        Map<String, SheetCalculator.Outcome> answers = calculations.calculate(fillObject, fillId, structures,
                 validator.read(found.get().cells()));
         return ScoreReading.of(marked, answers == null ? null : answers.get(marked.sheetKey()));
     }
@@ -306,7 +316,8 @@ class DefaultFillLifecycle implements FillLifecycle {
             return Score.notMarked();
         }
         FillCells cells = validator.read(found.cells());
-        List<FillValues.Value> values = FillValues.of(structures, cells, calculations.calculate(structures, cells),
+        List<FillValues.Value> values = FillValues.of(structures, cells,
+                calculations.calculate(found.object(), found.row().fillId(), structures, cells),
                 store.contextOf(found.object(), found.row().fillId()));
         FillValues.Value value = values.stream().filter(one -> labelId.equals(one.labelId())
                 && one.part() == FillValues.Part.VALUE).findFirst().orElse(null);

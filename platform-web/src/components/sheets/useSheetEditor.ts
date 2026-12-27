@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useMemo, useReducer, useRef } from "react";
 import { sameDocument } from "@/lib/sheets/adapter";
+import { awaitsExternals, prefetchExternals } from "@/lib/sheets/formula/externals";
+import { useExternalLookup } from "./ExternalLookup";
 import {
   answerSet,
   type AnswerSet,
@@ -200,6 +202,8 @@ export interface SheetEditor {
   columnFormulaText(columnId: string): string;
   /** The reason, in the server's words, that a formula typed at a row would be refused, or null when it passes the gate. */
   checkFormula(rowId: string, text: string): string | null;
+  /** Asks the server about the other templates a typed formula names, so that Enter can write them by identifiers (X1). */
+  prefetchFormula(text: string): void;
   /** Whether the cell is the one the template marks as its score (MC2B). */
   isScore(rowId: string, columnId: string): boolean;
   /** Whether the cell may be marked as the score: it holds a formula in the new format. */
@@ -279,6 +283,9 @@ export type SheetGridEditor = {
  * (FA3, ADR-0172 section 4, ADR-0186). Every edit is one of the pure operations of `lib/sheets/gridModel`; this hook
  * only keeps their results. It decides no rule and no permission.
  */
+/** What the bar says while the server is asked about another template a formula names. */
+const LOOKING_UP = "Looking up the other template. Press Enter again in a moment.";
+
 export function useSheetEditor(initial: GridDoc, limits: SheetLimits): SheetEditor {
   const [state, dispatch] = useReducer(reduce, initial, (doc): State => ({
     history: hist.start(doc),
@@ -287,6 +294,16 @@ export function useSheetEditor(initial: GridDoc, limits: SheetLimits): SheetEdit
     message: null,
   }));
   const doc = state.history.present;
+  const lookup = useExternalLookup();
+  const [, askedAgain] = useReducer((n: number) => n + 1, 0);
+  /** Starts asking about the templates a typed formula names; the answer arrives later and draws the bar again. */
+  const prefetchFormula = useCallback(
+    (text: string) => {
+      if (lookup === null || !awaitsExternals(text)) return;
+      void prefetchExternals(text, lookup).then(askedAgain, askedAgain);
+    },
+    [lookup],
+  );
   const rows = useMemo(() => displayRows(doc), [doc]);
   // The selection stays inside the grid when rows or columns were removed.
   const selection = useMemo<Selection>(() => {
@@ -379,6 +396,10 @@ export function useSheetEditor(initial: GridDoc, limits: SheetLimits): SheetEdit
     undo: () => dispatch({ type: "undo" }),
     redo: () => dispatch({ type: "redo" }),
     setText: (rowId, columnId, text) => {
+      if (text.startsWith("=") && awaitsExternals(text)) {
+        prefetchFormula(text);
+        return LOOKING_UP;
+      }
       const op = (d: GridDoc): OpResult => {
         if (text.length > 1 && text.startsWith("=")) {
           return setCellFormula(d, rowId, columnId, text, spec);
@@ -394,9 +415,11 @@ export function useSheetEditor(initial: GridDoc, limits: SheetLimits): SheetEdit
     canWriteFormulas: spec !== null,
     formulaText: (rowId, columnId) => barText(doc, rowId, columnId),
     columnFormulaText: (columnId) => columnBarText(doc, columnId),
+    prefetchFormula,
     checkFormula: (rowId, text) => {
       if (!(text.length > 1 && text.startsWith("="))) return null;
       if (spec === null) return "Formulas are not available here.";
+      if (awaitsExternals(text) && lookup !== null) return LOOKING_UP;
       const layout = layoutOf(doc, 1);
       const position = layout.rowIds.indexOf(rowId) + 1;
       if (position === 0) return "A formula belongs to a row of the sheet, not to a row the filler adds.";

@@ -145,6 +145,21 @@ export function unplacedBoxes(report: ImportReport): ImportPlace[] {
   return report.unplacedBoxPlaces ?? [];
 }
 
+/**
+ * Where the charts that were not brought in stood (SE-5): one line for each tab that held some, by its position among
+ * the tabs and never by its name ("3 charts on tab 2 were not imported."). Only for a template of several tabs; with
+ * one the note of the whole file says it. An older server does not send the count.
+ */
+export function chartLines(report: ImportReport): string[] {
+  if (!severalTabs(report)) {
+    return [];
+  }
+  return (report.tabs ?? []).flatMap((tab, index) => {
+    const charts = tab.chartsLeftOut ?? 0;
+    return charts > 0 ? [`${count(charts, "chart", "charts")} on tab ${index + 1} ${charts === 1 ? "was" : "were"} not imported.`] : [];
+  });
+}
+
 export function leftOut(report: ImportReport): ImportNote[] {
   return report.notes.filter((note) => note.leftOut);
 }

@@ -91,6 +91,7 @@ final class ExtrasReader {
         String drawing = target(rels, found.drawingRid, "drawing");
         if (drawing != null && parts.part(drawing) != null) {
             drawing(parts, drawing, sheet);
+            sheet.chartsLeftOut = charts(parts, drawing);
         }
         Map<Long, Caption> captions = new HashMap<>();
         List<Vml> vml = new ArrayList<>();
@@ -316,6 +317,24 @@ final class ExtrasReader {
     }
 
     // ---- the drawing layer: counted, never read for its text ----
+
+    /**
+     * The charts a drawing points at (SE-5): the relationships of the drawing that are of the kind chart, inside the
+     * archive, and name a chart part the archive holds, each part once. A relationship to a part that is not there is
+     * not a chart that was left out. The chart parts themselves are never opened.
+     */
+    private static int charts(XlsxArchive.Parts parts, String drawing) {
+        int slash = drawing.lastIndexOf('/') + 1;
+        String base = drawing.substring(0, slash);
+        Map<String, Relation> rels = relations(parts.part(base + "_rels/" + drawing.substring(slash) + ".rels"), base);
+        Set<String> targets = new HashSet<>();
+        for (Relation relation : rels.values()) {
+            if (!relation.external() && "chart".equals(relation.kind()) && parts.hasChart(relation.target())) {
+                targets.add(relation.target());
+            }
+        }
+        return targets.size();
+    }
 
     private static void drawing(XlsxArchive.Parts parts, String part, RawSheet sheet) {
         XMLStreamReader r = Xml.reader(parts.part(part));

@@ -204,8 +204,11 @@ public final class FormulaParser {
     /** The inside of a reference token: COL, COL,ROW, COL,ROW,cr, COL,,c or COL,*. */
     static Ref reference(String inside) {
         String[] parts = inside.split(",", -1);
-        if (parts.length > 4 || !identifier(parts[0])) {
+        if (parts.length > 6 || !identifier(parts[0])) {
             throw new FormulaRefused("bad_reference_token");
+        }
+        if (parts.length > 4) {
+            return external(parts);
         }
         String column = parts[0];
         String row = parts.length > 1 ? parts[1] : "";
@@ -238,6 +241,31 @@ public final class FormulaParser {
             throw new FormulaRefused("bad_reference_token");
         }
         return new Ref(column, row.isEmpty() ? null : row, absoluteColumn, absoluteRow, false, sheet);
+    }
+
+    /**
+     * A reference to one cell of a sheet of another owner (X1, ADR-0322): {@code COL,ROW,flags,SHEET,OWNER} with the
+     * choices as a sixth part when there are any. It names exactly one cell: the row, the sheet and the owner are
+     * required, the whole body of a column is not allowed, and the choices must be the canonical spelling.
+     */
+    private static Ref external(String[] parts) {
+        String row = parts[1];
+        String flags = parts[2];
+        if (row.isEmpty() || row.equals("*") || !identifier(row) || !sheetKey(parts[3])
+                || !ExternalOptions.ownerShape(parts[4])
+                || !(flags.isEmpty() || flags.equals("c") || flags.equals("r") || flags.equals("cr"))) {
+            throw new FormulaRefused("bad_reference_token");
+        }
+        String options = parts.length == 6 ? parts[5] : "";
+        if (parts.length == 6 && options.isEmpty()) {
+            throw new FormulaRefused("bad_reference_token");
+        }
+        ExternalOptions parsed = ExternalOptions.parse(options);
+        if (!parsed.spelling().equals(options)) {
+            throw new FormulaRefused("reference_option");
+        }
+        return new Ref(parts[0], row, flags.contains("c"), flags.contains("r"), false, parts[3], parts[4],
+                options.isEmpty() ? null : options);
     }
 
     /** The shape of the permanent key of a sheet: lower case letters and digits, hyphen and underscore, 1 to 40. */
@@ -388,6 +416,9 @@ public final class FormulaParser {
             }
             at++;
             Ref to = second.ref();
+            if (first.external() || to.external()) {
+                throw new FormulaRefused("external_range");
+            }
             if ((first.growing() || to.growing()) && !first.column().equals(to.column())
                     || !java.util.Objects.equals(first.sheet(), to.sheet())) {
                 throw new FormulaRefused("bad_range");

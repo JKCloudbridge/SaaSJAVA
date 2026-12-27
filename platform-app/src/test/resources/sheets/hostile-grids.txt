@@ -245,6 +245,14 @@ formula_growing_not_allowed	merge	{"cells":{"r1:c2":{"formula":"SUM(@{c2,*})"}}}
 formula_circular	merge	{"cells":{"r1:c2":{"formula":"@{c2}"}}}	a cell that is its own input
 formula_unknown_sheet	merge	{"cells":{"r1:c2":{"formula":"@{c1,r1,,gone}"}}}	a reference to a sheet the template does not have
 formula_bad_reference_token	merge	{"cells":{"r1:c2":{"formula":"@{c1,,,main}"}}}	a reference to another sheet that names no row
+@@ ---- a cell of another template (X1, ADR-0322) ----
+formula_external_range	merge	{"cells":{"r1:c2":{"formula":"@{c1,r1,,main,00000000-0000-4000-8000-000000000001}:@{c1,r1,,main,00000000-0000-4000-8000-000000000001}"}}}	a range across templates
+formula_external_range	merge	{"cells":{"r1:c2":{"formula":"@{c1,r1,,main,00000000-0000-4000-8000-000000000001}:@{c1,r1}"}}}	a range with one end in another template
+formula_reference_option	merge	{"cells":{"r1:c2":{"formula":"@{c1,r1,,main,00000000-0000-4000-8000-000000000001,x}"}}}	a choice that does not exist
+formula_reference_option	merge	{"cells":{"r1:c2":{"formula":"@{c1,r1,,main,00000000-0000-4000-8000-000000000001,ca}"}}}	the choices in the wrong order
+formula_reference_option	merge	{"cells":{"r1:c2":{"formula":"@{c1,r1,,main,00000000-0000-4000-8000-000000000001,m13}"}}}	a month that is not one
+formula_bad_reference_token	merge	{"cells":{"r1:c2":{"formula":"@{c1,*,,main,00000000-0000-4000-8000-000000000001}"}}}	the whole body of a column of another template
+formula_bad_reference_token	merge	{"cells":{"r1:c2":{"formula":"@{c1,r1,,main,not-an-owner}"}}}	an owner that is not an identifier
 formula_not_a_fixed_cell	merge	{"cells":{"r1:c2":{"formula":"1","value":"x"}}}	a formula on a cell that also holds a text
 formula_not_a_fixed_cell	merge	{"cells":{"r1:c2":{"formula":"1","kind":"input"}}}	a formula on a cell that says it is an input cell
 formula_column_not_allowed	merge	{"columns":[{"id":"c1","label":"Item","type":"text"},{"id":"c2","label":"Amount","type":"number","formula":"1"}]}	a calculated column in a sheet that names its rows

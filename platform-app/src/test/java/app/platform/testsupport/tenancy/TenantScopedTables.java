@@ -1101,6 +1101,53 @@ public final class TenantScopedTables {
                         ActorId.SYSTEM.value());
             });
 
+    /**
+     * What a fill-in kept from a cell of another template (X1, ADR-0322). The guard lets a row in only while its
+     * fill-in
+     * is a draft and only when the transaction setting is on, so each probe row makes a sheet and a fill-in of its own
+     * and raises the setting in the same transaction.
+     */
+    public static final TenantScopedTable SHEET_FILL_READ = new TenantScopedTable("sheet_fill_read",
+            (connection, tenant) -> {
+                UUID owner = UUID.randomUUID();
+                UUID fill = UUID.randomUUID();
+                TenantFixtures.update(connection,
+                        "insert into sheet_version (tenant_id, owner_object, owner_id, version_no, dimension, "
+                                + "rows_mode, grid, grid_hash, grid_bytes, created_by, updated_by) values (?, "
+                                + "'Probe', ?, 1, 2, 'FIXED', cast('{\"formatVersion\":2}' as jsonb), ?, 2, ?, ?)",
+                        tenant, owner, new byte[32], ActorId.SYSTEM.value(), ActorId.SYSTEM.value());
+                for (String status : List.of("IN_REVIEW", "APPROVED", "ACTIVE")) {
+                    TenantFixtures.update(connection, "update sheet_version set status = '" + status
+                            + "', version = version + 1 where owner_id = ?", owner);
+                }
+                TenantFixtures.update(connection,
+                        "insert into sheet_fill (tenant_id, fill_object, fill_id, owner_object, owner_id, version_no, "
+                                + "cells, cells_hash, cells_bytes, created_by, updated_by) values (?, 'ProbeFill', "
+                                + "?, 'Probe', ?, 1, cast('{\"formatVersion\":3,\"sheets\":[]}' as jsonb), ?, 28, "
+                                + "?, ?)",
+                        tenant, fill, owner, new byte[32], ActorId.SYSTEM.value(), ActorId.SYSTEM.value());
+                TenantFixtures.update(connection,
+                        "with allowed as (select set_config('platform.fill_reads', 'on', true)) "
+                                + "insert into sheet_fill_read (tenant_id, fill_object, fill_id, sheet_key, node, "
+                                + "ordinal, source_owner_id, state, read_by, created_by, updated_by) select ?, "
+                                + "'ProbeFill', ?, 'main', 'c:r1:c1', 0, ?, 'EMPTY', ?, ?, ? from allowed",
+                        tenant, fill, UUID.randomUUID(), ActorId.SYSTEM.value(), ActorId.SYSTEM.value(),
+                        ActorId.SYSTEM.value());
+            });
+
+    /**
+     * The cells of other templates that a Revision in use reads (X1, ADR-0322). The guard lets a row in only when the
+     * transaction setting is on, which the probe raises in the same statement.
+     */
+    public static final TenantScopedTable INSPECTION_TEMPLATE_READ = new TenantScopedTable(
+            "inspection_template_read",
+            (connection, tenant) -> TenantFixtures.update(connection,
+                    "with allowed as (select set_config('platform.template_read_write', 'on', true)) "
+                            + "insert into inspection_template_read (tenant_id, reader_id, reader_version_no, "
+                            + "source_id, sheet_key, row_id, column_id, created_by, updated_by) select ?, ?, 1, ?, "
+                            + "'main', 'r1', 'c1', ?, ? from allowed",
+                    tenant, UUID.randomUUID(), UUID.randomUUID(), ActorId.SYSTEM.value(), ActorId.SYSTEM.value()));
+
     /** The reportable values of a fill-in (FF2). Each probe row is a value of a fill-in of its own. */
     public static final TenantScopedTable SHEET_FILL_VALUE = new TenantScopedTable("sheet_fill_value",
             (connection, tenant) -> TenantFixtures.update(connection,
@@ -1274,7 +1321,7 @@ public final class TenantScopedTables {
             INTEGRATION_INBOUND_SEEN, SECRET_ENTRY, SECRET_VERSION, SECRET_USAGE, IDEMPOTENCY_RECORD,
             OAUTH_CLIENT, OAUTH_CLIENT_SECRET, OAUTH_CLIENT_REDIRECT, OAUTH_CONSENT,
             SHEET_VERSION, SHEET_VERSION_TAB, SHEET_FILL,
-            SHEET_FILL_VALUE,
+            SHEET_FILL_VALUE, SHEET_FILL_READ, INSPECTION_TEMPLATE_READ,
             INSPECTION_PUBLICATION, INSPECTION_CHANGE_REQUEST, INSPECTION_CHANGE_COMMENT,
             INSPECTION_AUDIENCE_SUGGESTION, INSPECTION_TEMPLATE_OPTION, INSPECTION_TEMPLATE_CONTEXT,
             INSPECTION_LABEL_DETAIL, INSPECTION_ACTION_PLAN_RULE, INSPECTION_REPORT_DEFINITION,

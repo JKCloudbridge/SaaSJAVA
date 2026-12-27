@@ -85,6 +85,8 @@ class SheetHostileCorpusTest {
             "formula_too_deep", "formula_growing_not_allowed", "formula_circular", "formula_not_a_fixed_cell",
             "formula_column_not_allowed", "formula_too_long", "formula_too_complex", "formula_too_many_formulas",
             "formula_chain_too_deep", "formula_unknown_sheet",
+            // A cell of another template (X1, ADR-0322):
+            "formula_external_range", "formula_reference_option",
             // Labels (L1, ADR-0306):
             "too_many_labels", "too_many_label_sets", "too_many_set_members", "duplicate_label_id",
             "duplicate_label_name", "duplicate_label_set_id", "duplicate_label_set_name", "label_display_blank",

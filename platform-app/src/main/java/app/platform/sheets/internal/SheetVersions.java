@@ -2,6 +2,7 @@ package app.platform.sheets.internal;
 
 import app.platform.sharedkernel.approval.RecordLocks;
 import app.platform.sharedkernel.directory.ReferenceLabels;
+import app.platform.sharedkernel.solution.OtherSheetReads;
 import app.platform.sharedkernel.solution.SheetDraftRules;
 import app.platform.sheets.Revisions;
 import app.platform.sheets.SheetStatus;
@@ -71,12 +72,16 @@ class SheetVersions {
     private final List<ReferenceLabels> directories;
     private final ObjectProvider<SheetDraftRules> draftRules;
     private final FormulaProperties formulas;
+    private final ReferenceProperties references;
+    private final ObjectProvider<OtherSheetReads> otherReads;
     private final JsonMapper json = JsonMapper.builder().build();
 
     SheetVersions(SheetOwners owners, SheetVersionStore store, SheetGridValidator validator, SheetChanges changes,
             SheetProperties properties, ImportProperties importProperties, RecordLocks locks,
             List<ReferenceLabels> directories, ObjectProvider<SheetDraftRules> draftRules,
-            FormulaProperties formulas) {
+            FormulaProperties formulas, ReferenceProperties references, ObjectProvider<OtherSheetReads> otherReads) {
+        this.references = references;
+        this.otherReads = otherReads;
         this.draftRules = draftRules;
         this.formulas = formulas;
         this.owners = owners;
@@ -303,6 +308,11 @@ class SheetVersions {
             changes.refused("save", "continues");
             throw ApiException.validation("grid.labels", continuesWords);
         }
+        Map<String, List<String>> readProblems = referenceProblems(reach, checked.document());
+        if (!readProblems.isEmpty()) {
+            changes.refused("save", "reference");
+            throw ApiException.validation(readProblems);
+        }
         if (inReview && SheetGridWriter.hex(checked.hash()).equals(current.gridHash())
                 && version == current.version()) {
             // Nothing to correct: the same grid is not a correction, and counting it would be a lie (the database
@@ -341,6 +351,48 @@ class SheetVersions {
     }
 
     // ---- rules ----
+
+    /**
+     * The places and words of every reference to a cell of another template that is not right, empty when they all are
+     * (X1, ADR-0322): the bound first, then the module that knows the templates judges each one. A draft with no such
+     * reference costs nothing. The words are fixed and repeat nothing that was typed.
+     */
+    private Map<String, List<String>> referenceProblems(SheetOwners.Reach reach, SheetDocument document) {
+        Map<String, List<String>> problems = new LinkedHashMap<>();
+        if (!ExternalReads.any(document)) {
+            return problems;
+        }
+        List<ExternalReads.Read> reads = ExternalReads.of(document, formulas.limits());
+        if (reads.size() > references.maxPerTemplate()) {
+            problems.put("grid.sheets", List.of("A template may read at most " + references.maxPerTemplate()
+                    + " cells of other templates."));
+            return problems;
+        }
+        List<OtherSheetReads.Checked> asked = new ArrayList<>();
+        for (ExternalReads.Read read : reads) {
+            int sheet = 0;
+            for (int i = 0; i < document.sheets().size(); i++) {
+                if (document.sheets().get(i).key().equals(read.sheetKey())) {
+                    sheet = i;
+                }
+            }
+            String place = "grid.sheets[" + sheet + "]" + (read.node().startsWith("c:")
+                    ? ".cells." + read.node().substring(2) + ".formula" : ".columns." + read.node().substring(2)
+                            + ".formula");
+            asked.add(new OtherSheetReads.Checked(place, UUID.fromString(read.ref().owner()), read.ref().sheet(),
+                    read.ref().row(), read.ref().column(), read.options().spelling(), read.monthPosition() > 0));
+        }
+        OtherSheetReads seam = otherReads.orderedStream().filter(one -> one.servesOwner(reach.object())).findFirst()
+                .orElse(null);
+        if (seam == null) {
+            problems.put(asked.get(0).place(), List.of("A reference to another template cannot be checked here."));
+            return problems;
+        }
+        for (OtherSheetReads.Refusal refusal : seam.check(reach.object(), reach.id(), asked)) {
+            problems.computeIfAbsent(refusal.place(), place -> new ArrayList<>()).add(refusal.words());
+        }
+        return problems;
+    }
 
     /**
      * The words of the rule a saved document breaks about the shape of its tabs, or null (SH7, ADR-0264). The shape of

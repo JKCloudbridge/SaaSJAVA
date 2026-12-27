@@ -183,6 +183,71 @@ class FormulaCasesTest {
     }
 
     @Test
+    void everyCaseThatReadsAnotherTemplateGivesTheDocumentedValue() {
+        List<String> wrong = new ArrayList<>();
+        List<Line> lines = CaseFile.section("external");
+        for (Line line : lines) {
+            Node tree = FormulaParser.parse(line.fields().get(1), LIMITS);
+            FormulaEvaluator.Grid world = CaseFile.withKept(
+                    CaseFile.grid(CaseFile.cellsOf(line.fields().get(2)), List.of()),
+                    CaseFile.keptOf(line.fields().get(2)));
+            Object got = FormulaEvaluator.evaluate(tree, "r1", world, LIMITS);
+            if (!CaseFile.same(line.fields().get(3), got)) {
+                wrong.add("line " + line.number() + " " + line.name() + ": expected " + line.fields().get(3)
+                        + " got " + got);
+            }
+        }
+        assertThat(lines.size()).isGreaterThan(20);
+        assertThat(wrong).isEmpty();
+    }
+
+    @Test
+    void everyRefusedReferenceToAnotherTemplateIsRefusedWithItsReason() {
+        List<String> wrong = new ArrayList<>();
+        List<Line> lines = CaseFile.section("externalrefuse");
+        for (Line line : lines) {
+            try {
+                FormulaParser.parse(line.fields().get(1), LIMITS);
+                wrong.add("line " + line.number() + " " + line.name() + ": accepted");
+            } catch (FormulaRefused refused) {
+                if (!refused.reason().equals(line.fields().get(2))) {
+                    wrong.add("line " + line.number() + " " + line.name() + ": " + refused.reason() + " not "
+                            + line.fields().get(2));
+                }
+                assertThat(FormulaWords.known(refused.reason())).isTrue();
+                assertThat(refused.getMessage()).doesNotContain("00000000-0000");
+            }
+        }
+        assertThat(lines.size()).isGreaterThan(10);
+        assertThat(wrong).isEmpty();
+    }
+
+    @Test
+    void everyReferenceToAnotherTemplateHasItsOneCanonicalForm() {
+        List<Line> lines = CaseFile.section("externalcanonical");
+        assertThat(lines.size()).isGreaterThan(4);
+        for (Line line : lines) {
+            String canonical = FormulaPrinter.canonical(line.name(), LIMITS);
+            assertThat(canonical).as("line %s", line.number()).isEqualTo(line.fields().get(1));
+            assertThat(FormulaPrinter.canonical(canonical, LIMITS)).as("fixed point, line %s", line.number())
+                    .isEqualTo(canonical);
+        }
+    }
+
+    @Test
+    void theReferencesToAnotherTemplateAreListedInTheOrderTheyAreWritten() {
+        for (Line line : CaseFile.section("externallist")) {
+            List<String> listed = new ArrayList<>();
+            for (Node.Ref ref : ExternalRefs.ordered(FormulaParser.parse(line.name(), LIMITS))) {
+                listed.add(ref.column() + " " + ref.row() + " " + ref.sheet() + " "
+                        + (ref.options() == null ? "-" : ref.options()));
+            }
+            String wanted = line.fields().size() > 1 ? line.fields().get(1) : "";
+            assertThat(String.join("; ", listed)).as("line %s", line.number()).isEqualTo(wanted);
+        }
+    }
+
+    @Test
     void theFunctionTableIsTheOneTheCaseFileListsForTheBrowser() {
         List<String> table = new ArrayList<>();
         for (FormulaFunctions.Arity arity : FormulaFunctions.all()) {

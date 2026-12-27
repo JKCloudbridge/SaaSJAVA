@@ -79,6 +79,21 @@ public final class FormulaPrinter {
     /** One reference token in its one form. */
     public static void token(Ref ref, StringBuilder out) {
         out.append("@{").append(ref.column());
+        if (ref.external()) {
+            out.append(',').append(ref.row()).append(',');
+            if (ref.absoluteColumn()) {
+                out.append('c');
+            }
+            if (ref.absoluteRow()) {
+                out.append('r');
+            }
+            out.append(',').append(ref.sheet()).append(',').append(ref.owner());
+            if (ref.options() != null && !ref.options().isEmpty()) {
+                out.append(',').append(ref.options());
+            }
+            out.append('}');
+            return;
+        }
         if (ref.growing()) {
             out.append(",*");
             if (ref.sheet() != null) {

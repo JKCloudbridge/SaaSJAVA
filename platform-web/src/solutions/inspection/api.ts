@@ -4,6 +4,7 @@ import type { ApiFailure } from "@/lib/api/errors";
 import type { components } from "@/lib/api/generated/schema";
 import type { ListRequest } from "@/components/ui/lists/useListViews";
 import { call, type Outcome } from "@/lib/records/call";
+import type { ExternalTemplate } from "@/lib/sheets/formula/externals";
 import { scopeQuery } from "./scope";
 
 /**
@@ -112,6 +113,33 @@ export function getNumberingInfo(body: {
   return unwrap(call(() => api.POST("/api/v1/templates/numbering-info", { params: { query: scopeQuery() }, body })));
 }
 
+/**
+ * What an author needs to point at a cell of another template (X1, ADR-0322): asks the server about a number typed in
+ * square brackets. The answer is the template's tabs, rows and columns, or the server's own words when it cannot be read.
+ */
+export async function lookUpTemplate(number: string): Promise<ExternalTemplate | { refused: string }> {
+  const answer = await unwrap(
+    call(() => api.POST("/api/v1/templates/reference-layout", { params: { query: scopeQuery() }, body: { number } })),
+  );
+  if (!answer.ok) return { refused: answer.failure.message };
+  const layout = answer.data;
+  return {
+    owner: layout.template,
+    number: layout.number,
+    tabs: layout.tabs.map((tab) => ({
+      key: tab.key,
+      name: tab.title,
+      layout: {
+        columnIds: tab.columns.map((one) => one.id),
+        rowIds: tab.rows.map((one) => one.id),
+        growing: tab.growing,
+        bodyRows: 1,
+      },
+    })),
+    labels: layout.labels,
+  };
+}
+
 export function getAudienceOptions(): Promise<Outcome<AudienceOptions>> {
   return unwrap(call(() => api.GET("/api/v1/templates/audience-options", { params: { query: scopeQuery() } })));
 }
@@ -120,6 +148,15 @@ export function getAudienceOptions(): Promise<Outcome<AudienceOptions>> {
 export function getSuggestionOptions(id: string): Promise<Outcome<AudienceOptions>> {
   return unwrap(
     call(() => api.GET("/api/v1/templates/{templateId}/suggestion-options", { params: { path: { templateId: id }, query: scopeQuery() } })),
+  );
+}
+
+/** What publishing would take away from other templates that read this one (X1): counts only. */
+export type PublishCheck = components["schemas"]["PublishCheckView"];
+
+export function getPublishCheck(id: string): Promise<Outcome<PublishCheck>> {
+  return unwrap(
+    call(() => api.GET("/api/v1/templates/{templateId}/publish-check", { params: { path: { templateId: id }, query: scopeQuery() } })),
   );
 }
 

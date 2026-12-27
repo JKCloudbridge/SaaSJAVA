@@ -112,10 +112,11 @@ final class SheetImportBuilder {
      * @param embeddedFilePlaces the cells where an embedded file stood that did not become an attachment cell
      * @param unplacedBoxPlaces the cells where a check box stood that could not be made part of a cell
      * @param firstBodyRow where the sheet's rows start in the worksheet, from zero, or -1
+     * @param chartsLeftOut the charts of the worksheet that were not brought in (SE-5)
      */
     record TabReport(String key, String title, int worksheet, int dimension, int columns, int rows, int mergedAreas,
             boolean firstRowLabels, boolean firstRowIsTitle, List<RawSheet.Place> embeddedFilePlaces,
-            List<RawSheet.Place> unplacedBoxPlaces, int firstBodyRow) {
+            List<RawSheet.Place> unplacedBoxPlaces, int firstBodyRow, int chartsLeftOut) {
 
         @Override
         public String toString() {
@@ -259,7 +260,8 @@ final class SheetImportBuilder {
             merged += one.mergedAreas();
             reports.add(new TabReport(tabs.get(i).key(), tabs.get(i).title(), sources.get(i).raw().worksheet,
                     sources.get(i).dimension(), one.columns(), one.rows(), one.mergedAreas(), one.firstRowLabels(),
-                    one.firstRowIsTitle(), one.embeddedFilePlaces(), one.unplacedBoxPlaces(), one.firstBodyRow()));
+                    one.firstRowIsTitle(), one.embeddedFilePlaces(), one.unplacedBoxPlaces(), one.firstBodyRow(),
+                    sources.get(i).raw().chartsLeftOut));
         }
         Report first = built.get(0).report();
         Report report = new Report(columns, rows, merged, notes.entries(), first.firstRowLabels(),
@@ -403,7 +405,8 @@ final class SheetImportBuilder {
                 f.labels, f.title, raw.worksheets, raw.worksheet, firstPlaces(filesNotPlaced), firstPlaces(unplaced),
                 dimension2 ? bodyStart : -1, List.of(new TabReport(key, raw.title, Math.max(0, raw.worksheet),
                         f.options.dimension(), columns.size(), f.lines.size(), f.merges.size(), f.labels, f.title,
-                        firstPlaces(filesNotPlaced), firstPlaces(unplaced), dimension2 ? bodyStart : -1))));
+                        firstPlaces(filesNotPlaced), firstPlaces(unplaced), dimension2 ? bodyStart : -1,
+                        raw.chartsLeftOut))));
     }
 
     /**

@@ -68,13 +68,27 @@ final class SheetCalculator {
      * @param cells the values of the cells of a sheet that names its rows, by cell key
      * @param rows the values of the rows a filler added to a sheet where the filler adds all the rows, by column
      *        identifier, one map for each row in order
+     * @param externals the values kept for the references to a cell of another template (X1, ADR-0322), by
+     *        {@link #externalKey}; a reference that has no entry has no value (the answer is not available). The
+     *        calculator reads no database: whoever calls it brings these.
      */
-    record Inputs(Map<String, Object> cells, List<Map<String, Object>> rows) {
+    record Inputs(Map<String, Object> cells, List<Map<String, Object>> rows, Map<String, Object> externals) {
 
         /** Copies the values. */
         Inputs {
             cells = Map.copyOf(cells);
             rows = List.copyOf(rows);
+            externals = Map.copyOf(externals);
+        }
+
+        /** Values with no reference to another template. */
+        Inputs(Map<String, Object> cells, List<Map<String, Object>> rows) {
+            this(cells, rows, Map.of());
+        }
+
+        /** The same values with the kept values of the references. */
+        Inputs withExternals(Map<String, Object> kept) {
+            return new Inputs(cells, rows, kept);
         }
 
         /** No values at all. */
@@ -90,6 +104,15 @@ final class SheetCalculator {
             }
             return new Inputs(Map.of(), rows);
         }
+    }
+
+    /**
+     * The name of the kept value of one reference: the formula that holds it ({@code c:} and the cell key, or
+     * {@code k:} and the column identifier of a calculated column) and the position of the reference in it. The sheet
+     * is the key of the {@link Inputs} it is given with.
+     */
+    static String externalKey(String node, int ordinal) {
+        return node + "|" + ordinal;
     }
 
     /**
@@ -155,6 +178,21 @@ final class SheetCalculator {
         return out;
     }
 
+    /**
+     * The value of one cell of one sheet as a formula would read it: the answer of a formula cell, what a fixed cell
+     * holds, or what the input cells were given (X1, ADR-0322: the value another template's formula reads). A cell
+     * that is not in the sheet is a reference error.
+     */
+    static Object valueAt(List<Tab> tabs, Map<String, Inputs> inputs, FormulaLimits limits, String sheetKey,
+            String row, String column) {
+        World world = new World(System.nanoTime() + limits.maxCalculationMillis() * 1_000_000L);
+        for (Tab tab : tabs) {
+            world.runs.put(tab.key(), new Run(world, tab, inputs.getOrDefault(tab.key(), Inputs.none()), limits));
+        }
+        Run run = world.runs.get(sheetKey);
+        return run == null ? XlError.REF : run.cell(column, row);
+    }
+
     /** What every sheet of one calculation shares: the time bound, the depth of the chain, and the sheets. */
     private static final class World {
 
@@ -183,6 +221,7 @@ final class SheetCalculator {
         private final Map<String, Node> trees = new HashMap<>();
         private final Map<String, Object> memo = new HashMap<>();
         private final Set<String> running = new HashSet<>();
+        private String current;
 
         Run(World world, Tab tab, Inputs inputs, FormulaLimits limits) {
             this.world = world;
@@ -213,14 +252,14 @@ final class SheetCalculator {
         // ---- which formula, and its answer ----
 
         Object cellFormula(String key) {
-            return value("c:" + key, key.substring(0, key.indexOf(':')), tab.formulas().get(key));
+            return value("c:" + key, "c:" + key, key.substring(0, key.indexOf(':')), tab.formulas().get(key));
         }
 
         Object columnFormula(String column, int row) {
-            return value("k:" + column + "#" + row, "#" + row, tab.columnFormulas().get(column));
+            return value("k:" + column + "#" + row, "k:" + column, "#" + row, tab.columnFormulas().get(column));
         }
 
-        private Object value(String id, String ownRow, String stored) {
+        private Object value(String id, String node, String ownRow, String stored) {
             if (memo.containsKey(id)) {
                 return memo.get(id);
             }
@@ -233,12 +272,16 @@ final class SheetCalculator {
                 if (System.nanoTime() > world.deadline) {
                     result = XlError.LIMIT;
                 } else {
+                    String outer = current;
                     try {
+                        current = node;
                         Node tree = trees.computeIfAbsent(stored, s -> FormulaParser.parse(s, limits));
                         result = FormulaEvaluator.evaluate(tree, ownRow, this, limits);
                     } catch (FormulaRefused refused) {
                         // A stored formula was accepted at save; one that is refused now has been tampered with.
                         result = XlError.VALUE;
+                    } finally {
+                        current = outer;
                     }
                 }
                 memo.put(id, result);
@@ -321,6 +364,16 @@ final class SheetCalculator {
         @Override
         public List<String> bodyRows() {
             return body;
+        }
+
+        /**
+         * The value kept for a reference to another template, for the formula being calculated. A reference with no
+         * kept value is not available (never zero); a value kept as an error is that error.
+         */
+        @Override
+        public Object external(int ordinal, Node.Ref reference) {
+            Object kept = inputs.externals().get(externalKey(current, ordinal));
+            return kept == null ? XlError.NA : kept;
         }
 
         /** Another sheet of the template: a reference to a key that no sheet has is a reference error. */

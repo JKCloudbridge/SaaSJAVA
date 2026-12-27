@@ -64,6 +64,18 @@ public final class FormulaEvaluator {
         default Grid sheet(String key) {
             return null;
         }
+
+        /**
+         * The value kept for a reference to a cell of another template (X1, ADR-0322): the formula that is being
+         * calculated is the grid's own business, the position of the reference in it is the ordinal.
+         *
+         * @param ordinal the position of the reference among the external references of the formula, from 0
+         * @param reference the reference
+         * @return the value: null, Double, String, Boolean or XlError
+         */
+        default Object external(int ordinal, Node.Ref reference) {
+            return XlError.NA;
+        }
     }
 
     private record Cells(List<Object> values) {
@@ -80,12 +92,17 @@ public final class FormulaEvaluator {
     private final Grid grid;
     private final String ownRow;
     private final FormulaLimits limits;
+    private final java.util.Map<Node.Ref, Integer> ordinals = new java.util.IdentityHashMap<>();
     private int steps;
 
-    private FormulaEvaluator(Grid grid, String ownRow, FormulaLimits limits) {
+    private FormulaEvaluator(Grid grid, String ownRow, FormulaLimits limits, Node tree) {
         this.grid = grid;
         this.ownRow = ownRow;
         this.limits = limits;
+        List<Node.Ref> external = ExternalRefs.ordered(tree);
+        for (int i = 0; i < external.size(); i++) {
+            ordinals.put(external.get(i), i);
+        }
     }
 
     /**
@@ -98,7 +115,7 @@ public final class FormulaEvaluator {
      * @return the value: a Double, String, Boolean or XlError (an empty answer is 0)
      */
     public static Object evaluate(Node tree, String ownRow, Grid grid, FormulaLimits limits) {
-        FormulaEvaluator evaluator = new FormulaEvaluator(grid, ownRow, limits);
+        FormulaEvaluator evaluator = new FormulaEvaluator(grid, ownRow, limits, tree);
         try {
             Object result = evaluator.scalar(evaluator.eval(tree));
             return result == null ? Double.valueOf(0) : result;
@@ -176,6 +193,10 @@ public final class FormulaEvaluator {
     }
 
     private Object reference(Ref r) {
+        if (r.external()) {
+            Integer ordinal = ordinals.get(r);
+            return ordinal == null ? XlError.REF : grid.external(ordinal, r);
+        }
         Grid cells = gridOf(r);
         if (cells == null) {
             return XlError.REF;
