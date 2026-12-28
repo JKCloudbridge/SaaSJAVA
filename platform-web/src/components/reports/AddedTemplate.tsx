@@ -105,7 +105,7 @@ export function AddedTemplate({
   const others = templates.filter((template) => template.id !== first);
   return (
     <section className="stack report-added" aria-label="Add template">
-      <h3>Add template</h3>
+      <h4>Add template</h4>
       <p className="hint">
         The totals of a second template are put beside the first one&apos;s, matched on the plant and the month. Group by plant and month to use it.
       </p>

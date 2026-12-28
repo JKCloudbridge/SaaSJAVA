@@ -216,6 +216,10 @@
   /* the report builder (R2, ADR-0314) */
   --report-pane-min: 14rem;
   --report-pane-wide: 18rem;
+  --report-pane-height: 85vh;
+  --report-list-height: 12rem;
+  --report-kind-icon: 2rem;
+  --report-kind-tile: 5.5rem;
   --report-tip-min: 9rem;
   --heat-cell-min: 3.5rem;
   --pick-list-max: 14rem;

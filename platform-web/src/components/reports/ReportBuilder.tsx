@@ -1,8 +1,6 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { BuilderShell } from "@/components/builder/BuilderShell";
-import { Palette, type PaletteCategory } from "@/components/builder/Palette";
 import { useOffers } from "@/lib/session/SessionProvider";
 import {
   addDimension,
@@ -17,6 +15,7 @@ import {
   type BuilderState,
   type DatasetRef,
 } from "@/lib/reports/builderState";
+import { newParam } from "@/lib/reports/reportsAddress";
 import {
   dimensionChoices,
   limitsOf,
@@ -42,14 +41,15 @@ import {
 } from "@/lib/reports/reportApi";
 import type { ApiFailure } from "@/lib/api/errors";
 import type { Outcome } from "@/lib/records/call";
-import type { ReportChartKinds, ReportDatasetEntry, ReportDefinitionView, SystemDataset } from "@/lib/reports/types";
+import type { ReportChartKinds, ReportDefinitionView, SystemDataset } from "@/lib/reports/types";
 import { useCollected } from "@/lib/reports/useCollected";
-import { AddedTemplate } from "./AddedTemplate";
+import type { ItemZone } from "@/lib/reports/itemActions";
+import { ChartGallery } from "./ChartGallery";
 import { ChartProperties } from "./ChartProperties";
-import { ChosenFields } from "./ChosenFields";
-import { ConditionsEditor } from "./ConditionsEditor";
-import { OpenReportDialog } from "./OpenReportDialog";
+import type { Basis, Sources } from "./DatasetPicker";
+import { FieldsPane } from "./FieldsPane";
 import { ReportChart } from "./ReportChart";
+import { SelectionStrip } from "./SelectionStrip";
 
 /**
  * The report builder (R2, ADR-0314, ADR-0315): three panes as the owner described them. The fields of a dataset on the
@@ -63,13 +63,6 @@ import { ReportChart } from "./ReportChart";
  * The kind of chart can be changed at any time without losing the choices, because what is saved is our description of the
  * chart and never the drawing.
  */
-
-type TemplateRow = { id: string; name?: string; number?: string };
-
-interface Sources {
-  entries: ReportDatasetEntry[];
-  templates: TemplateRow[];
-}
 
 /** The description of a dataset, asked for by what it stands on. */
 async function loadInfo(application: string, ref: DatasetRef): Promise<Outcome<DatasetInfo>> {
@@ -120,14 +113,26 @@ export function refusalLines(failure: ApiFailure): string[] {
 export function ReportBuilder({
   application,
   reportId,
+  newOn,
   onOpened,
+  onDataset,
+  onBack,
+  onDirty,
   delay = 250,
 }: {
   application: string;
   /** A saved report to open at the start. */
   reportId?: string;
-  /** Told when a report is opened, saved for the first time or left, so the address can follow. */
+  /** What a new report is built on, from the address; the builder starts an empty report on it. */
+  newOn?: DatasetRef;
+  /** Told when a report is opened or saved for the first time (its id), or removed (no id), so the address can follow. */
   onOpened?: (id: string | undefined) => void;
+  /** Told when the person builds the report on something else, so the address names it. */
+  onDataset?: (ref: DatasetRef) => void;
+  /** The quiet way back to the list of reports. */
+  onBack?: () => void;
+  /** Told whether there are choices not saved yet, so the page can ask before it leaves them. */
+  onDirty?: (dirty: boolean) => void;
   /** The pause before the chart is asked for again after a choice, in milliseconds. */
   delay?: number;
 }) {
@@ -142,12 +147,12 @@ export function ReportBuilder({
   const [problems, setProblems] = useState<string[]>([]);
   const [notice, setNotice] = useState<string | undefined>();
   const [busy, setBusy] = useState(false);
-  const [opening, setOpening] = useState(false);
   const [removing, setRemoving] = useState(false);
-  const [fieldsOpen, setFieldsOpen] = useState(true);
-  const [propertiesOpen, setPropertiesOpen] = useState(true);
+  const [leaving, setLeaving] = useState(false);
   // The report on screen: an address that names it does not open it again (that would drop what was chosen since).
   const openedId = useRef<string | undefined>(undefined);
+  // What a new report from the address was started on, so a re-draw never starts it again.
+  const startedFor = useRef<string | undefined>(undefined);
   const [basis, setBasis] = useState<Basis>("OBJECT");
   // The words of the totals an added template brings (j0, j1...), told by the "Add template" part once it has read it.
   const [joinTitles, setJoinTitles] = useState<Record<string, string>>({});
@@ -236,7 +241,9 @@ export function ReportBuilder({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [application, reportId]);
 
-  async function chooseDataset(ref: DatasetRef) {
+  async function chooseDataset(ref: DatasetRef, fromAddress = false) {
+    startedFor.current = newParam(ref);
+    setBasis(ref.kind);
     if (ref.kind === "SYSTEM") {
       const loadedSystem = await systemDataset(application, ref.object);
       if (!loadedSystem.ok) {
@@ -250,7 +257,9 @@ export function ReportBuilder({
       setProblems([]);
       setNotice(undefined);
       openedId.current = undefined;
-      onOpened?.(undefined);
+      if (!fromAddress) {
+        onDataset?.(ref);
+      }
       return;
     }
     const loaded = await loadInfo(application, ref);
@@ -265,8 +274,19 @@ export function ReportBuilder({
     setProblems([]);
     setNotice(undefined);
     openedId.current = undefined;
-    onOpened?.(undefined);
+    if (!fromAddress) {
+      onDataset?.(ref);
+    }
   }
+
+  useEffect(() => {
+    if (!newOn || reportId || startedFor.current === newParam(newOn)) {
+      return;
+    }
+    void chooseDataset(newOn, true);
+    // Start once for the address that asked; `chooseDataset` changes with every draw.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [newOn, reportId]);
 
   // The kind follows what is chosen: one that no longer fits gives way to the first that does. It is worked out here and not
   // stored, so changing what is grouped never marks the report as changed by itself.
@@ -295,32 +315,7 @@ export function ReportBuilder({
   const chart = useMemo(() => (kindList.length > 0 ? chartOf(shown, kindList) : undefined), [shown, kindList]);
   const dirty = JSON.stringify(state) !== snapshot;
 
-  const fieldCategories: PaletteCategory[] = useMemo(() => {
-    if (!info) {
-      return [];
-    }
-    return [
-      {
-        id: "dimensions",
-        label: "Dimensions",
-        empty: "This dataset has nothing to group by.",
-        items: dimensionChoices(info).map((choice) => ({
-          key: `d:${choice.key}`,
-          label: choice.label,
-          title: choice.title,
-          used: state.dimensions.some((one) => one.field === choice.dimension?.field),
-        })),
-      },
-      {
-        id: "measures",
-        label: "Measures",
-        empty: "This dataset has nothing to total.",
-        items: measureChoices(info).map((choice) => ({ key: `m:${choice.key}`, label: choice.label, title: choice.title })),
-      },
-    ];
-  }, [info, state.dimensions]);
-
-  function addField(zone: "dimensions" | "measures", key: string) {
+  function addField(zone: ItemZone, key: string) {
     if (!info) {
       return;
     }
@@ -393,50 +388,111 @@ export function ReportBuilder({
     return undefined;
   }
 
-  function fresh() {
-    const blank = emptyState();
-    setState(blank);
-    setSnapshot(JSON.stringify(blank));
-    setInfo(undefined);
-    setSystem(undefined);
-    setProblems([]);
-    setNotice(undefined);
-    openedId.current = undefined;
-    onOpened?.(undefined);
-  }
-
   const note = asked.collected ? incompleteNote(asked.collected) : null;
   const chosenOrder = columnsOf(state);
 
+  // A closed tab or a reload is warned about while there are choices that are not saved.
+  useEffect(() => {
+    onDirty?.(dirty);
+  }, [dirty, onDirty]);
+  useEffect(() => {
+    if (!dirty) {
+      return;
+    }
+    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [dirty]);
+
+  // The order of the answer belongs to the question and not the chart; it is drawn with the chart's properties.
+  const orderBy =
+    info && info.kind !== "APPROVAL" && chosenOrder.length > 0 ? (
+      <label className="field">
+        Order by
+        <select
+          value={state.order?.column ?? ""}
+          onChange={(event) =>
+            setState({ ...state, order: event.target.value === "" ? null : { column: event.target.value, descending: state.order?.descending ?? false } })
+          }
+        >
+          <option value="">As the server orders them</option>
+          {chosenOrder.map((column) => (
+            <option key={column.name} value={column.name}>
+              {titles[column.name] ?? column.name}
+            </option>
+          ))}
+        </select>
+        {state.order ? (
+          <label className="report-inline">
+            <input
+              type="checkbox"
+              checked={state.order.descending}
+              onChange={(event) => setState({ ...state, order: { column: state.order!.column, descending: event.target.checked } })}
+            />
+            <span>Largest first</span>
+          </label>
+        ) : null}
+      </label>
+    ) : undefined;
+
+  const saveLabel = state.id ? "Save changes" : "Save report";
+  const canSave = canBuild && Boolean(state.dataset) && (!systemMode || Boolean(state.system?.table));
+
   return (
-    <BuilderShell
-      crumbs={[{ label: "Reports", href: "/reports" }, { label: state.name || "New report" }]}
-      title={state.name || "Report builder"}
-      backHref="/"
-      dirty={dirty}
-      busy={busy}
-      saveLabel={state.id ? "Save changes" : "Save report"}
-      onSave={() => void save()}
-      canSave={canBuild && Boolean(state.dataset) && (!systemMode || Boolean(state.system?.table))}
-      testId="report-builder"
-      actions={
-        <>
-          {canBuild ? (
-            <button type="button" className="button button-secondary" onClick={fresh}>
-              New report
+    <div className="stack builder-frame" data-testid="report-builder">
+      <div className="report-bar">
+        {onBack ? (
+          leaving ? (
+            <span className="inline-confirm" role="group" aria-label="Discard the changes?">
+              Discard your changes?
+              <button type="button" className="button button-danger" onClick={onBack}>
+                Yes, discard
+              </button>
+              <button type="button" className="link-button" onClick={() => setLeaving(false)}>
+                Keep editing
+              </button>
+            </span>
+          ) : (
+            <button type="button" className="link-button report-back" onClick={() => (dirty ? setLeaving(true) : onBack())}>
+              <span aria-hidden="true">‹ </span>Reports
             </button>
+          )
+        ) : null}
+        {state.dataset ? (
+          <>
+            <label className="field">
+              Name
+              <input type="text" value={state.name} maxLength={80} onChange={(event) => setState({ ...state, name: event.target.value })} />
+            </label>
+            <label className="field">
+              Who sees it
+              <select value={state.scope} onChange={(event) => setState({ ...state, scope: event.target.value === "SHARED" ? "SHARED" : "PERSONAL" })}>
+                <option value="PERSONAL">Only me</option>
+                <option value="SHARED" disabled={!canShare}>
+                  Everyone who may read it
+                </option>
+              </select>
+            </label>
+          </>
+        ) : null}
+        <div className="report-bar-tools">
+          {dirty ? (
+            <span className="badge" data-testid="unsaved">
+              Unsaved changes
+            </span>
           ) : null}
-          <button type="button" className="button button-secondary" onClick={() => setOpening(true)}>
-            Open a report
-          </button>
           {canBuild && state.id ? (
             <button type="button" className="button button-danger" onClick={() => setRemoving(true)}>
               Remove
             </button>
           ) : null}
-        </>
-      }
-    >
+          {canSave ? (
+            <button type="button" className="button" disabled={busy} onClick={() => void save()}>
+              {saveLabel}
+            </button>
+          ) : null}
+        </div>
+      </div>
       {removing && state.id ? (
         <p className="inline-confirm" role="group" aria-label="Remove this report?">
           Remove this report for good?
@@ -458,18 +514,6 @@ export function ReportBuilder({
           </button>
         </p>
       ) : null}
-      {opening ? (
-        <OpenReportDialog
-          application={application}
-          canBuild={canBuild}
-          onClose={() => setOpening(false)}
-          onOpen={(report) => {
-            setOpening(false);
-            void start(report);
-          }}
-          onRemove={remove}
-        />
-      ) : null}
       {problems.length > 0 ? (
         <ul className="form-message" role="alert" data-testid="report-problems">
           {problems.map((line) => (
@@ -482,77 +526,40 @@ export function ReportBuilder({
           {notice}
         </p>
       ) : null}
-      <div className="report-panes" data-fields={fieldsOpen} data-properties={propertiesOpen}>
+      <div className="report-panes">
         <section className="report-pane report-pane-fields" aria-label="Fields">
-          <button type="button" className="link-button" aria-expanded={fieldsOpen} onClick={() => setFieldsOpen((open) => !open)}>
-            {fieldsOpen ? "Hide fields" : "Fields"}
-          </button>
-          {fieldsOpen ? (
-            <>
-              <DatasetPicker
-                sources={sources}
-                basis={basis}
-                onBasis={setBasis}
-                current={state.dataset}
-                onChoose={(ref) => void chooseDataset(ref)}
-              />
-              {systemMode && system ? (
-                <SystemTables dataset={system} chosen={state.system?.table} onChoose={chooseTable} />
-              ) : info ? (
-                <>
-                  <Palette
-                    label="Fields of the dataset"
-                    categories={fieldCategories}
-                    searchable
-                    onPick={(item, category) => addField(category === "dimensions" ? "dimensions" : "measures", item.key.slice(2))}
-                  />
-                  {info.kind === "TEMPLATE" ? (
-                    <AddedTemplate
-                      application={application}
-                      state={state}
-                      templates={sources?.templates ?? []}
-                      onChange={setState}
-                      onTitles={setJoinTitles}
-                    />
-                  ) : null}
-                </>
-              ) : (
-                <p className="hint">Choose what the report is built on.</p>
-              )}
-            </>
-          ) : null}
+          <FieldsPane
+            application={application}
+            state={state}
+            info={info}
+            system={systemMode ? system : undefined}
+            sources={sources}
+            basis={basis}
+            titles={titles}
+            most={kinds?.maxTextChars ?? 120}
+            onBasis={setBasis}
+            onChoose={(ref) => void chooseDataset(ref)}
+            onAdd={addField}
+            onChange={setState}
+            onJoinTitles={setJoinTitles}
+            systemTables={system ? <SystemTables dataset={system} chosen={state.system?.table} onChoose={chooseTable} /> : null}
+          />
         </section>
         <section className="report-pane report-pane-chart" aria-label="Chart">
           {info || (systemMode && system) ? (
             <>
-              <div className="report-saveas">
-                <label className="field">
-                  Name
-                  <input type="text" value={state.name} maxLength={80} onChange={(event) => setState({ ...state, name: event.target.value })} />
-                </label>
-                <label className="field">
-                  Who sees it
-                  <select value={state.scope} onChange={(event) => setState({ ...state, scope: event.target.value === "SHARED" ? "SHARED" : "PERSONAL" })}>
-                    <option value="PERSONAL">Only me</option>
-                    <option value="SHARED" disabled={!canShare}>
-                      Everyone who may read it
-                    </option>
-                  </select>
-                </label>
-              </div>
               {info ? (
-                <ChosenFields
+                <SelectionStrip
                   state={state}
                   info={info}
                   titles={titles}
                   canScale={info.kind === "TEMPLATE"}
                   onChange={setState}
-                  onDropField={(zone, key) => addField(zone, key)}
+                  onDropField={addField}
+                  most={kinds?.maxTextChars ?? 120}
                 />
               ) : null}
-              {!ready ? (
-                <p className="hint">{systemMode ? "Choose a table to see the chart." : "Add at least one measure to see the chart."}</p>
-              ) : (
+              {ready ? (
                 <>
                   <ReportChart
                     chart={chart}
@@ -563,64 +570,28 @@ export function ReportBuilder({
                     loading={asked.loading && !asked.collected}
                     seriesColours={kinds?.seriesColours}
                   />
-                  <p className="hint">The numbers count only what you may read.</p>
                   {asked.failure ? (
                     <p className="hint" role="status">
                       The chart shows the last answer: {refusalLines(asked.failure).join(" ")}
                     </p>
                   ) : null}
                 </>
-              )}
-            </>
-          ) : (
-            <p className="hint">Choose a dataset on the left, or open a saved report.</p>
-          )}
-        </section>
-        <section className="report-pane report-pane-properties" aria-label="Chart properties">
-          <button type="button" className="link-button" aria-expanded={propertiesOpen} onClick={() => setPropertiesOpen((open) => !open)}>
-            {propertiesOpen ? "Hide properties" : "Properties"}
-          </button>
-          {propertiesOpen && (info || systemMode) && kinds ? (
-            <>
-              <ChartProperties state={shown} kinds={kinds} titles={titles} onChange={setState} />
-              {info ? <ConditionsEditor state={state} info={info} onChange={setState} /> : null}
-              {info && info.kind !== "APPROVAL" && chosenOrder.length > 0 ? (
-                <label className="field">
-                  Order by
-                  <select
-                    value={state.order?.column ?? ""}
-                    onChange={(event) =>
-                      setState({ ...state, order: event.target.value === "" ? null : { column: event.target.value, descending: state.order?.descending ?? false } })
-                    }
-                  >
-                    <option value="">As the server orders them</option>
-                    {chosenOrder.map((column) => (
-                      <option key={column.name} value={column.name}>
-                        {titles[column.name] ?? column.name}
-                      </option>
-                    ))}
-                  </select>
-                  {state.order ? (
-                    <label className="report-inline">
-                      <input
-                        type="checkbox"
-                        checked={state.order.descending}
-                        onChange={(event) => setState({ ...state, order: { column: state.order!.column, descending: event.target.checked } })}
-                      />
-                      <span>Largest first</span>
-                    </label>
-                  ) : null}
-                </label>
               ) : null}
             </>
           ) : null}
         </section>
+        <section className="report-pane report-pane-properties" aria-label="Chart list and properties">
+          {(info || systemMode) && kinds ? (
+            <>
+              <ChartGallery state={shown} kinds={kinds} onChange={setState} />
+              <ChartProperties state={shown} kinds={kinds} titles={titles} onChange={setState} order={orderBy} />
+            </>
+          ) : null}
+        </section>
       </div>
-    </BuilderShell>
+    </div>
   );
 }
-
-type Basis = "TEMPLATE" | "OBJECT" | "APPROVAL" | "SYSTEM";
 
 /** The tables of a system dataset: the platform works each one out of what the person may read. A table is chosen, not built. */
 function SystemTables({
@@ -634,7 +605,6 @@ function SystemTables({
 }) {
   return (
     <section className="stack" aria-label="Tables of the dataset">
-      <p className="hint">These tables are worked out from what you may read. Choose one to draw.</p>
       <ul className="report-items" data-testid="system-tables">
         {(dataset.tables ?? []).map((table) => (
           <li key={table.name} className="report-item">
@@ -650,65 +620,5 @@ function SystemTables({
         ))}
       </ul>
     </section>
-  );
-}
-
-/** What the report stands on: the values a template's labels keep, the records of an object, its approval requests, or a system table. */
-function DatasetPicker({
-  sources,
-  basis,
-  onBasis,
-  current,
-  onChoose,
-}: {
-  sources: Sources | undefined;
-  basis: Basis;
-  onBasis: (basis: Basis) => void;
-  current: DatasetRef | null;
-  onChoose: (ref: DatasetRef) => void;
-}) {
-  const objects = (sources?.entries ?? []).filter((entry) => entry.kind === "OBJECT");
-  const hasTemplates = (sources?.entries ?? []).some((entry) => entry.kind === "TEMPLATE");
-  const hasApprovals = (sources?.entries ?? []).some((entry) => entry.kind === "APPROVAL");
-  const systems = (sources?.entries ?? []).filter((entry) => entry.kind === "SYSTEM");
-  const value = current ? (current.kind === "TEMPLATE" ? current.templateId : current.object) : "";
-  return (
-    <div className="stack report-dataset">
-      <label className="field">
-        Built on
-        <select value={basis} onChange={(event) => onBasis(event.target.value as typeof basis)}>
-          {hasTemplates ? <option value="TEMPLATE">The values the labels of a template keep</option> : null}
-          <option value="OBJECT">The records of an object</option>
-          {hasApprovals ? <option value="APPROVAL">The approval requests of an object</option> : null}
-          {systems.length > 0 ? <option value="SYSTEM">A table the platform works out</option> : null}
-        </select>
-      </label>
-      <label className="field">
-        {basis === "TEMPLATE" ? "Template" : basis === "SYSTEM" ? "Tables of" : "Object"}
-        <select
-          value={current?.kind === basis ? value : ""}
-          onChange={(event) => {
-            const chosen = event.target.value;
-            if (chosen === "") {
-              return;
-            }
-            onChoose(basis === "TEMPLATE" ? { kind: "TEMPLATE", templateId: chosen } : { kind: basis, object: chosen });
-          }}
-        >
-          <option value="">Choose…</option>
-          {basis === "TEMPLATE"
-            ? (sources?.templates ?? []).map((template) => (
-                <option key={template.id} value={template.id}>
-                  {[template.number, template.name].filter(Boolean).join(" ") || template.id}
-                </option>
-              ))
-            : (basis === "SYSTEM" ? systems : objects).map((entry) => (
-                <option key={entry.id} value={entry.id}>
-                  {entry.label}
-                </option>
-              ))}
-        </select>
-      </label>
-    </div>
   );
 }

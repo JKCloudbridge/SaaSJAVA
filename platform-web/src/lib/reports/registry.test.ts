@@ -22,4 +22,22 @@ describe("the registry of chart kinds", () => {
     expect(server.length).toBeGreaterThan(0);
     expect([...DRAWN_KINDS]).toEqual(server);
   });
+
+  it("places every kind of the server under a section the server lists, and lists the owner's sections in order", () => {
+    const source = readFileSync(
+      path.resolve(
+        __dirname,
+        "../../../../platform-app/src/main/java/app/platform/inspection/internal/ReportChartKinds.java",
+      ),
+      "utf8",
+    );
+    const families = [...source.matchAll(/new Family\("([A-Z_]+)"/g)].map((match) => match[1]);
+    const placed = [...source.matchAll(/new Kind\("([A-Z_]+)"[\s\S]*?"([A-Z_]+)"\)/g)].map((match) => match[2]);
+
+    expect(families).toEqual(["BAR", "MAPS", "LINE", "COMBO", "PIE", "OTHER"]);
+    expect(placed).toHaveLength(DRAWN_KINDS.length);
+    for (const family of placed) {
+      expect(families).toContain(family);
+    }
+  });
 });

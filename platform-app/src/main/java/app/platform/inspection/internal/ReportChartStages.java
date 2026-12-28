@@ -122,6 +122,7 @@ final class ReportChartStages {
             problems.add(refusal("chart_bars_count", "bars", "Actual against target has one total as bars."));
         }
         colours(problems, chart.colours(), totalNames);
+        titles(problems, chart.titles(), columns);
         return problems;
     }
 
@@ -203,6 +204,30 @@ final class ReportChartStages {
                     || token > ReportChartKinds.SERIES_COLOURS) {
                 problems.add(refusal("chart_colour", "colours", "A colour is a number from 1 to "
                         + ReportChartKinds.SERIES_COLOURS + " given to a total of the report."));
+                return;
+            }
+        }
+    }
+
+    /** The words given to columns (B2): each names a column of the report and is a text of the same bounds as a title. */
+    private static void titles(List<Refusal> problems, Map<String, String> titles, List<Column> columns) {
+        if (titles.isEmpty()) {
+            return;
+        }
+        Set<String> names = new HashSet<>();
+        for (Column column : columns) {
+            names.add(column.name());
+        }
+        for (Map.Entry<String, String> entry : titles.entrySet()) {
+            String text = entry.getValue();
+            boolean fine = entry.getKey() != null && names.contains(entry.getKey()) && text != null
+                    && !text.isEmpty() && text.equals(text.strip()) && text.length() <= ReportChartKinds.MAX_TEXT_CHARS
+                    && text.chars().noneMatch(c -> Character.isISOControl(c)
+                            || Character.getType(c) == Character.FORMAT);
+            if (!fine) {
+                problems.add(refusal("chart_titles", "titles", "A column is renamed with 1 to "
+                        + ReportChartKinds.MAX_TEXT_CHARS + " characters, no space at either end, and only a column "
+                        + "of the report is renamed."));
                 return;
             }
         }

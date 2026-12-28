@@ -8,10 +8,12 @@ import {
   emptyState,
   fits,
   fromView,
+  moveDimension,
   moveMeasure,
   reconcileKind,
   removeDimension,
   removeMeasure,
+  renameItem,
   toBody,
   valueKindOf,
   type BuilderState,
@@ -337,5 +339,55 @@ describe("a template added to a template report", () => {
     const state = { ...joined(), measures: [{ ref: "lbl1", part: "VALUE" as const }], chart: { ...joined().chart, kind: "HEAT_MAP" } };
     expect(reconcileKind(state, kinds)).toBe("HEAT_MAP");
     expect(chartOf(state, kinds)?.value).toBe("m0");
+  });
+});
+
+describe("the words a person gives to a column (B2)", () => {
+  const object = (): BuilderState => ({
+    ...emptyState({ kind: "OBJECT", object: "InspectionFill" }),
+    dimensions: [{ field: "status" }, { field: "createdAt", grain: "MONTH" }],
+    measures: [{ ref: "", aggregate: "COUNT" }],
+    chart: { kind: "BAR", title: "", subtitle: "", xTitle: "", yTitle: "", axis: "k0", colours: {}, decimals: null, bands: "" },
+  });
+
+  it("are renamed with the text typed, and an empty text gives the name back", () => {
+    const named = renameItem(object(), "dimensions", 1, "Month of the fill-in");
+
+    expect(named.dimensions[1]?.title).toBe("Month of the fill-in");
+    expect(renameItem(named, "dimensions", 1, "  ").dimensions[1]?.title).toBeUndefined();
+    expect(renameItem(object(), "measures", 0, "Fill-ins").measures[0]?.title).toBe("Fill-ins");
+  });
+
+  it("are written into the chart by the name of the column and read back onto the same dimension and total", () => {
+    let state = renameItem(object(), "dimensions", 0, "State");
+    state = renameItem(state, "measures", 0, "How many");
+    const body = toBody(state, kinds);
+
+    expect(body.chart?.titles).toEqual({ k0: "State", t0: "How many" });
+    const back = fromView({ id: "r", name: "n", scope: "PERSONAL", status: "OK", version: 1, definition: JSON.parse(stringifyBody(body)) }, []);
+    expect(back.dimensions.map((one) => one.title)).toEqual(["State", undefined]);
+    expect(back.measures[0]?.title).toBe("How many");
+  });
+
+  it("follow the dimension when it moves, because they belong to it and not to a position", () => {
+    const named = renameItem(object(), "dimensions", 0, "State");
+    const moved = moveDimension(named, 0, 1);
+
+    expect(moved.dimensions.map((one) => one.title)).toEqual([undefined, "State"]);
+    expect(toBody(moved, kinds).chart?.titles).toEqual({ k1: "State" });
+  });
+
+  it("name a template report's dimension by its field and keep a total's title where it always was", () => {
+    let state = renameItem(template(), "dimensions", 0, "Which month");
+    state = renameItem(state, "measures", 1, "Target of the month");
+    const body = toBody(state, kinds);
+
+    expect(body.chart?.titles).toEqual({ MONTH: "Which month" });
+    expect(body.measures?.[1]?.title).toBe("Target of the month");
+    expect(fromView(viewOf(state, "t-1"), []).dimensions[0]?.title).toBe("Which month");
+  });
+
+  it("are not sent at all when nothing was renamed", () => {
+    expect(toBody(object(), kinds).chart?.titles).toBeUndefined();
   });
 });

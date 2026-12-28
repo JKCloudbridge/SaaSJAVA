@@ -70,12 +70,14 @@ async function post(page, path, body) {
 
 const reports = `${BASE}/reports?application=${encodeURIComponent(APPLICATION)}`;
 
-/** Chooses the records of an object as what the report is built on. */
+/** From the list of reports: New report, the records of an object as what it is built on, Next (B1). */
 async function startOnObject(page) {
   await page.goto(reports);
-  await page.getByLabel("Built on").waitFor({ timeout: 20000 });
-  await page.getByLabel("Built on").selectOption("OBJECT");
-  await page.getByLabel("Object", { exact: true }).selectOption(OBJECT);
+  await page.getByRole("button", { name: "New report", exact: true }).click({ timeout: 20000 });
+  const popup = page.getByRole("dialog");
+  await popup.getByLabel("Built on").selectOption("OBJECT");
+  await popup.getByLabel("Object", { exact: true }).selectOption(OBJECT);
+  await popup.getByRole("button", { name: "Next", exact: true }).click();
   await page.getByRole("button", { name: "Status", exact: true }).waitFor({ timeout: 20000 });
 }
 
@@ -118,12 +120,11 @@ try {
 
   // ---- the page opens, and the fields of the object are offered ----
   await startOnObject(page);
-  check("the builder opens with the fields of the object as chips", (await page.getByTestId("palette-grid").locator("[role='button']").count()) > 0);
+  check("the builder opens with the fields of the object as chips", (await page.getByTestId("list-dimensions").locator("[role='button']").count()) > 0);
 
   // ---- by keyboard alone: a dimension and a count are added with Enter ----
   await page.getByRole("button", { name: "Status", exact: true }).focus();
   await page.keyboard.press("Enter");
-  await page.getByRole("button", { name: "Measures", exact: true }).click();
   await page.getByRole("button", { name: "Count of records", exact: true }).focus();
   await page.keyboard.press("Enter");
   await page.getByTestId("report-plot").waitFor({ timeout: 20000 });
@@ -186,11 +187,9 @@ try {
     await startOnObject(page);
     await page.route("**/api/v1/reports/definitions/preview**", (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ data: made }) }));
     await page.getByRole("button", { name: "Status", exact: true }).click();
-    await page.getByRole("button", { name: "Measures", exact: true }).click();
-    await page.getByRole("button", { name: "Count of records", exact: true }).click();
+      await page.getByRole("button", { name: "Count of records", exact: true }).click();
     await page.getByTestId("report-plot").waitFor({ timeout: 20000 });
-    await page.getByRole("button", { name: "Dimensions", exact: true }).click();
-    await page.getByRole("button", { name: /created/i }).first().click();
+    await page.getByRole("button", { name: "Created", exact: true }).click();
     const started = Date.now();
     await page.waitForFunction(() => document.querySelectorAll("path.report-line").length === 6, null, { timeout: 20000 });
     drawTimes.push(Date.now() - started);
@@ -201,7 +200,6 @@ try {
   // ---- T1 (b): fill-ins by month and status equal the same question written out ----
   await startOnObject(page);
   await page.getByRole("button", { name: "Status", exact: true }).click();
-  await page.getByRole("button", { name: "Measures", exact: true }).click();
   await page.getByRole("button", { name: "Count of records", exact: true }).click();
   await page.getByTestId("report-plot").waitFor({ timeout: 20000 }).catch(() => undefined);
   const written = await post(page, `/api/v1/reports/objects/${OBJECT}/query?application=${APPLICATION}`, {

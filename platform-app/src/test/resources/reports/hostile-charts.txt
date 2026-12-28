@@ -5,7 +5,8 @@
 #   PLANT:D,MONTH:D,m0:T,m1:T), kind, axis, split, bars (names separated by commas), lines (same), target, value,
 #   title, subtitle, xtitle, ytitle (EMPTY, LONG, CONTROL, SPACE for a space in front, BIDI for a direction mark, or a text),
 #   colour (NAME:NUMBER, repeatable), decimals (a number), compare, whole, extra (a total a number tile carries, R4),
-#   bands (numbers separated by commas, a heat map), mark (a third dimension a heat map writes in its cells).
+#   bands (numbers separated by commas, a heat map), mark (a third dimension a heat map writes in its cells),
+#   rename (NAME:TEXT, the words given to a column in B2, repeatable; TEXT may be EMPTY, LONG, CONTROL, SPACE or BIDI).
 # A refusal must carry the code of its line, begin at definition.chart, and repeat nothing that was typed.
 chart_kind | a kind that is not in the registry | kind=PIE; axis=MONTH; bars=m0
 chart_kind | no kind at all | kind=NONE; axis=MONTH; bars=m0
@@ -69,3 +70,9 @@ chart_column | a mark that is a total | kind=HEAT_MAP; cols=PLANT:D,MONTH:D,PLAN
 chart_column | a mark the question does not have | kind=HEAT_MAP; cols=PLANT:D,MONTH:D,PLAN:D,m0:T; axis=MONTH; split=PLANT; value=m0; mark=SOMETHING
 chart_role_unused | a mark on a bar | kind=BAR; axis=MONTH; bars=m0; mark=PLANT
 chart_role_missing | a heat map of three things to group by and no mark | kind=HEAT_MAP; cols=PLANT:D,MONTH:D,PLAN:D,m0:T; axis=MONTH; split=PLANT; value=m0
+chart_titles | a new name that is empty | kind=BAR; axis=MONTH; bars=m0; rename=PLANT:EMPTY
+chart_titles | a new name over the bound | kind=BAR; axis=MONTH; bars=m0; rename=m0:LONG
+chart_titles | a new name with a space in front | kind=BAR; axis=MONTH; bars=m0; rename=PLANT:SPACE
+chart_titles | a new name with a control character | kind=BAR; axis=MONTH; bars=m0; rename=MONTH:CONTROL
+chart_titles | a new name with a direction mark | kind=BAR; axis=MONTH; bars=m0; rename=m1:BIDI
+chart_titles | a new name for a column the report does not have | kind=BAR; axis=MONTH; bars=m0; rename=SOMETHING:Fine

@@ -31,6 +31,8 @@ export type DatasetRef =
 export interface DimensionPick {
   field: string;
   grain?: string;
+  /** The words a person gave it ("Rename"), kept in the saved report; none reads it by its own name. */
+  title?: string;
 }
 
 /**
@@ -231,9 +233,58 @@ export function chartOf(state: BuilderState, kinds: readonly ReportChartKind[]):
     target: roles.includes("TARGET") ? totals[1] : undefined,
     value: roles.includes("VALUE") ? totals[0] : undefined,
     colours: Object.keys(colours).length > 0 ? colours : undefined,
+    titles: columnTitles(state),
     decimals: choices.decimals ?? undefined,
     bands: roles.includes("BANDS") ? emptyToUndefined(choices.bands.split(/[,\s]+/).filter((band) => band !== "")) : undefined,
   };
+}
+
+/** The name a column of the answer has for a dimension or a total at a position; none for a total of a template (it has its own title). */
+function columnName(state: BuilderState, zone: "dimensions" | "measures", at: number): string | undefined {
+  const kind = state.dataset?.kind;
+  if (zone === "dimensions") {
+    return kind === "OBJECT" ? `k${at}` : state.dimensions[at]?.field;
+  }
+  if (kind === "OBJECT") {
+    return `t${at}`;
+  }
+  return kind === "APPROVAL" ? state.measures[at]?.ref : undefined;
+}
+
+/**
+ * The words a person gave to columns ("Rename"), by the name the chart gives each column, so a saved report draws them
+ * wherever it is placed. A total of a template keeps its own title (the saved shape it always had), so it is not here.
+ */
+function columnTitles(state: BuilderState): Record<string, string> | undefined {
+  const out: Record<string, string> = {};
+  state.dimensions.forEach((pick, at) => {
+    const name = columnName(state, "dimensions", at);
+    if (name && text(pick.title ?? "")) {
+      out[name] = text(pick.title ?? "")!;
+    }
+  });
+  state.measures.forEach((pick, at) => {
+    const name = columnName(state, "measures", at);
+    if (name && text(pick.title ?? "")) {
+      out[name] = text(pick.title ?? "")!;
+    }
+  });
+  return Object.keys(out).length > 0 ? out : undefined;
+}
+
+/** The words of a saved report's columns given back to what was chosen. */
+function applyTitles(state: BuilderState, titles: Readonly<Record<string, string>> | undefined): void {
+  if (!titles) {
+    return;
+  }
+  state.dimensions = state.dimensions.map((pick, at) => {
+    const words = titles[columnName(state, "dimensions", at) ?? ""];
+    return words ? { ...pick, title: words } : pick;
+  });
+  state.measures = state.measures.map((pick, at) => {
+    const words = titles[columnName(state, "measures", at) ?? ""];
+    return words ? { ...pick, title: words } : pick;
+  });
 }
 
 /**
@@ -483,6 +534,7 @@ export function fromView(
       decimals: chart.decimals ?? null,
       bands: (chart.bands ?? []).join(", "),
     };
+    applyTitles(state, chart.titles);
   }
   return state;
 }
@@ -514,6 +566,14 @@ export function removeMeasure(state: BuilderState, at: number): BuilderState {
   const before = columnsOf(state);
   const next = { ...state, measures: removeAt(state.measures, at) };
   return keepNamesSound(before, next);
+}
+
+/** Gives a dimension or a total the words a person typed; an empty text gives it back its own name. */
+export function renameItem(state: BuilderState, zone: "dimensions" | "measures", at: number, title: string): BuilderState {
+  const words = title.trim() === "" ? undefined : title;
+  return zone === "dimensions"
+    ? { ...state, dimensions: state.dimensions.map((pick, index) => (index === at ? { ...pick, title: words } : pick)) }
+    : { ...state, measures: state.measures.map((pick, index) => (index === at ? { ...pick, title: words } : pick)) };
 }
 
 export function moveDimension(state: BuilderState, from: number, to: number): BuilderState {
