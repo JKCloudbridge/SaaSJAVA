@@ -52,7 +52,7 @@ import { text } from "./template";
 import { useRecordObjects } from "./objects";
 import { useEntryLabel } from "./application";
 import { PartField, NumberField } from "./TemplateNumberFields";
-import { detailDisplay, templateSections } from "./templateDetails";
+import { detailDisplay, layoutGaps, templateSections } from "./templateDetails";
 import { hiddenIdentityFields, identityOf, sameIdentity, useNumberingInfo, type IdentityValues } from "./numbering";
 import { downloadNameFor, footerTextWithDay, revisionNumber, revisionWords } from "@/lib/sheets/revision";
 
@@ -412,6 +412,12 @@ export function TemplateDetail({ id, onBack }: { id: string; onBack: () => void 
           <div className={flowShown ? "detail-with-flow detail-has-flow" : "detail-with-flow"}>
             <div className="stack">
               {editing && objectForm ? (
+                <>
+                {layoutGaps(objectForm, hiddenFields) ? (
+                  <p className="hint" role="status" data-testid="layout-gaps">
+                    {layoutGaps(objectForm, hiddenFields)}
+                  </p>
+                ) : null}
                 <RecordForm
                   formId={FORM_ID}
                   hideActions
@@ -446,6 +452,7 @@ export function TemplateDetail({ id, onBack }: { id: string; onBack: () => void 
                   }}
                   onCancel={() => setEditing(false)}
                 />
+                </>
               ) : objectForm ? (
                 <RecordDetails
                   objectApiName={objects.template}

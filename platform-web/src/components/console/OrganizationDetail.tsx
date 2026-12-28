@@ -360,7 +360,7 @@ function SubscriptionSection({
       ) : (
         <p data-testid="subscription">No plan yet.</p>
       )}
-      <form className="form" onSubmit={submit} noValidate aria-label="Change the subscription">
+      <form className="form form-two" onSubmit={submit} noValidate aria-label="Change the subscription">
         <div className="field">
           <label htmlFor="subscription-plan">Plan</label>
           <select id="subscription-plan" value={planKey} onChange={(event) => setPlanKey(event.target.value)}>
@@ -539,7 +539,7 @@ function SupportAccessSection({
         <p>No requests.</p>
       )}
       <form
-        className="form"
+        className="form form-two"
         noValidate
         aria-label="Ask for support access"
         onSubmit={(event) => {

@@ -1,6 +1,6 @@
 import type { ArrangedSection } from "@/lib/records/columns";
 import { formatInstant } from "@/lib/records/fieldValue";
-import type { ObjectForm, RecordView } from "@/lib/records/types";
+import type { FormSection, ObjectForm, RecordView } from "@/lib/records/types";
 import { revisionNumber } from "@/lib/sheets/revision";
 import type { TemplateLifecycleView } from "./api";
 import { text } from "./template";
@@ -59,6 +59,64 @@ export function detailDisplay(
   return display;
 }
 
+/** True when the server resolved a layout an administrator made for this member; otherwise it sent the platform's own. */
+function hasOwnLayout(form: ObjectForm): boolean {
+  return form.layout.source === "LAYOUT";
+}
+
+/**
+ * The Details tab drawn from the layout the administrator made (Setup, Objects, Layouts; ADR-0071): its sections, its
+ * columns, its order. Only what the screen must keep is added or taken away: reading leaves out Part A and Part B and the
+ * Revision number before a first Revision is in use, and the serial is named in the form so that its problems stay beside
+ * the Document number. A field the layout does not name is not drawn; the server already left out what the member may not read.
+ */
+function administratorLayout(
+  form: ObjectForm,
+  view: Pick<TemplateLifecycleView, "revision" | "lifecycle"> | undefined,
+  editing: boolean,
+): ObjectForm {
+  const known = new Set(form.fields.map((field) => field.apiName));
+  const wanted = (name: string) => {
+    if (!editing && PARTS.includes(name)) {
+      return false;
+    }
+    return editing || name !== "revision" || revisionNumberOf(view) !== undefined;
+  };
+  const sections: FormSection[] = form.layout.sections
+    .map((section) => ({ ...section, fields: section.fields.filter(wanted) }))
+    .filter((section) => section.fields.length > 0);
+  const first = sections[0];
+  const placed = sections.some((section) => section.fields.includes("serial"));
+  if (editing && known.has("serial") && !placed && first !== undefined) {
+    sections[0] = { ...first, fields: [...first.fields, "serial"] };
+  }
+  return { ...form, layout: { ...form.layout, sections } };
+}
+
+/** The identity fields a person types when a template is edited; the Document number is drawn beside them. */
+const IDENTITY = ["category", "number", "partA", "partB"] as const;
+
+/**
+ * What an administrator's layout leaves out that the person needs to set the identity of a template, in words, or nothing
+ * when the platform's own arrangement is drawn or every needed field is on the page. Only the fields that can be typed
+ * (or, for the Document number, that the member may read) and that the Identification asks for count; `hidden` is the page's
+ * own list of the parts the chosen Identification does not need.
+ */
+export function layoutGaps(form: ObjectForm, hidden: readonly string[]): string | undefined {
+  if (!hasOwnLayout(form)) {
+    return undefined;
+  }
+  const placed = new Set(form.layout.sections.flatMap((section) => section.fields));
+  const missing = IDENTITY.filter((name) => !hidden.includes(name))
+    .map((name) => form.fields.find((field) => field.apiName === name))
+    .filter((field) => field !== undefined && (field.editable || field.apiName === "number") && !placed.has(field.apiName))
+    .map((field) => field?.label ?? "");
+  if (missing.length === 0) {
+    return undefined;
+  }
+  return `The page layout leaves out ${missing.join(", ")}, so the identity of this template cannot be set here. Ask an administrator to add ${missing.length === 1 ? "it" : "them"} in Setup, Layouts.`;
+}
+
 /**
  * The form with the sections of the Details tab. Reading leaves out Part A and Part B always and the Revision number before a first Revision is in use;
  * editing offers every field the member can see. Which of Part A and Part B are drawn is told by the page (the server's
@@ -70,6 +128,9 @@ export function templateSections(
   view: Pick<TemplateLifecycleView, "revision" | "lifecycle"> | undefined,
   editing: boolean,
 ): ObjectForm {
+  if (hasOwnLayout(form)) {
+    return administratorLayout(form, view, editing);
+  }
   const known = new Set(form.fields.map((field) => field.apiName));
   const system = form.fields.filter((field) => field.kind === "SYSTEM").map((field) => field.apiName);
   const rowNames = ROWS.flat() as string[];

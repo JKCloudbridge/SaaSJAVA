@@ -1023,7 +1023,10 @@ describe("the New template popup", () => {
 });
 
 // The form of a template as the Details tab of FA11A draws it: the renamed labels and the fields the page arranges.
-function detailsForm() {
+function detailsForm(
+  // The platform's own layout (GENERATED) is ignored by the Details tab: the page draws its own rows.
+  layout: Record<string, unknown> = { source: "GENERATED", sections: [{ label: "Details", columns: 2, fields: ["number", "name"] }] },
+) {
   const picks = (values: string[]) => values.map((value) => ({ value, label: `${value} label`, active: true }));
   const field = (apiName: string, label: string, extra: Record<string, unknown> = {}) => ({
     apiName,
@@ -1038,8 +1041,7 @@ function detailsForm() {
         objectApiName: "InspectionTemplate",
         label: "Template",
         pluralLabel: "Templates",
-        // The API's own layout is ignored by the Details tab: the page draws its own two columns.
-        layout: { source: "GENERATED", sections: [{ label: "Details", columns: 2, fields: ["number", "name"] }] },
+        layout,
         fields: [
           field("name", "Document name", { editable: true, required: true }),
           field("level", "Level", { type: "PICKLIST", editable: true, values: picks(["L1"]) }),
@@ -1142,6 +1144,28 @@ describe("the Details tab of a template (FA11B)", () => {
     expect(screen.queryByTestId("value-serial")).toBeNull();
     expect(screen.queryByText("Template name")).toBeNull();
     expect(screen.queryByText("Retired")).toBeNull();
+  });
+
+  it("draws the sections and the order of the administrator's layout when the server resolved one", async () => {
+    setUrl(OPEN);
+    fakeApi({
+      ...listAnswers(),
+      ...withLifecycle({ revision: "02" }),
+      "GET /api/v1/objects/InspectionTemplate/form": detailsForm({
+        source: "LAYOUT",
+        layout: "Mine__c",
+        sections: [{ label: "Where it stands", columns: 2, fields: ["retired", "number", "name"] }],
+      }),
+      [`GET ${RECORDS}/${ID}`]: () => json(detailsRecord()),
+    });
+    render(<TemplatesPage />);
+
+    const details = await screen.findByTestId("record-details");
+    expect(await screen.findByRole("heading", { name: "Where it stands" })).toBeInTheDocument();
+    const labels = Array.from(details.querySelectorAll(".dl-label")).map((one) => one.textContent);
+    expect(labels).toEqual(["Obsolete", "Document number", "Document name *"]);
+    expect(details.querySelector(".record-grid-two")).not.toBeNull();
+    expect(details.querySelector(".record-grid-placed")).toBeNull();
   });
 
   it("never draws Part A or Part B in reading, even when the identification asks for both", async () => {

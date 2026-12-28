@@ -747,6 +747,27 @@ html[data-fullscreen="true"] .shell-main {
   max-width: 30rem;
 }
 
+/* A form that is part of a page, two fields to a row (UI development A). Only a `.field` takes one column; headings, notes,
+   tick boxes, buttons, groups of choices and long text keep the whole width. One column on a narrow screen. Popups and the
+   sign-in forms do not use it. */
+.form.form-two {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  max-width: var(--form-two-max-width);
+}
+
+.form.form-two > * {
+  grid-column: 1 / -1;
+}
+
+.form.form-two > .field:not(fieldset, :has(textarea)) {
+  grid-column: auto;
+}
+
+.form.form-two > button {
+  justify-self: start;
+}
+
 .field {
   display: grid;
   gap: var(--space-1);
@@ -1764,7 +1785,8 @@ a.control-tab:hover {
 }
 
 @media (max-width: 48rem) {
-  .record-grid-two {
+  .record-grid-two,
+  .form.form-two {
     grid-template-columns: minmax(0, 1fr);
   }
 

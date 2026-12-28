@@ -126,7 +126,7 @@ export function OrganizationLimitsPanel({ organizationId }: { organizationId: st
               </tbody>
             </table>
             <p className="hint">{limits.overridden ? "These numbers were set for this organization." : "The defaults are in force."}</p>
-            <form className="form" onSubmit={set} noValidate aria-label="Set the limits">
+            <form className="form form-two" onSubmit={set} noValidate aria-label="Set the limits">
               <div className="field">
                 <label htmlFor="limit-minute">Requests a minute, whole organization</label>
                 <input

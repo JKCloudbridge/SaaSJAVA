@@ -276,6 +276,12 @@ export function LayoutBuilder() {
       }
     >
       <ActionMessages notice={notice} problem={problem} testId="layout-builder" />
+      {fields.some((field) => field.platformWritten) ? (
+        <p className="hint" data-testid="layout-platform-fields">
+          Some fields of this object are filled in by the platform, and nobody can type them. Some pages are drawn by the
+          platform itself and do not follow this layout, so check the page after you save.
+        </p>
+      ) : null}
       <section aria-labelledby="layout-identity-heading" className="card">
         <h3 id="layout-identity-heading">About this layout</h3>
         <div className="record-grid record-grid-two">

@@ -46,17 +46,19 @@ export function ApplicationSettingsPanel() {
       {groups?.map((group) => (
         <section key={group.application} className="stack" aria-label={group.label}>
           <h2>{group.label}</h2>
-          {group.settings.map((setting) => (
-            <SettingForm
-              key={`${group.application}:${setting.key}:${setting.version ?? "none"}`}
-              application={group.application}
-              setting={setting}
-              onChanged={async (words) => {
-                await load();
-                setNotice(words);
-              }}
-            />
-          ))}
+          <div className="detail-grid">
+            {group.settings.map((setting) => (
+              <SettingForm
+                key={`${group.application}:${setting.key}:${setting.version ?? "none"}`}
+                application={group.application}
+                setting={setting}
+                onChanged={async (words) => {
+                  await load();
+                  setNotice(words);
+                }}
+              />
+            ))}
+          </div>
         </section>
       ))}
     </PageFrame>

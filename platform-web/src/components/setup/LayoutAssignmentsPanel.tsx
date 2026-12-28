@@ -252,7 +252,7 @@ export function LayoutAssignmentsPanel({ object, refreshToken }: { object: Objec
       )}
 
       <h4>{editing ? "Change the choice" : "Choose a layout"}</h4>
-      <form className="form" onSubmit={save} noValidate aria-label={editing ? "Change the choice" : "Choose a layout"}>
+      <form className="form form-two" onSubmit={save} noValidate aria-label={editing ? "Change the choice" : "Choose a layout"}>
         {editing ? (
           <p>
             For {nameOf(editing)}
@@ -312,7 +312,7 @@ export function LayoutAssignmentsPanel({ object, refreshToken }: { object: Objec
       </form>
 
       <h4>Which layout would a person get?</h4>
-      <form className="form" onSubmit={ask} noValidate aria-label="Which layout would a person get">
+      <form className="form form-two" onSubmit={ask} noValidate aria-label="Which layout would a person get">
         <div className="field">
           <label htmlFor="ask-profile">Profile</label>
           <select

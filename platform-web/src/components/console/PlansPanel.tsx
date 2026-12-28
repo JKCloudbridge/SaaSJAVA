@@ -280,7 +280,7 @@ export function PlansPanel() {
       <DetailSection title="Licence types" stack>
         <p>{ok.licenceTypes.map((type) => `${type.name} (${type.kind === "ADD_ON" ? "add-on" : "seat"})`).join(", ")}</p>
         <form
-          className="form"
+          className="form form-two"
           noValidate
           aria-label="Add a licence type"
           onSubmit={(event) => {
@@ -329,7 +329,7 @@ export function PlansPanel() {
       <DetailSection title="Features" stack>
         <p>{ok.features.map((feature) => feature.name).join(", ")}</p>
         <form
-          className="form"
+          className="form form-two"
           noValidate
           aria-label="Add a feature"
           onSubmit={(event) => {

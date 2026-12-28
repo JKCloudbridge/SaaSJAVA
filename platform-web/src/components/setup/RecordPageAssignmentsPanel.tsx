@@ -256,7 +256,7 @@ export function RecordPageAssignmentsPanel({ object, refreshToken }: { object: O
       )}
 
       <h4>{formName}</h4>
-      <form className="form" onSubmit={save} noValidate aria-label={formName}>
+      <form className="form form-two" onSubmit={save} noValidate aria-label={formName}>
         {editing ? (
           <p>
             For {nameOf(editing)}
@@ -317,7 +317,7 @@ export function RecordPageAssignmentsPanel({ object, refreshToken }: { object: O
       </form>
 
       <h4>Which record page would a person get?</h4>
-      <form className="form" onSubmit={ask} noValidate aria-label="Which record page would a person get">
+      <form className="form form-two" onSubmit={ask} noValidate aria-label="Which record page would a person get">
         <div className="field">
           <label htmlFor="page-ask-profile">Profile</label>
           <select

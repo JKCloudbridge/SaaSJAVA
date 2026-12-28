@@ -82,6 +82,7 @@
   --search-min-width: 16rem;
   --field-min-width: 10rem;
   --cell-max-width: 20rem;
+  --form-two-max-width: 60rem;
   --sheet-grid-height: 30rem;
   /* What the page keeps above and below the sheet (shell, strip, title band, tabs, toolbar, formula line, hint): the sheet takes the rest of a taller screen. */
   --sheet-grid-reserve: 24rem;
