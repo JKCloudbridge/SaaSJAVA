@@ -7179,7 +7179,8 @@ a.pb-cell:focus-visible {
   display: grid;
   grid-template-columns: minmax(var(--report-pane-min), var(--report-pane-wide)) minmax(0, 1fr) minmax(var(--report-pane-min), var(--report-pane-wide));
   gap: var(--space-4);
-  align-items: start;
+  /* The side panes are as tall as each other (the taller one, up to the pane height) and each scrolls on its own. */
+  align-items: stretch;
 }
 
 /* The slim bar over the panes: the way back to the list, the name, who sees it, Save. */
@@ -7308,7 +7309,8 @@ a.pb-cell:focus-visible {
 }
 
 /* The left pane scrolls on its own so the chart stays in view while a long list of fields is read. */
-.report-pane-fields {
+.report-pane-fields,
+.report-pane-properties {
   max-height: var(--report-pane-height);
   overflow-y: auto;
 }

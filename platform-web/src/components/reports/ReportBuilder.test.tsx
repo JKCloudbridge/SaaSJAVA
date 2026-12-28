@@ -55,7 +55,7 @@ const object = {
   narrowed: false,
   limits: { maxKeys: 3, maxTotals: 8, maxOrder: 3 },
   fields: [
-    { name: "status", label: "Status", type: "PICKLIST", role: "DIMENSION", comparisons: ["EQ", "IN"], grains: [], totals: ["COUNT_DISTINCT"] },
+    { name: "status", label: "Status", type: "PICKLIST", role: "DIMENSION", comparisons: ["EQ", "IN"], grains: [], totals: [] },
     { name: "createdAt", label: "Created", type: "DATETIME", role: "DIMENSION", comparisons: ["BETWEEN"], grains: ["DAY", "MONTH", "YEAR"], totals: [] },
     { name: "score", label: "Score", type: "NUMBER", role: "MEASURE", comparisons: ["BETWEEN", "EQ"], grains: [], totals: ["SUM", "AVERAGE"] },
   ],

@@ -12,7 +12,7 @@ export type ReportsRoute =
 
 const KINDS = ["TEMPLATE", "OBJECT", "APPROVAL", "SYSTEM"] as const;
 
-/** The address value of what a new report is built on: `OBJECT:InspectionFill`, `TEMPLATE:<id>`. */
+/** The address value of what a new report is built on: `OBJECT:<object>`, `TEMPLATE:<id>`. */
 export function newParam(ref: DatasetRef): string {
   return `${ref.kind}:${ref.kind === "TEMPLATE" ? ref.templateId : ref.object}`;
 }

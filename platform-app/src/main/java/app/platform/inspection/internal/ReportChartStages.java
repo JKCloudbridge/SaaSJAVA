@@ -209,7 +209,7 @@ final class ReportChartStages {
         }
     }
 
-    /** The words given to columns (B2): each names a column of the report and is a text of the same bounds as a title. */
+    /** The words given to columns (B2): each names a column of the report, in a text bounded like a title. */
     private static void titles(List<Refusal> problems, Map<String, String> titles, List<Column> columns) {
         if (titles.isEmpty()) {
             return;

@@ -31176,9 +31176,23 @@
         },
         "required" : [ "remaining", "replayed" ]
       },
+      "ReportChartFamilyView" : {
+        "type" : "object",
+        "properties" : {
+          "key" : {
+            "type" : "string"
+          },
+          "label" : {
+            "type" : "string"
+          }
+        }
+      },
       "ReportChartKindView" : {
         "type" : "object",
         "properties" : {
+          "family" : {
+            "type" : "string"
+          },
           "key" : {
             "type" : "string"
           },
@@ -31212,6 +31226,12 @@
       "ReportChartKindsView" : {
         "type" : "object",
         "properties" : {
+          "families" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/ReportChartFamilyView"
+            }
+          },
           "kinds" : {
             "type" : "array",
             "items" : {
@@ -31777,6 +31797,12 @@
           },
           "title" : {
             "type" : "string"
+          },
+          "titles" : {
+            "type" : "object",
+            "additionalProperties" : {
+              "type" : "string"
+            }
           },
           "value" : {
             "type" : "string"

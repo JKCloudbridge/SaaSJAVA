@@ -11003,7 +11003,12 @@ export interface components {
             /** Format: int32 */
             replayed: number;
         };
+        ReportChartFamilyView: {
+            key?: string;
+            label?: string;
+        };
         ReportChartKindView: {
+            family?: string;
             key?: string;
             label?: string;
             /** Format: int32 */
@@ -11017,6 +11022,7 @@ export interface components {
             roles?: string[];
         };
         ReportChartKindsView: {
+            families?: components["schemas"]["ReportChartFamilyView"][];
             kinds?: components["schemas"]["ReportChartKindView"][];
             /** Format: int32 */
             maxDecimals?: number;
@@ -11206,6 +11212,9 @@ export interface components {
             subtitle?: string;
             target?: string;
             title?: string;
+            titles?: {
+                [key: string]: string;
+            };
             value?: string;
             whole?: string;
             xTitle?: string;
