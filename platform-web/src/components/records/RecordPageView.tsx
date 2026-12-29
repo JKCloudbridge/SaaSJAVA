@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { api } from "@/lib/api/client";
 import { call } from "@/lib/records/call";
+import { useOffers } from "@/lib/session/SessionProvider";
 import { cloneHref } from "@/lib/records/paths";
 import { useObjectForm, useRecordPage } from "@/lib/records/hooks";
 import { formatValue, recordValue } from "@/lib/records/fieldValue";
@@ -17,6 +18,7 @@ import { RecordPageRelatedList } from "./RecordPageRelatedList";
 import { ApprovalPanel, type ApprovalState } from "./ApprovalPanel";
 import { RecordFiles } from "./RecordFiles";
 import { SharePanel } from "./SharePanel";
+import { AccessExplanationPanel } from "./AccessExplanationPanel";
 import { headingOf, useRecord } from "./RecordFormPage";
 
 /** The id of the one form on the page: the header's Save submits it from outside the form. */
@@ -69,6 +71,9 @@ function OtherBlock({ block, objectApiName, recordId, recordHref, onApprovalChan
  * sit in the header beside where Edit was. The other actions are the ones the server says this member may use: Delete
  * (confirmed), Clone (a new record that starts from this one), Share (the record's own sharing, Sprint 17).
  *
+ * <p>A change can end the person's own access (they give a task to someone else, say). The change succeeds; the page
+ * then asks for the record once, and when it is no longer theirs says so and offers the list, not "not available".
+ *
  * @param newHref where the create form of the object is, for Clone; without it Clone is not offered
  */
 export function RecordPageView({ objectApiName, recordId, listHref, recordHref, newHref }: {
@@ -83,6 +88,8 @@ export function RecordPageView({ objectApiName, recordId, listHref, recordHref, 
   const [activeTab, setActiveTab] = useState(0);
   const [opened, setOpened] = useState<ReadonlySet<number>>(new Set([0]));
   const [sharing, setSharing] = useState(false);
+  const [explaining, setExplaining] = useState(false);
+  const mayManageSharing = useOffers("sharing.manage");
   const [editing, setEditing] = useState(false);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -90,6 +97,7 @@ export function RecordPageView({ objectApiName, recordId, listHref, recordHref, 
   const [overriddenRecord, setOverriddenRecord] = useState<RecordView | undefined>();
   const [approval, setApproval] = useState<ApprovalState>({ locked: false, mayOverride: false, mayApprove: false });
   const [refresh, setRefresh] = useState(0);
+  const [lost, setLost] = useState<string | undefined>();
   const { state: pageState, reload: reloadPage } = useRecordPage(objectApiName, recordType, recordId);
   const page = pageState.status === "ready" ? pageState.page : pageState.status === "loading" ? pageState.previous : undefined;
   // The form is asked once the page has named its layout; while another page is on its way the last good one stays.
@@ -97,6 +105,21 @@ export function RecordPageView({ objectApiName, recordId, listHref, recordHref, 
   const recordState = useRecord(objectApiName, recordId, refresh);
   const form = state.status === "ready" ? state.form : state.status === "loading" ? state.previous : undefined;
 
+  if (lost) {
+    return (
+      <div className="empty-state" role="status" data-testid="record-access-lost">
+        <p>
+          <strong>{lost}</strong>
+        </p>
+        <p>You no longer have access to this record.</p>
+        <p>
+          <Link className="button" href={listHref}>
+            Back to the list
+          </Link>
+        </p>
+      </div>
+    );
+  }
   if (state.status === "failed" || pageState.status === "failed" || recordState.status === "failed") {
     return (
       <div className="empty-state" role="status" data-testid="record-unavailable">
@@ -170,6 +193,18 @@ export function RecordPageView({ objectApiName, recordId, listHref, recordHref, 
     }
   }
 
+  /** After a change that succeeded: whether the record is still this person's to see. Says so when it is not. */
+  async function stillMine(changed: RecordView, done: string): Promise<boolean> {
+    const outcome = await call(() =>
+      api.GET("/api/v1/objects/{objectApiName}/records/{id}", { params: { path: { objectApiName, id: changed.id } } }),
+    );
+    if (!outcome.ok && outcome.failure.code === "NOT_FOUND") {
+      setLost(done);
+      return false;
+    }
+    return true;
+  }
+
   function draw(block: RecordPageBlock, key: string) {
     if (block.kind !== "DETAILS") {
       return (
@@ -194,10 +229,14 @@ export function RecordPageView({ objectApiName, recordId, listHref, recordHref, 
         recordHref={recordHref}
         onRecordTypeChange={setRecordType}
         onSaved={(saved) => {
-          setOverriddenRecord(saved);
-          setEditing(false);
-          setRecordType(undefined);
-          reloadPage();
+          void stillMine(saved, "Your change was saved.").then((mine) => {
+            if (mine) {
+              setOverriddenRecord(saved);
+              setEditing(false);
+              setRecordType(undefined);
+              reloadPage();
+            }
+          });
         }}
         onCancel={stopEditing}
       />
@@ -243,6 +282,11 @@ export function RecordPageView({ objectApiName, recordId, listHref, recordHref, 
                 {mayShare ? (
                   <button type="button" className="button button-secondary" onClick={() => setSharing(true)} data-testid="page-share">
                     {offered("SHARE")?.label ?? "Share"}
+                  </button>
+                ) : null}
+                {mayManageSharing && ownerField ? (
+                  <button type="button" className="button button-secondary" onClick={() => setExplaining(true)}>
+                    Explain access
                   </button>
                 ) : null}
                 {mayDelete ? (
@@ -320,9 +364,22 @@ export function RecordPageView({ objectApiName, recordId, listHref, recordHref, 
           ownerField={ownerField}
           onClose={() => setSharing(false)}
           onOwnerChanged={(saved) => {
-            setOverriddenRecord(saved);
-            setSharing(false);
+            void stillMine(saved, "The owner was changed.").then((mine) => {
+              if (mine) {
+                setOverriddenRecord(saved);
+                setSharing(false);
+              }
+            });
           }}
+        />
+      ) : null}
+
+      {explaining && ownerField ? (
+        <AccessExplanationPanel
+          objectApiName={objectApiName}
+          recordId={recordId}
+          ownerField={ownerField}
+          onClose={() => setExplaining(false)}
         />
       ) : null}
 

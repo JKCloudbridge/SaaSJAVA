@@ -1,0 +1,35 @@
+# Test only (Sprint RS1, ADR-0324): a shipped object that starts Private with one record level policy. It is on the
+# classpath of StartingSharingIT alone, never in the product. It asks for no plan feature, so no solution file is needed.
+apiName: StartingProof
+label: Starting proof
+pluralLabel: Starting proofs
+description: A shipped object that starts with its own sharing settings.
+fields:
+  - apiName: name
+    label: Name
+    type: TEXT
+    settings: { maxLength: 120 }
+
+  - apiName: assigneeId
+    label: Assigned to
+    type: LOOKUP
+    indexed: true
+    settings: { targetObject: User }
+
+  - apiName: status
+    label: Status
+    type: TEXT
+    indexed: true
+    settings: { maxLength: 20 }
+
+startingSharing:
+  default: PRIVATE
+  policies:
+    - key: assigned
+      name: Assigned to me
+      access: READ_WRITE
+      criterion:
+        op: AND
+        items:
+          - { op: IS_CURRENT_USER, field: assigneeId }
+          - { op: NE, field: status, values: [Closed] }

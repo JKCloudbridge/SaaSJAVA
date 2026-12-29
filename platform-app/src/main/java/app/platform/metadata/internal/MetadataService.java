@@ -7,6 +7,7 @@ import app.platform.metadata.FieldDefinition;
 import app.platform.metadata.FieldType;
 import app.platform.metadata.ObjectDefinition;
 import app.platform.metadata.ObjectUsage;
+import app.platform.metadata.SlotClass;
 import app.platform.sharedkernel.mapping.MappingUsage;
 import app.platform.security.DataPermissionCleanup;
 import app.platform.sharedkernel.ActorId;
@@ -90,7 +91,7 @@ class MetadataService {
         return Arrays.stream(FieldType.values())
                 .map(type -> new FieldTypeView(type.name(), type.label(), type.description(), type.settings(),
                         type.allowsRequired(), type.allowsUnique(), type.allowsDefault(), type.calculated(),
-                        FieldRules.FORMULA_RESULTS.contains(type)))
+                        FieldRules.FORMULA_RESULTS.contains(type), SlotClass.of(type).isPresent()))
                 .toList();
     }
 

@@ -33,14 +33,15 @@ class RecordAccessResolverTest {
     /** A member who may read the object with no flags, under the default, with nobody below and no rule. */
     private static RecordAccessResolver.Facts facts(SharingDefault defaultAccess, boolean hierarchy,
             Set<UUID> subordinates, List<RecordAccessResolver.Rule> rules) {
-        return new RecordAccessResolver.Facts("Deal__c", true, false, false, defaultAccess, hierarchy, ME,
+        return new RecordAccessResolver.Facts("Deal__c", true, false, false, defaultAccess, hierarchy, false, ME,
                 Set.of(GROUP), null, Set.of(), subordinates, rules, 20_000);
     }
 
     @Test
     void aMemberWhoMayNotReadTheObjectReachesNothingAtAll() {
         RecordAccess access = RecordAccessResolver.resolve(new RecordAccessResolver.Facts("Deal__c", false, true,
-                true, SharingDefault.PUBLIC_READ_WRITE, true, ME, Set.of(), null, Set.of(), Set.of(), List.of(), 10));
+                true, SharingDefault.PUBLIC_READ_WRITE, true, false, ME, Set.of(), null, Set.of(), Set.of(), List.of(),
+                10));
 
         assertThat(access).isEqualTo(RecordAccess.nothing("Deal__c"));
     }
@@ -48,7 +49,7 @@ class RecordAccessResolverTest {
     @Test
     void modifyAllReachesEveryRecordInEveryWayWhateverTheDefault() {
         RecordAccess access = RecordAccessResolver.resolve(new RecordAccessResolver.Facts("Deal__c", true, false,
-                true, SharingDefault.PRIVATE, false, ME, Set.of(), null, Set.of(), Set.of(), List.of(), 10));
+                true, SharingDefault.PRIVATE, false, false, ME, Set.of(), null, Set.of(), Set.of(), List.of(), 10));
 
         assertThat(access.unrestricted()).isTrue();
     }
@@ -103,7 +104,7 @@ class RecordAccessResolverTest {
     @Test
     void viewAllReadsEveryRecordButChangesNothingMoreThanTheOtherMechanismsGive() {
         RecordAccess access = RecordAccessResolver.resolve(new RecordAccessResolver.Facts("Deal__c", true, true,
-                false, SharingDefault.PRIVATE, true, ME, Set.of(), null, Set.of(), Set.of(), List.of(), 10));
+                false, SharingDefault.PRIVATE, true, false, ME, Set.of(), null, Set.of(), Set.of(), List.of(), 10));
 
         assertThat(access.read()).isInstanceOf(Admission.Everything.class);
         assertThat(access.edit()).isNotInstanceOf(Admission.Everything.class);
@@ -112,9 +113,9 @@ class RecordAccessResolverTest {
 
     @Test
     void aRuleAtTheReadLevelGivesReadAndAReadWriteRuleGivesBothButNeverDelete() {
-        RecordAccessResolver.Rule readRule = RecordAccessResolver.Rule.ofOwners(id(100), ShareLevel.READ,
+        RecordAccessResolver.Rule readRule = RecordAccessResolver.Rule.ofOwners(id(100), PolicyAccess.READ,
                 Set.of(id(7)));
-        RecordAccessResolver.Rule writeRule = RecordAccessResolver.Rule.ofOwners(id(101), ShareLevel.READ_WRITE,
+        RecordAccessResolver.Rule writeRule = RecordAccessResolver.Rule.ofOwners(id(101), PolicyAccess.READ_WRITE,
                 Set.of(id(8)));
 
         RecordAccess access = RecordAccessResolver.resolve(facts(SharingDefault.PRIVATE, false, Set.of(),
@@ -129,8 +130,8 @@ class RecordAccessResolverTest {
 
     @Test
     void aRuleByConditionIsCarriedAsTheConditionAtItsLevel() {
-        RecordAccessResolver.Rule read = RecordAccessResolver.Rule.ofCriterion(id(100), ShareLevel.READ, CONDITION);
-        RecordAccessResolver.Rule write = RecordAccessResolver.Rule.ofCriterion(id(101), ShareLevel.READ_WRITE,
+        RecordAccessResolver.Rule read = RecordAccessResolver.Rule.ofCriterion(id(100), PolicyAccess.READ, CONDITION);
+        RecordAccessResolver.Rule write = RecordAccessResolver.Rule.ofCriterion(id(101), PolicyAccess.READ_WRITE,
                 CONDITION);
 
         RecordAccess access = RecordAccessResolver.resolve(facts(SharingDefault.PRIVATE, false, Set.of(),
@@ -145,7 +146,7 @@ class RecordAccessResolverTest {
 
     @Test
     void theEditAdmissionIsContainedInTheReadAdmissionAndTheDeleteAdmissionInTheEditAdmission() {
-        RecordAccessResolver.Rule write = RecordAccessResolver.Rule.ofOwners(id(101), ShareLevel.READ_WRITE,
+        RecordAccessResolver.Rule write = RecordAccessResolver.Rule.ofOwners(id(101), PolicyAccess.READ_WRITE,
                 Set.of(id(8)));
 
         RecordAccess access = RecordAccessResolver.resolve(facts(SharingDefault.PRIVATE, true, Set.of(id(2)),
@@ -159,8 +160,8 @@ class RecordAccessResolverTest {
     @Test
     void aMemberIsAddressedAsTheirUserTheirGroupsTheirOwnRoleAndEveryRoleOfTheirChain() {
         RecordAccess access = RecordAccessResolver.resolve(new RecordAccessResolver.Facts("Deal__c", true, false,
-                false, SharingDefault.PRIVATE, false, ME, Set.of(GROUP), LOW, Set.of(LOW, MIDDLE, TOP), Set.of(),
-                List.of(), 20_000));
+                false, SharingDefault.PRIVATE, false, false, ME, Set.of(GROUP), LOW, Set.of(LOW, MIDDLE, TOP),
+                Set.of(), List.of(), 20_000));
 
         Set<Grantee> expected = Set.of(Grantee.user(ME), Grantee.group(GROUP), Grantee.role(LOW),
                 Grantee.roleAndSubordinates(LOW), Grantee.roleAndSubordinates(MIDDLE),
@@ -185,13 +186,88 @@ class RecordAccessResolverTest {
     @Test
     void aShareToARoleIsStillLimitedByWhatTheDefaultAlreadyGives() {
         RecordAccess access = RecordAccessResolver.resolve(new RecordAccessResolver.Facts("Deal__c", true, false,
-                false, SharingDefault.PUBLIC_READ, false, ME, Set.of(), LOW, Set.of(LOW, TOP), Set.of(), List.of(),
-                20_000));
+                false, SharingDefault.PUBLIC_READ, false, false, ME, Set.of(), LOW, Set.of(LOW, TOP), Set.of(),
+                List.of(), 20_000));
 
         assertThat(access.read()).isInstanceOf(Admission.Everything.class);
         assertThat(((Admission.AnyOf) access.edit()).parts()).anySatisfy(part ->
                 assertThat(part).isInstanceOf(Admission.SharedWith.class));
         assertThat(access.delete()).isEqualTo(new Admission.OwnedBy(Set.of(ME)));
+    }
+
+    private static final QueryFilterNode ASSIGNED_TO_ME = new QueryFilterNode("IS_CURRENT_USER", null,
+            "assignee__c", null);
+    private static final QueryFilterNode BOUND_TO_ME = new QueryFilterNode("EQ", null, "assignee__c",
+            List.of(ME.toString()));
+
+    @Test
+    void theCurrentUserIsBoundToTheMemberForReadChangeAndDelete() {
+        RecordAccess access = RecordAccessResolver.resolve(facts(SharingDefault.PRIVATE, false, Set.of(), List.of(
+                RecordAccessResolver.Rule.ofCriterion(id(100), PolicyAccess.READ_WRITE_DELETE, ASSIGNED_TO_ME))));
+
+        for (Admission admission : List.of(access.read(), access.edit(), access.delete())) {
+            assertThat(((Admission.AnyOf) admission).parts()).contains(new Admission.Meets(id(100), BOUND_TO_ME));
+        }
+        assertThat(access.purge()).as("removal for good").isEqualTo(new Admission.OwnedBy(Set.of(ME)));
+    }
+
+    @Test
+    void beingNamedByAPolicyNeverLetsAMemberManageTheRecord() {
+        RecordAccess access = RecordAccessResolver.resolve(facts(SharingDefault.PRIVATE, false, Set.of(), List.of(
+                RecordAccessResolver.Rule.ofCriterion(id(100), PolicyAccess.READ_WRITE_DELETE, ASSIGNED_TO_ME))));
+
+        assertThat(access.manage()).isEqualTo(Admission.anyOf(List.of(new Admission.OwnedBy(Set.of(ME)),
+                new Admission.SharedWith(MY_GRANTEES, ShareLevel.READ_WRITE))));
+    }
+
+    @Test
+    void whatAPolicyGivesForAnotherReasonStillLetsTheMemberManage() {
+        QueryFilterNode either = new QueryFilterNode("OR", List.of(ASSIGNED_TO_ME, CONDITION), null, null);
+        QueryFilterNode both = new QueryFilterNode("AND", List.of(ASSIGNED_TO_ME, CONDITION), null, null);
+
+        RecordAccess access = RecordAccessResolver.resolve(facts(SharingDefault.PRIVATE, false, Set.of(), List.of(
+                RecordAccessResolver.Rule.ofCriterion(id(100), PolicyAccess.READ_WRITE, either),
+                RecordAccessResolver.Rule.ofCriterion(id(101), PolicyAccess.READ_WRITE, both))));
+
+        assertThat(((Admission.AnyOf) access.manage()).parts()).contains(new Admission.Meets(id(100), CONDITION))
+                .noneMatch(part -> part instanceof Admission.Meets meets && meets.rule().equals(id(101)));
+    }
+
+    @Test
+    void aPolicyOfTheDeleteLevelGivesDeleteAndNeverRemovalForGood() {
+        RecordAccess access = RecordAccessResolver.resolve(facts(SharingDefault.PRIVATE, false, Set.of(), List.of(
+                RecordAccessResolver.Rule.ofOwners(id(100), PolicyAccess.READ_WRITE_DELETE, Set.of(id(8))))));
+
+        assertThat(access.delete()).isEqualTo(new Admission.OwnedBy(Set.of(ME, id(8))));
+        assertThat(access.purge()).isEqualTo(new Admission.OwnedBy(Set.of(ME)));
+    }
+
+    @Test
+    void theHigherOfTwoPoliciesWinsWhicheverComesFirst() {
+        RecordAccessResolver.Rule low = RecordAccessResolver.Rule.ofOwners(id(100), PolicyAccess.READ,
+                Set.of(id(8)));
+        RecordAccessResolver.Rule high = RecordAccessResolver.Rule.ofOwners(id(101), PolicyAccess.READ_WRITE,
+                Set.of(id(8)));
+
+        for (List<RecordAccessResolver.Rule> order : List.of(List.of(low, high), List.of(high, low))) {
+            RecordAccess access = RecordAccessResolver.resolve(facts(SharingDefault.PRIVATE, false, Set.of(), order));
+
+            assertThat(ownersOf(access.edit())).contains(id(8));
+        }
+    }
+
+    @Test
+    void aHierarchyThatGivesReadAndChangeGivesNeitherDeleteNorRemovalForGood() {
+        for (SharingDefault defaultAccess : List.of(SharingDefault.PRIVATE, SharingDefault.PUBLIC_READ)) {
+            RecordAccess access = RecordAccessResolver.resolve(new RecordAccessResolver.Facts("Deal__c", true, false,
+                    false, defaultAccess, true, true, ME, Set.of(), null, Set.of(), Set.of(id(2)), List.of(),
+                    20_000));
+
+            assertThat(ownersOf(access.edit())).as(defaultAccess.name()).contains(ME, id(2));
+            assertThat(ownersOf(access.manage())).contains(ME, id(2));
+            assertThat(access.delete()).isEqualTo(new Admission.OwnedBy(Set.of(ME)));
+            assertThat(access.purge()).isEqualTo(new Admission.OwnedBy(Set.of(ME)));
+        }
     }
 
     @Test
@@ -200,7 +276,7 @@ class RecordAccessResolverTest {
                 .collect(Collectors.toCollection(TreeSet::new));
 
         RecordAccess access = RecordAccessResolver.resolve(new RecordAccessResolver.Facts("Deal__c", true, false,
-                false, SharingDefault.PRIVATE, true, ME, Set.of(), null, Set.of(), many, List.of(), 50));
+                false, SharingDefault.PRIVATE, true, false, ME, Set.of(), null, Set.of(), many, List.of(), 50));
 
         assertThat(access.truncated()).isTrue();
         assertThat(ownersOf(access.read())).hasSize(50).contains(ME);

@@ -97,7 +97,7 @@ class RoleService {
             }
             if (sharing.ruleUsing(id).isPresent()) {
                 throw new ApiException(ErrorCode.CONFLICT,
-                        "A sharing rule uses this role. Change or remove the rule first.");
+                        "A record level policy uses this role. Change or remove the policy first.");
             }
             ActorId actor = new ActorId(caller.userId());
             store.deleteRole(id, actor);

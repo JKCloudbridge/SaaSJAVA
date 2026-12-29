@@ -250,6 +250,7 @@
                    of any other test (FA13B, ADR-0226). -->
               <excludes>
                 <exclude>**/ThirdApplicationIT.java</exclude>
+                <exclude>**/StartingSharingIT.java</exclude>
               </excludes>
             </configuration>
           </execution>
@@ -268,6 +269,23 @@
                 <additionalClasspathElement>${project.basedir}/src/test/third-application/</additionalClasspathElement>
               </additionalClasspathElements>
               <reportNameSuffix>third-application</reportNameSuffix>
+            </configuration>
+          </execution>
+          <execution>
+            <!-- A shipped object that starts with its own sharing settings (ADR-0324): no real one does yet, so a test
+                 object (src/test/starting-sharing) is added to the classpath of StartingSharingIT alone. -->
+            <id>starting-sharing</id>
+            <goals>
+              <goal>integration-test</goal>
+            </goals>
+            <configuration>
+              <includes>
+                <include>**/StartingSharingIT.java</include>
+              </includes>
+              <additionalClasspathElements>
+                <additionalClasspathElement>${project.basedir}/src/test/starting-sharing/</additionalClasspathElement>
+              </additionalClasspathElements>
+              <reportNameSuffix>starting-sharing</reportNameSuffix>
             </configuration>
           </execution>
         </executions>

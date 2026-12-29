@@ -65,16 +65,22 @@ class RecordPermission {
     /**
      * Lets the change of a record the member can read go on, or refuses it.
      *
-     * @param action {@code EDIT} for a change, {@code DELETE} for a removal, a restore or a removal for good
+     * @param action {@code EDIT} for a change, {@code DELETE} for a removal or a restore, {@code PURGE} for a removal
+     *        for good, {@code MANAGE} for a change of owner or a share
      * @throws ApiException {@code FORBIDDEN} when the record is not among the records the member may do this to
      */
     void require(RecordGate.Passed passed, ObjectAccess access, UUID id, RecordAction action) {
-        Optional<QueryPlan.Node> allowed = visibility.constraintFor(passed.object(), passed.membershipId(), access,
-                action);
-        if (allowed.isPresent()
-                && !storage.idsMeeting(passed.object().apiName(), List.of(id), allowed.get()).contains(id)) {
+        if (!may(passed, access, id, action)) {
             throw new ApiException(ErrorCode.FORBIDDEN);
         }
+    }
+
+    /** Whether the record is among the records the member may do this to; for a screen that offers or hides it. */
+    boolean may(RecordGate.Passed passed, ObjectAccess access, UUID id, RecordAction action) {
+        Optional<QueryPlan.Node> allowed = visibility.constraintFor(passed.object(), passed.membershipId(), access,
+                action);
+        return allowed.isEmpty()
+                || storage.idsMeeting(passed.object().apiName(), List.of(id), allowed.get()).contains(id);
     }
 
     /**

@@ -11588,6 +11588,62 @@
         "tags" : [ "Records" ]
       }
     },
+    "/api/v1/objects/{objectApiName}/records/{id}/access-explanation" : {
+      "post" : {
+        "description" : "For whoever may manage sharing and can read the record. Everything that is looked at for the person is listed: modify all and view all with what gives them, the default, the owner, the hierarchy, each record level policy and each share, with what each gives on this record, and the result. Judged with the same statement as the lists. VALIDATION_ERROR for a person who is not a member; FORBIDDEN without the right to manage sharing. NOT_FOUND for an object that does not exist, that a platform module owns (a user, a profile ...) or that the caller may not read: all three answer alike. NOT_FOUND also for a record the caller cannot reach.",
+        "operationId" : "explainRecordAccess",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "objectApiName",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ExplainAccessRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseAccessExplanationView"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "default" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description" : "Error. The code says what went wrong; the message is safe to show."
+          }
+        },
+        "summary" : "Why a person does or does not reach a record",
+        "tags" : [ "Records" ]
+      }
+    },
     "/api/v1/objects/{objectApiName}/records/{id}/approval" : {
       "get" : {
         "description" : "Whether the record is locked, the pending request or the last one that ended, the processes the caller could submit it under, and what the caller may do now. The record must be readable by the caller; otherwise it does not exist. A field the caller may not read is never shown, and neither is any value of the record.",
@@ -11899,7 +11955,7 @@
     },
     "/api/v1/objects/{objectApiName}/records/{id}/owner" : {
       "post" : {
-        "description" : "The new owner must be an active member. The request carries the version that was read: CONCURRENT_MODIFICATION (409) when the record has another version now. Needs the right to change the record. The record keeps its shares. Audited and announced like a change of the record. NOT_FOUND for an object that does not exist, that a platform module owns (a user, a profile ...) or that the caller may not read: all three answer alike. ",
+        "description" : "The new owner must be an active member. The request carries the version that was read: CONCURRENT_MODIFICATION (409) when the record has another version now. Needs the right to manage the record. The record keeps its shares. Audited and announced like a change of the record. NOT_FOUND for an object that does not exist, that a platform module owns (a user, a profile ...) or that the caller may not read: all three answer alike. ",
         "operationId" : "changeRecordOwner",
         "parameters" : [ {
           "in" : "path",
@@ -11955,7 +12011,7 @@
     },
     "/api/v1/objects/{objectApiName}/records/{id}/share-targets" : {
       "get" : {
-        "description" : "For whoever may share the record (the right to change it): the names and identifiers of the live roles (kind ROLE) or public groups (kind GROUP) of the organization whose name contains the search text, at most 25, by name. It says nothing about the people in them. VALIDATION_ERROR for another kind or a search text over 80 characters. NOT_FOUND for an object that does not exist, that a platform module owns (a user, a profile ...) or that the caller may not read: all three answer alike. NOT_FOUND also for a record the caller cannot reach; FORBIDDEN for a caller who can read the record but not change it.",
+        "description" : "For whoever may share the record (the right to manage it): the names and identifiers of the live roles (kind ROLE) or public groups (kind GROUP) of the organization whose name contains the search text, at most 25, by name. It says nothing about the people in them. VALIDATION_ERROR for another kind or a search text over 80 characters. NOT_FOUND for an object that does not exist, that a platform module owns (a user, a profile ...) or that the caller may not read: all three answer alike. NOT_FOUND also for a record the caller cannot reach; FORBIDDEN for a caller who can read the record but not manage it.",
         "operationId" : "listRecordShareTargets",
         "parameters" : [ {
           "in" : "path",
@@ -12015,7 +12071,7 @@
     },
     "/api/v1/objects/{objectApiName}/records/{id}/shares" : {
       "get" : {
-        "description" : "For whoever may change the record. NOT_FOUND for an object that does not exist, that a platform module owns (a user, a profile ...) or that the caller may not read: all three answer alike. NOT_FOUND also for a record the caller cannot reach; FORBIDDEN for a caller who can read the record but not change it.",
+        "description" : "For whoever may manage the record: may change it for a reason other than being named in it by a record level policy. NOT_FOUND for an object that does not exist, that a platform module owns (a user, a profile ...) or that the caller may not read: all three answer alike. NOT_FOUND also for a record the caller cannot reach; FORBIDDEN for a caller who can read the record but not manage it.",
         "operationId" : "listRecordShares",
         "parameters" : [ {
           "in" : "path",
@@ -12059,7 +12115,7 @@
         "tags" : [ "Records" ]
       },
       "put" : {
-        "description" : "ROLE reaches the members whose own role it is; ROLE_AND_SUBORDINATES reaches the members of that role and of every role below it. Sharing again with the same user, group or role changes the level (and for a role the kind). READ lets them read the record, READ_WRITE lets them read and change it; a share never gives the right to delete. Visible at the next question on every instance, and allowed while an approval has the record locked. Needs the right to change the record. VALIDATION_ERROR for the owner, for someone who is not a member, for a group or role that does not exist; CONFLICT at the most shares a record can have. Audited by kind and level, never by a name or a value. NOT_FOUND for an object that does not exist, that a platform module owns (a user, a profile ...) or that the caller may not read: all three answer alike. ",
+        "description" : "ROLE reaches the members whose own role it is; ROLE_AND_SUBORDINATES reaches the members of that role and of every role below it. Sharing again with the same user, group or role changes the level (and for a role the kind). READ lets them read the record, READ_WRITE lets them read and change it; a share never gives the right to delete. Visible at the next question on every instance, and allowed while an approval has the record locked. Needs the right to manage the record. VALIDATION_ERROR for the owner, for someone who is not a member, for a group or role that does not exist; CONFLICT at the most shares a record can have. Audited by kind and level, never by a name or a value. NOT_FOUND for an object that does not exist, that a platform module owns (a user, a profile ...) or that the caller may not read: all three answer alike. ",
         "operationId" : "shareRecord",
         "parameters" : [ {
           "in" : "path",
@@ -12115,7 +12171,7 @@
     },
     "/api/v1/objects/{objectApiName}/records/{id}/shares/{granteeId}" : {
       "delete" : {
-        "description" : "NOT_FOUND when the record is not shared with that user, group or role (the identifier is the grantee's, whatever its kind). Needs the right to change the record. Audited. NOT_FOUND for an object that does not exist, that a platform module owns (a user, a profile ...) or that the caller may not read: all three answer alike. ",
+        "description" : "NOT_FOUND when the record is not shared with that user, group or role (the identifier is the grantee's, whatever its kind). Needs the right to manage the record. Audited. NOT_FOUND for an object that does not exist, that a platform module owns (a user, a profile ...) or that the caller may not read: all three answer alike. ",
         "operationId" : "unshareRecord",
         "parameters" : [ {
           "in" : "path",
@@ -15977,7 +16033,7 @@
         "tags" : [ "Sharing" ]
       },
       "put" : {
-        "description" : "PRIVATE: members reach only the records they own, the records of the people below them (when the hierarchy switch is on), the records a rule gives them and the records shared with them or with a group they are in. PUBLIC_READ: every member reads every record, changes need the same mechanisms. PUBLIC_READ_WRITE: every member reads and changes every record. Members who hold view-all or modify-all on the object are not held by the default. The change is immediate on every instance and no record is rewritten. The request carries the version that was read once the object has been set up (CONCURRENT_MODIFICATION otherwise). Audited. NOT_FOUND on the platform host, FORBIDDEN without the ability to manage sharing. ",
+        "description" : "PRIVATE: members reach only the records they own, the records of the people below them (when the hierarchy switch is on), the records a record level policy gives them and the records shared with them or with a group they are in. PUBLIC_READ: every member reads every record, changes need the same mechanisms. PUBLIC_READ_WRITE: every member reads and changes every record. Members who hold view-all or modify-all on the object are not held by the default. The change is immediate on every instance and no record is rewritten. The request carries the version that was read once the object has been set up (CONCURRENT_MODIFICATION otherwise). Audited. NOT_FOUND on the platform host, FORBIDDEN without the ability to manage sharing. ",
         "operationId" : "setObjectSharing",
         "parameters" : [ {
           "in" : "path",
@@ -16057,11 +16113,11 @@
             "description" : "Error. The code says what went wrong; the message is safe to show."
           }
         },
-        "summary" : "The sharing rules of the organization",
+        "summary" : "The record level policies of the organization",
         "tags" : [ "Sharing" ]
       },
       "post" : {
-        "description" : "OWNER: the records owned by the members of a role (or of a role and its subordinates) are given to a role, a role and its subordinates or a public group. GROUP: the same for the records owned by the members of a public group. CRITERIA: the records that meet a condition on their fields (the model of the record query, on fields flagged as indexed) are given. The level is READ or READ_WRITE; a rule never gives the right to delete. VALIDATION_ERROR lists every problem with its place. CONFLICT at the most rules per object. Audited by names, never by the condition. NOT_FOUND on the platform host, FORBIDDEN without the ability to manage sharing. ",
+        "description" : "OWNER: the records owned by the members of a role (or of a role and its subordinates) are given to a role, a role and its subordinates, a public group or EVERYONE. GROUP: the same for the records owned by the members of a public group. CRITERIA: the records that meet a condition on their fields (the model of the record query, on fields flagged as indexed) are given. The level is READ, READ_WRITE or READ_WRITE_DELETE (never more than the access policies allow). VALIDATION_ERROR lists every problem with its place. CONFLICT at the most policies per object. Audited by names, never by the condition. NOT_FOUND on the platform host, FORBIDDEN without the ability to manage sharing. ",
         "operationId" : "createSharingRule",
         "requestBody" : {
           "content" : {
@@ -16095,13 +16151,13 @@
             "description" : "Error. The code says what went wrong; the message is safe to show."
           }
         },
-        "summary" : "Create a sharing rule",
+        "summary" : "Create a record level policy",
         "tags" : [ "Sharing" ]
       }
     },
     "/api/v1/sharing/rules/{ruleId}" : {
       "delete" : {
-        "description" : "What the rule gave is taken back at the next question. Audited. NOT_FOUND on the platform host, FORBIDDEN without the ability to manage sharing. ",
+        "description" : "What the policy gave is taken back at the next question. Audited. NOT_FOUND on the platform host, FORBIDDEN without the ability to manage sharing. ",
         "operationId" : "deleteSharingRule",
         "parameters" : [ {
           "in" : "path",
@@ -16127,11 +16183,11 @@
             "description" : "Error. The code says what went wrong; the message is safe to show."
           }
         },
-        "summary" : "Remove a sharing rule",
+        "summary" : "Remove a record level policy",
         "tags" : [ "Sharing" ]
       },
       "get" : {
-        "description" : "NOT_FOUND for a rule of another organization. NOT_FOUND on the platform host, FORBIDDEN without the ability to manage sharing. ",
+        "description" : "NOT_FOUND for a policy of another organization. NOT_FOUND on the platform host, FORBIDDEN without the ability to manage sharing. ",
         "operationId" : "getSharingRule",
         "parameters" : [ {
           "in" : "path",
@@ -16164,11 +16220,11 @@
             "description" : "Error. The code says what went wrong; the message is safe to show."
           }
         },
-        "summary" : "One sharing rule",
+        "summary" : "One record level policy",
         "tags" : [ "Sharing" ]
       },
       "put" : {
-        "description" : "The object and the kind of a rule do not change. The request carries the version that was read (CONCURRENT_MODIFICATION otherwise). Takes effect at the next question on every instance. Audited. NOT_FOUND on the platform host, FORBIDDEN without the ability to manage sharing. ",
+        "description" : "The object and the kind of a policy do not change. The request carries the version that was read (CONCURRENT_MODIFICATION otherwise). Takes effect at the next question on every instance. Audited. NOT_FOUND on the platform host, FORBIDDEN without the ability to manage sharing. ",
         "operationId" : "updateSharingRule",
         "parameters" : [ {
           "in" : "path",
@@ -16211,7 +16267,7 @@
             "description" : "Error. The code says what went wrong; the message is safe to show."
           }
         },
-        "summary" : "Change a sharing rule",
+        "summary" : "Change a record level policy",
         "tags" : [ "Sharing" ]
       }
     },
@@ -20148,6 +20204,46 @@
         },
         "required" : [ "password", "token" ]
       },
+      "AccessExplanationView" : {
+        "type" : "object",
+        "properties" : {
+          "defaultAccess" : {
+            "type" : "string"
+          },
+          "grantViaHierarchy" : {
+            "type" : "boolean"
+          },
+          "hierarchyAccess" : {
+            "type" : "string"
+          },
+          "mayChangeObject" : {
+            "type" : "boolean"
+          },
+          "mayDeleteObject" : {
+            "type" : "boolean"
+          },
+          "mayReadObject" : {
+            "type" : "boolean"
+          },
+          "reasons" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/AccessReasonView"
+            }
+          },
+          "result" : {
+            "$ref" : "#/components/schemas/AccessRightsView"
+          },
+          "truncated" : {
+            "type" : "boolean"
+          },
+          "userId" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        },
+        "required" : [ "defaultAccess", "hierarchyAccess", "reasons", "result", "userId" ]
+      },
       "AccessPolicyRef" : {
         "type" : "object",
         "properties" : {
@@ -20199,6 +20295,62 @@
           }
         },
         "required" : [ "abilities", "description", "id", "managed", "name" ]
+      },
+      "AccessReasonView" : {
+        "type" : "object",
+        "properties" : {
+          "gives" : {
+            "$ref" : "#/components/schemas/AccessRightsView"
+          },
+          "grantedBy" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/AccessSourceView"
+            }
+          },
+          "kind" : {
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "gives", "grantedBy", "kind", "status" ]
+      },
+      "AccessRightsView" : {
+        "type" : "object",
+        "properties" : {
+          "change" : {
+            "type" : "boolean"
+          },
+          "delete" : {
+            "type" : "boolean"
+          },
+          "manage" : {
+            "type" : "boolean"
+          },
+          "read" : {
+            "type" : "boolean"
+          },
+          "removeForGood" : {
+            "type" : "boolean"
+          }
+        }
+      },
+      "AccessSourceView" : {
+        "type" : "object",
+        "properties" : {
+          "kind" : {
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "kind" ]
       },
       "ActionPlanChoice" : {
         "type" : "object",
@@ -20594,6 +20746,15 @@
           }
         },
         "required" : [ "data", "pagination" ]
+      },
+      "ApiResponseAccessExplanationView" : {
+        "type" : "object",
+        "properties" : {
+          "data" : {
+            "$ref" : "#/components/schemas/AccessExplanationView"
+          }
+        },
+        "required" : [ "data" ]
       },
       "ApiResponseAccessPolicyView" : {
         "type" : "object",
@@ -26496,6 +26657,16 @@
         "description" : "Stable machine-readable error code. Branch on this, never on the message.",
         "enum" : [ "VALIDATION_ERROR", "MALFORMED_REQUEST", "UNAUTHENTICATED", "FORBIDDEN", "NOT_FOUND", "METHOD_NOT_ALLOWED", "NOT_ACCEPTABLE", "CONFLICT", "CONCURRENT_MODIFICATION", "PAYLOAD_TOO_LARGE", "UNSUPPORTED_MEDIA_TYPE", "RATE_LIMITED", "INTERNAL_ERROR", "SERVICE_UNAVAILABLE", "TENANT_UNAVAILABLE", "RECORD_LOCKED" ]
       },
+      "ExplainAccessRequest" : {
+        "type" : "object",
+        "properties" : {
+          "userId" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        },
+        "required" : [ "userId" ]
+      },
       "ExpressionCheckView" : {
         "type" : "object",
         "properties" : {
@@ -26680,6 +26851,9 @@
           "allowsDefault" : {
             "type" : "boolean"
           },
+          "allowsIndexed" : {
+            "type" : "boolean"
+          },
           "allowsRequired" : {
             "type" : "boolean"
           },
@@ -26708,7 +26882,7 @@
             "type" : "string"
           }
         },
-        "required" : [ "allowsDefault", "allowsRequired", "allowsUnique", "calculated", "description", "formulaResult", "label", "settings", "type" ]
+        "required" : [ "allowsDefault", "allowsIndexed", "allowsRequired", "allowsUnique", "calculated", "description", "formulaResult", "label", "settings", "type" ]
       },
       "FieldUniquenessStatusView" : {
         "type" : "object",
@@ -29646,6 +29820,9 @@
           "grantViaHierarchy" : {
             "type" : "boolean"
           },
+          "hierarchyAccess" : {
+            "type" : "string"
+          },
           "object" : {
             "type" : "string"
           },
@@ -29654,7 +29831,7 @@
             "format" : "int64"
           }
         },
-        "required" : [ "defaultAccess", "object" ]
+        "required" : [ "defaultAccess", "hierarchyAccess", "object" ]
       },
       "ObjectSummaryView" : {
         "type" : "object",
@@ -33460,6 +33637,11 @@
           "grantViaHierarchy" : {
             "type" : "boolean"
           },
+          "hierarchyAccess" : {
+            "type" : "string",
+            "maxLength" : 20,
+            "minLength" : 0
+          },
           "version" : {
             "type" : "integer",
             "format" : "int64"
@@ -33660,7 +33842,7 @@
             "format" : "int64"
           }
         },
-        "required" : [ "accessLevel", "name", "targetId", "targetType" ]
+        "required" : [ "accessLevel", "name", "targetType" ]
       },
       "SaveWebhookRequest" : {
         "type" : "object",
@@ -33960,7 +34142,7 @@
             "format" : "int64"
           }
         },
-        "required" : [ "accessLevel", "id", "kind", "name", "object", "targetId", "targetType" ]
+        "required" : [ "accessLevel", "id", "kind", "name", "object", "targetType" ]
       },
       "SheetBorderStyle" : {
         "type" : "string",

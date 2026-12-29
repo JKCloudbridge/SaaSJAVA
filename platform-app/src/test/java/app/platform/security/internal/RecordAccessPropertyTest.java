@@ -5,16 +5,18 @@ import static org.assertj.core.api.Assertions.assertThat;
 import app.platform.security.Admission;
 import app.platform.security.Grantee;
 import app.platform.security.RecordAccess;
+import app.platform.security.RecordAction;
 import app.platform.security.ShareLevel;
 import app.platformapi.QueryFilterNode;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Predicate;
 import net.jqwik.api.Arbitraries;
 import net.jqwik.api.Arbitrary;
 import net.jqwik.api.Combinators;
@@ -24,11 +26,11 @@ import net.jqwik.api.Provide;
 import org.junit.jupiter.api.Test;
 
 /**
- * Record-level security over generated configurations (ADR-0118): for any default, flags, hierarchy, rules and shares,
- * and any record, the description the resolver gives admits exactly the records the rules say. The rules are written
- * out again here in plain terms, independently of the resolver, and the description is read by a small interpreter
- * that is the specification of what an {@link Admission} means; the integration tests then hold the statements of the
- * data module to the same interpreter.
+ * Record-level security over generated configurations (ADR-0118, ADR-0324): for any default, flags, hierarchy, policies
+ * and shares, and any record, the description the resolver gives admits exactly the records the rules say. The rules
+ * are written out again here in plain terms, independently of the resolver, and the description is read by a small
+ * interpreter that is the specification of what an {@link Admission} means; the integration tests then hold the
+ * statements of the data module to the same interpreter.
  *
  * <p>Shares to roles (ADR-0178, ADR-0185) are judged against a fixed role tree written out in this class and walked
  * here, not by the resolver's own chain:
@@ -79,8 +81,8 @@ class RecordAccessPropertyTest {
     private record Share(Grantee.Kind kind, ShareLevel level) {
     }
 
-    /** A record, as far as record-level security is concerned. */
-    private record Rec(UUID owner, Map<UUID, Share> shares, Set<UUID> met) {
+    /** A record, as far as record-level security is concerned: its owner, its shares and two of its fields. */
+    private record Rec(UUID owner, Map<UUID, Share> shares, UUID assignee, String stage) {
     }
 
     /** What the generator makes: the facts about the member and the object, and a few records. */
@@ -88,10 +90,11 @@ class RecordAccessPropertyTest {
     }
 
     private static RecordAccessResolver.Facts facts(boolean canRead, boolean viewAll, boolean modifyAll,
-            SharingDefault defaultAccess, boolean hierarchy, Set<UUID> groups, UUID role, Set<UUID> subordinates,
-            List<RecordAccessResolver.Rule> rules) {
-        return new RecordAccessResolver.Facts("Deal__c", canRead, viewAll, modifyAll, defaultAccess, hierarchy, ME,
-                groups, role, role == null ? Set.of() : chainOf(role), subordinates, rules, 1000);
+            SharingDefault defaultAccess, boolean hierarchy, boolean hierarchyChanges, Set<UUID> groups, UUID role,
+            Set<UUID> subordinates, List<RecordAccessResolver.Rule> rules) {
+        return new RecordAccessResolver.Facts("Deal__c", canRead, viewAll, modifyAll, defaultAccess, hierarchy,
+                hierarchyChanges, ME, groups, role, role == null ? Set.of() : chainOf(role), subordinates, rules,
+                1000);
     }
 
     @Provide
@@ -103,8 +106,9 @@ class RecordAccessPropertyTest {
         Arbitrary<List<RecordAccessResolver.Rule>> rules = rule().list().ofMaxSize(3);
         Arbitrary<List<Rec>> records = record().list().ofMinSize(1).ofMaxSize(8);
         Arbitrary<boolean[]> flags = Combinators.combine(Arbitraries.of(true, false), Arbitraries.of(true, false),
-                Arbitraries.of(true, false), Arbitraries.of(true, false))
-                .as((canRead, viewAll, modifyAll, hierarchy) -> new boolean[] {canRead, viewAll, modifyAll, hierarchy});
+                Arbitraries.of(true, false), Arbitraries.of(true, false), Arbitraries.of(true, false))
+                .as((canRead, viewAll, modifyAll, hierarchy, changes) ->
+                        new boolean[] {canRead, viewAll, modifyAll, hierarchy, changes});
         return Combinators.combine(defaults, flags, someone, groups, role, rules, records)
                 .as((def, flag, subordinates, memberGroups, memberRole, ruleList, recordList) -> {
                     List<RecordAccessResolver.Rule> numbered = new ArrayList<>();
@@ -113,24 +117,23 @@ class RecordAccessPropertyTest {
                         numbered.add(new RecordAccessResolver.Rule(id(100 + index), rule.level(), rule.owners(),
                                 rule.criterion()));
                     }
-                    Set<UUID> ruleIds = new HashSet<>();
-                    numbered.forEach(rule -> ruleIds.add(rule.id()));
-                    List<Rec> fixed = recordList.stream().map(rec -> {
-                        Set<UUID> met = new HashSet<>(rec.met());
-                        met.retainAll(ruleIds);
-                        return new Rec(rec.owner(), rec.shares(), met);
-                    }).toList();
-                    return new Scenario(facts(flag[0], flag[1], flag[2], def, flag[3], memberGroups, memberRole,
-                            subordinates, numbered), fixed);
+                    return new Scenario(facts(flag[0], flag[1], flag[2], def, flag[3], flag[3] && flag[4],
+                            memberGroups, memberRole, subordinates, numbered), recordList);
                 });
     }
 
+    private static final QueryFilterNode OPEN = new QueryFilterNode("EQ", null, "stage__c", List.of("Open"));
+    private static final QueryFilterNode MINE = new QueryFilterNode("IS_CURRENT_USER", null, "assignee__c", null);
+
     private static Arbitrary<RecordAccessResolver.Rule> rule() {
-        Arbitrary<ShareLevel> level = Arbitraries.of(ShareLevel.class);
+        Arbitrary<PolicyAccess> level = Arbitraries.of(PolicyAccess.class);
         Arbitrary<Set<UUID>> owners = Arbitraries.of(PEOPLE).set().ofMaxSize(4);
-        QueryFilterNode condition = new QueryFilterNode("EQ", null, "stage__c", List.of("Open"));
-        return Combinators.combine(level, owners, Arbitraries.of(true, false)).as((lvl, who, byCondition) ->
-                byCondition ? RecordAccessResolver.Rule.ofCriterion(UUID.randomUUID(), lvl, condition)
+        Arbitrary<QueryFilterNode> condition = Arbitraries.of(OPEN, MINE,
+                new QueryFilterNode("AND", List.of(MINE, OPEN), null, null),
+                new QueryFilterNode("OR", List.of(MINE, OPEN), null, null));
+        return Combinators.combine(level, owners, condition, Arbitraries.of(true, false))
+                .as((lvl, who, when, byCondition) -> byCondition
+                        ? RecordAccessResolver.Rule.ofCriterion(UUID.randomUUID(), lvl, when)
                         : RecordAccessResolver.Rule.ofOwners(UUID.randomUUID(), lvl, who));
     }
 
@@ -153,9 +156,8 @@ class RecordAccessPropertyTest {
             list.forEach(entry -> byGrantee.put(entry.getKey(), entry.getValue()));
             return byGrantee;
         });
-        Arbitrary<Set<UUID>> met = Arbitraries.of(100, 101, 102).map(RecordAccessPropertyTest::id).set()
-                .ofMaxSize(3);
-        return Combinators.combine(Arbitraries.of(PEOPLE), shares, met).as(Rec::new);
+        return Combinators.combine(Arbitraries.of(PEOPLE), shares, Arbitraries.of(PEOPLE).injectNull(0.2),
+                Arbitraries.of("Open", "Closed")).as(Rec::new);
     }
 
     // ---- what an admission means (the specification the statements are held to) ----
@@ -169,7 +171,19 @@ class RecordAccessPropertyTest {
             case Admission.SharedWith shared -> record.shares().entrySet().stream().anyMatch(share ->
                     shared.grantees().contains(new Grantee(share.getValue().kind(), share.getKey()))
                             && share.getValue().level().covers(shared.atLeast()));
-            case Admission.Meets meets -> record.met().contains(meets.rule());
+            case Admission.Meets meets -> holds(meets.criterion(), record, null);
+        };
+    }
+
+    /** Whether the record meets the condition; "the current user" holds for the named person and for nobody else. */
+    private static boolean holds(QueryFilterNode node, Rec record, UUID currentUser) {
+        return switch (node.op()) {
+            case "AND" -> node.items().stream().allMatch(item -> holds(item, record, currentUser));
+            case "OR" -> node.items().stream().anyMatch(item -> holds(item, record, currentUser));
+            case "IS_CURRENT_USER" -> currentUser != null && currentUser.equals(record.assignee());
+            case "EQ" -> String.valueOf("stage__c".equals(node.field()) ? record.stage() : record.assignee())
+                    .equals(node.values().get(0));
+            default -> throw new IllegalStateException("A comparison this test does not write");
         };
     }
 
@@ -205,39 +219,51 @@ class RecordAccessPropertyTest {
                         && share.getValue().level().covers(level));
     }
 
-    private static boolean ruleGives(RecordAccessResolver.Facts facts, Rec record, ShareLevel level) {
-        return facts.rules().stream().anyMatch(rule -> rule.level().covers(level)
+    /** Whether a policy of the level names the record for the member, the current user counting as given. */
+    private static boolean policyGives(RecordAccessResolver.Facts facts, Rec record,
+            Predicate<PolicyAccess> level, UUID currentUser) {
+        return facts.rules().stream().anyMatch(rule -> level.test(rule.level())
                 && (rule.owners().contains(record.owner()) || (rule.criterion() != null
-                        && record.met().contains(rule.id()))));
+                        && holds(rule.criterion(), record, currentUser))));
+    }
+
+    private static boolean belowMe(RecordAccessResolver.Facts facts, Rec record) {
+        return facts.hierarchy() && facts.subordinates().contains(record.owner());
+    }
+
+    private static boolean everyRecord(RecordAccessResolver.Facts facts) {
+        return facts.modifyAll() || facts.defaultAccess() == SharingDefault.PUBLIC_READ_WRITE;
     }
 
     private static boolean mayRead(RecordAccessResolver.Facts facts, Rec record) {
-        if (!facts.canRead()) {
-            return false;
-        }
-        if (facts.modifyAll() || facts.viewAll() || facts.defaultAccess() != SharingDefault.PRIVATE) {
-            return true;
-        }
-        return record.owner().equals(facts.user())
-                || (facts.hierarchy() && facts.subordinates().contains(record.owner()))
-                || ruleGives(facts, record, ShareLevel.READ) || sharedAt(record, facts, ShareLevel.READ);
+        return facts.canRead() && (facts.modifyAll() || facts.viewAll()
+                || facts.defaultAccess() != SharingDefault.PRIVATE || record.owner().equals(facts.user())
+                || belowMe(facts, record) || policyGives(facts, record, level -> true, facts.user())
+                || sharedAt(record, facts, ShareLevel.READ));
     }
 
     private static boolean mayEdit(RecordAccessResolver.Facts facts, Rec record) {
-        if (!facts.canRead()) {
-            return false;
-        }
-        return facts.modifyAll() || facts.defaultAccess() == SharingDefault.PUBLIC_READ_WRITE
-                || record.owner().equals(facts.user()) || ruleGives(facts, record, ShareLevel.READ_WRITE)
-                || sharedAt(record, facts, ShareLevel.READ_WRITE);
+        return facts.canRead() && (everyRecord(facts) || record.owner().equals(facts.user())
+                || (facts.hierarchyChanges() && belowMe(facts, record))
+                || policyGives(facts, record, level -> level != PolicyAccess.READ, facts.user())
+                || sharedAt(record, facts, ShareLevel.READ_WRITE));
     }
 
     private static boolean mayDelete(RecordAccessResolver.Facts facts, Rec record) {
-        if (!facts.canRead()) {
-            return false;
-        }
-        return facts.modifyAll() || facts.defaultAccess() == SharingDefault.PUBLIC_READ_WRITE
-                || record.owner().equals(facts.user());
+        return facts.canRead() && (everyRecord(facts) || record.owner().equals(facts.user())
+                || policyGives(facts, record, level -> level == PolicyAccess.READ_WRITE_DELETE, facts.user()));
+    }
+
+    private static boolean mayPurge(RecordAccessResolver.Facts facts, Rec record) {
+        return facts.canRead() && (everyRecord(facts) || record.owner().equals(facts.user()));
+    }
+
+    /** As {@link #mayEdit}, but nothing a policy gives only because the member is the current user. */
+    private static boolean mayManage(RecordAccessResolver.Facts facts, Rec record) {
+        return facts.canRead() && (everyRecord(facts) || record.owner().equals(facts.user())
+                || (facts.hierarchyChanges() && belowMe(facts, record))
+                || policyGives(facts, record, level -> level != PolicyAccess.READ, null)
+                || sharedAt(record, facts, ShareLevel.READ_WRITE));
     }
 
     @Property
@@ -248,16 +274,24 @@ class RecordAccessPropertyTest {
             assertThat(admits(access.read(), record)).as("read").isEqualTo(mayRead(scenario.facts(), record));
             assertThat(admits(access.edit(), record)).as("edit").isEqualTo(mayEdit(scenario.facts(), record));
             assertThat(admits(access.delete(), record)).as("delete").isEqualTo(mayDelete(scenario.facts(), record));
+            assertThat(admits(access.purge(), record)).as("purge").isEqualTo(mayPurge(scenario.facts(), record));
+            assertThat(admits(access.manage(), record)).as("manage").isEqualTo(mayManage(scenario.facts(), record));
         }
         assertThat(access.truncated()).isFalse();
     }
 
     @Property
-    void whatMayBeDeletedMayBeChangedAndWhatMayBeChangedMayBeRead(@ForAll("scenarios") Scenario scenario) {
+    void eachActionIsContainedInTheOneBelowIt(@ForAll("scenarios") Scenario scenario) {
         RecordAccess access = RecordAccessResolver.resolve(scenario.facts());
 
         for (Rec record : scenario.records()) {
+            if (admits(access.purge(), record)) {
+                assertThat(admits(access.delete(), record)).isTrue();
+            }
             if (admits(access.delete(), record)) {
+                assertThat(admits(access.edit(), record)).isTrue();
+            }
+            if (admits(access.manage(), record)) {
                 assertThat(admits(access.edit(), record)).isTrue();
             }
             if (admits(access.edit(), record)) {
@@ -267,38 +301,72 @@ class RecordAccessPropertyTest {
     }
 
     @Property
-    void aMemberWhoOwnsARecordAndMayReadTheObjectMayDoEverythingWithIt(@ForAll("scenarios") Scenario scenario) {
-        RecordAccess access = RecordAccessResolver.resolve(scenario.facts());
-        Rec own = new Rec(ME, Map.of(), Set.of());
+    void theAnswerIsTheUnionOfItsReasonsSoAnExplanationCannotDisagree(@ForAll("scenarios") Scenario scenario) {
+        RecordAccessResolver.Resolution resolution = RecordAccessResolver.explain(scenario.facts());
 
-        assertThat(admits(access.read(), own)).isEqualTo(scenario.facts().canRead());
-        assertThat(admits(access.edit(), own)).isEqualTo(scenario.facts().canRead());
-        assertThat(admits(access.delete(), own)).isEqualTo(scenario.facts().canRead());
+        for (Rec record : scenario.records()) {
+            for (RecordAction action : RecordAction.values()) {
+                assertThat(resolution.reasons().stream()
+                        .anyMatch(reason -> admits(reason.admitting(action), record)))
+                        .as(action.name())
+                        .isEqualTo(admits(resolution.access().forAction(action), record));
+            }
+        }
     }
 
     @Property
-    void noRuleAndNoShareEverGivesTheRightToDeleteARecordOfSomeoneElse(@ForAll("scenarios") Scenario scenario) {
+    void theOrderOfThePoliciesNeverChangesWhatIsGiven(@ForAll("scenarios") Scenario scenario) {
+        RecordAccessResolver.Facts facts = scenario.facts();
+        List<RecordAccessResolver.Rule> reversed = new ArrayList<>(facts.rules());
+        Collections.reverse(reversed);
+        RecordAccessResolver.Facts other = facts(facts.canRead(), facts.viewAll(), facts.modifyAll(),
+                facts.defaultAccess(), facts.hierarchy(), facts.hierarchyChanges(), facts.groups(), facts.role(),
+                facts.subordinates(), reversed);
+
+        for (Rec record : scenario.records()) {
+            for (RecordAction action : RecordAction.values()) {
+                assertThat(admits(RecordAccessResolver.resolve(other).forAction(action), record)).as(action.name())
+                        .isEqualTo(admits(RecordAccessResolver.resolve(facts).forAction(action), record));
+            }
+        }
+    }
+
+    @Property
+    void aMemberWhoOwnsARecordAndMayReadTheObjectMayDoEverythingWithIt(@ForAll("scenarios") Scenario scenario) {
         RecordAccess access = RecordAccessResolver.resolve(scenario.facts());
+        Rec own = new Rec(ME, Map.of(), null, "Closed");
+
+        for (RecordAction action : RecordAction.values()) {
+            assertThat(admits(access.forAction(action), own)).as(action.name()).isEqualTo(scenario.facts().canRead());
+        }
+    }
+
+    @Property
+    void noShareEverGivesTheRightToDeleteARecordOfSomeoneElse(@ForAll("scenarios") Scenario scenario) {
+        RecordAccessResolver.Facts given = scenario.facts();
+        // Without the policies: only they, the default and "modify all" may give delete to someone who does not own.
+        RecordAccess access = RecordAccessResolver.resolve(facts(given.canRead(), given.viewAll(), given.modifyAll(),
+                given.defaultAccess(), given.hierarchy(), given.hierarchyChanges(), given.groups(), given.role(),
+                given.subordinates(), List.of()));
         Map<UUID, Share> everyone = new HashMap<>();
         PEOPLE.forEach(person -> everyone.put(person, new Share(Grantee.Kind.USER, ShareLevel.READ_WRITE)));
         GROUPS.forEach(group -> everyone.put(group, new Share(Grantee.Kind.GROUP, ShareLevel.READ_WRITE)));
         ROLES.forEach(role -> everyone.put(role, new Share(Grantee.Kind.ROLE_AND_SUBORDINATES,
                 ShareLevel.READ_WRITE)));
-        Rec theirs = new Rec(PEOPLE.get(7), everyone, Set.of(id(100)));
-        boolean publicWrite = scenario.facts().defaultAccess() == SharingDefault.PUBLIC_READ_WRITE;
-        boolean allowed = scenario.facts().canRead() && (scenario.facts().modifyAll() || publicWrite
-                || ME.equals(theirs.owner()));
+        Rec theirs = new Rec(PEOPLE.get(7), everyone, ME, "Open");
+        boolean allowed = given.canRead() && (everyRecord(given) || ME.equals(theirs.owner()));
 
         assertThat(admits(access.delete(), theirs)).isEqualTo(allowed);
+        assertThat(admits(access.purge(), theirs)).isEqualTo(allowed);
     }
 
     // ---- the sentences of the rule for roles, with the tree above ----
 
     /** A Private object, a member with this role, one record of someone else shared with a role. */
     private static boolean reads(UUID memberRole, Grantee.Kind kind, UUID sharedRole) {
-        RecordAccessResolver.Facts facts = facts(true, false, false, SharingDefault.PRIVATE, false, Set.of(),
+        RecordAccessResolver.Facts facts = facts(true, false, false, SharingDefault.PRIVATE, false, false, Set.of(),
                 memberRole, Set.of(), List.of());
-        Rec record = new Rec(PEOPLE.get(7), Map.of(sharedRole, new Share(kind, ShareLevel.READ)), Set.of());
+        Rec record = new Rec(PEOPLE.get(7), Map.of(sharedRole, new Share(kind, ShareLevel.READ)), null, "Open");
         return admits(RecordAccessResolver.resolve(facts).read(), record);
     }
 
@@ -332,10 +400,12 @@ class RecordAccessPropertyTest {
     @Test
     void theSameIdentifierOfAnotherKindIsNotTheShare() {
         // A share to a group never reaches the member of a role with the same identifier, nor the reverse.
-        RecordAccessResolver.Facts facts = facts(true, false, false, SharingDefault.PRIVATE, false, Set.of(), LEAF,
-                Set.of(), List.of());
-        Rec toGroup = new Rec(PEOPLE.get(7), Map.of(LEAF, new Share(Grantee.Kind.GROUP, ShareLevel.READ)), Set.of());
-        Rec toUser = new Rec(PEOPLE.get(7), Map.of(LEAF, new Share(Grantee.Kind.USER, ShareLevel.READ)), Set.of());
+        RecordAccessResolver.Facts facts = facts(true, false, false, SharingDefault.PRIVATE, false, false, Set.of(),
+                LEAF, Set.of(), List.of());
+        Rec toGroup = new Rec(PEOPLE.get(7), Map.of(LEAF, new Share(Grantee.Kind.GROUP, ShareLevel.READ)), null,
+                "Open");
+        Rec toUser = new Rec(PEOPLE.get(7), Map.of(LEAF, new Share(Grantee.Kind.USER, ShareLevel.READ)), null,
+                "Open");
 
         assertThat(admits(RecordAccessResolver.resolve(facts).read(), toGroup)).isFalse();
         assertThat(admits(RecordAccessResolver.resolve(facts).read(), toUser)).isFalse();

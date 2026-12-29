@@ -259,7 +259,7 @@ class SharingSetupIT extends RecordSecuritySupport {
 
         Response checked = validate(items.admin(), set);
 
-        assertThat(checked.body()).as("the report names the rule").contains("sharing rule stage a");
+        assertThat(checked.body()).as("the report names the rule").contains("record level policy stage a");
         assertThat(publish(items.admin(), set).status()).isEqualTo(409);
         assertThat(fieldNames(items.admin(), "Item__c")).contains("stage__c");
     }

@@ -16,16 +16,17 @@ import java.util.UUID;
  * @param sourceType {@code ROLE} or {@code ROLE_AND_SUBORDINATES} for {@code OWNER}; {@code GROUP} for {@code GROUP};
  *        absent for {@code CRITERIA}
  * @param sourceId the role or group whose members own the records; absent for {@code CRITERIA}
- * @param criterion for {@code CRITERIA}: a condition on fields that are flagged as indexed; absent otherwise
- * @param targetType {@code ROLE}, {@code ROLE_AND_SUBORDINATES} or {@code GROUP}
- * @param targetId the role or group the records are shared with
- * @param accessLevel {@code READ} or {@code READ_WRITE}
+ * @param criterion for {@code CRITERIA}: a condition on fields that are flagged as indexed; absent otherwise. A
+ *        condition on a link to a user may use the comparison {@code IS_CURRENT_USER}, with no values
+ * @param targetType {@code ROLE}, {@code ROLE_AND_SUBORDINATES}, {@code GROUP} or {@code EVERYONE}
+ * @param targetId the role or group the records are shared with; absent for {@code EVERYONE}
+ * @param accessLevel {@code READ}, {@code READ_WRITE} or {@code READ_WRITE_DELETE}
  * @param active whether the rule is in force (absent: true)
  * @param version the version that was read (change only)
  */
 public record SaveSharingRuleRequest(@Size(max = 60) String object, @NotBlank @Size(max = 80) String name,
         @Size(max = 20) String kind, @Size(max = 30) String sourceType, UUID sourceId, @Valid QueryFilterNode criterion,
-        @NotNull @Size(max = 30) String targetType, @NotNull UUID targetId, @NotNull @Size(max = 20) String accessLevel,
+        @NotNull @Size(max = 30) String targetType, UUID targetId, @NotNull @Size(max = 20) String accessLevel,
         Boolean active, Long version) {
 
     @Override

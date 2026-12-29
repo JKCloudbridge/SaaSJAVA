@@ -13,8 +13,10 @@ import {
   CRITERIA_OPERATORS,
   criteriaFrom,
   criteriaNode,
+  CURRENT_USER,
   describeCriteria,
   emptyCriteria,
+  usesCurrentUser,
   type CriteriaDraft,
 } from "@/lib/builder/sharingCriteria";
 import { useOffers } from "@/lib/session/SessionProvider";
@@ -31,11 +33,12 @@ const DEFAULT_TEXT: Record<string, { label: string; explanation: string }> = {
   PRIVATE: {
     label: "Private",
     explanation:
-      "Members reach only the records they own, the records of the people below them (when the hierarchy switch is on), the records a rule gives them and the records shared with them.",
+      "Members reach only the records they own, the records of the people below them (when the hierarchy switch is on), the records a record level policy gives them and the records shared with them.",
   },
   PUBLIC_READ: {
     label: "Public read only",
-    explanation: "Every member who may read the object reads every record. Changing a record needs ownership or a share.",
+    explanation:
+      "Every member who may read the object reads every record. Changing a record needs ownership, a share, a record level policy or the hierarchy.",
   },
   PUBLIC_READ_WRITE: {
     label: "Public read and write",
@@ -55,7 +58,19 @@ const PRINCIPAL_TEXT: Record<string, string> = {
   GROUP: "a public group",
 };
 
-const LEVEL_TEXT: Record<string, string> = { READ: "Read only", READ_WRITE: "Read and write" };
+const EVERYONE = "EVERYONE";
+const EVERYONE_TEXT = "Everyone who may use the object";
+
+const LEVEL_TEXT: Record<string, string> = {
+  READ: "Read",
+  READ_WRITE: "Read and change",
+  READ_WRITE_DELETE: "Read, change and delete",
+};
+
+const HIERARCHY_TEXT: Record<string, string> = {
+  READ: "Read their records",
+  READ_WRITE: "Read and change their records (never delete)",
+};
 
 const ROUTE = { openParam: "rule", keep: ["section"] } as const;
 
@@ -97,7 +112,7 @@ function draftOf(rule: SharingRuleView): RuleDraft {
     sourceType: rule.sourceType ?? "ROLE",
     sourceId: rule.sourceId ?? "",
     targetType: rule.targetType,
-    targetId: rule.targetId,
+    targetId: rule.targetId ?? "",
     accessLevel: rule.accessLevel,
     active: rule.active ?? true,
     criteria: criteriaFrom(rule.criterion),
@@ -105,19 +120,23 @@ function draftOf(rule: SharingRuleView): RuleDraft {
 }
 
 /**
- * The Sharing tab of an object (UA3, ADR-0170, Sprint 17): who reaches the records. The sharing rules (by owner, by group,
- * by condition) are a list; a row opens the rule's page and New opens the form. The organization-wide default and whether
+ * The Sharing tab of an object (UA3, ADR-0170, Sprint 17): who reaches the records. The record level policies (by owner,
+ * by group, by condition; ADR-0324) are a list; a row opens the policy's page and New opens the form. The organization-wide default and whether
  * the role hierarchy gives access are a section of their own above the list. A change takes effect at once for everyone and
  * is not a draft: sharing is not part of the metadata that change sets carry, so this screen ignores the chosen change set
- * and says so. The page shows what the API answers; whether the person may manage sharing, and what a rule is allowed to
- * say, is the API's to decide.
+ * and says so. The page shows what the API answers; whether the person may manage sharing, and what a policy is allowed
+ * to say, is the API's to decide.
  */
 export function SharingPanel({ object }: ObjectTabProps) {
   const objectApiName = object.apiName;
   const offersManage = useOffers("sharing.manage");
   const [loaded, setLoaded] = useState<Loaded | undefined>();
   const [failure, setFailure] = useState<string | undefined>();
-  const [defaults, setDefaults] = useState({ defaultAccess: "PUBLIC_READ_WRITE", grantViaHierarchy: true });
+  const [defaults, setDefaults] = useState({
+    defaultAccess: "PUBLIC_READ_WRITE",
+    grantViaHierarchy: true,
+    hierarchyAccess: "READ",
+  });
   const [draft, setDraft] = useState<RuleDraft>(EMPTY_RULE);
   const [editing, setEditing] = useState(false);
   const [confirmRemove, setConfirmRemove] = useState(false);
@@ -145,6 +164,7 @@ export function SharingPanel({ object }: ObjectTabProps) {
       setDefaults({
         defaultAccess: sharing.data.data.defaultAccess,
         grantViaHierarchy: sharing.data.data.grantViaHierarchy ?? true,
+        hierarchyAccess: sharing.data.data.hierarchyAccess ?? "READ",
       });
     } catch {
       setFailure(COMMON_TEXT.network);
@@ -171,7 +191,7 @@ export function SharingPanel({ object }: ObjectTabProps) {
         crumbs={crumbs}
         items={[]}
         rowKey={(row) => row.id}
-        primaryHeader="Rule"
+        primaryHeader="Policy"
         primary={(row) => row.name}
         columns={[]}
         emptyText="The records of this object belong to the platform, so their sharing is the platform's."
@@ -188,8 +208,12 @@ export function SharingPanel({ object }: ObjectTabProps) {
   const roleName = (id: string | undefined) => loaded?.roles.find((one) => one.id === id)?.name ?? "A role that was removed";
   const groupName = (id: string | undefined) =>
     loaded?.groups.find((one) => one.id === id)?.name ?? "A group that was removed";
-  const principalName = (type: string | undefined, id: string | undefined) =>
-    type === "GROUP" ? groupName(id) : `${roleName(id)}${type === "ROLE_AND_SUBORDINATES" ? " and below" : ""}`;
+  const principalName = (type: string | undefined, id: string | undefined) => {
+    if (type === EVERYONE) {
+      return EVERYONE_TEXT;
+    }
+    return type === "GROUP" ? groupName(id) : `${roleName(id)}${type === "ROLE_AND_SUBORDINATES" ? " and below" : ""}`;
+  };
 
   function sourceOf(rule: SharingRuleView): string {
     if (rule.kind === "CRITERIA") {
@@ -224,7 +248,7 @@ export function SharingPanel({ object }: ObjectTabProps) {
       ...(draft.kind === "GROUP" ? { sourceId: draft.sourceId || undefined } : {}),
       ...(draft.kind === "CRITERIA" ? { criterion: criteriaNode(draft.criteria, typeOf) } : {}),
       targetType: draft.targetType,
-      targetId: draft.targetId,
+      ...(draft.targetType === EVERYONE ? {} : { targetId: draft.targetId || undefined }),
       accessLevel: draft.accessLevel,
       active: draft.active,
     };
@@ -241,7 +265,7 @@ export function SharingPanel({ object }: ObjectTabProps) {
       return {
         error: result.error,
         response: result.response,
-        text: "The rule was added. It applies at the next question of every member.",
+        text: "The policy was added. It applies at the next question of every member.",
         problem: problemText(result.error, result.response),
       };
     });
@@ -261,7 +285,7 @@ export function SharingPanel({ object }: ObjectTabProps) {
       return {
         error: result.error,
         response: result.response,
-        text: "The rule was saved. It applies at the next question of every member.",
+        text: "The policy was saved. It applies at the next question of every member.",
         problem: problemText(result.error, result.response),
       };
     });
@@ -277,7 +301,7 @@ export function SharingPanel({ object }: ObjectTabProps) {
       return {
         error: result.error,
         response: result.response,
-        text: "The rule was removed.",
+        text: "The policy was removed.",
         problem: problemText(result.error, result.response),
       };
     });
@@ -302,7 +326,7 @@ export function SharingPanel({ object }: ObjectTabProps) {
         listLabel="Sharing"
         parents={parents}
         onBack={() => screen.back()}
-        title="New sharing rule"
+        title="New record level policy"
         notices={messages}
         actions={
           <>
@@ -310,13 +334,13 @@ export function SharingPanel({ object }: ObjectTabProps) {
               Cancel
             </button>
             <button type="submit" form="sharing-rule-form" className="button" disabled={busy}>
-              Add the rule
+              Add the policy
             </button>
           </>
         }
         testId="sharing-rule-new"
       >
-        <form id="sharing-rule-form" onSubmit={create} noValidate aria-label="New sharing rule">
+        <form id="sharing-rule-form" onSubmit={create} noValidate aria-label="New record level policy">
           <DetailSection title="Detail" stack>
             {form(false)}
           </DetailSection>
@@ -327,7 +351,7 @@ export function SharingPanel({ object }: ObjectTabProps) {
 
   const rule = loaded?.rules.find((candidate) => candidate.id === screen.openId);
   if (screen.openId && loaded && !rule) {
-    return <MissingDetail listLabel="Sharing" onBack={() => screen.back()} what="This sharing rule does not exist any more." />;
+    return <MissingDetail listLabel="Sharing" onBack={() => screen.back()} what="This policy does not exist any more." />;
   }
 
   if (rule && loaded) {
@@ -337,7 +361,7 @@ export function SharingPanel({ object }: ObjectTabProps) {
           Cancel
         </button>
         <button type="submit" form="sharing-rule-form" className="button" disabled={busy}>
-          Save the rule
+          Save the policy
         </button>
       </>
     ) : offersManage ? (
@@ -378,10 +402,10 @@ export function SharingPanel({ object }: ObjectTabProps) {
         testId="sharing-rule-detail"
       >
         {confirmRemove ? (
-          <p role="alertdialog" aria-label="Remove the sharing rule" data-testid="sharing-rule-remove-confirm">
-            Remove this sharing rule? The members it gave access to lose it at their next question.{" "}
+          <p role="alertdialog" aria-label="Remove the record level policy" data-testid="sharing-rule-remove-confirm">
+            Remove this policy? The members it gave access to lose it at their next question.{" "}
             <button type="button" className="button button-danger" disabled={busy} onClick={() => void remove(rule)}>
-              Yes, remove the rule
+              Yes, remove the policy
             </button>{" "}
             <button type="button" className="link-button" onClick={() => setConfirmRemove(false)}>
               Cancel
@@ -389,8 +413,8 @@ export function SharingPanel({ object }: ObjectTabProps) {
           </p>
         ) : null}
         {editing ? (
-          <form id="sharing-rule-form" onSubmit={save(rule)} noValidate aria-label="Change the sharing rule">
-            <DetailSection title="Edit sharing rule" stack>
+          <form id="sharing-rule-form" onSubmit={save(rule)} noValidate aria-label="Change the record level policy">
+            <DetailSection title="Edit record level policy" stack>
               {form(true, rule.kind)}
             </DetailSection>
           </form>
@@ -402,7 +426,7 @@ export function SharingPanel({ object }: ObjectTabProps) {
               <DetailItem label="Records" wide>
                 {sourceOf(rule)}
               </DetailItem>
-              <DetailItem label="Shared with">{principalName(rule.targetType, rule.targetId)}</DetailItem>
+              <DetailItem label="Who gets it">{principalName(rule.targetType, rule.targetId)}</DetailItem>
               <DetailItem label="Access">{LEVEL_TEXT[rule.accessLevel] ?? rule.accessLevel}</DetailItem>
               <DetailItem label="Status">
                 <Tag tone={rule.active === false ? "quiet" : "ok"}>{rule.active === false ? "Off" : "On"}</Tag>
@@ -423,6 +447,12 @@ export function SharingPanel({ object }: ObjectTabProps) {
         hold these changes.
       </p>
       <DetailSection title="Who reaches the records">
+        {loaded.sharing.fixed ? (
+          <p className="hint" data-testid="sharing-fixed-note">
+            The platform keeps this object Private and offers no choice of default. A record level policy still gives
+            access to its records, so add one only when that is what you mean.
+          </p>
+        ) : null}
         <form className="form" onSubmit={saveDefaults} aria-label="Default access" noValidate>
           <div className="field">
             <label htmlFor="sharing-default">Default access of the organization</label>
@@ -445,9 +475,25 @@ export function SharingPanel({ object }: ObjectTabProps) {
               checked={defaults.grantViaHierarchy}
               onChange={(event) => setDefaults({ ...defaults, grantViaHierarchy: event.target.checked })}
             />{" "}
-            Give access through the role hierarchy (the people above someone read their records)
+            Give access through the role hierarchy (the people above someone reach their records)
           </label>
-          {loaded.sharing.configured ? null : (
+          {defaults.grantViaHierarchy ? (
+            <div className="field">
+              <label htmlFor="sharing-hierarchy">What the people above get</label>
+              <select
+                id="sharing-hierarchy"
+                value={defaults.hierarchyAccess}
+                onChange={(event) => setDefaults({ ...defaults, hierarchyAccess: event.target.value })}
+              >
+                {Object.entries(HIERARCHY_TEXT).map(([value, text]) => (
+                  <option key={value} value={value}>
+                    {text}
+                  </option>
+                ))}
+              </select>
+            </div>
+          ) : null}
+          {loaded.sharing.configured || loaded.sharing.defaultAccess !== "PUBLIC_READ_WRITE" ? null : (
             <p className="hint">
               Nobody has set this object up yet, so every member who may read the object reads every record.
             </p>
@@ -462,6 +508,17 @@ export function SharingPanel({ object }: ObjectTabProps) {
           </div>
         </form>
       </DetailSection>
+      <h2>Record level policies</h2>
+      <p className="hint">
+        A policy gives some members access to some records. When several policies reach the same person and record, the
+        higher access wins.
+      </p>
+      {loaded.sharing.defaultAccess === "PUBLIC_READ_WRITE" ? (
+        <p className="hint" data-testid="sharing-policies-idle">
+          While the default access is Public read and write, policies add nothing: every member who may use the object
+          already reaches every record.
+        </p>
+      ) : null}
     </>
   ) : null;
 
@@ -473,12 +530,12 @@ export function SharingPanel({ object }: ObjectTabProps) {
       failure={failure}
       above={above}
       rowKey={(row) => row.id}
-      primaryHeader="Rule"
+      primaryHeader="Policy"
       primary={(row) => row.name}
       primaryExtra={(row) => (row.active === false ? <Tag>Off</Tag> : null)}
       columns={[
         { key: "records", header: "Records", kind: "muted", cell: (row) => sourceOf(row) },
-        { key: "with", header: "Shared with", kind: "muted", cell: (row) => principalName(row.targetType, row.targetId) },
+        { key: "with", header: "Who gets it", kind: "muted", cell: (row) => principalName(row.targetType, row.targetId) },
         { key: "access", header: "Access", kind: "muted", cell: (row) => LEVEL_TEXT[row.accessLevel] ?? row.accessLevel },
         { key: "type", header: "Type", kind: "tag", cell: (row) => <Tag>{KIND_TEXT[row.kind] ?? row.kind}</Tag> },
       ]}
@@ -488,7 +545,7 @@ export function SharingPanel({ object }: ObjectTabProps) {
         screen.open(row.id);
       }}
       searchText={(row) => `${row.name} ${KIND_TEXT[row.kind] ?? row.kind} ${sourceOf(row)}`}
-      searchLabel="Search sharing rules"
+      searchLabel="Search record level policies"
       onNew={
         offersManage
           ? () => {
@@ -500,14 +557,14 @@ export function SharingPanel({ object }: ObjectTabProps) {
       }
       newLabel="New"
       notices={messages}
-      emptyText="No sharing rules yet. A rule gives some members read or write access to records they would not reach otherwise."
+      emptyText="No record level policies yet. A policy gives some members access to records they would not reach otherwise."
       testId="sharing"
       rowTestId="sharing-rule-row"
     />
   );
 }
 
-/** The fields of a sharing rule as a form: which records, who gets access, how much. */
+/** The fields of a record level policy as a form: which records, who gets them, how much. */
 function RuleFields({
   draft,
   onDraft,
@@ -537,7 +594,7 @@ function RuleFields({
         />
       </div>
       {editing ? (
-        <p>{editingKind ? KIND_TEXT[editingKind] : null}. The type of a rule never changes.</p>
+        <p>{editingKind ? KIND_TEXT[editingKind] : null}. The type of a policy never changes.</p>
       ) : (
         <div className="field">
           <label htmlFor="rule-kind">Which records</label>
@@ -617,7 +674,12 @@ function RuleFields({
           ) : (
             <CriteriaRows
               criteria={draft.criteria}
-              fields={fields.map((field) => ({ apiName: field.apiName, label: field.label, type: field.type }))}
+              fields={fields.map((field) => ({
+                apiName: field.apiName,
+                label: field.label,
+                type: field.type,
+                linksToUser: field.type === "LOOKUP" && field.settings?.targetObject === "User",
+              }))}
               onChange={(criteria) => onDraft({ ...draft, criteria })}
             />
           )}
@@ -625,12 +687,13 @@ function RuleFields({
       ) : null}
 
       <div className="field">
-        <label htmlFor="rule-target-type">Shared with</label>
+        <label htmlFor="rule-target-type">Who gets it</label>
         <select
           id="rule-target-type"
           value={draft.targetType}
           onChange={(event) => onDraft({ ...draft, targetType: event.target.value, targetId: "" })}
         >
+          <option value={EVERYONE}>{EVERYONE_TEXT}</option>
           {Object.entries(PRINCIPAL_TEXT).map(([value, text]) => (
             <option key={value} value={value}>
               {text[0]?.toUpperCase()}
@@ -639,21 +702,23 @@ function RuleFields({
           ))}
         </select>
       </div>
-      <div className="field">
-        <label htmlFor="rule-target">{draft.targetType === "GROUP" ? "Public group" : "Role"} that gets access</label>
-        <select
-          id="rule-target"
-          value={draft.targetId}
-          onChange={(event) => onDraft({ ...draft, targetId: event.target.value })}
-        >
-          <option value="">Choose one</option>
-          {(draft.targetType === "GROUP" ? loaded.groups : loaded.roles).map((one) => (
-            <option key={one.id} value={one.id}>
-              {one.name}
-            </option>
-          ))}
-        </select>
-      </div>
+      {draft.targetType === EVERYONE ? null : (
+        <div className="field">
+          <label htmlFor="rule-target">{draft.targetType === "GROUP" ? "Public group" : "Role"} that gets access</label>
+          <select
+            id="rule-target"
+            value={draft.targetId}
+            onChange={(event) => onDraft({ ...draft, targetId: event.target.value })}
+          >
+            <option value="">Choose one</option>
+            {(draft.targetType === "GROUP" ? loaded.groups : loaded.roles).map((one) => (
+              <option key={one.id} value={one.id}>
+                {one.name}
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
       <div className="field">
         <label htmlFor="rule-level">Access</label>
         <select
@@ -661,17 +726,37 @@ function RuleFields({
           value={draft.accessLevel}
           onChange={(event) => onDraft({ ...draft, accessLevel: event.target.value })}
         >
-          <option value="READ">Read only</option>
-          <option value="READ_WRITE">Read and write</option>
+          {Object.entries(LEVEL_TEXT).map(([value, text]) => (
+            <option key={value} value={value}>
+              {text}
+            </option>
+          ))}
         </select>
-        <p className="hint">A rule never gives the right to delete a record.</p>
+        <p className="hint">
+          A policy never gives more than a person&apos;s access policies allow on the object, and never lets them remove a
+          record for good. When several policies reach the same record, the higher access wins.
+        </p>
+        {draft.accessLevel !== "READ" && namesCurrentUser(draft) ? (
+          <p className="hint">
+            A person who reaches a record only because this policy names them cannot change its owner or share it.
+          </p>
+        ) : null}
       </div>
       <label>
         <input type="checkbox" checked={draft.active} onChange={(event) => onDraft({ ...draft, active: event.target.checked })} />{" "}
-        The rule is on
+        The policy is on
       </label>
     </>
   );
+}
+
+function namesCurrentUser(draft: RuleDraft): boolean {
+  if (draft.kind !== "CRITERIA") {
+    return false;
+  }
+  return draft.criteria.kind === "rows"
+    ? draft.criteria.rows.some((row) => row.op === CURRENT_USER)
+    : usesCurrentUser(draft.criteria.node);
 }
 
 /** The rows of a condition: field, comparison, value; all or any of them. */
@@ -681,7 +766,7 @@ function CriteriaRows({
   onChange,
 }: {
   criteria: Extract<CriteriaDraft, { kind: "rows" }>;
-  fields: { apiName: string; label: string; type: string }[];
+  fields: { apiName: string; label: string; type: string; linksToUser: boolean }[];
   onChange: (next: CriteriaDraft) => void;
 }) {
   function change(index: number, part: Partial<(typeof criteria.rows)[number]>) {
@@ -710,7 +795,9 @@ function CriteriaRows({
       ) : null}
       {criteria.rows.map((row, index) => {
         const takesValue = CRITERIA_OPERATORS.find((one) => one.value === row.op)?.takesValue ?? true;
-        const isBoolean = fields.find((field) => field.apiName === row.field)?.type === "BOOLEAN";
+        const chosen = fields.find((field) => field.apiName === row.field);
+        const isBoolean = chosen?.type === "BOOLEAN";
+        const operators = CRITERIA_OPERATORS.filter((one) => one.value !== CURRENT_USER || chosen?.linksToUser);
         return (
           <div className="filter-row" key={index} data-testid="criteria-row">
             <div className="field">
@@ -718,7 +805,12 @@ function CriteriaRows({
               <select
                 id={`criteria-field-${index}`}
                 value={row.field}
-                onChange={(event) => change(index, { field: event.target.value })}
+                onChange={(event) => {
+                  const next = fields.find((field) => field.apiName === event.target.value);
+                  // "The current user" stays only on a field that links to a user.
+                  const op = row.op === CURRENT_USER && !next?.linksToUser ? "EQ" : row.op;
+                  change(index, { field: event.target.value, op });
+                }}
               >
                 <option value="">Choose a field</option>
                 {fields.map((field) => (
@@ -731,7 +823,7 @@ function CriteriaRows({
             <div className="field">
               <label htmlFor={`criteria-op-${index}`}>Comparison</label>
               <select id={`criteria-op-${index}`} value={row.op} onChange={(event) => change(index, { op: event.target.value })}>
-                {CRITERIA_OPERATORS.map((one) => (
+                {operators.map((one) => (
                   <option key={one.value} value={one.value}>
                     {one.text}
                   </option>

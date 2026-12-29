@@ -160,10 +160,11 @@ class AccessAudit {
 
     // ---- sharing (Sprint 17) ----
 
-    void sharingDefaultSet(UUID actor, String object, String from, String to, boolean hierarchy) {
+    void sharingDefaultSet(UUID actor, String object, String from, String to, boolean hierarchy,
+            String hierarchyAccess) {
         write(AuditRecord.of("access.sharing.default_set", AuditOutcome.SUCCESS).forUser(actor)
                 .onObject(object, null).with("from", from).with("to", to)
-                .with("hierarchy", Boolean.toString(hierarchy)));
+                .with("hierarchy", Boolean.toString(hierarchy)).with("hierarchy_access", hierarchyAccess));
     }
 
     void sharingRuleChanged(UUID actor, String what, UUID rule, String object, String kind) {

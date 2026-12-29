@@ -95,9 +95,9 @@ export const ORDER_FIELDS = [
 ];
 
 export const FIELD_TYPES = [
-  { type: "TEXT", label: "Text", description: "", calculated: false, allowsDefault: true, allowsRequired: true, allowsUnique: true, formulaResult: true, settings: [] },
-  { type: "NUMBER", label: "Number", description: "", calculated: false, allowsDefault: true, allowsRequired: true, allowsUnique: true, formulaResult: true, settings: [] },
-  { type: "FORMULA", label: "Formula", description: "", calculated: true, allowsDefault: false, allowsRequired: false, allowsUnique: false, formulaResult: false, settings: [] },
+  { type: "TEXT", label: "Text", description: "", calculated: false, allowsDefault: true, allowsRequired: true, allowsUnique: true, formulaResult: true, allowsIndexed: true, settings: [] },
+  { type: "NUMBER", label: "Number", description: "", calculated: false, allowsDefault: true, allowsRequired: true, allowsUnique: true, formulaResult: true, allowsIndexed: true, settings: [] },
+  { type: "FORMULA", label: "Formula", description: "", calculated: true, allowsDefault: false, allowsRequired: false, allowsUnique: false, formulaResult: false, allowsIndexed: true, settings: [] },
 ];
 
 export const ORDER = {

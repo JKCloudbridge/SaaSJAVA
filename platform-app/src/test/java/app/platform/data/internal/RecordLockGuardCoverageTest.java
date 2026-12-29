@@ -32,7 +32,8 @@ class RecordLockGuardCoverageTest {
             "DefaultRecords.java", "update, delete, restore, purge: the record permission stage asks the guard",
             "RecordRemoval.java", "the details a removal takes and the pointers it clears are guarded before it writes",
             "DefaultBackgroundWrites.java", "a workflow's write asks the guard for the platform",
-            "RecordSharing.java", "the owner is a field of the record: it goes through RecordAuthorization.forEdit");
+            "RecordSharing.java",
+            "the owner is a field of the record: it goes through RecordAuthorization.forOwnerChange");
 
     /** A class that writes a stored record and need not ask the guard, with the reason. */
     private static final Map<String, String> EXEMPT = Map.of(
@@ -74,7 +75,7 @@ class RecordLockGuardCoverageTest {
                 continue;
             }
             String text = Files.readString(path);
-            assertThat(text.contains("lockGuard.") || text.contains("authorization.forEdit("))
+            assertThat(text.contains("lockGuard.") || text.contains("authorization.forOwnerChange("))
                     .as(name + " is listed as guarded: " + GUARDED.get(name)).isTrue();
         }
     }

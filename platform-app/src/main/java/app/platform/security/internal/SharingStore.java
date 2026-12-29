@@ -23,8 +23,9 @@ import org.springframework.stereotype.Repository;
 @Repository
 class SharingStore {
 
-    /** The setting of an object: the default and the hierarchy switch. */
-    record SettingRow(UUID id, String object, String defaultAccess, boolean grantViaHierarchy, long version) {
+    /** The setting of an object: the default, the hierarchy switch and what the hierarchy gives. */
+    record SettingRow(UUID id, String object, String defaultAccess, boolean grantViaHierarchy,
+            String hierarchyAccess, long version) {
     }
 
     /** A sharing rule as stored. */
@@ -44,7 +45,8 @@ class SharingStore {
     private static final String SOFT_DELETE = "set deleted_at = now(), deleted_by = :actor, version = version + 1, "
             + "updated_by = :actor where deleted_at is null";
 
-    private static final String SETTING_COLUMNS = "id, object_key, default_access, grant_via_hierarchy, version";
+    private static final String SETTING_COLUMNS = "id, object_key, default_access, grant_via_hierarchy, "
+            + "hierarchy_access, version";
 
     private static final String RULE_COLUMNS = "id, object_key, name, kind, source_type, source_id, "
             + "cast(criterion as text) as criterion, target_type, target_id, access_level, active, version";
@@ -94,18 +96,23 @@ class SharingStore {
                 .query((rs, row) -> setting(rs)).list();
     }
 
-    void insertSetting(String object, String defaultAccess, boolean hierarchy, ActorId actor) {
-        jdbc.sql("insert into object_sharing_setting (object_key, default_access, grant_via_hierarchy, created_by, "
-                        + "updated_by) values (:object, :access, :hierarchy, :actor, :actor)")
+    void insertSetting(String object, String defaultAccess, boolean hierarchy, String hierarchyAccess,
+            ActorId actor) {
+        jdbc.sql("insert into object_sharing_setting (object_key, default_access, grant_via_hierarchy, "
+                        + "hierarchy_access, created_by, updated_by) values (:object, :access, :hierarchy, "
+                        + ":hierarchyAccess, :actor, :actor)")
                 .param("object", object).param("access", defaultAccess).param("hierarchy", hierarchy)
-                .param("actor", actor.value()).update();
+                .param("hierarchyAccess", hierarchyAccess).param("actor", actor.value()).update();
     }
 
-    boolean updateSetting(String object, long version, String defaultAccess, boolean hierarchy, ActorId actor) {
+    boolean updateSetting(String object, long version, String defaultAccess, boolean hierarchy,
+            String hierarchyAccess, ActorId actor) {
         return jdbc.sql("update object_sharing_setting set default_access = :access, grant_via_hierarchy = "
-                        + ":hierarchy, version = version + 1, updated_by = :actor "
-                        + "where object_key = :object and version = :version and deleted_at is null")
-                .param("access", defaultAccess).param("hierarchy", hierarchy).param("actor", actor.value())
+                        + ":hierarchy, hierarchy_access = :hierarchyAccess, version = version + 1, "
+                        + "updated_by = :actor where object_key = :object and version = :version "
+                        + "and deleted_at is null")
+                .param("access", defaultAccess).param("hierarchy", hierarchy)
+                .param("hierarchyAccess", hierarchyAccess).param("actor", actor.value())
                 .param("object", object).param("version", version).update() == 1;
     }
 
@@ -157,6 +164,21 @@ class SharingStore {
                 .param("active", rule.active()).param("actor", actor.value()).query(UUID.class).single();
     }
 
+    /** A policy written from the starting settings of a shipped object: it keeps the key of its declaration. */
+    UUID insertStartingRule(RuleRow rule, String startingKey, ActorId actor) {
+        UUID id = insertRule(rule, actor);
+        jdbc.sql("update sharing_rule set starting_key = :key where id = :id")
+                .param("key", startingKey).param("id", id).update();
+        return id;
+    }
+
+    /** The declarations of the object that have been written as rows, removed ones included. */
+    Set<String> startingKeys(String object) {
+        return new LinkedHashSet<>(jdbc.sql("select distinct starting_key from sharing_rule "
+                        + "where object_key = :object and starting_key is not null order by starting_key")
+                .param("object", object).query(String.class).list());
+    }
+
     boolean updateRule(RuleRow rule, long version, ActorId actor) throws DuplicateKeyException {
         return jdbc.sql("update sharing_rule set name = :name, source_type = :sourceType, source_id = :sourceId, "
                         + "criterion = cast(:criterion as jsonb), target_type = :targetType, target_id = :targetId, "
@@ -195,6 +217,12 @@ class SharingStore {
                 .query((rs, row) -> new Viewer(rs.getObject("user_id", UUID.class),
                         rs.getObject("role_id", UUID.class)))
                 .optional();
+    }
+
+    /** The member behind a user, when the user holds access in this organization. */
+    Optional<UUID> membershipOf(UUID userId) {
+        return jdbc.sql("select membership_id from member_access where user_id = :user and deleted_at is null")
+                .param("user", userId).query(UUID.class).optional();
     }
 
     /** The role and every role above it: a rule aimed at "a role and its subordinates" reaches the member. */
@@ -239,7 +267,8 @@ class SharingStore {
 
     private static SettingRow setting(java.sql.ResultSet rs) throws java.sql.SQLException {
         return new SettingRow(rs.getObject("id", UUID.class), rs.getString("object_key"),
-                rs.getString("default_access"), rs.getBoolean("grant_via_hierarchy"), rs.getLong("version"));
+                rs.getString("default_access"), rs.getBoolean("grant_via_hierarchy"),
+                rs.getString("hierarchy_access"), rs.getLong("version"));
     }
 
     private static RuleRow rule(java.sql.ResultSet rs) throws java.sql.SQLException {

@@ -4,8 +4,8 @@ import java.util.Arrays;
 import java.util.Optional;
 
 /**
- * How much a share or a sharing rule gives of one record (ADR-0116, ADR-0117). The stored form is the number, so that
- * "at least this level" is one comparison in the statement of a list.
+ * How much a share of one record gives (ADR-0117); a record level policy has levels of its own (ADR-0324).
+ * The stored form is the number, so that "at least this level" is one comparison in the statement of a list.
  */
 public enum ShareLevel {
 
@@ -40,8 +40,7 @@ public enum ShareLevel {
     public static Optional<ShareLevel> neededFor(RecordAction action) {
         return switch (action) {
             case READ -> Optional.of(READ);
-            case EDIT -> Optional.of(READ_WRITE);
-            case DELETE -> Optional.empty();
+            case EDIT, MANAGE -> Optional.of(READ_WRITE);
             default -> Optional.empty();
         };
     }

@@ -4,8 +4,8 @@ import jakarta.validation.constraints.NotNull;
 import java.util.UUID;
 
 /**
- * A sharing rule (Sprint 17): it gives the records of an object to a role, a role and its subordinates, or a public
- * group.
+ * A record level policy (Sprint 17 called it a sharing rule, and the names here stay): it gives the records of an
+ * object to a role, a role and its subordinates, a public group or everyone who may use the object.
  *
  * @param id the rule
  * @param object the object's API name
@@ -16,15 +16,17 @@ import java.util.UUID;
  *        {@code GROUP}; absent for {@code CRITERIA}
  * @param sourceId the role or group whose members own the records, absent for {@code CRITERIA}
  * @param criterion for {@code CRITERIA}: the condition, in the model of the record query; absent otherwise
- * @param targetType whom the records are shared with: {@code ROLE}, {@code ROLE_AND_SUBORDINATES} or {@code GROUP}
- * @param targetId the role or group shared with
- * @param accessLevel {@code READ} or {@code READ_WRITE}; a rule never gives the right to delete
+ * @param targetType whom the records are shared with: {@code ROLE}, {@code ROLE_AND_SUBORDINATES}, {@code GROUP} or
+ *        {@code EVERYONE} (every member who may read the object)
+ * @param targetId the role or group shared with; absent for {@code EVERYONE}
+ * @param accessLevel {@code READ}, {@code READ_WRITE} or {@code READ_WRITE_DELETE}; never more than the member's access
+ *        policies allow on the object
  * @param active whether the rule is in force
  * @param version the version, to send when changing it
  */
 public record SharingRuleView(@NotNull UUID id, @NotNull String object, @NotNull String name, @NotNull String kind,
         String sourceType, UUID sourceId, QueryFilterNode criterion, @NotNull String targetType,
-        @NotNull UUID targetId, @NotNull String accessLevel, boolean active, long version) {
+        UUID targetId, @NotNull String accessLevel, boolean active, long version) {
 
     @Override
     public String toString() {

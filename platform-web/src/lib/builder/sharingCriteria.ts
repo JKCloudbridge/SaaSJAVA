@@ -2,9 +2,13 @@ import type { components } from "@/lib/api/generated/schema";
 
 type QueryFilterNode = components["schemas"]["QueryFilterNode"];
 
-/** The comparisons a sharing rule offers: those that an indexed field answers without reading every record. */
+/** "The current user": offered only on a field that links to a user, and only in a record level policy. */
+export const CURRENT_USER = "IS_CURRENT_USER";
+
+/** The comparisons a record level policy offers: those that an indexed field answers without reading every record. */
 export const CRITERIA_OPERATORS: { value: string; text: string; takesValue: boolean }[] = [
   { value: "EQ", text: "is", takesValue: true },
+  { value: CURRENT_USER, text: "is the current user", takesValue: false },
   { value: "NE", text: "is not", takesValue: true },
   { value: "GT", text: "is greater than", takesValue: true },
   { value: "GTE", text: "is at least", takesValue: true },
@@ -18,6 +22,11 @@ export interface CriterionRow {
   field: string;
   op: string;
   value: string;
+}
+
+/** Whether any part of a condition compares with the current user. */
+export function usesCurrentUser(node: QueryFilterNode | undefined): boolean {
+  return !!node && (node.op === CURRENT_USER || (node.items ?? []).some(usesCurrentUser));
 }
 
 /** The condition of a rule as a form edits it: conditions on fields, all or any of them; or a shape the form keeps whole. */

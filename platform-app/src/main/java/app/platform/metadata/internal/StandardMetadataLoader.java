@@ -67,7 +67,7 @@ final class StandardMetadataLoader {
 
     private static final Set<String> OBJECT_KEYS = Set.of("apiName", "label", "pluralLabel", "description",
             "managedBy", "extensible", "requiresFeature", "alsoAvailableWith", "retainRecords", "sharingDefault",
-            "fields");
+            "startingSharing", "fields");
     private static final Set<String> FILE_KEYS = Set.of("fields");
     private static final Set<String> FIELD_KEYS = Set.of("apiName", "label", "description", "type", "required",
             "unique", "indexed", "default", "settings", "retired", "organizationValues", "codeValues",
@@ -225,7 +225,8 @@ final class StandardMetadataLoader {
             }
             ObjectDefinition made = new ObjectDefinition(apiName, label, plural, description, DefinitionKind.STANDARD,
                     managedBy, extensible, 0, all, requiresFeature, retainRecords, sharingDefault,
-                    alsoAvailableWith);
+                    alsoAvailableWith, StartingSharingReader.read(where, node, all, retainRecords,
+                            sharingDefault != null || managedBy != null));
             checkDependencies(where, made);
             return made;
         }

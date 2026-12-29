@@ -22,23 +22,32 @@ public interface ObjectCatalog {
      *        deleting one, whatever a member holds, and no delete right can be given on the object
      * @param sharingDefault the default the platform fixes for the object ({@code PRIVATE}), or null when an
      *        administrator chooses it (FA4, ADR-0189): the sharing setup then ignores and refuses any choice
+     * @param startingSharing the default and the record level policies the object starts with (ADR-0324); none for an
+     *        object that starts like every other one and for one whose default is fixed
      */
     record ObjectInfo(String key, String label, List<FieldInfo> fields, boolean retainRecords,
-            String sharingDefault) {
+            String sharingDefault, StartingSharing startingSharing) {
 
         /** Copies what is given. */
         public ObjectInfo {
             fields = List.copyOf(fields);
+            startingSharing = startingSharing == null ? StartingSharing.none() : startingSharing;
+        }
+
+        /** An object with no starting settings. */
+        public ObjectInfo(String key, String label, List<FieldInfo> fields, boolean retainRecords,
+                String sharingDefault) {
+            this(key, label, fields, retainRecords, sharingDefault, StartingSharing.none());
         }
 
         /** An object whose records may be deleted and whose sharing default an administrator chooses. */
         public ObjectInfo(String key, String label, List<FieldInfo> fields) {
-            this(key, label, fields, false, null);
+            this(key, label, fields, false, null, StartingSharing.none());
         }
 
         /** An object whose sharing default an administrator chooses. */
         public ObjectInfo(String key, String label, List<FieldInfo> fields, boolean retainRecords) {
-            this(key, label, fields, retainRecords, null);
+            this(key, label, fields, retainRecords, null, StartingSharing.none());
         }
 
         /** Whether the platform fixes the sharing default of the object. */

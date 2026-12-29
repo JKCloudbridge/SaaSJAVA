@@ -107,11 +107,14 @@ class AdmissionTest {
     @Test
     void aRecordAccessChoosesTheAdmissionOfTheAction() {
         RecordAccess access = new RecordAccess("Deal__c", Admission.everything(),
-                new Admission.OwnedBy(Set.of(ONE)), Admission.nothing(), false);
+                new Admission.OwnedBy(Set.of(ONE)), Admission.nothing(), Admission.nothing(),
+                new Admission.OwnedBy(Set.of(TWO)), false);
 
         assertThat(access.forAction(RecordAction.READ)).isInstanceOf(Admission.Everything.class);
         assertThat(access.forAction(RecordAction.EDIT)).isEqualTo(new Admission.OwnedBy(Set.of(ONE)));
         assertThat(access.forAction(RecordAction.DELETE)).isInstanceOf(Admission.Nothing.class);
+        assertThat(access.forAction(RecordAction.PURGE)).isInstanceOf(Admission.Nothing.class);
+        assertThat(access.forAction(RecordAction.MANAGE)).isEqualTo(new Admission.OwnedBy(Set.of(TWO)));
         assertThat(access.unrestricted()).isFalse();
         assertThat(RecordAccess.everything("Deal__c").unrestricted()).isTrue();
         assertThat(RecordAccess.nothing("Deal__c").forAction(RecordAction.READ)).isInstanceOf(Admission.Nothing.class);
@@ -124,6 +127,8 @@ class AdmissionTest {
         assertThat(ShareLevel.neededFor(RecordAction.READ)).contains(ShareLevel.READ);
         assertThat(ShareLevel.neededFor(RecordAction.EDIT)).contains(ShareLevel.READ_WRITE);
         assertThat(ShareLevel.neededFor(RecordAction.DELETE)).isEmpty();
+        assertThat(ShareLevel.neededFor(RecordAction.PURGE)).isEmpty();
+        assertThat(ShareLevel.neededFor(RecordAction.MANAGE)).contains(ShareLevel.READ_WRITE);
         assertThat(ShareLevel.ofValue(2)).contains(ShareLevel.READ_WRITE);
         assertThat(ShareLevel.ofValue(3)).isEmpty();
     }

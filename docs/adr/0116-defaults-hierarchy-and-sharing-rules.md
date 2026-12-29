@@ -3,6 +3,7 @@
 - **Status:** Accepted
 - **Date:** 2026-10-13
 - **Sprint:** S17
+- **Changed by:** [ADR-0324](0324-record-level-policies-the-current-user-delete-managers-who-change-starting-settings-and-why.md) (2026-12-29). A sharing rule is now called a record level policy and may give delete (point 2), reach everyone and compare a field with the current user (point 4); the hierarchy can be set to read and change (point 3). Shares still never give delete.
 - **Related:** [ADR-0115](0115-the-record-access-model-and-how-it-reaches-a-statement.md), [ADR-0047](0047-public-groups.md), [ADR-0053](0053-the-security-cache-and-its-version.md), [ADR-0117](0117-explicit-sharing-and-who-may-share.md), [ADR-0118](0118-view-all-modify-all-and-one-evaluation.md)
 
 ## Context

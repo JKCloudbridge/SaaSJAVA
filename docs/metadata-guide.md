@@ -403,7 +403,24 @@ shown at the field, never saying which record or what the value is. Things to kn
 - **Public Read**: everyone reads every record; only the owner (and the ways below) changes one.
 - **Private**: a person sees their own records and what the ways below give them.
 
-The ways to give more are all added together (nothing ever takes access away): the **role hierarchy** (the switch "grant access using the hierarchy": a manager reads the records of the people below them; reading only, never changing), **sharing rules** (records owned by the members of a role, by the members of a group, or records whose fields meet a condition, given to a group, for reading or for reading and changing), **sharing one record** with a person, a group, a role or a role and the roles below it (the owner, or anyone who can change the record, does it; at most 100 shares a record; see the next paragraph), and the object permissions **View all** (reads every record of the object) and **Modify all** (reads, changes and deletes every record of the object).
+The ways to give more are all added together (nothing ever takes access away, and when two ways give different access the higher one wins, whichever was made first):
+- the **role hierarchy** (the switch "grant access using the hierarchy"): a manager reaches the records **owned** by the people below them. **What the people above get** is *Read* (the start) or *Read and change*. Never delete.
+- **record level policies** (called sharing rules before): records owned by the members of a role or of a group, or records whose fields meet a condition, given to a role, a role and those below it, a group, or **everyone who may use the object**, with *Read*, *Read and change* or *Read, change and delete*. An object has at most 50.
+- **sharing one record** with a person, a group, a role or a role and the roles below it (whoever may manage the record does it; at most 100 shares a record; see the next paragraph). A share never gives delete.
+- the object permissions **View all** (reads every record of the object) and **Modify all** (reads, changes and deletes every record of the object).
+
+**A record level policy never gives more than the access policies allow.** A policy that gives *Read, change and delete* lets a person delete only if a profile or access policy also gives them delete on the object.
+
+**The current user.** A condition on a field that is a link to a user can be **is the current user**: each person who is asked about is compared with themselves. It can be combined with other conditions (*Assigned to is the current user* and *Status is not Closed*). The field must be flagged as **indexed**. This is how "a person sees what is assigned to them" is set up:
+1. On the object, flag the user field as **indexed** (Fields).
+2. Under Sharing, set the default access to **Private**.
+3. Under Sharing, **New record level policy**: by a condition; *Assigned to is the current user*; who gets it *Everyone who may use the object*; access *Read and change*.
+
+The owner keeps seeing their own records, so the person who created and assigned a record sees it too. When the field changes, the new person gets access and the old one loses it at the next question. A person who saves a change that ends their own access is told the change was saved and is taken back to the list.
+
+**What being named never gives.** A person who reaches a record only because a policy names them cannot give it to another owner or share it, whatever access the policy gives. A manager of the person named gets nothing from this: the hierarchy follows owners.
+
+**Why can this person see this record?** On a record, a person with *Manage sharing* presses **Explain access**, chooses someone and sees every way that was looked at (permissions that reach everything and what gives them, the default, the owner, the hierarchy, each record level policy by name, each share), what each gives on this record and what the person ends up with. It asks the same question a list asks, so it agrees with what the person really gets. An open approval task shows its record to the approver without giving access, so it is not listed.
 
 **Sharing a record with a role (FA2B).** On the record page, **Sharing**, choose *Share with*: *A person*, *A group*, *A role* or *A role and the roles below it*, search the list the page offers, choose the level (*Read*, or *Read and change*) and press Share.
 - *A role* reaches the people whose own role it is, and nobody else. *A role and the roles below it* reaches the people in that role and in every role under it, at any depth, and nobody above it or beside it. A person with no role is reached by neither.
@@ -414,11 +431,14 @@ The ways to give more are all added together (nothing ever takes access away): t
 - To keep the people of one department apart, give each department its own role under the level above it (Setup, Roles) and share to that department's role alone; to reach every department, share to the level above them *and the roles below it*. People hold one role each.
 
 Things to know:
-- **Delete is never shared.** Only the owner, someone with Modify all, and everyone when the default is Public Read/Write can delete a record.
+- **Delete** is allowed to the owner, someone with Modify all, everyone when the default is Public Read/Write, and someone a record level policy gives delete to. The last one can move a record to the recycle bin and restore it, but not remove it for good. A share and the hierarchy never give delete. Records the platform keeps are deleted by nobody.
 - **A person who cannot see a record is told it does not exist**, with the same words as for a record that was never made. A person who can read a record but not change it is told they may not change it.
-- **Changes are seen at the next question** (a new default, a rule, a group or role change, a share), on every server.
+- **Changes are seen at the next question** (a new default, a policy, a group or role change, a share), on every server.
+- **A few objects that come with the platform are always Private** (templates, fill-ins, change requests). A record level policy on one still adds access, so take care: one policy for *everyone* can open every record of the object to all who may read it.
+- **A shipped object may start with its own settings** (a default and some policies for everyone). You can change them like your own; a starting policy you remove does not come back.
+- **Keeping policies right is the administrator's job.** Who may set them up is decided by the ability *Manage sharing*.
 - **Giving a record away** (changing its owner) is its own action; the new owner must be a member. The previous owner keeps access only as the ways above say.
-- A field used by a sharing rule cannot be removed while the rule exists. At most 50 rules an object. If more than 20,000 distinct people stand behind one person's access, the platform reports it and shows that person less, never more; use group-based rules.
+- A field used by a record level policy cannot be removed, or lose its index, while the policy exists. At most 50 policies an object. If more than 20,000 distinct people stand behind one person's access, the platform reports it and shows that person less, never more; use group-based rules.
 - **Changing and removing follow the same rules** (Sprint 17A). To change or remove a record, a person must be allowed to by the ways above: someone who cannot see the record is told it does not exist (even when the request is badly formed), someone who can see it but not change it is told they may not. The same holds for restoring a record from the recycle bin and removing it for good, and the bin shows each person the records they could bring back. A master record takes its detail records with it when removed or restored only if the person may remove those too.
 - **A link only to a record you can see.** A lookup or master-detail can point only at a record the person can read; any other identifier is answered "The linked record does not exist.", exactly like an identifier that is not there. Reading a record never shows more of a linked record than its identifier when the person cannot read it.
 
@@ -486,8 +506,7 @@ Everything in sections 2 to 19 can be done in Setup without touching the API. Th
 
 **Which profiles use which record type** is a grid under the record types (section 14): tick a profile to let it use a type; a type with no ticks is open to everyone; *Make default* chooses what a new record starts with.
 
-**Sharing** (the *Sharing* section; needs the ability *Manage sharing*). Three things per object: the **default access** (private, public read only, public read and write), whether the **role hierarchy** gives access, and **sharing rules**. A rule gives the records owned by the members of a role (or of a public group), or the records that meet a condition on indexed fields, to a role, a role and those below it, or a public group, for reading or for reading and writing; a rule never gives the right to delete. **Sharing is live at once for everyone and is not part of a change set**; the section says so. An object nobody has set up lets every member who may read the object read every record.
-
+**Sharing** (the *Sharing* section; needs the ability *Manage sharing*). Three things per object: the **default access** (private, public read only, public read and write), whether the **role hierarchy** gives access and **what the people above get** (read, or read and change), and **record level policies**. A policy gives the records owned by the members of a role (or of a group), or the records that meet a condition on indexed fields, to a role, a role and those below it, a group or everyone who may use the object, with *Read*, *Read and change* or *Read, change and delete*. When the default is Public read and write the policies have no effect yet, and the section says so. **Sharing is live at once for everyone and is not part of a change set**; the section says so. An object nobody has set up lets every member who may read the object read every record. Section 17 explains what each way gives.
 
 ## 21. Workflows: automation you define as data (Sprint 22)
 

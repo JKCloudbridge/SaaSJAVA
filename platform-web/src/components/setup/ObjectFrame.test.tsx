@@ -40,11 +40,11 @@ afterEach(() => {
 const NONE = {};
 const TYPES = {
   data: [
-    { type: "TEXT", label: "Text", description: "A short line of text.", settings: ["maxLength"], allowsRequired: true, allowsUnique: true, allowsDefault: true, calculated: false, formulaResult: true },
-    { type: "BOOLEAN", label: "Checkbox", description: "Yes or no.", settings: [], allowsRequired: false, allowsUnique: false, allowsDefault: true, calculated: false, formulaResult: true },
-    { type: "PICKLIST", label: "Picklist", description: "One choice.", settings: ["values"], allowsRequired: true, allowsUnique: false, allowsDefault: true, calculated: false, formulaResult: false },
-    { type: "LOOKUP", label: "Lookup", description: "A link.", settings: ["targetObject"], allowsRequired: true, allowsUnique: false, allowsDefault: false, calculated: false, formulaResult: false },
-    { type: "FORMULA", label: "Formula", description: "Worked out.", settings: ["expression", "resultType"], allowsRequired: false, allowsUnique: false, allowsDefault: false, calculated: true, formulaResult: false },
+    { type: "TEXT", label: "Text", description: "A short line of text.", settings: ["maxLength"], allowsRequired: true, allowsUnique: true, allowsDefault: true, calculated: false, formulaResult: true, allowsIndexed: true },
+    { type: "BOOLEAN", label: "Checkbox", description: "Yes or no.", settings: [], allowsRequired: false, allowsUnique: false, allowsDefault: true, calculated: false, formulaResult: true, allowsIndexed: true },
+    { type: "PICKLIST", label: "Picklist", description: "One choice.", settings: ["values"], allowsRequired: true, allowsUnique: false, allowsDefault: true, calculated: false, formulaResult: false, allowsIndexed: true },
+    { type: "LOOKUP", label: "Lookup", description: "A link.", settings: ["targetObject"], allowsRequired: true, allowsUnique: false, allowsDefault: false, calculated: false, formulaResult: false, allowsIndexed: true },
+    { type: "FORMULA", label: "Formula", description: "Worked out.", settings: ["expression", "resultType"], allowsRequired: false, allowsUnique: false, allowsDefault: false, calculated: true, formulaResult: false, allowsIndexed: true },
   ],
 };
 const OBJECTS = {
@@ -269,6 +269,7 @@ describe("ObjectFrame: the Fields tab", () => {
         required: true,
         unique: false,
         settings: { maxLength: 12 },
+        indexed: false,
         name: "badge",
         type: "TEXT",
       }),
@@ -421,8 +422,8 @@ describe("ObjectFrame: the Fields tab", () => {
           json({
             data: [
               ...TYPES.data,
-              { type: "REF", label: "Link", description: "A link.", settings: ["targetObject", "onDelete", "listLabel"], allowsRequired: true, allowsUnique: true, allowsDefault: false, calculated: false, formulaResult: false },
-              { type: "OWNED", label: "Owned link", description: "A link to the owner.", settings: ["targetObject", "reparentable", "listLabel"], allowsRequired: false, allowsUnique: true, allowsDefault: false, calculated: false, formulaResult: false },
+              { type: "REF", label: "Link", description: "A link.", settings: ["targetObject", "onDelete", "listLabel"], allowsRequired: true, allowsUnique: true, allowsDefault: false, calculated: false, formulaResult: false, allowsIndexed: true },
+              { type: "OWNED", label: "Owned link", description: "A link to the owner.", settings: ["targetObject", "reparentable", "listLabel"], allowsRequired: false, allowsUnique: true, allowsDefault: false, calculated: false, formulaResult: false, allowsIndexed: true },
             ],
           }),
         "POST /api/v1/metadata/objects/Employee__c/fields": () => json({ data: CODE_FIELD }, 201),

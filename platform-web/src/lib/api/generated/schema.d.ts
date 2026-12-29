@@ -4448,6 +4448,26 @@ export interface paths {
         patch: operations["updateRecord"];
         trace?: never;
     };
+    "/api/v1/objects/{objectApiName}/records/{id}/access-explanation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Why a person does or does not reach a record
+         * @description For whoever may manage sharing and can read the record. Everything that is looked at for the person is listed: modify all and view all with what gives them, the default, the owner, the hierarchy, each record level policy and each share, with what each gives on this record, and the result. Judged with the same statement as the lists. VALIDATION_ERROR for a person who is not a member; FORBIDDEN without the right to manage sharing. NOT_FOUND for an object that does not exist, that a platform module owns (a user, a profile ...) or that the caller may not read: all three answer alike. NOT_FOUND also for a record the caller cannot reach.
+         */
+        post: operations["explainRecordAccess"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/objects/{objectApiName}/records/{id}/approval": {
         parameters: {
             query?: never;
@@ -4547,7 +4567,7 @@ export interface paths {
         put?: never;
         /**
          * Give a record to another owner
-         * @description The new owner must be an active member. The request carries the version that was read: CONCURRENT_MODIFICATION (409) when the record has another version now. Needs the right to change the record. The record keeps its shares. Audited and announced like a change of the record. NOT_FOUND for an object that does not exist, that a platform module owns (a user, a profile ...) or that the caller may not read: all three answer alike.
+         * @description The new owner must be an active member. The request carries the version that was read: CONCURRENT_MODIFICATION (409) when the record has another version now. Needs the right to manage the record. The record keeps its shares. Audited and announced like a change of the record. NOT_FOUND for an object that does not exist, that a platform module owns (a user, a profile ...) or that the caller may not read: all three answer alike.
          */
         post: operations["changeRecordOwner"];
         delete?: never;
@@ -4565,7 +4585,7 @@ export interface paths {
         };
         /**
          * The roles or public groups a record can be shared with
-         * @description For whoever may share the record (the right to change it): the names and identifiers of the live roles (kind ROLE) or public groups (kind GROUP) of the organization whose name contains the search text, at most 25, by name. It says nothing about the people in them. VALIDATION_ERROR for another kind or a search text over 80 characters. NOT_FOUND for an object that does not exist, that a platform module owns (a user, a profile ...) or that the caller may not read: all three answer alike. NOT_FOUND also for a record the caller cannot reach; FORBIDDEN for a caller who can read the record but not change it.
+         * @description For whoever may share the record (the right to manage it): the names and identifiers of the live roles (kind ROLE) or public groups (kind GROUP) of the organization whose name contains the search text, at most 25, by name. It says nothing about the people in them. VALIDATION_ERROR for another kind or a search text over 80 characters. NOT_FOUND for an object that does not exist, that a platform module owns (a user, a profile ...) or that the caller may not read: all three answer alike. NOT_FOUND also for a record the caller cannot reach; FORBIDDEN for a caller who can read the record but not manage it.
          */
         get: operations["listRecordShareTargets"];
         put?: never;
@@ -4585,12 +4605,12 @@ export interface paths {
         };
         /**
          * Who a record is shared with
-         * @description For whoever may change the record. NOT_FOUND for an object that does not exist, that a platform module owns (a user, a profile ...) or that the caller may not read: all three answer alike. NOT_FOUND also for a record the caller cannot reach; FORBIDDEN for a caller who can read the record but not change it.
+         * @description For whoever may manage the record: may change it for a reason other than being named in it by a record level policy. NOT_FOUND for an object that does not exist, that a platform module owns (a user, a profile ...) or that the caller may not read: all three answer alike. NOT_FOUND also for a record the caller cannot reach; FORBIDDEN for a caller who can read the record but not manage it.
          */
         get: operations["listRecordShares"];
         /**
          * Share a record with a user, a public group or a role
-         * @description ROLE reaches the members whose own role it is; ROLE_AND_SUBORDINATES reaches the members of that role and of every role below it. Sharing again with the same user, group or role changes the level (and for a role the kind). READ lets them read the record, READ_WRITE lets them read and change it; a share never gives the right to delete. Visible at the next question on every instance, and allowed while an approval has the record locked. Needs the right to change the record. VALIDATION_ERROR for the owner, for someone who is not a member, for a group or role that does not exist; CONFLICT at the most shares a record can have. Audited by kind and level, never by a name or a value. NOT_FOUND for an object that does not exist, that a platform module owns (a user, a profile ...) or that the caller may not read: all three answer alike.
+         * @description ROLE reaches the members whose own role it is; ROLE_AND_SUBORDINATES reaches the members of that role and of every role below it. Sharing again with the same user, group or role changes the level (and for a role the kind). READ lets them read the record, READ_WRITE lets them read and change it; a share never gives the right to delete. Visible at the next question on every instance, and allowed while an approval has the record locked. Needs the right to manage the record. VALIDATION_ERROR for the owner, for someone who is not a member, for a group or role that does not exist; CONFLICT at the most shares a record can have. Audited by kind and level, never by a name or a value. NOT_FOUND for an object that does not exist, that a platform module owns (a user, a profile ...) or that the caller may not read: all three answer alike.
          */
         put: operations["shareRecord"];
         post?: never;
@@ -4612,7 +4632,7 @@ export interface paths {
         post?: never;
         /**
          * Take a share back
-         * @description NOT_FOUND when the record is not shared with that user, group or role (the identifier is the grantee's, whatever its kind). Needs the right to change the record. Audited. NOT_FOUND for an object that does not exist, that a platform module owns (a user, a profile ...) or that the caller may not read: all three answer alike.
+         * @description NOT_FOUND when the record is not shared with that user, group or role (the identifier is the grantee's, whatever its kind). Needs the right to manage the record. Audited. NOT_FOUND for an object that does not exist, that a platform module owns (a user, a profile ...) or that the caller may not read: all three answer alike.
          */
         delete: operations["unshareRecord"];
         options?: never;
@@ -6070,7 +6090,7 @@ export interface paths {
         get: operations["getObjectSharing"];
         /**
          * Set the organization-wide default of an object
-         * @description PRIVATE: members reach only the records they own, the records of the people below them (when the hierarchy switch is on), the records a rule gives them and the records shared with them or with a group they are in. PUBLIC_READ: every member reads every record, changes need the same mechanisms. PUBLIC_READ_WRITE: every member reads and changes every record. Members who hold view-all or modify-all on the object are not held by the default. The change is immediate on every instance and no record is rewritten. The request carries the version that was read once the object has been set up (CONCURRENT_MODIFICATION otherwise). Audited. NOT_FOUND on the platform host, FORBIDDEN without the ability to manage sharing.
+         * @description PRIVATE: members reach only the records they own, the records of the people below them (when the hierarchy switch is on), the records a record level policy gives them and the records shared with them or with a group they are in. PUBLIC_READ: every member reads every record, changes need the same mechanisms. PUBLIC_READ_WRITE: every member reads and changes every record. Members who hold view-all or modify-all on the object are not held by the default. The change is immediate on every instance and no record is rewritten. The request carries the version that was read once the object has been set up (CONCURRENT_MODIFICATION otherwise). Audited. NOT_FOUND on the platform host, FORBIDDEN without the ability to manage sharing.
          */
         put: operations["setObjectSharing"];
         post?: never;
@@ -6088,14 +6108,14 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * The sharing rules of the organization
+         * The record level policies of the organization
          * @description All of them, or those of one object. NOT_FOUND on the platform host, FORBIDDEN without the ability to manage sharing.
          */
         get: operations["listSharingRules"];
         put?: never;
         /**
-         * Create a sharing rule
-         * @description OWNER: the records owned by the members of a role (or of a role and its subordinates) are given to a role, a role and its subordinates or a public group. GROUP: the same for the records owned by the members of a public group. CRITERIA: the records that meet a condition on their fields (the model of the record query, on fields flagged as indexed) are given. The level is READ or READ_WRITE; a rule never gives the right to delete. VALIDATION_ERROR lists every problem with its place. CONFLICT at the most rules per object. Audited by names, never by the condition. NOT_FOUND on the platform host, FORBIDDEN without the ability to manage sharing.
+         * Create a record level policy
+         * @description OWNER: the records owned by the members of a role (or of a role and its subordinates) are given to a role, a role and its subordinates, a public group or EVERYONE. GROUP: the same for the records owned by the members of a public group. CRITERIA: the records that meet a condition on their fields (the model of the record query, on fields flagged as indexed) are given. The level is READ, READ_WRITE or READ_WRITE_DELETE (never more than the access policies allow). VALIDATION_ERROR lists every problem with its place. CONFLICT at the most policies per object. Audited by names, never by the condition. NOT_FOUND on the platform host, FORBIDDEN without the ability to manage sharing.
          */
         post: operations["createSharingRule"];
         delete?: never;
@@ -6112,19 +6132,19 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * One sharing rule
-         * @description NOT_FOUND for a rule of another organization. NOT_FOUND on the platform host, FORBIDDEN without the ability to manage sharing.
+         * One record level policy
+         * @description NOT_FOUND for a policy of another organization. NOT_FOUND on the platform host, FORBIDDEN without the ability to manage sharing.
          */
         get: operations["getSharingRule"];
         /**
-         * Change a sharing rule
-         * @description The object and the kind of a rule do not change. The request carries the version that was read (CONCURRENT_MODIFICATION otherwise). Takes effect at the next question on every instance. Audited. NOT_FOUND on the platform host, FORBIDDEN without the ability to manage sharing.
+         * Change a record level policy
+         * @description The object and the kind of a policy do not change. The request carries the version that was read (CONCURRENT_MODIFICATION otherwise). Takes effect at the next question on every instance. Audited. NOT_FOUND on the platform host, FORBIDDEN without the ability to manage sharing.
          */
         put: operations["updateSharingRule"];
         post?: never;
         /**
-         * Remove a sharing rule
-         * @description What the rule gave is taken back at the next question. Audited. NOT_FOUND on the platform host, FORBIDDEN without the ability to manage sharing.
+         * Remove a record level policy
+         * @description What the policy gave is taken back at the next question. Audited. NOT_FOUND on the platform host, FORBIDDEN without the ability to manage sharing.
          */
         delete: operations["deleteSharingRule"];
         options?: never;
@@ -7562,6 +7582,19 @@ export interface components {
             password: string;
             token: string;
         };
+        AccessExplanationView: {
+            defaultAccess: string;
+            grantViaHierarchy?: boolean;
+            hierarchyAccess: string;
+            mayChangeObject?: boolean;
+            mayDeleteObject?: boolean;
+            mayReadObject?: boolean;
+            reasons: components["schemas"]["AccessReasonView"][];
+            result: components["schemas"]["AccessRightsView"];
+            truncated?: boolean;
+            /** Format: uuid */
+            userId: string;
+        };
         AccessPolicyRef: {
             /** Format: uuid */
             id: string;
@@ -7580,6 +7613,24 @@ export interface components {
             members?: number;
             name: string;
             requiredLicenceType?: string;
+        };
+        AccessReasonView: {
+            gives: components["schemas"]["AccessRightsView"];
+            grantedBy: components["schemas"]["AccessSourceView"][];
+            kind: string;
+            name?: string;
+            status: string;
+        };
+        AccessRightsView: {
+            change?: boolean;
+            delete?: boolean;
+            manage?: boolean;
+            read?: boolean;
+            removeForGood?: boolean;
+        };
+        AccessSourceView: {
+            kind: string;
+            name?: string;
         };
         ActionPlanChoice: {
             /** Format: uuid */
@@ -7699,6 +7750,9 @@ export interface components {
         ApiPageResponseWorkflowExecutionView: {
             data: components["schemas"]["WorkflowExecutionView"][];
             pagination: components["schemas"]["Pagination"];
+        };
+        ApiResponseAccessExplanationView: {
+            data: components["schemas"]["AccessExplanationView"];
         };
         ApiResponseAccessPolicyView: {
             data: components["schemas"]["AccessPolicyView"];
@@ -9561,6 +9615,10 @@ export interface components {
          * @enum {string}
          */
         ErrorCode: "VALIDATION_ERROR" | "MALFORMED_REQUEST" | "UNAUTHENTICATED" | "FORBIDDEN" | "NOT_FOUND" | "METHOD_NOT_ALLOWED" | "NOT_ACCEPTABLE" | "CONFLICT" | "CONCURRENT_MODIFICATION" | "PAYLOAD_TOO_LARGE" | "UNSUPPORTED_MEDIA_TYPE" | "RATE_LIMITED" | "INTERNAL_ERROR" | "SERVICE_UNAVAILABLE" | "TENANT_UNAVAILABLE" | "RECORD_LOCKED";
+        ExplainAccessRequest: {
+            /** Format: uuid */
+            userId: string;
+        };
         ExpressionCheckView: {
             fields: string[];
             problem?: components["schemas"]["ExpressionProblemView"];
@@ -9623,6 +9681,7 @@ export interface components {
         };
         FieldTypeView: {
             allowsDefault: boolean;
+            allowsIndexed: boolean;
             allowsRequired: boolean;
             allowsUnique: boolean;
             calculated: boolean;
@@ -10597,6 +10656,7 @@ export interface components {
             defaultAccess: string;
             fixed?: boolean;
             grantViaHierarchy?: boolean;
+            hierarchyAccess: string;
             object: string;
             /** Format: int64 */
             version?: number;
@@ -11801,6 +11861,7 @@ export interface components {
         SaveObjectSharingRequest: {
             defaultAccess: string;
             grantViaHierarchy: boolean;
+            hierarchyAccess?: string;
             /** Format: int64 */
             version?: number;
         };
@@ -11854,7 +11915,7 @@ export interface components {
             sourceId?: string;
             sourceType?: string;
             /** Format: uuid */
-            targetId: string;
+            targetId?: string;
             targetType: string;
             /** Format: int64 */
             version?: number;
@@ -11950,7 +12011,7 @@ export interface components {
             sourceId?: string;
             sourceType?: string;
             /** Format: uuid */
-            targetId: string;
+            targetId?: string;
             targetType: string;
             /** Format: int64 */
             version?: number;
@@ -22215,6 +22276,42 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApiResponseRecordView"];
+                };
+            };
+            /** @description Error. The code says what went wrong; the message is safe to show. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
+    explainRecordAccess: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                objectApiName: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExplainAccessRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseAccessExplanationView"];
                 };
             };
             /** @description Error. The code says what went wrong; the message is safe to show. */

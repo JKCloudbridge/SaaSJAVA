@@ -290,6 +290,14 @@ describe("sharing criteria", () => {
     expect(node).toEqual({ field: "open__c", op: "EQ", values: [false] });
   });
 
+  it("reads, sends and describes the current user, which takes no value", () => {
+    const mine = { field: "assignee__c", op: "IS_CURRENT_USER" };
+
+    expect(criteriaFrom(mine)).toEqual({ kind: "rows", match: "AND", rows: [{ field: "assignee__c", op: "IS_CURRENT_USER", value: "" }] });
+    expect(criteriaNode(criteriaFrom(mine), typeOf)).toEqual(mine);
+    expect(describeCriteria(mine, () => "Assigned to")).toBe("Assigned to is the current user");
+  });
+
   it("keeps a shape it cannot edit whole", () => {
     const nested = { op: "AND", items: [{ op: "OR", items: [{ field: "a", op: "EQ", values: ["x"] }] }] };
     const between = { field: "a", op: "BETWEEN", values: [1, 2] };
