@@ -15,7 +15,8 @@ const DRAINING_MARKER = process.env.WEB_DRAINING_MARKER ?? "/tmp/web-draining";
 
 export function GET(): Response {
   const headers = { "Cache-Control": "no-store", "Content-Type": "text/plain" };
-  if (existsSync(DRAINING_MARKER)) {
+  // The marker is one file outside the project; tracing it must not pull the whole project into the output.
+  if (existsSync(/* turbopackIgnore: true */ DRAINING_MARKER)) {
     return new Response("draining", { status: 503, headers });
   }
   return new Response("ok", { headers });

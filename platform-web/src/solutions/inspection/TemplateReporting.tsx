@@ -108,7 +108,7 @@ function ContextSection({ templateId, view, onChanged }: { templateId: string; v
         {view.fromApplication ? " This is what the application gives; choose another to change it." : ""}
       </p>
       <form
-        className="form stack"
+        className="form form-two stack"
         onSubmit={(event) => {
           event.preventDefault();
           void act.run(
@@ -170,7 +170,7 @@ function LabelForm({ templateId, label, others, canChange, onChanged }: {
   const act = useAct();
   return (
     <form
-      className="form stack"
+      className="form form-two stack"
       aria-label={`Details of ${label.display}`}
       onSubmit={(event) => {
         event.preventDefault();
@@ -261,7 +261,7 @@ function RuleSection({ templateId, view, onChanged }: { templateId: string; view
         {rule.applicationLimit != null ? ` The application's limit is ${rule.applicationLimit}.` : ""}
       </p>
       <form
-        className="form stack"
+        className="form form-two stack"
         onSubmit={(event) => {
           event.preventDefault();
           void act.run(

@@ -29,13 +29,22 @@ const kinds = {
   seriesColours: 6,
   maxTextChars: 120,
   maxDecimals: 4,
+  families: [
+    { key: "BAR", label: "Bar" },
+    { key: "MAPS", label: "Maps" },
+    { key: "LINE", label: "Line" },
+    { key: "COMBO", label: "Combo" },
+    { key: "PIE", label: "Pie charts" },
+    { key: "OTHER", label: "Other" },
+  ],
   kinds: [
-    { key: "ACTUAL_VS_TARGET", label: "Actual against target", minDimensions: 1, maxDimensions: 2, minMeasures: 2, maxMeasures: 2, roles: ["AXIS", "SPLIT", "BARS", "TARGET"] },
-    { key: "BAR", label: "Bar", minDimensions: 1, maxDimensions: 2, minMeasures: 1, maxMeasures: 16, roles: ["AXIS", "SPLIT", "BARS"] },
-    { key: "LINE", label: "Line", minDimensions: 1, maxDimensions: 2, minMeasures: 1, maxMeasures: 16, roles: ["AXIS", "SPLIT", "LINES"] },
-    { key: "STACKED_BAR", label: "Stacked bar", minDimensions: 1, maxDimensions: 2, minMeasures: 1, maxMeasures: 16, roles: ["AXIS", "SPLIT", "BARS"] },
-    { key: "NUMBER_TILE", label: "Number tile", minDimensions: 0, maxDimensions: 0, minMeasures: 1, maxMeasures: 1, roles: ["VALUE"] },
-    { key: "TABLE", label: "Table", minDimensions: 0, maxDimensions: 3, minMeasures: 0, maxMeasures: 16, roles: [] },
+    { key: "ACTUAL_VS_TARGET", label: "Actual against target", minDimensions: 1, maxDimensions: 2, minMeasures: 2, maxMeasures: 2, roles: ["AXIS", "SPLIT", "BARS", "TARGET"], family: "COMBO" },
+    { key: "BAR", label: "Bar", minDimensions: 1, maxDimensions: 2, minMeasures: 1, maxMeasures: 16, roles: ["AXIS", "SPLIT", "BARS"], family: "BAR" },
+    { key: "LINE", label: "Line", minDimensions: 1, maxDimensions: 2, minMeasures: 1, maxMeasures: 16, roles: ["AXIS", "SPLIT", "LINES"], family: "LINE" },
+    { key: "STACKED_BAR", label: "Stacked bar", minDimensions: 1, maxDimensions: 2, minMeasures: 1, maxMeasures: 16, roles: ["AXIS", "SPLIT", "BARS"], family: "BAR" },
+    { key: "HEAT_MAP", label: "Heat map", minDimensions: 2, maxDimensions: 3, minMeasures: 1, maxMeasures: 16, roles: ["AXIS", "SPLIT", "VALUE", "BANDS", "MARK"], family: "MAPS" },
+    { key: "NUMBER_TILE", label: "Number tile", minDimensions: 0, maxDimensions: 0, minMeasures: 1, maxMeasures: 1, roles: ["VALUE"], family: "OTHER" },
+    { key: "TABLE", label: "Table", minDimensions: 0, maxDimensions: 3, minMeasures: 0, maxMeasures: 16, roles: [], family: "OTHER" },
   ],
 };
 
@@ -46,7 +55,7 @@ const object = {
   narrowed: false,
   limits: { maxKeys: 3, maxTotals: 8, maxOrder: 3 },
   fields: [
-    { name: "status", label: "Status", type: "PICKLIST", role: "DIMENSION", comparisons: ["EQ", "IN"], grains: [], totals: ["COUNT_DISTINCT"] },
+    { name: "status", label: "Status", type: "PICKLIST", role: "DIMENSION", comparisons: ["EQ", "IN"], grains: [], totals: [] },
     { name: "createdAt", label: "Created", type: "DATETIME", role: "DIMENSION", comparisons: ["BETWEEN"], grains: ["DAY", "MONTH", "YEAR"], totals: [] },
     { name: "score", label: "Score", type: "NUMBER", role: "MEASURE", comparisons: ["BETWEEN", "EQ"], grains: [], totals: ["SUM", "AVERAGE"] },
   ],
@@ -111,7 +120,6 @@ describe("the report builder", () => {
     await open();
 
     fireEvent.keyDown(screen.getByRole("button", { name: "Status" }), { key: "Enter" });
-    fireEvent.click(screen.getByRole("button", { name: "Measures" }));
     fireEvent.click(screen.getByRole("button", { name: "Count of records" }));
 
     await waitFor(() => expect(lastBody()?.objectQuestion?.totals).toEqual([{ aggregate: "COUNT" }]));
@@ -120,7 +128,8 @@ describe("the report builder", () => {
     expect(await screen.findByTestId("report-plot")).toBeInTheDocument();
     const groupBy = screen.getByTestId("zone-dimensions");
     expect(within(groupBy).getByText("Status")).toBeInTheDocument();
-    expect(screen.getByText("The numbers count only what you may read.")).toBeInTheDocument();
+    expect(within(groupBy).getByText("1")).toBeInTheDocument();
+    expect(screen.queryByText("The numbers count only what you may read.")).toBeNull();
   });
 
   it("adds a field dropped on its list and not one dropped on the wrong list", async () => {
@@ -133,22 +142,92 @@ describe("the report builder", () => {
     expect(within(screen.getByTestId("zone-dimensions")).getByText("Status")).toBeInTheDocument();
   });
 
-  it("takes a field out and moves one, each button named after what it moves", async () => {
+  it("numbers the dimensions in the order they group, moves one with its menu and takes one out", async () => {
     await open();
     fireEvent.click(screen.getByRole("button", { name: "Status" }));
     fireEvent.click(screen.getByRole("button", { name: "Created" }));
-    expect(screen.getByRole("button", { name: "Move Status down" })).toBeEnabled();
-    fireEvent.click(screen.getByRole("button", { name: "Move Status down" }));
-    const items = within(screen.getByTestId("zone-dimensions")).getAllByRole("listitem").map((item) => item.textContent);
-    expect(items[0]).toContain("Created");
-    fireEvent.click(screen.getByRole("button", { name: "Take out Created (month)" }));
-    expect(within(screen.getByTestId("zone-dimensions")).queryByText(/Created/)).toBeNull();
+    const zone = screen.getByTestId("zone-dimensions");
+    expect(within(screen.getByTestId("dimension-1")).getByText("Status")).toBeInTheDocument();
+    expect(within(screen.getByTestId("dimension-2")).getByText("Created (month)")).toBeInTheDocument();
+
+    fireEvent.click(within(zone).getByRole("button", { name: "Actions for Status" }));
+    expect(screen.queryByRole("menuitem", { name: "Move earlier" })).toBeNull();
+    fireEvent.click(screen.getByRole("menuitem", { name: "Move later" }));
+    expect(within(screen.getByTestId("dimension-1")).getByText("Created (month)")).toBeInTheDocument();
+    expect(within(screen.getByTestId("dimension-2")).getByText("Status")).toBeInTheDocument();
+
+    fireEvent.click(within(zone).getByRole("button", { name: "Actions for Created (month)" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Remove from the report" }));
+    expect(within(zone).queryByText(/Created/)).toBeNull();
+    expect(within(screen.getByTestId("dimension-1")).getByText("Status")).toBeInTheDocument();
+  });
+
+  it("moves a dimension earlier or later with Alt and an arrow key, and by dragging it onto another", async () => {
+    await open();
+    fireEvent.click(screen.getByRole("button", { name: "Status" }));
+    fireEvent.click(screen.getByRole("button", { name: "Created" }));
+
+    fireEvent.keyDown(screen.getByTestId("dimension-1"), { key: "ArrowRight", altKey: true });
+    expect(within(screen.getByTestId("dimension-1")).getByText("Created (month)")).toBeInTheDocument();
+
+    dragAndDrop(screen.getByTestId("dimension-1"), screen.getByTestId("dimension-2"));
+    expect(within(screen.getByTestId("dimension-1")).getByText("Status")).toBeInTheDocument();
+  });
+
+  it("renames a field from the menu of the list, keeps it in the saved chart and gives it back its name when emptied", async () => {
+    await open();
+    fireEvent.click(screen.getByRole("button", { name: "Status" }));
+    fireEvent.click(screen.getByRole("button", { name: "Count of records" }));
+
+    fireEvent.click(screen.getByRole("button", { name: "Actions for the field Status" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Rename" }));
+    const box = screen.getByLabelText("New name of Status");
+    fireEvent.change(box, { target: { value: "State of the fill-in" } });
+    fireEvent.keyDown(box, { key: "Enter" });
+
+    expect(within(screen.getByTestId("dimension-1")).getByText("State of the fill-in")).toBeInTheDocument();
+    await waitFor(() => expect(lastBody()?.chart?.titles).toEqual({ k0: "State of the fill-in" }));
+
+    fireEvent.click(within(screen.getByTestId("zone-dimensions")).getByRole("button", { name: "Actions for State of the fill-in" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Rename" }));
+    fireEvent.change(screen.getByLabelText("New name of State of the fill-in"), { target: { value: "" } });
+    fireEvent.keyDown(screen.getByLabelText("New name of State of the fill-in"), { key: "Enter" });
+    expect(within(screen.getByTestId("dimension-1")).getByText("Status")).toBeInTheDocument();
+    await waitFor(() => expect(lastBody()?.chart?.titles).toBeUndefined());
+  });
+
+  it("renames a total from its chip, and Escape leaves the name as it was", async () => {
+    await open();
+    fireEvent.click(screen.getByRole("button", { name: "Status" }));
+    fireEvent.click(screen.getByRole("button", { name: "Count of records" }));
+    const zone = screen.getByTestId("zone-measures");
+
+    fireEvent.click(within(zone).getByRole("button", { name: /^Actions for / }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Rename" }));
+    fireEvent.keyDown(screen.getByLabelText(/^New name of /), { key: "Escape" });
+    expect(screen.queryByLabelText(/^New name of /)).toBeNull();
+
+    fireEvent.click(within(zone).getByRole("button", { name: /^Actions for / }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Rename" }));
+    fireEvent.change(screen.getByLabelText(/^New name of /), { target: { value: "Fill-ins" } });
+    fireEvent.click(screen.getByRole("button", { name: "Keep" }));
+    await waitFor(() => expect(lastBody()?.chart?.titles).toEqual({ t0: "Fill-ins" }));
+  });
+
+  it("opens the report with the names it was saved with", async () => {
+    api.readReport.mockResolvedValue({
+      ok: true,
+      data: { data: saved({ definition: { ...saved().definition, chart: { kind: "BAR", axis: "k0", bars: ["t0"], titles: { k0: "State" } } } }) },
+    });
+    render(<ReportBuilder application="core" reportId="r-1" delay={0} />);
+
+    expect(await within(await screen.findByTestId("dimension-1")).findByText("State")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Actions for State" })).toBeInTheDocument();
   });
 
   it("changes the kind of chart at any time, keeping what was chosen", async () => {
     await open();
     fireEvent.click(screen.getByRole("button", { name: "Status" }));
-    fireEvent.click(screen.getByRole("button", { name: "Measures" }));
     fireEvent.click(screen.getByRole("button", { name: "Count of records" }));
     fireEvent.change(await screen.findByLabelText("Title"), { target: { value: "By status" } });
 
@@ -163,7 +242,6 @@ describe("the report builder", () => {
     api.previewPage.mockResolvedValue({ ok: false, failure: { code: "VALIDATION_ERROR", message: "The request is invalid.", fields: { "definition.objectQuestion.keys[0]": ["This field cannot be used."], code: ["unknown_field"] } } });
     await open();
     fireEvent.click(screen.getByRole("button", { name: "Status" }));
-    fireEvent.click(screen.getByRole("button", { name: "Measures" }));
     fireEvent.click(screen.getByRole("button", { name: "Count of records" }));
 
     await waitFor(() => expect(api.previewPage).toHaveBeenCalled());
@@ -181,7 +259,6 @@ describe("the report builder", () => {
     api.createReport.mockResolvedValue({ ok: true, data: { data: saved({ name: "Mine" }) } });
     await open();
     fireEvent.click(screen.getByRole("button", { name: "Status" }));
-    fireEvent.click(screen.getByRole("button", { name: "Measures" }));
     fireEvent.click(screen.getByRole("button", { name: "Count of records" }));
     fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Mine" } });
     await waitFor(() => expect(lastBody()?.objectQuestion?.totals).toHaveLength(1));
@@ -200,13 +277,10 @@ describe("the report builder", () => {
     expect(screen.getByRole("button", { name: /Save changes/ })).toBeInTheDocument();
   });
 
-  it("opens a saved report from the list and changes it with the version it read", async () => {
+  it("opens a saved report by its address and changes it with the version it read", async () => {
     api.changeReport.mockResolvedValue({ ok: true, data: { data: saved({ version: 2 }) } });
-    render(<ReportBuilder application="core" delay={0} />);
-    await screen.findByRole("option", { name: "Fill-ins" });
-
-    fireEvent.click(screen.getByRole("button", { name: "Open a report" }));
-    fireEvent.click(await screen.findByRole("button", { name: "Open Fill-ins by status" }));
+    const opened = vi.fn();
+    render(<ReportBuilder application="core" reportId="r-1" onOpened={opened} delay={0} />);
 
     expect(await screen.findByDisplayValue("Fill-ins by status")).toBeInTheDocument();
     expect(within(await screen.findByTestId("zone-dimensions")).getByText("Status")).toBeInTheDocument();
@@ -217,20 +291,90 @@ describe("the report builder", () => {
     expect(api.changeReport).toHaveBeenCalledWith("core", "r-1", expect.objectContaining({ name: "Renamed", version: 1 }));
   });
 
-  it("removes a report from the list only after asking", async () => {
-    api.removeReport.mockResolvedValue({ ok: true, data: undefined });
-    render(<ReportBuilder application="core" delay={0} />);
-    await screen.findByRole("option", { name: "Fill-ins" });
-    fireEvent.click(screen.getByRole("button", { name: "Open a report" }));
+  it("starts an empty report on what the address names, without telling the address again", async () => {
+    const dataset = vi.fn();
+    render(<ReportBuilder application="core" newOn={{ kind: "OBJECT", object: "InspectionFill" }} onDataset={dataset} delay={0} />);
 
-    fireEvent.click(await screen.findByRole("button", { name: "Remove Fill-ins by status" }));
+    expect(await screen.findByRole("button", { name: "Status" })).toBeInTheDocument();
+    expect(api.objectDataset).toHaveBeenCalledWith("core", "InspectionFill");
+    expect(screen.getByLabelText("Name")).toHaveValue("");
+    expect(dataset).not.toHaveBeenCalled();
+  });
+
+  it("tells the address when the person builds the report on something else", async () => {
+    const dataset = vi.fn();
+    render(<ReportBuilder application="core" delay={0} onDataset={dataset} />);
+    await screen.findByRole("option", { name: "Fill-ins" });
+    fireEvent.change(screen.getByLabelText("Object"), { target: { value: "InspectionFill" } });
+    await screen.findByRole("button", { name: "Status" });
+
+    expect(dataset).toHaveBeenCalledWith({ kind: "OBJECT", object: "InspectionFill" });
+    fireEvent.click(screen.getByRole("button", { name: "Change dataset" }));
+    expect(screen.getByLabelText("Built on")).toBeInTheDocument();
+  });
+
+  it("has no title band, no Hide switches and none of the help sentences, and keeps the result messages", async () => {
+    await open();
+
+    expect(screen.queryByRole("button", { name: "New report" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Open a report" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Hide fields" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Hide properties" })).toBeNull();
+    for (const sentence of [
+      "Choose what the report is built on.",
+      "Choose a dataset on the left, or open a saved report.",
+      "Add at least one measure to see the chart.",
+      "The numbers count only what you may read.",
+      "Choose a table to see the chart.",
+      "These tables are worked out from what you may read. Choose one to draw.",
+      "Add a dimension from the fields panel, or drop one here.",
+      "Add a measure from the fields panel, or drop one here.",
+    ]) {
+      expect(screen.queryByText(sentence)).toBeNull();
+    }
+  });
+
+  it("goes back to the list at once when nothing is unsaved, and asks first when something is", async () => {
+    const back = vi.fn();
+    render(<ReportBuilder application="core" reportId="r-1" onBack={back} delay={0} />);
+    await screen.findByDisplayValue("Fill-ins by status");
+
+    fireEvent.click(screen.getByRole("button", { name: /Reports/ }));
+    expect(back).toHaveBeenCalledTimes(1);
+
+    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Changed" } });
+    fireEvent.click(screen.getByRole("button", { name: /Reports/ }));
+    expect(back).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole("button", { name: "Keep editing" }));
+    fireEvent.click(screen.getByRole("button", { name: /Reports/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Yes, discard" }));
+    expect(back).toHaveBeenCalledTimes(2);
+  });
+
+  it("removes the open report only after asking, and goes back to the list", async () => {
+    api.removeReport.mockResolvedValue({ ok: true, data: undefined });
+    const opened = vi.fn();
+    render(<ReportBuilder application="core" reportId="r-1" onOpened={opened} delay={0} />);
+    await screen.findByDisplayValue("Fill-ins by status");
+
+    fireEvent.click(screen.getByRole("button", { name: "Remove" }));
     expect(api.removeReport).not.toHaveBeenCalled();
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "Yes, remove" }));
     });
 
     expect(api.removeReport).toHaveBeenCalledWith("core", "r-1", 1);
-    expect(await screen.findByText("There are no saved reports yet.")).toBeInTheDocument();
+    expect(opened).toHaveBeenLastCalledWith(undefined);
+  });
+
+  it("tells the page whether there is anything unsaved", async () => {
+    const dirty = vi.fn();
+    render(<ReportBuilder application="core" reportId="r-1" onDirty={dirty} delay={0} />);
+    await screen.findByDisplayValue("Fill-ins by status");
+    expect(dirty).toHaveBeenLastCalledWith(false);
+
+    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Changed" } });
+    expect(dirty).toHaveBeenLastCalledWith(true);
   });
 
   it("lets a person who may only read look and explore, and offers them no save, new or remove", async () => {
@@ -243,7 +387,6 @@ describe("the report builder", () => {
     expect(screen.queryByRole("button", { name: /Save/ })).toBeNull();
     expect(screen.queryByRole("button", { name: "New report" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Remove" })).toBeNull();
-    expect(screen.getByRole("button", { name: "Open a report" })).toBeInTheDocument();
     expect(api.previewPage).toHaveBeenCalled();
   });
 
@@ -272,7 +415,6 @@ describe("the report builder", () => {
     });
     await open();
     fireEvent.click(screen.getByRole("button", { name: "Status" }));
-    fireEvent.click(screen.getByRole("button", { name: "Measures" }));
     fireEvent.click(screen.getByRole("button", { name: "Count of records" }));
 
     expect(await screen.findByTestId("report-chart-missing")).toHaveTextContent("Label missing");

@@ -69,7 +69,9 @@ export function ReportChart({
   seriesColours,
   testId = "report-chart",
 }: ReportChartProps) {
-  const built = useMemo(() => buildChart(chart, table, titles ?? {}, seriesColours), [chart, table, titles, seriesColours]);
+  // The words a person gave to columns are part of the saved chart, so they are used wherever the chart is drawn.
+  const named = useMemo(() => ({ ...titles, ...chart?.titles }), [titles, chart]);
+  const built = useMemo(() => buildChart(chart, table, named, seriesColours), [chart, table, named, seriesColours]);
   // The kind "bar or line" is drawn as bars or as lines by what the person who looks chooses; nothing is saved.
   const [view, setView] = useState<"bar" | "line">("bar");
   const switching = built.kind === "BAR_OR_LINE" && !built.empty;
@@ -115,7 +117,7 @@ export function ReportChart({
       </ChartCard>
       {missing.length > 0 ? (
         <p className="hint" role="status" data-testid={`${testId}-missing`}>
-          Label missing: {missing.map((name) => titles?.[name] ?? defaultTitle(name)).join(", ")}. The values kept for it are still drawn.
+          Label missing: {missing.map((name) => named[name] ?? defaultTitle(name)).join(", ")}. The values kept for it are still drawn.
         </p>
       ) : null}
       {words.length > 0 ? (

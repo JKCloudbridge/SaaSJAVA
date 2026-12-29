@@ -167,6 +167,27 @@ ol {
     "main";
 }
 
+/* A screen that asks for the whole window (the report builder, B2) takes the frame away; it brings its own way back. */
+html[data-fullscreen="true"] .shell-header,
+html[data-fullscreen="true"] .control-bar,
+html[data-fullscreen="true"] .side-rail,
+html[data-fullscreen="true"] .skip-link,
+html[data-fullscreen="true"] .shell-main > section[aria-label="Where changes go"] {
+  display: none;
+}
+
+html[data-fullscreen="true"] .shell,
+html[data-fullscreen="true"] .shell:has(> .side-rail) {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: 1fr;
+  grid-template-areas: "main";
+}
+
+html[data-fullscreen="true"] .shell-main {
+  max-width: none;
+  padding: var(--space-3);
+}
+
 /* The pages that have a side rail (the Home pages, the console) put it beside the content (UA1, ADR-0167). */
 .shell:has(> .side-rail) {
   grid-template-columns: var(--shell-nav-width) minmax(0, 1fr);
@@ -724,6 +745,27 @@ ol {
   display: grid;
   gap: var(--space-4);
   max-width: 30rem;
+}
+
+/* A form that is part of a page, two fields to a row (UI development A). Only a `.field` takes one column; headings, notes,
+   tick boxes, buttons, groups of choices and long text keep the whole width. One column on a narrow screen. Popups and the
+   sign-in forms do not use it. */
+.form.form-two {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  max-width: var(--form-two-max-width);
+}
+
+.form.form-two > * {
+  grid-column: 1 / -1;
+}
+
+.form.form-two > .field:not(fieldset, :has(textarea)) {
+  grid-column: auto;
+}
+
+.form.form-two > button {
+  justify-self: start;
 }
 
 .field {
@@ -1743,7 +1785,8 @@ a.control-tab:hover {
 }
 
 @media (max-width: 48rem) {
-  .record-grid-two {
+  .record-grid-two,
+  .form.form-two {
     grid-template-columns: minmax(0, 1fr);
   }
 
@@ -7158,19 +7201,35 @@ a.pb-cell:focus-visible {
   display: grid;
   grid-template-columns: minmax(var(--report-pane-min), var(--report-pane-wide)) minmax(0, 1fr) minmax(var(--report-pane-min), var(--report-pane-wide));
   gap: var(--space-4);
-  align-items: start;
+  /* The side panes are as tall as each other (the taller one, up to the pane height) and each scrolls on its own. */
+  align-items: stretch;
 }
 
-.report-panes[data-fields="false"] {
-  grid-template-columns: auto minmax(0, 1fr) minmax(var(--report-pane-min), var(--report-pane-wide));
+/* The slim bar over the panes: the way back to the list, the name, who sees it, Save. */
+.report-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  align-items: end;
+  padding: var(--space-2) var(--space-3);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface-sunken);
 }
 
-.report-panes[data-properties="false"] {
-  grid-template-columns: minmax(var(--report-pane-min), var(--report-pane-wide)) minmax(0, 1fr) auto;
+.report-bar-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+  margin-left: auto;
 }
 
-.report-panes[data-fields="false"][data-properties="false"] {
-  grid-template-columns: auto minmax(0, 1fr) auto;
+/* On a narrow screen the panes stack in reading order: fields, the selection and chart, then the properties. */
+@media (max-width: 56rem) {
+  .report-panes {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 .report-pane {
@@ -7188,9 +7247,9 @@ a.pb-cell:focus-visible {
   align-items: end;
 }
 
-.report-chosen {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(var(--report-pane-min), 1fr));
+.report-strip {
+  display: flex;
+  flex-direction: column;
   gap: var(--space-3);
 }
 
@@ -7232,19 +7291,33 @@ a.pb-cell:focus-visible {
   align-items: center;
 }
 
-.report-gallery {
+.report-kind-grid {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2);
 }
 
 .report-kind {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: var(--report-kind-tile);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
   background: var(--color-surface);
   color: var(--color-text);
-  padding: var(--space-1) var(--space-3);
+  padding: var(--space-2);
   cursor: pointer;
+}
+
+.report-kind-icon {
+  width: var(--report-kind-icon);
+  height: var(--report-kind-icon);
+}
+
+.report-kind-name {
+  font-size: var(--font-size-sm);
 }
 
 .report-kind[aria-pressed="true"] {
@@ -7255,6 +7328,109 @@ a.pb-cell:focus-visible {
 .report-kind:disabled {
   opacity: 0.5;
   cursor: not-allowed;
+}
+
+/* The left pane scrolls on its own so the chart stays in view while a long list of fields is read. */
+.report-pane-fields,
+.report-pane-properties {
+  max-height: var(--report-pane-height);
+  overflow-y: auto;
+}
+
+.report-tabs {
+  display: flex;
+  gap: var(--space-1);
+  border-bottom: var(--border-width) solid var(--color-border);
+}
+
+.report-tabs [role="tab"] {
+  border: none;
+  background: none;
+  color: var(--color-text);
+  padding: var(--space-1) var(--space-3);
+  cursor: pointer;
+  border-bottom: 2px solid transparent;
+}
+
+.report-tabs [role="tab"][aria-selected="true"] {
+  border-bottom-color: var(--color-accent);
+  font-weight: bold;
+}
+
+.report-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  max-height: var(--report-list-height);
+  overflow-y: auto;
+}
+
+.report-list-item {
+  display: flex;
+  gap: var(--space-1);
+  align-items: center;
+  justify-content: space-between;
+}
+
+.report-list-item[data-used="true"] .report-field-chip {
+  opacity: 0.6;
+}
+
+.report-chips {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.report-chip {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  padding: var(--space-1) var(--space-2);
+}
+
+.report-chip-number {
+  font-weight: bold;
+  color: var(--color-accent);
+}
+
+.report-rename {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  align-items: center;
+}
+
+.report-filters-in-use {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.report-filters-in-use li {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  justify-content: space-between;
+}
+
+.report-properties > summary {
+  cursor: pointer;
+  font-weight: bold;
+  margin-bottom: var(--space-2);
 }
 
 .report-condition-row {

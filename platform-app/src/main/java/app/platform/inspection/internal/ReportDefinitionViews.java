@@ -174,11 +174,13 @@ public final class ReportDefinitionViews {
      *        three: below the first is the worst colour); none for another kind or for one colour scale
      * @param mark the dimension column whose value a heat map writes in the cell under the number (such as the state of
      *        an Action plan), or null
+     * @param titles the words a person gave to columns of the report (B2, "Rename"), by the column's name as the
+     *        chart names it; a column with none is read by its own name; none for a report that renames nothing
      */
     public record ReportDefinitionChart(String kind, String title, String subtitle, String xTitle, String yTitle,
             String axis, String split, List<String> bars, List<String> lines, String target, String value,
             java.util.Map<String, Integer> colours, Integer decimals, String compare, String whole, String extra,
-            List<String> bands, String mark) {
+            List<String> bands, String mark, java.util.Map<String, String> titles) {
 
         /** Copies the lists and the map; a missing one is empty. */
         public ReportDefinitionChart {
@@ -189,6 +191,17 @@ public final class ReportDefinitionViews {
                     new java.util.LinkedHashMap<>(colours));
             bands = bands == null ? List.of() : java.util.Collections.unmodifiableList(
                     new java.util.ArrayList<>(bands));
+            titles = titles == null ? java.util.Map.of() : java.util.Collections.unmodifiableMap(
+                    new java.util.LinkedHashMap<>(titles));
+        }
+
+        /** A chart that renames no column, as every chart was described before B2. */
+        public ReportDefinitionChart(String kind, String title, String subtitle, String xTitle, String yTitle,
+                String axis, String split, List<String> bars, List<String> lines, String target, String value,
+                java.util.Map<String, Integer> colours, Integer decimals, String compare, String whole,
+                String extra, List<String> bands, String mark) {
+            this(kind, title, subtitle, xTitle, yTitle, axis, split, bars, lines, target, value, colours, decimals,
+                    compare, whole, extra, bands, mark, null);
         }
 
         /** A chart with no mark, as every chart was described before the heat map had one. */
@@ -563,14 +576,25 @@ public final class ReportDefinitionViews {
      * @param maxMeasures the most
      * @param roles which parts of the description the kind uses, from {@code AXIS}, {@code SPLIT}, {@code BARS},
      *        {@code LINES}, {@code TARGET}, {@code VALUE}
+     * @param family the key of the section of the chart list the kind is shown under, one of the registry's families
      */
     public record ReportChartKindView(String key, String label, int minDimensions, int maxDimensions, int minMeasures,
-            int maxMeasures, List<String> roles) {
+            int maxMeasures, List<String> roles, String family) {
 
         /** Copies the list. */
         public ReportChartKindView {
             roles = List.copyOf(roles);
         }
+    }
+
+    /**
+     * One section of the chart list (owner, 2026-12-28): a key and the words for its heading. A section may hold no
+     * kind yet, and a screen still shows it.
+     *
+     * @param key the key a kind names as its family
+     * @param label what people read
+     */
+    public record ReportChartFamilyView(String key, String label) {
     }
 
     /**
@@ -580,13 +604,15 @@ public final class ReportDefinitionViews {
      * @param maxTextChars the most characters of a title or an axis text
      * @param seriesColours how many series colours there are; a seventh series is not drawn
      * @param maxDecimals the most decimals of a label at a mark
+     * @param families the sections of the chart list in the order to show them, empty ones included
      */
     public record ReportChartKindsView(List<ReportChartKindView> kinds, int maxTextChars, int seriesColours,
-            int maxDecimals) {
+            int maxDecimals, List<ReportChartFamilyView> families) {
 
-        /** Copies the list. */
+        /** Copies the lists. */
         public ReportChartKindsView {
             kinds = List.copyOf(kinds);
+            families = families == null ? List.of() : List.copyOf(families);
         }
     }
 }

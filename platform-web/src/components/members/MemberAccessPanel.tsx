@@ -283,7 +283,7 @@ export function MemberAccessPanel({
             </li>
           ))}
         </ul>
-        <form className="form" onSubmit={grant}>
+        <form className="form form-two" onSubmit={grant}>
           <div className="field">
             <label htmlFor={`grant-${membershipId}`}>Give one ability</label>
             <select

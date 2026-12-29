@@ -48,6 +48,7 @@ class ReportChartStagesTest {
     private static Spec spec(String text) {
         Map<String, String> values = new LinkedHashMap<>();
         Map<String, Integer> colours = new LinkedHashMap<>();
+        Map<String, String> renames = new LinkedHashMap<>();
         for (String part : text.split(";")) {
             String[] pair = part.trim().split("=", 2);
             if (pair.length < 2) {
@@ -56,6 +57,9 @@ class ReportChartStagesTest {
             if ("colour".equals(pair[0])) {
                 String[] two = pair[1].split(":");
                 colours.put(two[0], Integer.valueOf(two[1]));
+            } else if ("rename".equals(pair[0])) {
+                String[] two = pair[1].split(":", 2);
+                renames.put(two[0], words(two[1]));
             } else {
                 values.put(pair[0], pair[1]);
             }
@@ -71,7 +75,7 @@ class ReportChartStagesTest {
                 list(values.get("lines")), none(values.get("target")), none(values.get("value")), colours,
                 values.containsKey("decimals") ? Integer.valueOf(values.get("decimals")) : null,
                 none(values.get("compare")), none(values.get("whole")), none(values.get("extra")),
-                list(values.get("bands")), none(values.get("mark")));
+                list(values.get("bands")), none(values.get("mark")), renames);
         return new Spec(chart, columns);
     }
 
@@ -193,6 +197,13 @@ class ReportChartStagesTest {
 
         assertThat(view.kinds()).extracting(ReportDefinitionViews.ReportChartKindView::key).containsExactly(
                 "ACTUAL_VS_TARGET", "BAR", "LINE", "BAR_OR_LINE", "STACKED_BAR", "HEAT_MAP", "NUMBER_TILE", "TABLE");
+        assertThat(view.families()).extracting(ReportDefinitionViews.ReportChartFamilyView::key)
+                .containsExactly("BAR", "MAPS", "LINE", "COMBO", "PIE", "OTHER");
+        assertThat(view.kinds()).allSatisfy(kind -> assertThat(view.families())
+                .extracting(ReportDefinitionViews.ReportChartFamilyView::key).contains(kind.family()));
+        assertThat(view.kinds()).filteredOn(kind -> "PIE".equals(kind.family())).isEmpty();
+        assertThat(view.kinds()).filteredOn(kind -> "BAR".equals(kind.family()))
+                .extracting(ReportDefinitionViews.ReportChartKindView::key).containsExactly("BAR", "STACKED_BAR");
         assertThat(view.seriesColours()).isEqualTo(6);
         assertThat(view.maxTextChars()).isEqualTo(120);
         assertThat(view.maxDecimals()).isEqualTo(4);
@@ -200,6 +211,15 @@ class ReportChartStagesTest {
             assertThat(kind.minDimensions()).isLessThanOrEqualTo(kind.maxDimensions());
             assertThat(kind.minMeasures()).isLessThanOrEqualTo(kind.maxMeasures());
         });
+    }
+
+    @Test
+    void aChartThatRenamesColumnsOfTheReportPasses() {
+        List<Column> columns = List.of(new Column("PLANT", true), new Column("MONTH", true), new Column("m0", false));
+
+        assertThat(ReportChartStages.check(new ReportDefinitionChart("BAR", null, null, null, null, "MONTH", "PLANT",
+                List.of("m0"), List.of(), null, null, null, null, null, null, null, null, null,
+                Map.of("PLANT", "Site", "m0", "Score of the month")), columns)).isEmpty();
     }
 
     @Test

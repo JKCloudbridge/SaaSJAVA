@@ -94,6 +94,20 @@ describe("LayoutBuilder", () => {
     expect(screen.queryByTestId("unsaved")).toBeNull();
   });
 
+  it("says that fields filled in by the platform can be moved or left out, only when the object has some", async () => {
+    fakeApi(answers());
+    const plain = render(<LayoutBuilder />);
+    await waitFor(() => expect(sectionsOf()).toHaveLength(2));
+    expect(screen.queryByTestId("layout-platform-fields")).toBeNull();
+    plain.unmount();
+
+    const written = { ...DEAL, fields: [...DEAL.fields, field("score__c", { label: "Score", platformWritten: true, editable: false })] };
+    fakeApi(answers({ [`GET ${BASE}`]: () => json({ data: written }) }));
+    render(<LayoutBuilder />);
+
+    expect(await screen.findByTestId("layout-platform-fields")).toHaveTextContent("do not follow this layout");
+  });
+
   it("adds a field to the chosen section by dragging it from the palette, and saves what the API checks", async () => {
     const calls = fakeApi(answers({ [`PUT ${BASE}/layouts/Details__c`]: () => json({ data: DETAILS }) }));
     render(<LayoutBuilder />);

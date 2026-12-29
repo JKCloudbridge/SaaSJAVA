@@ -148,7 +148,7 @@ export function titlesOf(state: BuilderState, info: DatasetInfo | undefined): Re
   state.dimensions.forEach((pick, at) => {
     const name = info.kind === "OBJECT" ? `k${at}` : pick.field;
     const label = dimensions.find((one) => one.dimension?.field === pick.field)?.label ?? defaultTitle(pick.field);
-    titles[name] = pick.grain ? `${label} (${lower(pick.grain)})` : label;
+    titles[name] = pick.title?.trim() ? pick.title.trim() : pick.grain ? `${label} (${lower(pick.grain)})` : label;
   });
   state.measures.forEach((pick, at) => {
     const name = info.kind === "OBJECT" ? `t${at}` : info.kind === "APPROVAL" ? pick.ref : `m${at}`;

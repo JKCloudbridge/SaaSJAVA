@@ -249,7 +249,7 @@ export function FieldForm({
   return (
     <form
       id={formId}
-      className="form"
+      className="form form-two"
       onSubmit={submit}
       noValidate
       aria-label={editing ? "Change the field" : "Add a field"}

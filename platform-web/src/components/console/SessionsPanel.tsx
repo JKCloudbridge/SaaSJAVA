@@ -78,7 +78,7 @@ export function SessionsPanel() {
       }
     >
       <DetailSection title="A person">
-        <form className="form" onSubmit={(event) => void run("lookup", event)} noValidate>
+        <form className="form form-two" onSubmit={(event) => void run("lookup", event)} noValidate>
           <div className="field">
             <label htmlFor="sessions-email">E-mail address of the person</label>
             <input
