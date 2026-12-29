@@ -1,6 +1,6 @@
 # ADR-0324: Record level policies: the current user, delete, managers who change, starting settings and "why"
 
-- **Status:** Accepted 2026-12-29; developed, automated tests written and not yet run, not seen in a browser
+- **Status:** Accepted 2026-12-29; developed, focused automated tests pass, not seen in a browser
 - **Date:** 2026-12-29
 - **Sprint:** RS1 (a side sprint on top of S17, S17A and S21)
 - **Related:** [ADR-0115](0115-the-record-access-model-and-how-it-reaches-a-statement.md), [ADR-0116](0116-defaults-hierarchy-and-sharing-rules.md) (point 2 is changed for policies), [ADR-0117](0117-explicit-sharing-and-who-may-share.md), [ADR-0118](0118-view-all-modify-all-and-one-evaluation.md), [ADR-0125](0125-record-level-security-on-writes-links-and-uniqueness.md), [ADR-0189](0189-who-sees-a-template-the-fixed-private-default-abilities-and-field-rights-of-shipped-policies-the-approvers-edit-and-the-open-task-read.md)

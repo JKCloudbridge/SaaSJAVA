@@ -153,23 +153,26 @@ class SharingStore {
     }
 
     UUID insertRule(RuleRow rule, ActorId actor) throws DuplicateKeyException {
-        return jdbc.sql("insert into sharing_rule (object_key, name, kind, source_type, source_id, criterion, "
-                        + "target_type, target_id, access_level, active, created_by, updated_by) values (:object, "
-                        + ":name, :kind, :sourceType, :sourceId, cast(:criterion as jsonb), :targetType, :targetId, "
-                        + ":level, :active, :actor, :actor) returning id")
-                .param("object", rule.object()).param("name", rule.name()).param("kind", rule.kind())
-                .param("sourceType", rule.sourceType()).param("sourceId", rule.sourceId())
-                .param("criterion", rule.criterion()).param("targetType", rule.targetType())
-                .param("targetId", rule.targetId()).param("level", rule.accessLevel())
-                .param("active", rule.active()).param("actor", actor.value()).query(UUID.class).single();
+        return insert(rule, null, actor);
     }
 
     /** A policy written from the starting settings of a shipped object: it keeps the key of its declaration. */
     UUID insertStartingRule(RuleRow rule, String startingKey, ActorId actor) {
-        UUID id = insertRule(rule, actor);
-        jdbc.sql("update sharing_rule set starting_key = :key where id = :id")
-                .param("key", startingKey).param("id", id).update();
-        return id;
+        return insert(rule, startingKey, actor);
+    }
+
+    private UUID insert(RuleRow rule, String startingKey, ActorId actor) {
+        return jdbc.sql("insert into sharing_rule (object_key, name, kind, source_type, source_id, criterion, "
+                        + "target_type, target_id, access_level, active, starting_key, created_by, updated_by) "
+                        + "values (:object, "
+                        + ":name, :kind, :sourceType, :sourceId, cast(:criterion as jsonb), :targetType, :targetId, "
+                        + ":level, :active, :startingKey, :actor, :actor) returning id")
+                .param("object", rule.object()).param("name", rule.name()).param("kind", rule.kind())
+                .param("sourceType", rule.sourceType()).param("sourceId", rule.sourceId())
+                .param("criterion", rule.criterion()).param("targetType", rule.targetType())
+                .param("targetId", rule.targetId()).param("level", rule.accessLevel())
+                .param("active", rule.active()).param("startingKey", startingKey).param("actor", actor.value())
+                .query(UUID.class).single();
     }
 
     /** The declarations of the object that have been written as rows, removed ones included. */

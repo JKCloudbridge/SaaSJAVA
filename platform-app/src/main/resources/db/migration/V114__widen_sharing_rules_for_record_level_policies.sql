@@ -10,6 +10,10 @@
 --
 -- Expand only: every value that was allowed still is, and every existing row keeps its meaning. A release that does
 -- not know the new values gives the same access or less with them (ADR-0324, "Older release after a rollback").
+--
+-- The checks and the index are built while writes to the two tables wait. Both hold only what administrators set up.
+--
+-- long-lock-reviewed: small by construction (at most 50 rules an object, one setting row an object), so milliseconds.
 
 alter table sharing_rule alter column target_id drop not null;
 

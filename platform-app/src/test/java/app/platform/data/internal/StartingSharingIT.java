@@ -15,8 +15,11 @@ import org.junit.jupiter.api.Test;
  * ADR-0324). No shipped object does so yet, so the proof is a test object, {@code StartingProof}, that is on the
  * classpath of this test alone (its own failsafe execution in {@code platform-app/pom.xml}).
  *
- * <p>Run it alone with {@code ./mvnw -pl platform-app -am verify -Dit.test=StartingSharingIT -Dtest=NoSuchTest
- * -Dsurefire.failIfNoSpecifiedTests=false}; the default {@code verify} runs it too, in its own execution.
+ * <p>The default {@code verify} runs it in its own execution. To run it alone, name that execution:
+ * {@code ./mvnw -pl platform-app -am test-compile failsafe:integration-test@starting-sharing
+ * -Dit.test=StartingSharingIT -Dfailsafe.failIfNoSpecifiedTests=false}, and read the "Tests run" line, because this
+ * reports success even when a test fails. {@code verify -Dit.test=StartingSharingIT} does not work: it also runs the
+ * class in the other executions, where the test object is missing.
  */
 @PlatformIntegrationTest
 class StartingSharingIT extends RecordSecuritySupport {
