@@ -78,6 +78,21 @@ class EmbeddedAccessPolicyTest {
     }
 
     @Test
+    void aScriptMayMakeTheOneCallToThePageServiceAndNothingElseOfIt() {
+        assertThat(EmbeddedAccessPolicy.permits("POST", "/api/v1/page-service/calls")).isTrue();
+        for (String method : List.of("GET", "PUT", "PATCH", "DELETE")) {
+            assertThat(EmbeddedAccessPolicy.permits(method, "/api/v1/page-service/calls")).as(method).isFalse();
+        }
+        for (String path : List.of("/api/v1/page-service", "/api/v1/page-service/calls/x",
+                "/api/v1/page-service/enable", "/api/v1/page-service/test", "/api/v1/page-service/secret",
+                "/api/v1/page-service/pages")) {
+            for (String method : List.of("GET", "POST", "PUT", "PATCH", "DELETE")) {
+                assertThat(EmbeddedAccessPolicy.permits(method, path)).as(method + " " + path).isFalse();
+            }
+        }
+    }
+
+    @Test
     void aPathThatIsNotWhatItLooksLikeIsRefusedOutright() {
         for (String path : List.of("/api/v1/objects/../members", "/api/v1/objects/./Deal__c/records",
                 "/api/v1/objects//Deal__c", "/api/v1/objects/Deal__c%2f..%2f..%2fmembers", "/api/v1/objects/a;b",

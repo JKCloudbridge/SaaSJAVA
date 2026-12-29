@@ -358,6 +358,24 @@ public enum Ability {
             "Put the deliveries a webhook could not make back in the queue, one or all of them, so that they are "
                     + "sent again. Needs the ability to view webhooks as well."),
 
+    /**
+     * See the page service of the organization: its state, the pages that may use it and when it last failed (CP1,
+     * ADR-0323). Never a secret and never what a call carried.
+     */
+    PAGE_SERVICE_VIEW("page-service.view", "View the page service",
+            "See the page service of the organization, the one address its custom pages call through the platform: "
+                    + "whether it is switched on, which pages may use it and when it last failed. The signing secret "
+                    + "can never be seen by anyone."),
+
+    /**
+     * Register, test, switch on and off, and replace the signing secret of the page service, and choose the pages that
+     * may use it (CP1, ADR-0323).
+     */
+    PAGE_SERVICE_MANAGE("page-service.manage", "Manage the page service",
+            "Register the address of the organization's page service, send it a test, switch it on and off, replace "
+                    + "its signing secret, choose which custom pages may use it, or remove it. Needs the ability to "
+                    + "view the page service as well."),
+
     /** See how much of the limits on the public API the organization and its connected applications have used. */
     USAGE_VIEW("usage.view", "View API usage",
             "See the limits on the public API that apply to the organization and to each connected application, and "

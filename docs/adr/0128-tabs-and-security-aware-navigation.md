@@ -100,3 +100,9 @@ somewhere, in the order the API gave the entries — never a hardcoded choice.
   stored script refused), `TabsAndCustomPagesIT` (the two dependency edges, the lifecycle, the limits), `ApplicationsIT` (updated for the
   now-mandatory read permission on a listed object; it previously relied on every member implicitly seeing every object, which this sprint
   deliberately ends).
+
+## Amendment (CP1, ADR-0323)
+
+There is a second kind, `OBJECT`, which opens one object's list. The sentence above that an object needs no tab of
+its own stays true: the navigation item `OBJECT` still opens an object without one. A member's menu receives an object
+tab as an ordinary `OBJECT` entry under the same read permission. A record page shows custom page tabs only.

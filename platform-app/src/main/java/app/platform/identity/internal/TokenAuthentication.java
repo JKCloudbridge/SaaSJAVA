@@ -47,6 +47,13 @@ final class TokenAuthentication {
     static final String EMBEDDED_ATTRIBUTE = "embedded";
 
     /**
+     * The attribute that carries the API name of the custom page the token of a script was issued for, present only
+     * when
+     * the platform checked that the member may open the page when it issued the token (CP1, ADR-0323).
+     */
+    static final String PAGE_ATTRIBUTE = "page";
+
+    /**
      * The attribute that carries the public client identifier when the caller presented the token of a connected
      * application (Sprint 31, ADR-0269). Not a secret. A token without it is a person's own.
      */
@@ -197,6 +204,9 @@ final class TokenAuthentication {
                     "sid", found.authorizationId().toString(), "scope", List.copyOf(found.scopes())));
             if (embedded.isPresent()) {
                 attributes.put(EMBEDDED_ATTRIBUTE, Boolean.TRUE);
+                if (found.checkedPage() != null) {
+                    attributes.put(PAGE_ATTRIBUTE, found.checkedPage());
+                }
             }
             if (gate.onOrganizationHost()) {
                 // A token of an organization host is good only while its holder is an active member (ADR-0026).

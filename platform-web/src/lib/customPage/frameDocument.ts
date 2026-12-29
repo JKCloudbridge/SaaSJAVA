@@ -127,6 +127,8 @@ const BOOTSTRAP = String.raw`
   var context = null;
   var themeListeners = [];
   var tokenWaiters = [];
+  var approvalWaiters = {};
+  var approvalCount = 0;
   var onInit;
   var ready = new Promise(function (resolve) { onInit = resolve; });
 
@@ -180,6 +182,13 @@ const BOOTSTRAP = String.raw`
       setToken(m.token, m.expiresAt);
     } else if (m.type === "theme") {
       applyTheme(m.scheme, m.theme);
+    } else if (m.type === "approval-result" && typeof m.id === "string" && approvalWaiters[m.id]) {
+      var waiter = approvalWaiters[m.id];
+      delete approvalWaiters[m.id];
+      var kind = m.outcome === "submitted" || m.outcome === "cancelled" ? m.outcome : "refused";
+      var result = { outcome: kind };
+      if (typeof m.message === "string") { result.message = m.message.slice(0, 500); }
+      waiter(Object.freeze(result));
     }
   }
 
@@ -267,6 +276,38 @@ const BOOTSTRAP = String.raw`
     }
   }
 
+  // Calls the organization's page service through the platform (CP1). The page names a short path and gives any JSON; the
+  // platform checks the path, signs a message that holds the page, the person's identifier, the path and the input,
+  // calls the organization's own address and hands back { status, answer, requestId, callId }. The browser never
+  // contacts the outside address. A failure is an Error with code, fields.reason (a stable key) and fields.outcome.
+  function service(path, input, options) {
+    if (typeof path !== "string") {
+      return Promise.reject(new TypeError("platform.service needs a path that starts with one slash, for example /orders/total"));
+    }
+    var body = { path: path, input: input === undefined ? null : input };
+    if (options && typeof options.requestId === "string") { body.requestId = options.requestId; }
+    return json("/page-service/calls", { method: "POST", json: body }).then(function (answer) {
+      return answer && answer.data ? answer.data : answer;
+    });
+  }
+
+  // Asks the host to offer the person a box "Submit this record for approval?". The host reads the record and the process
+  // itself and shows its own words; this only names the record. The answer is submitted, cancelled or refused.
+  function submitForApproval(request) {
+    var refused = function (text) { return Promise.resolve(Object.freeze({ outcome: "refused", message: text })); };
+    if (!request || typeof request !== "object" || typeof request.object !== "string" || typeof request.record !== "string") {
+      return refused("submitForApproval needs { object, record }.");
+    }
+    return ready.then(function () {
+      return new Promise(function (resolve) {
+        approvalCount += 1;
+        var id = "a" + approvalCount;
+        approvalWaiters[id] = resolve;
+        post({ type: "submit-approval", id: id, object: request.object, record: request.record });
+      });
+    });
+  }
+
   Object.defineProperty(window, "platform", {
     value: Object.freeze({
       version: V,
@@ -275,6 +316,8 @@ const BOOTSTRAP = String.raw`
       json: json,
       resize: resize,
       navigate: navigate,
+      submitForApproval: submitForApproval,
+      service: service,
       onThemeChange: function (listener) { if (typeof listener === "function") { themeListeners.push(listener); } }
     }),
     writable: false,

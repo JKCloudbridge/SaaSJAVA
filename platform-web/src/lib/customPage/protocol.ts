@@ -46,6 +46,12 @@ export interface FrameContext {
   page: { apiName: string; label: string };
   /** The signed-in member: the identifier only, never an e-mail address or a role. */
   user: { id: string };
+  /**
+   * The record the page is shown on, when it is shown on a record page (CP1, Slice A): the object's API name and the
+   * record's identifier, nothing else of the record. Absent on an application tab. A page shown on another record is a
+   * new frame with its own context, so the old record never stays behind.
+   */
+  record?: { object: string; id: string };
   /** The access token of the page: short-lived and limited to the data interface (ADR-0127). */
   token: string;
   /** When the token ends, as an ISO 8601 instant. The host sends a fresh one before that. */
@@ -63,7 +69,12 @@ export type ThemeVariables = Record<string, string>;
 export type HostMessage =
   | { v: typeof PROTOCOL_VERSION; type: "init"; context: FrameContext; theme: ThemeVariables }
   | { v: typeof PROTOCOL_VERSION; type: "token"; token: string; expiresAt: string }
-  | { v: typeof PROTOCOL_VERSION; type: "theme"; scheme: "light" | "dark"; theme: ThemeVariables };
+  | { v: typeof PROTOCOL_VERSION; type: "theme"; scheme: "light" | "dark"; theme: ThemeVariables }
+  /** The answer to a `submit-approval`: what happened, and the API's own words when it was refused. */
+  | { v: typeof PROTOCOL_VERSION; type: "approval-result"; id: string; outcome: ApprovalOutcome; message?: string };
+
+/** What a request to submit a record for approval came to. `refused` carries words (the API's or the host's own). */
+export type ApprovalOutcome = "submitted" | "cancelled" | "refused";
 
 /** Frame to host, over the private channel. */
 export type FrameMessage =
@@ -74,7 +85,13 @@ export type FrameMessage =
   /** The access token was refused or is about to end; the host sends a new one. */
   | { v: typeof PROTOCOL_VERSION; type: "token-request" }
   /** The page's script failed. The kind only: the text of an error may hold a person's data and is not sent. */
-  | { v: typeof PROTOCOL_VERSION; type: "error"; kind: "script" | "promise" };
+  | { v: typeof PROTOCOL_VERSION; type: "error"; kind: "script" | "promise" }
+  /**
+   * The page asks the host to offer the person to submit a record for approval (CP1, Slice A). It only asks: the host
+   * opens its own box with the record's title and the process, read by the host as the signed-in person, and sends the
+   * ordinary submit only when the person confirms. Nothing the page writes is ever shown in that box.
+   */
+  | { v: typeof PROTOCOL_VERSION; type: "submit-approval"; id: string; object: string; record: string };
 
 /** The CSS custom properties the host copies from the design tokens into the frame, and nothing else. */
 export const THEME_VARIABLE_NAMES: readonly string[] = [
@@ -133,3 +150,21 @@ export const MAX_FRAME_HEIGHT = 20000;
 
 /** Longest path of a `navigate` request. */
 export const MAX_NAVIGATE_PATH = 300;
+
+/** The shape of an object's API name (the same shape the platform's own schema checks). */
+export function isObjectName(value: unknown): value is string {
+  return typeof value === "string" && /^[A-Za-z][A-Za-z0-9_]{0,79}$/.test(value);
+}
+
+/** The shape of a record's identifier (a UUID). */
+export function isRecordId(value: unknown): value is string {
+  return typeof value === "string" && /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/.test(value);
+}
+
+/** The shape of the identifier a page gives a request, so that the answer can be matched to it. */
+export function isRequestId(value: unknown): value is string {
+  return typeof value === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(value);
+}
+
+/** How long after a Cancel the host answers the next request without opening a box (milliseconds). */
+export const APPROVAL_PAUSE_MS = 3_000;

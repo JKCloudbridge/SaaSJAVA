@@ -42,3 +42,7 @@
    like a decision, so `EmbeddedAccessPolicy` refuses every method but a read on that one path (the panel may be read to be drawn; the
    decision endpoints under `/api/v1/approvals` and the definitions under `/api/v1/metadata/approvals` were never in reach).
    `EmbeddedAccessPolicyTest` holds both.
+9. **A script may ask the host to offer the submit (note added by CP1, ADR-0323).** A script that asks through the channel
+   (`platform.submitForApproval`) does not call the approval address: the host page opens its own box and, only when the person
+   confirms, makes the ordinary submit call with the person's own session. `EmbeddedAccessPolicy` is unchanged, so a script calling
+   `POST .../approval` itself is still refused (decision 8).

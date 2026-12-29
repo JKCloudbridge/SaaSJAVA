@@ -1,5 +1,6 @@
 package app.platform.identity.internal;
 
+import app.platform.sharedkernel.access.CustomPageAccess;
 import app.platform.tenant.TenantContext;
 import app.platform.tenant.TenantContexts;
 import app.platformapi.ApiException;
@@ -38,9 +39,11 @@ class EmbeddedTokens {
     private final AuthAudit audit;
     private final Clock clock;
     private final IdentityProperties.Tokens settings;
+    private final CustomPageAccess pages;
 
     EmbeddedTokens(AuthorizationStore store, TenantContexts contexts, Counters counters, AuthAudit audit,
-            Clock clock, IdentityProperties properties) {
+            Clock clock, IdentityProperties properties, CustomPageAccess pages) {
+        this.pages = pages;
         this.store = store;
         this.contexts = contexts;
         this.counters = counters;
@@ -53,9 +56,11 @@ class EmbeddedTokens {
      * Issues a token.
      *
      * @param caller the authenticated caller of the request
-     * @param customPage the API name of the page the token is for, written to the audit trail only; may be null
-     * @throws ApiException {@code NOT_FOUND} on the platform host or for a caller that is no member,
-     *         {@code FORBIDDEN} for the token of a script, {@code RATE_LIMITED} past the hourly allowance
+     * @param customPage the API name of the page the token is for; may be null (a token with no page cannot call the
+     *        page service). A page that is named is checked first: a member who could not open it gets no token
+     * @throws ApiException {@code NOT_FOUND} on the platform host, for a caller that is no member or for a page the
+     *         member may not open (the same words as for one that does not exist), {@code FORBIDDEN} for the token of
+     *         a script, {@code RATE_LIMITED} past the hourly allowance
      */
     EmbeddedTokenView issue(Principal caller, String customPage) {
         TenantContext context = contexts.current().filter(current -> current.membershipId() != null)
@@ -64,6 +69,9 @@ class EmbeddedTokens {
                 || EmbeddedAccessFilter.isEmbedded(token)
                 || !(token.getTokenAttributes().get("sid") instanceof String grant)) {
             throw new ApiException(ErrorCode.FORBIDDEN);
+        }
+        if (customPage != null && !pages.mayOpen(customPage)) {
+            throw ApiException.notFound("This page does not exist.");
         }
         UUID user = UUID.fromString(token.getName());
         UUID authorization = UUID.fromString(grant);
@@ -74,7 +82,8 @@ class EmbeddedTokens {
         String secret = PREFIX + Hashes.randomSecret();
         Instant now = clock.instant();
         Instant ends = now.plus(settings.embedded());
-        store.insertEmbedded(authorization, user, context.tenantId().value(), Hashes.hashed(secret), customPage, ends);
+        store.insertEmbedded(authorization, user, context.tenantId().value(), Hashes.hashed(secret), customPage,
+                customPage != null, ends);
         audit.embeddedTokenIssued(user, customPage);
         return new EmbeddedTokenView(secret, ends);
     }

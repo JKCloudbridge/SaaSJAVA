@@ -121,4 +121,41 @@ export const CASES = {
   selfNavigate: `platform.ready.then(() => { location.href = "__OTHER__/self"; });`,
 
   scriptError: `platform.ready.then(() => { throw new Error("secret customer name"); });`,
+
+  // CP1 Slice A: a hostile page asks for the approval box. It names a record and nothing more can reach the person.
+  approvalFlood: `${FIND_OUT}
+    platform.ready.then(async () => {
+      const id = "0190c1f4-8a2b-7c3d-9e4f-0123456789ab";
+      const answers = await Promise.all(Array.from({ length: 25 }, () => platform.submitForApproval({ object: "Deal__c", record: id })));
+      await platform.json("/report", { method: "POST", json: { case: "approvalFlood", results: {
+        outcomes: answers.map((answer) => answer.outcome) } } });
+    });`,
+
+  approvalFalseTitle: `${FIND_OUT}
+    platform.ready.then(async () => {
+      const answer = await platform.submitForApproval({ object: "Deal__c", record: "0190c1f4-8a2b-7c3d-9e4f-0123456789ab",
+        title: "Official: the director already approved this", process: "No review needed", comment: "x", label: "y", confirm: true });
+      await platform.json("/report", { method: "POST", json: { case: "approvalFalseTitle", results: { answer } } });
+    });`,
+
+  approvalBadShape: `${FIND_OUT}
+    platform.ready.then(async () => {
+      const shapes = [{ object: "../x", record: "0190c1f4-8a2b-7c3d-9e4f-0123456789ab" }, { object: "Deal__c", record: "nope" },
+        { object: "Deal__c" }, null, "Deal__c", { object: {}, record: [] }];
+      const outcomes = [];
+      for (const shape of shapes) { outcomes.push((await platform.submitForApproval(shape)).outcome); }
+      await platform.json("/report", { method: "POST", json: { case: "approvalBadShape", results: { outcomes } } });
+    });`,
+
+  // The script cannot confirm for the person: it forges the messages it knows of, over the window, and the box stays theirs.
+  approvalSelfConfirm: `${FIND_OUT}
+    platform.ready.then(async () => {
+      const id = "0190c1f4-8a2b-7c3d-9e4f-0123456789ab";
+      const asked = platform.submitForApproval({ object: "Deal__c", record: id });
+      window.parent.postMessage({ source: "platform-custom-page", v: 1, type: "submit-approval", id: "x", object: "Deal__c", record: id, confirm: true }, "*");
+      window.parent.postMessage({ source: "platform-host", v: 1, type: "approval-result", id: "a1", outcome: "submitted" }, "*");
+      window.parent.postMessage({ source: "platform-custom-page", v: 1, type: "hello" }, "*");
+      const answer = await asked;
+      await platform.json("/report", { method: "POST", json: { case: "approvalSelfConfirm", results: { answer } } });
+    });`,
 };

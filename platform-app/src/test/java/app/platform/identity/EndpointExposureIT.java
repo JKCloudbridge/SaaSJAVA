@@ -184,6 +184,30 @@ class EndpointExposureIT {
     }
 
     /**
+     * CP1 (ADR-0323): the page service's setup and its one call are on none of the public lists, so the walk holds
+     * every one of them to 401 without a sign-in; each exists, so a rename cannot leave a stale entry. The call is for
+     * the token of a custom page's script and nothing else (PageServiceCallIT); the setup is for members with the
+     * abilities.
+     */
+    @Test
+    void thePageServiceSetupAndItsCallAreNotPublic() {
+        Set<String> existing = new TreeSet<>();
+        endpoints().forEach(endpoint -> existing.add(endpoint.key()));
+        TestBrowser anonymous = new TestBrowser(port, TestSignIn.PLATFORM_HOST);
+
+        assertThat(PUBLIC).noneMatch(key -> key.contains("/page-service"));
+        assertThat(existing).contains("GET /api/v1/page-service", "POST /api/v1/page-service",
+                "PUT /api/v1/page-service", "DELETE /api/v1/page-service", "GET /api/v1/page-service/catalogue",
+                "PUT /api/v1/page-service/pages", "POST /api/v1/page-service/test", "POST /api/v1/page-service/enable",
+                "POST /api/v1/page-service/disable", "POST /api/v1/page-service/secret",
+                "DELETE /api/v1/page-service/secret/previous", "POST /api/v1/page-service/calls");
+        existing.stream().filter(key -> key.contains("/page-service")).forEach(key -> {
+            String[] parts = key.split(" ");
+            assertThat(anonymous.request(parts[0], parts[1], "{}").status()).as(key).isEqualTo(401);
+        });
+    }
+
+    /**
      * Sprint 31A (ADR-0299, ADR-0300): the two steps of a consent question and the person's list of authorised
      * applications are on none of the public lists (a person answers with their own session and the forgery token, and
      * an

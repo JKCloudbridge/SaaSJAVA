@@ -268,6 +268,9 @@ class DefinitionService {
         String cleanLabel = problems.check(() -> NameRules.label("label", label));
         String cleanDescription = problems.check(() -> NameRules.description(description));
         JsonNode tree = checkDefinition(type, definition, problems);
+        if (type == Type.TAB && !problems.any()) {
+            keepKind(codec.tree(codec.read(row.definition())), tree, problems);
+        }
         problems.throwIfAny();
         if (row.version() != version) {
             throw new ApiException(ErrorCode.CONCURRENT_MODIFICATION);
@@ -320,6 +323,13 @@ class DefinitionService {
         }
         issues.forEach(issue -> problems.add(issue.path(), issue.message()));
         return tree;
+    }
+
+    /** The kind of a tab never changes (ADR-0323): a custom page tab stays one and an object tab stays one. */
+    private static void keepKind(JsonNode stored, JsonNode wanted, Problems problems) {
+        if (!stored.path("kind").asString("CUSTOM").equals(wanted.path("kind").asString())) {
+            problems.add("definition.kind", "The kind of a tab cannot be changed. Make a new tab instead.");
+        }
     }
 
     private static int countOf(Type type, JsonNode tree) {

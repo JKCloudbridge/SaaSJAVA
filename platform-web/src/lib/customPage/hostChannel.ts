@@ -4,7 +4,12 @@ import {
   MAX_FRAME_HEIGHT,
   MAX_NAVIGATE_PATH,
   PROTOCOL_VERSION,
+  APPROVAL_PAUSE_MS,
+  isObjectName,
+  isRecordId,
+  isRequestId,
   isThemeEntry,
+  type ApprovalOutcome,
   type FrameContext,
   type HostConnect,
   type HostMessage,
@@ -47,6 +52,17 @@ export interface HostChannelOptions {
   onResize?: (height: number) => void;
   /** The page asked to open a place inside the organization (a path that starts with one slash). */
   onNavigate?: (path: string) => void;
+  /**
+   * The page asked to submit a record for approval. The host opens its own box and answers when the person has
+   * decided; `signal` is aborted when the page goes away, and the box must close then. Without this, every such
+   * request is refused.
+   */
+  onSubmitApproval?: (
+    request: { object: string; record: string },
+    signal: AbortSignal,
+  ) => Promise<{ outcome: ApprovalOutcome; message?: string }>;
+  /** The pause after a Cancel during which the next request is refused without a box (milliseconds). */
+  approvalPauseMs?: number;
   /** The conversation is up and the page has its token. */
   onConnected?: () => void;
   /** Something went wrong: the page's script failed, no token could be had, or the frame never answered. */
@@ -117,6 +133,8 @@ export function openHostChannel(options: HostChannelOptions): HostChannel {
   let renewTimer: ReturnType<typeof setTimeout> | undefined;
   let failures = 0;
   let lastRenewalAt = 0;
+  let asking: AbortController | null = null;
+  let lastCancelAt = Number.NEGATIVE_INFINITY;
 
   function send(message: HostMessage): void {
     port?.postMessage(message);
@@ -153,6 +171,53 @@ export function openHostChannel(options: HostChannelOptions): HostChannel {
     }
   }
 
+  function answer(id: string, outcome: ApprovalOutcome, message?: string): void {
+    send({ v: PROTOCOL_VERSION, type: "approval-result", id, outcome, ...(message ? { message } : {}) });
+  }
+
+  /** One request at a time, one pause after a Cancel, and nothing the page wrote reaches the box. */
+  async function askApproval(message: Record<string, unknown>): Promise<void> {
+    if (!isRequestId(message.id)) {
+      return;
+    }
+    const id = message.id;
+    if (!isObjectName(message.object) || !isRecordId(message.record)) {
+      answer(id, "refused", "The request was not understood.");
+      return;
+    }
+    if (!options.onSubmitApproval) {
+      answer(id, "refused", "This page cannot ask for approval here.");
+      return;
+    }
+    if (asking) {
+      answer(id, "refused", "A question is already waiting for the person's answer.");
+      return;
+    }
+    if (now() - lastCancelAt < (options.approvalPauseMs ?? APPROVAL_PAUSE_MS)) {
+      answer(id, "refused", "The person has just said no. Try again in a moment.");
+      return;
+    }
+    const controller = new AbortController();
+    asking = controller;
+    try {
+      const result = await options.onSubmitApproval({ object: message.object, record: message.record }, controller.signal);
+      if (result.outcome === "cancelled") {
+        lastCancelAt = now();
+      }
+      if (!controller.signal.aborted) {
+        answer(id, result.outcome, result.message);
+      }
+    } catch {
+      if (!controller.signal.aborted) {
+        answer(id, "refused", "The request could not be made.");
+      }
+    } finally {
+      if (asking === controller) {
+        asking = null;
+      }
+    }
+  }
+
   function onFramePort(event: MessageEvent): void {
     if (disposed) {
       return;
@@ -183,6 +248,9 @@ export function openHostChannel(options: HostChannelOptions): HostChannel {
         if (now() - lastRenewalAt >= MIN_RENEW_GAP_MS) {
           void renew();
         }
+        break;
+      case "submit-approval":
+        void askApproval(message);
         break;
       case "error":
         if (message.kind === "script" || message.kind === "promise") {
@@ -245,6 +313,8 @@ export function openHostChannel(options: HostChannelOptions): HostChannel {
         return;
       }
       disposed = true;
+      asking?.abort();
+      asking = null;
       clearTimeout(renewTimer);
       clearTimeout(connectTimer);
       hostWindow.removeEventListener("message", onWindowMessage);

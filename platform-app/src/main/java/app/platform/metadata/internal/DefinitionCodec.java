@@ -78,7 +78,8 @@ final class DefinitionCodec {
         JsonNode definition = json.readTree(row.definition());
         return new Tab(row.apiName(), row.label(), row.description(),
                 Tab.Kind.fromCode(definition.path("kind").asString("")).orElse(Tab.Kind.CUSTOM),
-                definition.path("customPage").asString(""), definition.path("iconKey").asString(""), row.version());
+                definition.path("customPage").asString(""), definition.path("object").asString(""),
+                definition.path("iconKey").asString(""), row.version());
     }
 
     /** The reference for code on the server ({@code backend}) is deliberately not read: it is inert (D6). */

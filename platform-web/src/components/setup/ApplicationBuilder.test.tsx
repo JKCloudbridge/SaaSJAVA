@@ -86,7 +86,7 @@ describe("ApplicationBuilder", () => {
     await loaded();
 
     dragAndDrop(palette().getByRole("button", { name: "Contact" }), entries()[1] as HTMLElement);
-    fireEvent.click(within(palette().getByRole("group", { name: "Navigation parts: categories" })).getByRole("button", { name: "Custom tabs" }));
+    fireEvent.click(within(palette().getByRole("group", { name: "Navigation parts: categories" })).getByRole("button", { name: "Tabs" }));
     dragAndDrop(palette().getByRole("button", { name: "Map" }), screen.getByTestId("navigation-canvas"));
 
     await waitFor(() => expect(entries()).toHaveLength(4));

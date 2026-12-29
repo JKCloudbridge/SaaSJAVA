@@ -55,7 +55,10 @@ final class EmbeddedAccessPolicy {
             new Rule(ANY, ApiPaths.OBJECTS, Match.BELOW,
                     "the records of an object, their search, files, shares, imports and recycle bin, and what a screen "
                             + "needs to draw them (the form description, the names behind links, the saved list "
-                            + "views): the data interface, every call decided by the viewer's own permissions"));
+                            + "views): the data interface, every call decided by the viewer's own permissions"),
+            new Rule(Set.of("POST"), ApiPaths.PAGE_SERVICE_CALLS, Match.EXACT,
+                    "a page's call to the organization's page service (CP1, ADR-0323): the page is read from the "
+                            + "token, never from the request, and the setup of the service stays out of reach"));
 
     private EmbeddedAccessPolicy() {
     }

@@ -59,6 +59,9 @@ const LAYOUT = {
 const MAP_TAB = {
   apiName: "Map__c", label: "Map", description: "", version: 1, definition: { kind: "CUSTOM", customPage: "FieldMap__c" },
 };
+const OBJECT_TAB = {
+  apiName: "Deals__c", label: "Deal list", description: "", version: 1, definition: { kind: "OBJECT", object: "Deal__c" },
+};
 const PAGES = [
   { apiName: "FieldMap__c", label: "Field map", description: "", version: 1, definition: { frontend: { assetId: "a", sha256: "h", size: 3 } } },
   { apiName: "Gauge__c", label: "Gauge", description: "", version: 1, definition: { frontend: { assetId: "b", sha256: "g", size: 4 } } },
@@ -103,7 +106,7 @@ function answers(extra: Record<string, () => Response> = {}) {
     "GET /api/v1/metadata/objects": () => json({ data: [{ apiName: "Deal__c", label: "Deal" }, { apiName: "Contact__c", label: "Contact" }] }),
     "GET /api/v1/metadata/objects/Contact__c": () => json({ data: CONTACT }),
     "GET /api/v1/abilities": () => json({ data: [{ key: "members.view", name: "View members", description: "" }] }),
-    "GET /api/v1/metadata/tabs": () => json({ data: [MAP_TAB] }),
+    "GET /api/v1/metadata/tabs": () => json({ data: [MAP_TAB, OBJECT_TAB] }),
     "GET /api/v1/metadata/custom-pages": () => json({ data: PAGES }),
     ...extra,
   };
@@ -280,7 +283,9 @@ describe("RecordPageBuilder", () => {
     fireEvent.click(within(screen.getAllByTestId("page-tab-part")[1] as HTMLElement).getByRole("button", { name: "Settings" }));
 
     const select = within(screen.getAllByTestId("page-tab-part")[1] as HTMLElement).getByLabelText("Tab");
+    // An object tab is in the organization's list but is not offered on a record page.
     expect(within(select).getAllByRole("option").map((option) => option.textContent)).toEqual(["Choose a tab", "Map"]);
+    expect(palette().queryByRole("button", { name: "Deal list" })).toBeNull();
     expect(part).toBeInTheDocument();
   });
 

@@ -5,6 +5,7 @@ import { COMMON_TEXT } from "@/components/account/messages";
 import { ActionMessages, failureText, type ActionResult } from "@/components/console/useAction";
 import { DetailGrid, DetailItem, DetailPage, DetailSection, MissingDetail } from "@/components/ui/lists/DetailPage";
 import { ListPage } from "@/components/ui/lists/ListPage";
+import { PickList } from "@/components/ui/PickList";
 import { Tag } from "@/components/ui/lists/Tag";
 import { useListScreen } from "@/components/ui/lists/useListScreen";
 import { api } from "@/lib/api/client";
@@ -27,19 +28,35 @@ interface Row {
   label: string;
   kind: "Object" | "Custom";
   source: string;
-  tab?: TabView;
+  tab: TabView;
 }
 
+type TabKind = "OBJECT" | "CUSTOM";
+
 interface Draft {
+  kind: TabKind;
+  object: string;
   label: string;
   name: string;
   description: string;
   page: string;
   file: File | undefined;
   backend: string;
+  /** What the form filled in by itself from the chosen object, so a later choice may replace it but a typed word stays. */
+  filled: { label: string; name: string };
 }
 
-const EMPTY: Draft = { label: "", name: "", description: "", page: NEW_PAGE, file: undefined, backend: "" };
+const EMPTY: Draft = {
+  kind: "OBJECT",
+  object: "",
+  label: "",
+  name: "",
+  description: "",
+  page: NEW_PAGE,
+  file: undefined,
+  backend: "",
+  filled: { label: "", name: "" },
+};
 
 function readableSize(bytes: number): string {
   return bytes < 1024 ? `${bytes} B` : `${(bytes / 1024).toFixed(1)} KB`;
@@ -49,13 +66,19 @@ function pageApiNameOf(name: string): string {
   return name.endsWith(SUFFIX) ? name : name + SUFFIX;
 }
 
+/** A name to start from for the tab of an object: its API name without the ending, within the length a name may have. */
+function startingName(object: string): string {
+  return (object.endsWith(SUFFIX) ? object.slice(0, -SUFFIX.length) : object).slice(0, 40);
+}
+
 /**
- * The tabs of the organization, one list with a type tag. Every object has a tab already (it opens the object's list), so
- * those rows are listed and need nothing made; a custom tab shows a custom page, a script the organization uploads. A custom
- * tab opens as a page of its own (change it, remove it); New makes a tab, with a new custom page from a script file if wanted.
- * Below the list are the custom pages themselves (replace a script, remove a page). The script is stored and shown in a
- * sandbox in the member's browser; the platform never runs it on its servers. The page shows what the API answers: that the
- * script is acceptable, and what depends on a tab or a page, is the API's to decide.
+ * The tabs somebody made, one list with a type tag. An object tab opens the list of one object (an application shows it as
+ * an ordinary object entry); a custom tab shows a custom page, a script the organization uploads. A tab opens as a page of its
+ * own (change it, remove it); New asks for the type first, and makes a custom tab with a new custom page from a script file if
+ * wanted. Dragging an object straight into an application still works and needs no tab. Below the list are the custom pages
+ * themselves (replace a script, remove a page). The script is stored and shown in a sandbox in the member's browser; the
+ * platform never runs it on its servers. The page shows what the API answers: that a script is acceptable, and what depends
+ * on a tab or a page, is the API's to decide.
  */
 export function TabsPanel() {
   const { id: workingSet } = useWorkingSet();
@@ -96,28 +119,42 @@ export function TabsPanel() {
   const { busy, notice, problem, act } = screen;
 
   const pageLabels = useMemo(() => new Map(pages.map((one) => [one.apiName, one.label])), [pages]);
+  const objectLabels = useMemo(() => new Map(objects.map((one) => [one.apiName, one.label])), [objects]);
+  const objectChoices = useMemo(
+    () => objects.map((one) => ({ code: one.apiName, label: one.label })),
+    [objects],
+  );
 
-  const rows: Row[] | undefined = tabs && [
-    ...objects.map(
-      (one): Row => ({
-        key: `object:${one.apiName}`,
-        label: one.label,
-        kind: "Object",
-        source: `${one.label} object: its list`,
-      }),
-    ),
-    ...tabs.map(
-      (tab): Row => ({
-        key: `tab:${tab.apiName}`,
-        label: tab.label,
-        kind: "Custom",
-        source: tab.definition.customPage
-          ? (pageLabels.get(tab.definition.customPage) ?? `${tab.definition.customPage} (not found)`)
-          : "No custom page",
-        tab,
-      }),
-    ),
-  ];
+  const sourceOf = (tab: TabView): string =>
+    tab.definition.kind === "OBJECT"
+      ? `${objectLabels.get(tab.definition.object ?? "") ?? tab.definition.object ?? ""} object: its list`
+      : tab.definition.customPage
+        ? (pageLabels.get(tab.definition.customPage) ?? `${tab.definition.customPage} (not found)`)
+        : "No custom page";
+
+  const rows: Row[] | undefined = tabs?.map(
+    (tab): Row => ({
+      key: `tab:${tab.apiName}`,
+      label: tab.label,
+      kind: tab.definition.kind === "OBJECT" ? "Object" : "Custom",
+      source: sourceOf(tab),
+      tab,
+    }),
+  );
+
+  /** Choosing an object fills the label and the name in, unless a person has typed their own. */
+  function chooseObject(code: string) {
+    const one = objects.find((candidate) => candidate.apiName === code);
+    const label = one ? one.pluralLabel || one.label : "";
+    const name = code ? startingName(code) : "";
+    setDraft((now) => ({
+      ...now,
+      object: code,
+      label: now.label === "" || now.label === now.filled.label ? label : now.label,
+      name: now.name === "" || now.name === now.filled.name ? name : now.name,
+      filled: { label, name },
+    }));
+  }
 
   /** One change, live or into the chosen change set; the first one that fails is the answer. */
   async function send(
@@ -131,7 +168,7 @@ export function TabsPanel() {
     event.preventDefault();
     void act(async (): Promise<ActionResult> => {
       let customPage = draft.page;
-      if (customPage === NEW_PAGE) {
+      if (draft.kind === "CUSTOM" && customPage === NEW_PAGE) {
         if (!draft.file) {
           return { response: new Response(null, { status: 400 }), problem: "Choose the script file of the custom page." };
         }
@@ -157,7 +194,10 @@ export function TabsPanel() {
         name: draft.name,
         label: draft.label,
         description: draft.description,
-        definition: { kind: "CUSTOM" as const, customPage },
+        definition:
+          draft.kind === "OBJECT"
+            ? { kind: "OBJECT" as const, object: draft.object }
+            : { kind: "CUSTOM" as const, customPage },
       };
       const result = await send(
         () => api.POST("/api/v1/metadata/tabs", { body: request }),
@@ -179,7 +219,11 @@ export function TabsPanel() {
   const update = (tab: TabView) => (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     void act(async (): Promise<ActionResult> => {
-      const definition = { kind: "CUSTOM" as const, customPage: draft.page || undefined };
+      // The kind of a tab never changes, and an object tab keeps its object.
+      const definition =
+        tab.definition.kind === "OBJECT"
+          ? { kind: "OBJECT" as const, object: tab.definition.object }
+          : { kind: "CUSTOM" as const, customPage: draft.page || undefined };
       const body = { label: draft.label, description: draft.description, definition, version: tab.version };
       const result = await send(
         () => api.PUT("/api/v1/metadata/tabs/{apiName}", { params: { path: { apiName: tab.apiName } }, body }),
@@ -272,8 +316,43 @@ export function TabsPanel() {
     </option>
   ));
 
+  const typeField = (
+    <>
+      <div className="field span-2">
+        <label htmlFor="tab-type">Tab type</label>
+        <select
+          id="tab-type"
+          value={draft.kind}
+          onChange={(event) => setDraft({ ...draft, kind: event.target.value as TabKind })}
+        >
+          <option value="OBJECT">Object</option>
+          <option value="CUSTOM">Custom page</option>
+        </select>
+      </div>
+      {draft.kind === "OBJECT" ? (
+        <div className="field span-2">
+          <span className="field-label" id="tab-object-label">
+            Object
+          </span>
+          <PickList
+            label="Object"
+            options={objectChoices}
+            value={draft.object ? [draft.object] : []}
+            onChange={(next) => chooseObject(next[0] ?? "")}
+            multiple={false}
+            withoutDefault
+            emptyWords="Choose an object"
+            testId="tab-object"
+          />
+          <p className="hint">The tab opens this object&apos;s list; its records open with their page layout.</p>
+        </div>
+      ) : null}
+    </>
+  );
+
   const fields = (existing: TabView | undefined) => (
     <>
+      {existing ? null : typeField}
       {existing ? (
         <p className="span-2">
           <code>{existing.apiName}</code>. The name of a tab never changes.
@@ -311,14 +390,26 @@ export function TabsPanel() {
           onChange={(event) => setDraft({ ...draft, description: event.target.value })}
         />
       </div>
-      <div className="field span-2">
-        <label htmlFor="tab-page">Custom page</label>
-        <select id="tab-page" value={draft.page} onChange={(event) => setDraft({ ...draft, page: event.target.value })}>
-          {existing ? <option value="">None</option> : <option value={NEW_PAGE}>A new custom page from a script file</option>}
-          {pageChoices}
-        </select>
-      </div>
-      {!existing && draft.page === NEW_PAGE ? (
+      {existing?.definition.kind === "OBJECT" ? (
+        <p className="span-2">
+          Opens the list of the {objectLabels.get(existing.definition.object ?? "") ?? existing.definition.object}{" "}
+          object. The type and the object of a tab never change; make a new tab for another object.
+        </p>
+      ) : null}
+      {!existing || existing.definition.kind === "CUSTOM" ? (
+        <div className="field span-2">
+          <label htmlFor="tab-page">Custom page</label>
+          <select
+            id="tab-page"
+            value={draft.page}
+            onChange={(event) => setDraft({ ...draft, page: event.target.value })}
+          >
+            {existing ? <option value="">None</option> : <option value={NEW_PAGE}>A new custom page from a script file</option>}
+            {pageChoices}
+          </select>
+        </div>
+      ) : null}
+      {!existing && draft.kind === "CUSTOM" && draft.page === NEW_PAGE ? (
         <>
           <div className="field span-2">
             <label htmlFor="tab-script">Script file</label>
@@ -421,6 +512,8 @@ export function TabsPanel() {
                 onClick={() => {
                   setDraft({
                     ...EMPTY,
+                    kind: tab.definition.kind === "OBJECT" ? "OBJECT" : "CUSTOM",
+                    object: tab.definition.object ?? "",
                     label: tab.label,
                     name: tab.apiName,
                     description: tab.description,
@@ -449,7 +542,11 @@ export function TabsPanel() {
                   <DetailItem label="Description" wide tone={tab.description ? undefined : "muted"}>
                     {tab.description || "—"}
                   </DetailItem>
-                  <DetailItem label="Custom page">{pageLabel}</DetailItem>
+                  {tab.definition.kind === "OBJECT" ? (
+                    <DetailItem label="Object">{sourceOf(tab).replace(" object: its list", "")}</DetailItem>
+                  ) : (
+                    <DetailItem label="Custom page">{pageLabel}</DetailItem>
+                  )}
                 </>
               )}
             </DetailGrid>
@@ -545,11 +642,10 @@ export function TabsPanel() {
       rowKey={(row) => row.key}
       primaryHeader="Tab"
       primary={(row) => row.label}
-      primaryExtra={(row) => row.tab?.apiName ?? null}
-      canOpen={(row) => Boolean(row.tab)}
+      primaryExtra={(row) => row.tab.apiName}
       onOpen={(row) => {
         setEditing(false);
-        screen.open(row.tab?.apiName ?? "");
+        screen.open(row.tab.apiName);
       }}
       columns={[
         { key: "source", header: "Source", kind: "muted", cell: (row) => row.source },
@@ -572,7 +668,7 @@ export function TabsPanel() {
       newLabel="New tab"
       notices={messages}
       below={failure ? null : customPages}
-      emptyText="There are no tabs yet."
+      emptyText="No tab has been made yet. An object can also be added to an application directly, without a tab."
       testId="tabs"
       rowTestId="tab-row"
     />

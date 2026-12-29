@@ -476,7 +476,7 @@ Everything in sections 2 to 19 can be done in Setup without touching the API. Th
 
 **Building a page layout.** *Page layouts* → *New page layout*, or *Build* on one. The **palette** on the left lists the object's fields (a star marks a required one); drag a field into a section, or press Enter on it to add it to the section marked *Adds go here*. Click a section to make it that one. In a section you can rename it, give it one or two columns, drag its fields (or use the arrows) to put them in order, set each field's behaviour (editable, read only, required on this page, hidden), move a field to another section, and take it out. A field is on a layout once; placing it again moves it. A warning lists the required fields that are not on the layout yet, and the system refuses to save until they are. **Preview** draws the layout you are building with sample values. **Save** sends it.
 
-**Building a record page.** *Record pages* → *New record page*, or *Build*. Choose the layout the details use. Then arrange the **tabs**: the palette has *Standard* (Details and a list for each link other objects have to this one), *Tabs* (tabs made in Setup, Tabs) and *Custom pages*. Drag a chip into a tab, or drop it on the dashed *Add a tab* to start a new tab with it. A custom page is shown through a tab: if no tab shows that page yet, one is made, with the page's name, when you save (it is marked *Made when saved*). *Settings* on a part opens its columns, its row limit and when it is shown. The header, the side panel, lists outside the tabs, the actions and every condition on when something is shown are in the forms below the tabs.
+**Building a record page.** *Record pages* → *New record page*, or *Build*. Choose the layout the details use. Then arrange the **tabs**: the palette has *Standard* (Details and a list for each link other objects have to this one), *Tabs* (custom page tabs made in Setup, Tabs; object tabs are not offered here) and *Custom pages*. Drag a chip into a tab, or drop it on the dashed *Add a tab* to start a new tab with it. A custom page is shown through a tab: if no tab shows that page yet, one is made, with the page's name, when you save (it is marked *Made when saved*). *Settings* on a part opens its columns, its row limit and when it is shown. The header, the side panel, lists outside the tabs, the actions and every condition on when something is shown are in the forms below the tabs.
 
 **Which record page people get** is chosen under the list of record pages (section 19). Unlike a layout, a record type holds no page of its own, so a record type can be chosen there on its own. *Which record page would a person get?* asks the system and names the rule that decided.
 
@@ -1684,3 +1684,38 @@ and the filler decides when to read again.
 sentence and `#N/A` in the cell (never zero; `IFERROR(reference, 0)` is how you choose a zero). A cell that was taken out of the
 other template shows `#REF!`. Publishing a Revision that takes out a cell other templates read says how many templates read it; it
 does not stop the publish. Two templates can never read each other, directly or through others.
+
+## 62. Tabs: an object or a custom page
+
+*Setup, Tabs* lists the tabs somebody made. *New tab* asks first for the **Tab type**:
+
+- **Object.** Choose the object from the list (type to search). The label is filled in from the object's plural label and the name from its API name; change either before saving. The tab opens that object's list, and records open with their page layout.
+- **Custom page.** A script you upload, or one already uploaded, run in a sandbox in the member's browser.
+
+Add a tab to an application in *Setup, Applications* like any other (the palette group is *Tabs*). Dragging an object straight into an application still works and needs no tab; nothing that exists is converted. A member sees an object tab only if they may read the object, exactly as for an object dragged in. If an application lists an object both directly and through its tab, the menu shows it once.
+
+Rules: the type and the object of a tab never change (make a new tab instead); a tab that an application lists cannot be removed; an object that a tab opens cannot be removed until the tab is; a record page shows custom page tabs only. Tabs go through change sets and rollback like other definitions.
+
+**Rolling the application back to the version before object tabs existed.** Remove the object tabs first. The older version reads an object tab as a custom tab with no page, and its checks would then refuse the next publication.
+
+## 63. The page service and the Submit button of a custom page (CP1)
+
+*Setup, Page service* (next to Webhooks) is where an administrator registers the **one https address of the organization's own
+software** that its custom pages call through the platform. The full guide for the engineer, with a Java signature check and a
+small example page, is [page-service-guide.md](page-service-guide.md).
+
+- **Register, test, switch on.** The address is registered switched off and its **signing secret is shown once**. *Send a test*
+  sends a signed message of type `ping`; the service can be **switched on only after a test of the address as it stands**. The
+  address can be changed only while the service is off, and a change voids the test. *Make a new signing secret* replaces the
+  secret, with an optional overlap (up to 24 hours) during which both secrets sign, so the service can change over.
+- **Which pages may use it.** Every custom page, those made later too, unless an administrator chooses *Only these pages*. An
+  emptied list lets none use it. This can be changed while the service is on.
+- **What the screen shows** after a failure: when, and the platform's own sentence. A call that timed out says that nobody knows
+  whether the service did what was asked; the platform never repeats a call by itself.
+- **Abilities** *View the page service* and *Manage the page service* (an administrator holds both); the plan feature is
+  Integrations. The platform host and another organization see nothing of it.
+- **The Submit button.** A custom page may ask the platform to offer the person to submit a record for approval. The platform opens
+  its own box with the record's title and the process, and only the person's confirmation submits it, by the ordinary Submit. Nothing
+  a page writes appears in the box. A page cannot approve, reject or withdraw.
+- **A custom page on a record page only.** A page that is shown only on a record page now loads for a member who may read that
+  object.

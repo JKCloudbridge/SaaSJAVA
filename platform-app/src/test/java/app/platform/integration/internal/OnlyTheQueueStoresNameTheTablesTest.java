@@ -28,7 +28,9 @@ class OnlyTheQueueStoresNameTheTablesTest {
             "integration_file", "FileLedgerStore.java",
             "webhook_subscription", "WebhookSubscriptionStore.java",
             "webhook_delivery", "WebhookDeliveryStore.java",
-            "webhook_attempt", "WebhookAttemptStore.java");
+            "webhook_attempt", "WebhookAttemptStore.java",
+            "page_service", "PageServiceStore.java",
+            "page_service_call", "PageServiceCallStore.java");
 
     @Test
     void noOtherClassOfTheModuleWritesAStatementAgainstAQueueTable() throws IOException {

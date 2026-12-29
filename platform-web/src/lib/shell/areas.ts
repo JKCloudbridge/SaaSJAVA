@@ -106,6 +106,7 @@ const HOME_ENTRIES: readonly RailEntry[] = [
   link("/setup/connected-apps", "Connected applications", "clients.view"),
   link("/setup/usage", "API usage", "usage.view"),
   link("/setup/webhooks", "Webhooks", "webhooks.view"),
+  link("/setup/page-service", "Page service", "page-service.view"),
   link("/reports", "Reports"),
   link("/dashboards", "Dashboards"),
 ];

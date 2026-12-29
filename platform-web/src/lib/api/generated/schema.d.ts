@@ -4792,6 +4792,198 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/page-service": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The page service of the organization
+         * @description Needs page-service.view. NOT_FOUND when none was registered. Never a secret.
+         */
+        get: operations["getPageService"];
+        /**
+         * Change the address of the page service
+         * @description Needs page-service.manage. Only while the service is switched off; makes the last test void.
+         */
+        put: operations["updatePageService"];
+        /**
+         * Register the page service
+         * @description Needs page-service.manage. One for each organization. Starts switched off, and answers with the signing secret, shown this once.
+         */
+        post: operations["createPageService"];
+        /**
+         * Remove the page service
+         * @description Needs page-service.manage. Only while it is switched off.
+         */
+        delete: operations["removePageService"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/page-service/calls": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Call the organization's page service from a custom page
+         * @description Only with the access token of a custom page's script whose page was checked when the token was issued; the page is read from the token, never from this request. The platform checks the path, signs a message that holds the page, the person's identifier, the path and the input, calls the organization's address and hands back the status and the JSON answer. A failure is an error with a stable reason in fields.reason, and fields.outcome says whether the service may have done the work (unknown) or certainly did not (not_done). Never repeated by the platform. Never cached.
+         */
+        post: operations["callPageService"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/page-service/catalogue": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What the page service is and what binds it
+         * @description Needs page-service.view. The bounds, the words about what the organization needs and what the service must check, and the custom pages with whether each may use the service. The screens draw from this and hold no list of their own.
+         */
+        get: operations["getPageServiceCatalogue"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/page-service/disable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Switch the page service off
+         * @description Needs page-service.manage. Calls are refused from this moment.
+         */
+        post: operations["disablePageService"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/page-service/enable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Switch the page service on
+         * @description Needs page-service.manage. Only for an address that answered a test as it stands.
+         */
+        post: operations["enablePageService"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/page-service/pages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Choose which custom pages may use the page service
+         * @description Needs page-service.manage. Every page, those made later too, unless the list is narrowed; an emptied list lets none use it. Allowed while the service is on.
+         */
+        put: operations["savePageServicePages"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/page-service/secret": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Replace the signing secret
+         * @description Needs page-service.manage. The new secret signs at once and is shown this once; the earlier one may keep signing for the hours chosen, or ends at once with 0.
+         */
+        post: operations["replacePageServiceSecret"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/page-service/secret/previous": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * End the overlap of two signing secrets
+         * @description Needs page-service.manage. The earlier secret stops signing at once.
+         */
+        delete: operations["endPageServiceSecretOverlap"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/page-service/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send a signed test to the page service
+         * @description Needs page-service.manage. One bounded call, nothing of the answer kept. A service that answers as it stands can then be switched on.
+         */
+        post: operations["testPageService"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/platform/audit-events": {
         parameters: {
             query?: never;
@@ -7952,6 +8144,21 @@ export interface components {
         ApiResponseOrganizationLimitsView: {
             data: components["schemas"]["OrganizationLimitsView"];
         };
+        ApiResponsePageServiceAnswerView: {
+            data: components["schemas"]["PageServiceAnswerView"];
+        };
+        ApiResponsePageServiceCatalogue: {
+            data: components["schemas"]["PageServiceCatalogue"];
+        };
+        ApiResponsePageServiceNewSecret: {
+            data: components["schemas"]["PageServiceNewSecret"];
+        };
+        ApiResponsePageServiceTestView: {
+            data: components["schemas"]["PageServiceTestView"];
+        };
+        ApiResponsePageServiceView: {
+            data: components["schemas"]["PageServiceView"];
+        };
         ApiResponsePlanInfo: {
             data: components["schemas"]["PlanInfo"];
         };
@@ -10485,6 +10692,92 @@ export interface components {
             /** Format: int32 */
             limit?: number;
         };
+        PageServiceAnswerView: {
+            answer?: unknown;
+            callId: string;
+            requestId: string;
+            /** Format: int32 */
+            status?: number;
+        };
+        PageServiceCallRequest: {
+            input?: unknown;
+            path: string;
+            requestId?: string;
+        };
+        PageServiceCatalogue: {
+            actsAs: string;
+            /** Format: int32 */
+            deadlineSeconds?: number;
+            /** Format: int32 */
+            maxInProgress?: number;
+            /** Format: int32 */
+            maxOverlapHours?: number;
+            /** Format: int32 */
+            maxPathChars?: number;
+            /** Format: int32 */
+            maxRequestBytes?: number;
+            /** Format: int32 */
+            maxResponseBytes?: number;
+            needs: string;
+            outcomeUnknown: string;
+            pages: components["schemas"]["PageServicePageView"][];
+            /** Format: int32 */
+            perPersonPerMinute?: number;
+            secretOnce: string;
+        };
+        PageServiceEnableRequest: {
+            /** Format: int64 */
+            version?: number;
+        };
+        PageServiceNewSecret: {
+            detail: components["schemas"]["PageServiceView"];
+            secret: string;
+        };
+        PageServicePageView: {
+            allowed?: boolean;
+            apiName: string;
+            label: string;
+        };
+        PageServiceSecretRequest: {
+            /** Format: int32 */
+            overlapHours?: number;
+        };
+        PageServiceTestView: {
+            message: string;
+            passed?: boolean;
+            reason: string;
+            verified?: boolean;
+        };
+        PageServiceView: {
+            address: string;
+            allPages?: boolean;
+            circuit: string;
+            /** Format: date-time */
+            createdAt: string;
+            disabledReason?: string;
+            /** Format: uuid */
+            id: string;
+            /** Format: date-time */
+            lastFailureAt?: string;
+            lastFailureReason?: string;
+            lastFailureWords?: string;
+            /** Format: date-time */
+            lastSuccessAt?: string;
+            pages: components["schemas"]["PageServicePageView"][];
+            /** Format: date-time */
+            previousSecretUntil?: string;
+            running?: boolean;
+            /** Format: date-time */
+            secretMadeAt: string;
+            /** Format: int32 */
+            secretNumber?: number;
+            state: string;
+            verified?: boolean;
+            /** Format: date-time */
+            verifiedAt?: string;
+            /** Format: int64 */
+            version?: number;
+        };
         PageTab: {
             components: components["schemas"]["TabComponent"][];
             label: string;
@@ -11511,6 +11804,17 @@ export interface components {
             /** Format: int64 */
             version?: number;
         };
+        SavePageServicePagesRequest: {
+            allPages?: boolean;
+            pages?: string[];
+            /** Format: int64 */
+            version?: number;
+        };
+        SavePageServiceRequest: {
+            address: string;
+            /** Format: int64 */
+            version?: number;
+        };
         SavePlanRequest: {
             features: string[];
             licences: {
@@ -12291,13 +12595,14 @@ export interface components {
             type: "DETAILS" | "RELATED_LIST" | "ACTIVITY" | "HISTORY" | "TAB";
             visibleWhen?: components["schemas"]["VisibilityRule"];
         } & (unknown & unknown & unknown);
-        /** @description What a tab is beyond its name (Sprint 18, ADR-0128). The only kind today is CUSTOM: the tab shows a custom page. An object needs no tab of its own: the navigation item OBJECT opens it. */
+        /** @description What a tab is beyond its name (Sprint 18, ADR-0128; the second kind CP1, ADR-0323). A CUSTOM tab shows a custom page. An OBJECT tab opens the list of one object: an application lists it as an ordinary object entry. The kind never changes after the tab is made. */
         TabDefinition: {
             customPage?: components["schemas"]["ApiNameShape"];
             iconKey?: string;
             /** @enum {string} */
-            kind: "CUSTOM";
-        } & unknown;
+            kind: "CUSTOM" | "OBJECT";
+            object?: components["schemas"]["ObjectNameShape"];
+        } & (unknown & unknown);
         TabView: {
             apiName: string;
             definition: components["schemas"]["TabDefinition"];
@@ -22628,6 +22933,376 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApiResponseOrganizationCreated"];
+                };
+            };
+            /** @description Error. The code says what went wrong; the message is safe to show. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
+    getPageService: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponsePageServiceView"];
+                };
+            };
+            /** @description Error. The code says what went wrong; the message is safe to show. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
+    updatePageService: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SavePageServiceRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponsePageServiceView"];
+                };
+            };
+            /** @description Error. The code says what went wrong; the message is safe to show. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
+    createPageService: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SavePageServiceRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponsePageServiceNewSecret"];
+                };
+            };
+            /** @description Error. The code says what went wrong; the message is safe to show. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
+    removePageService: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error. The code says what went wrong; the message is safe to show. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
+    callPageService: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PageServiceCallRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponsePageServiceAnswerView"];
+                };
+            };
+            /** @description Error. The code says what went wrong; the message is safe to show. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
+    getPageServiceCatalogue: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponsePageServiceCatalogue"];
+                };
+            };
+            /** @description Error. The code says what went wrong; the message is safe to show. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
+    disablePageService: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponsePageServiceView"];
+                };
+            };
+            /** @description Error. The code says what went wrong; the message is safe to show. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
+    enablePageService: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PageServiceEnableRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponsePageServiceView"];
+                };
+            };
+            /** @description Error. The code says what went wrong; the message is safe to show. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
+    savePageServicePages: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SavePageServicePagesRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponsePageServiceView"];
+                };
+            };
+            /** @description Error. The code says what went wrong; the message is safe to show. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
+    replacePageServiceSecret: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PageServiceSecretRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponsePageServiceNewSecret"];
+                };
+            };
+            /** @description Error. The code says what went wrong; the message is safe to show. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
+    endPageServiceSecretOverlap: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponsePageServiceView"];
+                };
+            };
+            /** @description Error. The code says what went wrong; the message is safe to show. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
+    testPageService: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponsePageServiceTestView"];
                 };
             };
             /** @description Error. The code says what went wrong; the message is safe to show. */

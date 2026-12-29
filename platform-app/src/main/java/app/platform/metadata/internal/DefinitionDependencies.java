@@ -142,7 +142,12 @@ final class DefinitionDependencies {
                 relatedList(snapshot, sink, page, self, component);
             }
             if ("TAB".equals(type)) {
-                sink.edge(self, "shows", DependencyGraph.Node.tab(component.path("tab").asString()));
+                String tabName = component.path("tab").asString();
+                sink.edge(self, "shows", DependencyGraph.Node.tab(tabName));
+                snapshot.tab(tabName).filter(tab -> tab.kind() != Tab.Kind.CUSTOM).ifPresent(tab ->
+                        sink.violation(self, DependencyGraph.Node.tab(tabName), "Record page " + page.apiName()
+                                + " of " + page.objectApiName() + " shows the tab " + tabName + ", which opens an "
+                                + "object. A record page shows custom page tabs only."));
             }
         }
 
@@ -256,14 +261,20 @@ final class DefinitionDependencies {
         }
     }
 
-    /** A tab: the custom page it shows. A custom page that a tab still shows cannot be removed. */
+    /**
+     * A tab: the custom page it shows or the object it opens. A custom page that a tab still shows, and an object that
+     * a tab still opens, cannot be removed (ADR-0323).
+     */
     @Component
     static class Tabs implements DependencyGraph.Contributor {
 
         @Override
         public void contribute(MetadataSnapshot snapshot, DependencyGraph.Sink sink) {
             for (Tab tab : snapshot.tabs()) {
-                if (tab.kind() == Tab.Kind.CUSTOM) {
+                if (tab.kind() == Tab.Kind.OBJECT) {
+                    sink.edge(DependencyGraph.Node.tab(tab.apiName()), "opens",
+                            DependencyGraph.Node.object(tab.object()));
+                } else {
                     sink.edge(DependencyGraph.Node.tab(tab.apiName()), "shows",
                             DependencyGraph.Node.customPage(tab.customPage()));
                 }

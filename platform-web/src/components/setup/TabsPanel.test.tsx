@@ -19,6 +19,9 @@ afterEach(() => {
   document.cookie = "XSRF-TOKEN=; path=/; max-age=0";
 });
 
+const DEAL_TAB = {
+  apiName: "Deals__c", label: "Deals", description: "", version: 1, definition: { kind: "OBJECT", object: "Deal__c" },
+};
 const MAP_TAB = {
   apiName: "Map__c", label: "Field map", description: "", version: 4, definition: { kind: "CUSTOM", customPage: "FieldMap__c" },
 };
@@ -33,7 +36,12 @@ function answers(extra: Record<string, Handler> = {}) {
     "GET /api/v1/metadata/tabs": () => json({ data: [MAP_TAB] }),
     "GET /api/v1/metadata/custom-pages": () => json({ data: [MAP_PAGE] }),
     "GET /api/v1/metadata/objects": () =>
-      json({ data: [{ apiName: "Account", label: "Account" }, { apiName: "Deal__c", label: "Deal" }] }),
+      json({
+        data: [
+          { apiName: "Account", label: "Account", pluralLabel: "Accounts" },
+          { apiName: "Deal__c", label: "Deal", pluralLabel: "Deals" },
+        ],
+      }),
     ...extra,
   };
 }
@@ -42,13 +50,18 @@ function script(text = "console.log(1)") {
   return new File([text], "map.js", { type: "text/javascript" });
 }
 
+/** The new tab form starts on the Object type: the custom page tests ask for the other type first. */
+function chooseCustom() {
+  fireEvent.change(form("New tab").getByLabelText("Tab type"), { target: { value: "CUSTOM" } });
+}
+
 function form(name: string) {
   return within(screen.getByRole("form", { name }));
 }
 
 describe("TabsPanel", () => {
-  it("lists a tab for every object and the custom tabs with the page they show, under React strict mode", async () => {
-    fakeApi(answers());
+  it("lists the tabs somebody made with what each shows, and no row for an object that has none, under React strict mode", async () => {
+    fakeApi(answers({ "GET /api/v1/metadata/tabs": () => json({ data: [DEAL_TAB, MAP_TAB] }) }));
 
     render(
       <StrictMode>
@@ -57,14 +70,15 @@ describe("TabsPanel", () => {
     );
 
     const rows = await screen.findAllByTestId("tab-row");
-    expect(rows).toHaveLength(3);
-    expect(rows[0]).toHaveTextContent("Account");
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).toHaveTextContent("Deals");
     expect(rows[0]).toHaveTextContent("Object");
-    // An object tab needs nothing made, so it does not open; a custom tab does.
-    expect(within(rows[0] as HTMLElement).queryByRole("button")).toBeNull();
-    expect(rows[2]).toHaveTextContent("Custom");
-    expect(rows[2]).toHaveTextContent("Field map");
-    expect(within(rows[2] as HTMLElement).getByRole("button", { name: "Field map" })).toBeInTheDocument();
+    expect(rows[0]).toHaveTextContent("Deal object: its list");
+    expect(rows[1]).toHaveTextContent("Custom");
+    expect(rows[1]).toHaveTextContent("Field map");
+    // Both kinds open as a page of their own.
+    expect(within(rows[0] as HTMLElement).getByRole("button", { name: "Deals" })).toBeInTheDocument();
+    expect(within(rows[1] as HTMLElement).getByRole("button", { name: "Field map" })).toBeInTheDocument();
   });
 
   it("filters the list by what is typed", async () => {
@@ -91,6 +105,7 @@ describe("TabsPanel", () => {
     await screen.findAllByTestId("tab-row");
 
     fireEvent.click(screen.getByRole("button", { name: "New tab" }));
+    chooseCustom();
     const add = form("New tab");
     fireEvent.change(add.getByLabelText("Name"), { target: { value: "Gauge" } });
     fireEvent.change(add.getByLabelText("Label"), { target: { value: "Gauge board" } });
@@ -136,6 +151,7 @@ describe("TabsPanel", () => {
     await screen.findAllByTestId("tab-row");
 
     fireEvent.click(screen.getByRole("button", { name: "New tab" }));
+    chooseCustom();
     const add = form("New tab");
     fireEvent.change(add.getByLabelText("Name"), { target: { value: "Gauge" } });
     fireEvent.change(add.getByLabelText("Label"), { target: { value: "Gauge" } });
@@ -157,6 +173,7 @@ describe("TabsPanel", () => {
     render(<TabsPanel />);
     await screen.findAllByTestId("tab-row");
     fireEvent.click(screen.getByRole("button", { name: "New tab" }));
+    chooseCustom();
     const add = form("New tab");
     fireEvent.change(add.getByLabelText("Name"), { target: { value: "Gauge" } });
     fireEvent.change(add.getByLabelText("Label"), { target: { value: "Gauge" } });
@@ -176,6 +193,7 @@ describe("TabsPanel", () => {
     await screen.findAllByTestId("tab-row");
 
     fireEvent.click(screen.getByRole("button", { name: "New tab" }));
+    chooseCustom();
     const add = form("New tab");
     fireEvent.change(add.getByLabelText("Name"), { target: { value: "Again" } });
     fireEvent.change(add.getByLabelText("Label"), { target: { value: "Again" } });
@@ -199,7 +217,7 @@ describe("TabsPanel", () => {
     render(<TabsPanel />);
     const rows = await screen.findAllByTestId("tab-row");
 
-    fireEvent.click(within(rows[2] as HTMLElement).getByRole("button", { name: "Field map" }));
+    fireEvent.click(within(rows[0] as HTMLElement).getByRole("button", { name: "Field map" }));
     fireEvent.click(await screen.findByRole("button", { name: "Change" }));
     fireEvent.change(form("Change the tab").getByLabelText("Label"), { target: { value: "Map of fields" } });
     fireEvent.click(screen.getByRole("button", { name: "Save the tab" }));
@@ -246,6 +264,7 @@ describe("TabsPanel", () => {
     await screen.findAllByTestId("tab-row");
 
     fireEvent.click(screen.getByRole("button", { name: "New tab" }));
+    chooseCustom();
     const add = form("New tab");
     fireEvent.change(add.getByLabelText("Name"), { target: { value: "Again" } });
     fireEvent.change(add.getByLabelText("Label"), { target: { value: "Again" } });
@@ -257,5 +276,117 @@ describe("TabsPanel", () => {
     const sent = JSON.parse(calls.find((call) => call.key.endsWith("/changes"))?.body ?? "{}");
     expect(sent.kind).toBe("CREATE_TAB");
     expect(sent.createTab.name).toBe("Again");
+  });
+
+  it("asks for the tab type first, offers the objects with a search and no Default row, and fills the label and the name in", async () => {
+    const calls = fakeApi(answers({ "POST /api/v1/metadata/tabs": () => json({ data: DEAL_TAB }, 201) }));
+    render(<TabsPanel />);
+    await screen.findAllByTestId("tab-row");
+
+    fireEvent.click(screen.getByRole("button", { name: "New tab" }));
+    const add = form("New tab");
+    expect(add.getByLabelText("Tab type")).toHaveValue("OBJECT");
+    expect(add.queryByLabelText("Script file")).toBeNull();
+
+    fireEvent.click(add.getByRole("button", { name: /Object: Choose an object/ }));
+    expect(screen.queryByLabelText("Default")).toBeNull();
+    fireEvent.change(screen.getByLabelText("Search Object"), { target: { value: "dea" } });
+    expect(screen.queryByLabelText("Account")).toBeNull();
+    fireEvent.click(screen.getByLabelText("Deal"));
+
+    // The label is the plural label of the object and the name starts from its API name; both stay editable.
+    expect(add.getByLabelText("Label")).toHaveValue("Deals");
+    expect(add.getByLabelText("Name")).toHaveValue("Deal");
+    fireEvent.change(add.getByLabelText("Label"), { target: { value: "Open deals" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add the tab" }));
+
+    expect(await screen.findByTestId("tabs-notice")).toHaveTextContent("The tab was added.");
+    expect(calls.some((call) => call.key === "POST /api/v1/metadata/custom-page-assets")).toBe(false);
+    const sent = JSON.parse(calls.find((call) => call.key === "POST /api/v1/metadata/tabs")?.body ?? "{}");
+    expect(sent).toEqual({
+      name: "Deal", label: "Open deals", description: "", definition: { kind: "OBJECT", object: "Deal__c" },
+    });
+  });
+
+  it("keeps a label the person typed when another object is chosen, and replaces one it filled in", async () => {
+    fakeApi(answers());
+    render(<TabsPanel />);
+    await screen.findAllByTestId("tab-row");
+    fireEvent.click(screen.getByRole("button", { name: "New tab" }));
+    const add = form("New tab");
+
+    fireEvent.click(add.getByRole("button", { name: /Object: Choose an object/ }));
+    fireEvent.click(screen.getByLabelText("Deal"));
+    expect(add.getByLabelText("Label")).toHaveValue("Deals");
+    fireEvent.click(add.getByRole("button", { name: /Object: Deal/ }));
+    fireEvent.click(screen.getByLabelText("Account"));
+    expect(add.getByLabelText("Label")).toHaveValue("Accounts");
+    expect(add.getByLabelText("Name")).toHaveValue("Account");
+
+    fireEvent.change(add.getByLabelText("Label"), { target: { value: "My accounts" } });
+    fireEvent.click(add.getByRole("button", { name: /Object: Account/ }));
+    fireEvent.click(screen.getByLabelText("Deal"));
+    expect(add.getByLabelText("Label")).toHaveValue("My accounts");
+  });
+
+  it("shows the words of the API when no object was chosen", async () => {
+    fakeApi(
+      answers({
+        "POST /api/v1/metadata/tabs": () =>
+          json({ error: { code: "VALIDATION_ERROR", message: "The request has problems.", fields: { "definition.object": ["is required"] } } }, 400),
+      }),
+    );
+    render(<TabsPanel />);
+    await screen.findAllByTestId("tab-row");
+    fireEvent.click(screen.getByRole("button", { name: "New tab" }));
+    const add = form("New tab");
+    fireEvent.change(add.getByLabelText("Name"), { target: { value: "Deal" } });
+    fireEvent.change(add.getByLabelText("Label"), { target: { value: "Deals" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add the tab" }));
+
+    expect(await screen.findByTestId("tabs-problem")).toHaveTextContent("is required");
+  });
+
+  it("changes the label of an object tab and sends the same kind and object back", async () => {
+    const calls = fakeApi(
+      answers({
+        "GET /api/v1/metadata/tabs": () => json({ data: [DEAL_TAB] }),
+        "PUT /api/v1/metadata/tabs/Deals__c": () => json({ data: DEAL_TAB }),
+      }),
+    );
+    render(<TabsPanel />);
+    const rows = await screen.findAllByTestId("tab-row");
+
+    fireEvent.click(within(rows[0] as HTMLElement).getByRole("button", { name: "Deals" }));
+    expect(await screen.findByText("Deal")).toBeInTheDocument();
+    fireEvent.click(await screen.findByRole("button", { name: "Change" }));
+    const change = form("Change the tab");
+    expect(change.queryByLabelText("Tab type")).toBeNull();
+    expect(change.queryByLabelText("Custom page")).toBeNull();
+    fireEvent.change(change.getByLabelText("Label"), { target: { value: "Open deals" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save the tab" }));
+
+    expect(await screen.findByTestId("tabs-notice")).toHaveTextContent("The tab was saved.");
+    const sent = JSON.parse(calls.find((call) => call.key === "PUT /api/v1/metadata/tabs/Deals__c")?.body ?? "{}");
+    expect(sent).toEqual({
+      label: "Open deals", description: "", version: 1, definition: { kind: "OBJECT", object: "Deal__c" },
+    });
+  });
+
+  it("records an object tab in the chosen change set", async () => {
+    window.sessionStorage.setItem("platform.workingChangeSet", "set-1");
+    const calls = fakeApi(answers({ "POST /api/v1/metadata/change-sets/set-1/changes": () => json({ data: {} }, 201) }));
+    render(<TabsPanel />);
+    await screen.findAllByTestId("tab-row");
+    fireEvent.click(screen.getByRole("button", { name: "New tab" }));
+    const add = form("New tab");
+    fireEvent.click(add.getByRole("button", { name: /Object: Choose an object/ }));
+    fireEvent.click(screen.getByLabelText("Deal"));
+    fireEvent.click(screen.getByRole("button", { name: "Add the tab" }));
+
+    expect(await screen.findByTestId("tabs-notice")).toHaveTextContent("goes live when the set is published");
+    const sent = JSON.parse(calls.find((call) => call.key.endsWith("/changes"))?.body ?? "{}");
+    expect(sent.kind).toBe("CREATE_TAB");
+    expect(sent.createTab.definition).toEqual({ kind: "OBJECT", object: "Deal__c" });
   });
 });

@@ -94,7 +94,11 @@ class DefaultOrganizationLimits implements OrganizationLimits {
 
         @Override
         protected boolean shouldNotFilter(HttpServletRequest request) {
-            return !settings.enabled() || !ApiPaths.isApiPath(request.getRequestURI());
+            // The call of a custom page to the organization's page service waits for another system for up to its own
+            // deadline: it must not hold one of the few permits of the organization while it waits, so it has limits of
+            // its own (CP1, ADR-0323). Nothing else is exempt.
+            return !settings.enabled() || !ApiPaths.isApiPath(request.getRequestURI())
+                    || ApiPaths.PAGE_SERVICE_CALLS.equals(request.getRequestURI());
         }
 
         @Override
