@@ -103,6 +103,9 @@ function answers(extra: Record<string, () => Response> = {}) {
     [`GET ${BASE}/layouts`]: () => json({ data: [LAYOUT] }),
     [`GET ${BASE}/relationships`]: () => json({ data: { parents: [], children: [RELATIONSHIP], manyToMany: [] } }),
     [`GET ${BASE}/record-pages/Overview__c`]: () => json({ data: PAGE }),
+    [`GET ${BASE}/record-page-assignments`]: () => json({ data: [] }),
+    [`PUT ${BASE}/record-pages/Overview__c`]: () => json({ data: { ...PAGE, version: 6 } }),
+    [`POST ${BASE}/record-page-assignments`]: () => json({ data: DEFAULT_OF_OVERVIEW }, 201),
     "GET /api/v1/metadata/objects": () => json({ data: [{ apiName: "Deal__c", label: "Deal" }, { apiName: "Contact__c", label: "Contact" }] }),
     "GET /api/v1/metadata/objects/Contact__c": () => json({ data: CONTACT }),
     "GET /api/v1/abilities": () => json({ data: [{ key: "members.view", name: "View members", description: "" }] }),
@@ -112,24 +115,46 @@ function answers(extra: Record<string, () => Response> = {}) {
   };
 }
 
+const DEFAULT_OF_OVERVIEW = { key: "default", recordPage: "Overview__c", version: 0 };
+
 function palette() {
   return within(screen.getByTestId("palette"));
 }
 
-function goTo(category: string) {
-  fireEvent.click(palette().getByRole("button", { name: category, pressed: false }));
+function chip(name: string) {
+  return palette().getByRole("button", { name });
 }
 
-function cards() {
-  return screen.getAllByTestId("page-tab-card");
+function zone(name: string) {
+  return screen.getByRole("region", { name });
+}
+
+function partsIn(name: string) {
+  return within(zone(name)).queryAllByTestId("page-part");
+}
+
+function settings() {
+  return within(screen.getByTestId("page-settings"));
 }
 
 async function loaded() {
-  await waitFor(() => expect(screen.queryAllByTestId("page-tab-card").length).toBeGreaterThan(0));
+  await waitFor(() => expect(screen.queryAllByTestId("page-tab").length).toBeGreaterThan(0));
 }
 
+function save(name = "Save the record page") {
+  fireEvent.click(screen.getByRole("button", { name }));
+}
+
+/** What the last call of this kind sent. */
+function sent(calls: { key: string; body: string }[], key: string) {
+  return JSON.parse(calls.filter((call) => call.key === key).at(-1)?.body ?? "{}");
+}
+
+const PUT_PAGE = `PUT ${BASE}/record-pages/Overview__c`;
+const POST_DEFAULT = `POST ${BASE}/record-page-assignments`;
+
 describe("RecordPageBuilder", () => {
-  it("shows the tabs of the page with their parts, under React strict mode", async () => {
+  it("shows the page as it will look, under React strict mode, and opens a tab on a click", async () => {
     fakeApi(answers());
 
     render(
@@ -139,203 +164,325 @@ describe("RecordPageBuilder", () => {
     );
     await loaded();
 
-    expect(cards()).toHaveLength(2);
-    expect(within(cards()[0] as HTMLElement).getByLabelText("Label of tab 1")).toHaveValue("Content");
-    expect(within(cards()[0] as HTMLElement).getByText("Details")).toBeInTheDocument();
-    expect(within(cards()[1] as HTMLElement).getByText("Related: Contact__c")).toBeInTheDocument();
-    expect(screen.getByLabelText("Layout shown by the details")).toHaveValue("Details__c");
+    expect(screen.getAllByTestId("page-tab").map((tab) => tab.textContent)).toEqual(["Content", "Related"]);
+    expect(partsIn("Header")).toHaveLength(1);
+    expect(within(zone("Inside Content")).getByRole("button", { name: "Details" })).toBeInTheDocument();
+    // A page from before attachments were a part shows the files at the bottom: the builder shows the same.
+    expect(within(zone("Below the tabs")).getByRole("button", { name: "Attachments" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("tab", { name: "Related" }));
+    expect(within(zone("Inside Related")).getByRole("button", { name: "Related: Contact__c" })).toBeInTheDocument();
     expect(screen.queryByTestId("unsaved")).toBeNull();
+    expect(screen.queryByTestId("page-no-attachments")).toBeNull();
   });
 
-  it("saves the page unchanged with the version it read and keeps a combined rule as it is", async () => {
-    const calls = fakeApi(answers({ [`PUT ${BASE}/record-pages/Overview__c`]: () => json({ data: PAGE }) }));
+  it("takes the whole window and keeps the bar that says where changes go", async () => {
+    fakeApi(answers());
+
+    const view = render(<RecordPageBuilder />);
+    await loaded();
+
+    expect(document.documentElement.dataset.fullscreen).toBe("true");
+    expect(document.documentElement.dataset.changebar).toBe("keep");
+    view.unmount();
+    expect(document.documentElement.dataset.fullscreen).toBeUndefined();
+    expect(document.documentElement.dataset.changebar).toBeUndefined();
+  });
+
+  it("saves a page unchanged: the same parts, the rule kept as it is, the files now a part", async () => {
+    const calls = fakeApi(answers());
     render(<RecordPageBuilder />);
     await loaded();
 
-    fireEvent.click(screen.getByRole("button", { name: "Save the record page" }));
+    save();
 
     expect(await screen.findByTestId("record-page-builder-notice")).toHaveTextContent("The record page was saved.");
-    const sent = JSON.parse(calls.find((call) => call.key === `PUT ${BASE}/record-pages/Overview__c`)?.body ?? "{}");
-    expect(sent.version).toBe(5);
-    expect(sent.definition.components[1].tabs[1].components[0].visibleWhen).toEqual(RULE);
-    expect(sent.definition.actions).toEqual([{ action: "EDIT" }]);
-    expect(sent.definition.components[0]).toEqual({ key: "head", type: "HEADER", titleField: "code__c" });
+    const body = sent(calls, PUT_PAGE);
+    expect(body.version).toBe(5);
+    expect(body.definition.pageFormat).toBe(2);
+    expect(body.definition.layout).toBe("Details__c");
+    expect(body.definition.components.map((one: { type: string }) => one.type)).toEqual(["HEADER", "TABS", "ATTACHMENTS"]);
+    expect(body.definition.components[0]).toEqual({ key: "head", type: "HEADER", titleField: "code__c" });
+    expect(body.definition.components[1].tabs[1].components[0].visibleWhen).toEqual(RULE);
+    expect(body.definition.actions).toEqual([{ action: "EDIT" }]);
   });
 
-  it("drags a tab of the organization into a tab, keeping the other parts", async () => {
-    const calls = fakeApi(answers({ [`PUT ${BASE}/record-pages/Overview__c`]: () => json({ data: PAGE }) }));
+  it("moves a part by dragging it to the side panel, above the tabs and onto another tab", async () => {
+    const calls = fakeApi(answers());
+    render(<RecordPageBuilder />);
+    await loaded();
+    const handle = (name: string) => within(zone(name)).getByTitle("Drag to move the part");
+
+    dragAndDrop(handle("Below the tabs"), zone("Side panel"));
+    expect(partsIn("Side panel")).toHaveLength(1);
+    dragAndDrop(handle("Side panel"), zone("Above the tabs"));
+    expect(partsIn("Above the tabs")).toHaveLength(1);
+    dragAndDrop(handle("Above the tabs"), screen.getByRole("tab", { name: "Related" }));
+    expect(partsIn("Inside Related")).toHaveLength(2);
+    save();
+    await screen.findByTestId("record-page-builder-notice");
+
+    const tabs = sent(calls, PUT_PAGE).definition.components[1].tabs;
+    expect(tabs[1].components.map((one: { type: string }) => one.type)).toEqual(["RELATED_LIST", "ATTACHMENTS"]);
+  });
+
+  it("drops a chip into every place and keeps the header for the header", async () => {
+    const calls = fakeApi(answers());
     render(<RecordPageBuilder />);
     await loaded();
 
-    goTo("Tabs");
-    dragAndDrop(palette().getByRole("button", { name: "Map" }), within(cards()[0] as HTMLElement).getByTestId("page-tab-items"));
-    expect(await screen.findByTestId("unsaved")).toBeInTheDocument();
-    expect(within(cards()[0] as HTMLElement).getAllByTestId("page-tab-part")).toHaveLength(2);
-
-    fireEvent.click(screen.getByRole("button", { name: "Save the record page" }));
+    dragAndDrop(chip("Details"), zone("Header"));
+    expect(partsIn("Header")).toHaveLength(1);
+    for (const place of ["Above the tabs", "Below the tabs", "Side panel", "Inside Content"]) {
+      const before = partsIn(place).length;
+      dragAndDrop(chip("Details"), zone(place));
+      await waitFor(() => expect(partsIn(place)).toHaveLength(before + 1));
+    }
+    save();
     await screen.findByTestId("record-page-builder-notice");
 
-    const sent = JSON.parse(calls.find((call) => call.key === `PUT ${BASE}/record-pages/Overview__c`)?.body ?? "{}");
-    expect(sent.definition.components[1].tabs[0].components).toEqual([
-      { key: "details-1", type: "DETAILS" },
-      { key: "tab-1", type: "TAB", tab: "Map__c" },
+    const components = sent(calls, PUT_PAGE).definition.components;
+    expect(components.map((one: { type: string }) => one.type)).toEqual([
+      "HEADER", "DETAILS", "TABS", "ATTACHMENTS", "DETAILS", "DETAILS",
     ]);
+    expect(components.at(-1).region).toBe("SIDEBAR");
   });
 
-  it("makes a tab for a custom page that has none, in the same save, and uses the tab that already shows a page", async () => {
-    const calls = fakeApi(
-      answers({
-        "POST /api/v1/metadata/tabs": () => json({ data: { ...MAP_TAB, apiName: "Gauge__c", label: "Gauge" } }, 201),
-        [`PUT ${BASE}/record-pages/Overview__c`]: () => json({ data: PAGE }),
-      }),
-    );
+  it("works from the keyboard: a chip goes to the chosen place and the Place choice moves it on", async () => {
+    fakeApi(answers());
     render(<RecordPageBuilder />);
     await loaded();
 
-    goTo("Custom pages");
-    expect(palette().getByRole("button", { name: "Gauge" })).toHaveAttribute(
-      "title",
-      "Gauge: a tab is made for it when you save",
-    );
-    expect(palette().getByRole("button", { name: "Field map" })).toHaveAttribute(
-      "title",
-      "Field map: shown through the tab Map",
-    );
-    dragAndDrop(palette().getByRole("button", { name: "Gauge" }), screen.getByRole("button", { name: /Add a tab/ }));
-    fireEvent.keyDown(palette().getByRole("button", { name: "Field map" }), { key: "Enter" });
+    fireEvent.click(within(zone("Side panel")).getByRole("button", { name: "Side panel" }));
+    fireEvent.keyDown(chip("Details"), { key: "Enter" });
+    await waitFor(() => expect(partsIn("Side panel")).toHaveLength(1));
+    fireEvent.click(within(zone("Side panel")).getByRole("button", { name: "Details" }));
+    fireEvent.change(settings().getByLabelText("Place"), { target: { value: "above" } });
 
-    await waitFor(() => expect(cards()).toHaveLength(3));
-    expect(within(cards()[2] as HTMLElement).getByText("Gauge")).toBeInTheDocument();
-    expect(within(cards()[0] as HTMLElement).getByText("Map")).toBeInTheDocument();
-    expect(await screen.findByText("Made when saved")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Save the record page" }));
-    await screen.findByTestId("record-page-builder-notice");
-
-    const order = calls.map((call) => call.key).filter((key) => key.startsWith("POST") || key.startsWith("PUT"));
-    expect(order).toEqual(["POST /api/v1/metadata/tabs", `PUT ${BASE}/record-pages/Overview__c`]);
-    const made = JSON.parse(calls.find((call) => call.key === "POST /api/v1/metadata/tabs")?.body ?? "{}");
-    expect(made).toEqual({ name: "Gauge", label: "Gauge", description: "", definition: { kind: "CUSTOM", customPage: "Gauge__c" } });
-    const sent = JSON.parse(calls.find((call) => call.key === `PUT ${BASE}/record-pages/Overview__c`)?.body ?? "{}");
-    const tabs = sent.definition.components[1].tabs as { components: unknown[] }[];
-    expect(tabs[0]?.components).toEqual([
-      { key: "details-1", type: "DETAILS" },
-      { key: "tab-2", type: "TAB", tab: "Map__c" },
-    ]);
-    expect(tabs[2]?.components).toEqual([{ key: "tab-1", type: "TAB", tab: "Gauge__c" }]);
+    expect(partsIn("Side panel")).toHaveLength(0);
+    expect(partsIn("Above the tabs")).toHaveLength(1);
   });
 
-  it("does not make a tab for a custom page whose chip was taken out again", async () => {
-    const calls = fakeApi(answers({ [`PUT ${BASE}/record-pages/Overview__c`]: () => json({ data: PAGE }) }));
+  it("shows the settings of what is selected", async () => {
+    fakeApi(answers());
     render(<RecordPageBuilder />);
     await loaded();
 
-    goTo("Custom pages");
-    dragAndDrop(palette().getByRole("button", { name: "Gauge" }), screen.getByRole("button", { name: /Add a tab/ }));
-    await waitFor(() => expect(cards()).toHaveLength(3));
-    fireEvent.click(screen.getByRole("button", { name: "Take out Gauge" }));
-    fireEvent.click(screen.getByRole("button", { name: "Save the record page" }));
-    await screen.findByTestId("record-page-builder-notice");
+    expect(settings().getByLabelText("Label")).toHaveValue("Overview");
+    expect(settings().getByLabelText("Layout shown by the details")).toHaveValue("Details__c");
 
-    expect(calls.some((call) => call.key === "POST /api/v1/metadata/tabs")).toBe(false);
+    fireEvent.click(screen.getByRole("tab", { name: "Related" }));
+    expect(settings().getByLabelText("Label of tab 2")).toHaveValue("Related");
+    fireEvent.click(within(zone("Inside Related")).getByRole("button", { name: "Related: Contact__c" }));
+    expect(settings().getByLabelText("Heading")).toHaveValue("");
+    expect(settings().getByLabelText("Records of")).toHaveValue("Contact__c");
+    expect(settings().getByText(/Shown when/)).toBeInTheDocument();
+
+    fireEvent.click(within(zone("Header")).getByRole("button", { name: "Header" }));
+    expect(settings().getByLabelText("Title field")).toHaveValue("code__c");
+    expect(settings().queryByLabelText("Shown when")).toBeNull();
+
+    fireEvent.click(settings().getByRole("button", { name: "Back to the page's settings" }));
+    expect(settings().getByLabelText("Label")).toHaveValue("Overview");
   });
 
-  it("adds a related list for a relationship with the first columns of the other object", async () => {
-    const calls = fakeApi(answers({ [`PUT ${BASE}/record-pages/Overview__c`]: () => json({ data: PAGE }) }));
+  it("renames, orders, adds and takes out tabs", async () => {
+    const calls = fakeApi(answers());
     render(<RecordPageBuilder />);
     await loaded();
 
-    fireEvent.click(palette().getByRole("button", { name: "Contacts" }));
-    await waitFor(() => expect(within(cards()[0] as HTMLElement).getAllByTestId("page-tab-part")).toHaveLength(2));
-    fireEvent.click(screen.getByRole("button", { name: "Save the record page" }));
+    fireEvent.click(screen.getByRole("button", { name: "Tab settings" }));
+    fireEvent.change(settings().getByLabelText("Label of tab 1"), { target: { value: "Main" } });
+    fireEvent.click(settings().getByRole("button", { name: "Move tab Main later" }));
+    fireEvent.click(settings().getByRole("button", { name: "Take out tab Related" }));
+    fireEvent.click(settings().getByRole("button", { name: "Add a tab" }));
+    expect(screen.getAllByTestId("page-tab").map((tab) => tab.textContent)).toEqual(["Main", "Tab 2"]);
+    fireEvent.click(chip("Details"));
+    await waitFor(() => expect(partsIn("Inside Tab 2")).toHaveLength(1));
+    save();
     await screen.findByTestId("record-page-builder-notice");
 
-    const sent = JSON.parse(calls.find((call) => call.key === `PUT ${BASE}/record-pages/Overview__c`)?.body ?? "{}");
-    expect(sent.definition.components[1].tabs[0].components[1]).toEqual({
+    const tabs = sent(calls, PUT_PAGE).definition.components[1].tabs;
+    expect(tabs.map((tab: { label: string }) => tab.label)).toEqual(["Main", "Tab 2"]);
+  });
+
+  it("places the files once, warns when the part is taken out and saves a page without it", async () => {
+    const calls = fakeApi(answers());
+    render(<RecordPageBuilder />);
+    await loaded();
+
+    expect(chip("Attachments")).toHaveAttribute("aria-disabled", "true");
+    fireEvent.click(screen.getByRole("button", { name: "Take out Attachments" }));
+    expect(screen.getByTestId("page-no-attachments")).toHaveTextContent("show no files");
+    expect(chip("Attachments")).not.toHaveAttribute("aria-disabled");
+    save();
+    await screen.findByTestId("record-page-builder-notice");
+
+    const body = sent(calls, PUT_PAGE);
+    expect(body.definition.pageFormat).toBe(2);
+    expect(JSON.stringify(body.definition)).not.toContain("ATTACHMENTS");
+  });
+
+  it("adds a related list with the first columns of the other object", async () => {
+    const calls = fakeApi(answers());
+    render(<RecordPageBuilder />);
+    await loaded();
+
+    fireEvent.click(chip("Contacts"));
+    await waitFor(() => expect(partsIn("Inside Content")).toHaveLength(2));
+    save();
+    await screen.findByTestId("record-page-builder-notice");
+
+    expect(sent(calls, PUT_PAGE).definition.components[1].tabs[0].components[1]).toEqual({
       key: "related-1", type: "RELATED_LIST", object: "Contact__c", field: "deal__c", label: "Contacts",
       columns: ["surname__c", "phone__c", "email__c"],
     });
   });
 
-  it("orders tabs and parts with the buttons, and takes a tab out", async () => {
-    const calls = fakeApi(answers({ [`PUT ${BASE}/record-pages/Overview__c`]: () => json({ data: PAGE }) }));
+  it("offers custom page tabs only, and makes the tab of a custom page that has none in the same save", async () => {
+    const calls = fakeApi(
+      answers({ "POST /api/v1/metadata/tabs": () => json({ data: { ...MAP_TAB, apiName: "Gauge__c" } }, 201) }),
+    );
     render(<RecordPageBuilder />);
     await loaded();
 
-    fireEvent.click(screen.getByRole("button", { name: "Move tab Content down" }));
-    expect(within(cards()[1] as HTMLElement).getByLabelText("Label of tab 2")).toHaveValue("Content");
-    fireEvent.click(screen.getByRole("button", { name: "Take out tab Related" }));
-    fireEvent.click(screen.getByRole("button", { name: "Save the record page" }));
+    expect(palette().queryByRole("button", { name: "Deal list" })).toBeNull();
+    expect(chip("Field map")).toHaveAttribute("title", "Field map: shown through the tab Map");
+    fireEvent.change(palette().getByRole("searchbox"), { target: { value: "gau" } });
+    expect(palette().queryByRole("button", { name: "Field map" })).toBeNull();
+    dragAndDrop(chip("Gauge"), screen.getByRole("button", { name: "+ Add a tab" }));
+    expect(await screen.findByText("Made when saved")).toBeInTheDocument();
+    save();
     await screen.findByTestId("record-page-builder-notice");
 
-    const sent = JSON.parse(calls.find((call) => call.key === `PUT ${BASE}/record-pages/Overview__c`)?.body ?? "{}");
-    expect(sent.definition.components[1].tabs).toEqual([{ label: "Content", components: [{ key: "details-1", type: "DETAILS" }] }]);
+    const order = calls.map((call) => call.key).filter((key) => key.startsWith("POST") || key.startsWith("PUT"));
+    expect(order).toEqual(["POST /api/v1/metadata/tabs", PUT_PAGE, POST_DEFAULT]);
+    expect(sent(calls, "POST /api/v1/metadata/tabs").definition).toEqual({ kind: "CUSTOM", customPage: "Gauge__c" });
+    expect(sent(calls, PUT_PAGE).definition.components[1].tabs[2]).toEqual({
+      label: "Gauge", components: [{ key: "tab-1", type: "TAB", tab: "Gauge__c" }],
+    });
   });
 
-  it("lets a part of a tab be set: a TAB part picks from the tabs of the organization", async () => {
-    fakeApi(answers());
+  it("does not make a tab for a custom page that was taken out again", async () => {
+    const calls = fakeApi(answers());
     render(<RecordPageBuilder />);
     await loaded();
 
-    goTo("Tabs");
-    fireEvent.keyDown(palette().getByRole("button", { name: "Map" }), { key: "Enter" });
-    await waitFor(() => expect(screen.getAllByTestId("page-tab-part")).toHaveLength(3));
-    const part = screen.getAllByTestId("page-tab-part")[0] as HTMLElement;
-    fireEvent.click(within(screen.getAllByTestId("page-tab-part")[1] as HTMLElement).getByRole("button", { name: "Settings" }));
+    dragAndDrop(chip("Gauge"), zone("Side panel"));
+    await waitFor(() => expect(partsIn("Side panel")).toHaveLength(1));
+    fireEvent.click(screen.getByRole("button", { name: "Take out Gauge" }));
+    save();
+    await screen.findByTestId("record-page-builder-notice");
 
-    const select = within(screen.getAllByTestId("page-tab-part")[1] as HTMLElement).getByLabelText("Tab");
-    // An object tab is in the organization's list but is not offered on a record page.
-    expect(within(select).getAllByRole("option").map((option) => option.textContent)).toEqual(["Choose a tab", "Map"]);
-    expect(palette().queryByRole("button", { name: "Deal list" })).toBeNull();
-    expect(part).toBeInTheDocument();
+    expect(calls.some((call) => call.key === "POST /api/v1/metadata/tabs")).toBe(false);
   });
 
-  it("makes a new page: it needs a layout to be saved and the details start it", async () => {
+  it("lets the page choose its buttons, down to none", async () => {
+    const calls = fakeApi(answers());
+    render(<RecordPageBuilder />);
+    await loaded();
+
+    fireEvent.click(settings().getByLabelText("Edit"));
+    save();
+    await screen.findByTestId("record-page-builder-notice");
+
+    expect(sent(calls, PUT_PAGE).definition.actions).toEqual([]);
+  });
+
+  it("makes a new page without a layout and shows it to everyone with the same save", async () => {
+    state.page = "new";
+    const calls = fakeApi(answers({ [`POST ${BASE}/record-pages`]: () => json({ data: { ...PAGE, apiName: "Fresh__c" } }, 201) }));
+    render(<RecordPageBuilder />);
+    await loaded();
+
+    expect(screen.getByLabelText("Show this page to everyone")).toBeChecked();
+    fireEvent.change(settings().getByLabelText("Name"), { target: { value: "Fresh" } });
+    fireEvent.change(settings().getByLabelText("Label"), { target: { value: "Fresh" } });
+    save("Add the record page");
+
+    expect(await screen.findByTestId("record-page-builder-notice")).toHaveTextContent("The record page was added.");
+    const body = sent(calls, `POST ${BASE}/record-pages`);
+    expect(body.definition.layout).toBeUndefined();
+    expect(body.definition.components[0].tabs.map((tab: { label: string }) => tab.label)).toEqual([
+      "Details", "Attachments",
+    ]);
+    expect(sent(calls, POST_DEFAULT)).toEqual({ recordPage: "Fresh__c" });
+    expect(state.replace).toHaveBeenCalledWith("/setup/objects/Deal__c/record-pages/Fresh__c");
+  });
+
+  it("does not offer it when the object has a default page, and leaves it unticked for a page aimed elsewhere", async () => {
+    fakeApi(answers({ [`GET ${BASE}/record-page-assignments`]: () => json({ data: [{ ...DEFAULT_OF_OVERVIEW, recordPage: "Other__c" }] }) }));
+    const view = render(<RecordPageBuilder />);
+    await loaded();
+
+    expect(screen.queryByLabelText("Show this page to everyone")).toBeNull();
+    expect(screen.getByTestId("page-audience")).toHaveTextContent("Everyone sees the page Other__c");
+    view.unmount();
+
+    fakeApi(answers({ [`GET ${BASE}/record-page-assignments`]: () => json({ data: [{ key: "profile~p", profileId: "p", recordPage: "Overview__c", version: 0 }] }) }));
+    render(<RecordPageBuilder />);
+    await loaded();
+    expect(screen.getByLabelText("Show this page to everyone")).not.toBeChecked();
+  });
+
+  it("keeps the saved page and says so when it cannot be shown to everyone, and saves it again as a change", async () => {
     state.page = "new";
     const calls = fakeApi(
       answers({
         [`POST ${BASE}/record-pages`]: () => json({ data: { ...PAGE, apiName: "Fresh__c" } }, 201),
+        [`PUT ${BASE}/record-pages/Fresh__c`]: () => json({ data: { ...PAGE, apiName: "Fresh__c", version: 6 } }),
+        [POST_DEFAULT]: () => json({ error: { code: "CONFLICT", message: "There is already a default." } }, 409),
       }),
     );
     render(<RecordPageBuilder />);
-    await screen.findByLabelText("Name");
+    await loaded();
+    fireEvent.change(settings().getByLabelText("Name"), { target: { value: "Fresh" } });
+    fireEvent.change(settings().getByLabelText("Label"), { target: { value: "Fresh" } });
+    save("Add the record page");
 
-    expect(screen.getByRole("button", { name: "Add the record page" })).toBeDisabled();
-    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Fresh" } });
-    fireEvent.change(screen.getByLabelText("Label"), { target: { value: "Fresh" } });
-    fireEvent.change(screen.getByLabelText("Layout shown by the details"), { target: { value: "Details__c" } });
-    fireEvent.click(screen.getByRole("button", { name: /Add a tab/ }));
-    await waitFor(() => expect(cards()).toHaveLength(1));
-    fireEvent.click(palette().getByRole("button", { name: "Details" }));
-    await waitFor(() => expect(within(cards()[0] as HTMLElement).getAllByTestId("page-tab-part")).toHaveLength(1));
-    fireEvent.click(screen.getByRole("button", { name: "Add the record page" }));
-
-    expect(await screen.findByTestId("record-page-builder-notice")).toHaveTextContent("The record page was added.");
-    const sent = JSON.parse(calls.find((call) => call.key === `POST ${BASE}/record-pages`)?.body ?? "{}");
-    expect(sent.name).toBe("Fresh");
-    expect(sent.definition.layout).toBe("Details__c");
-    expect(sent.definition.components.map((component: { type: string }) => component.type)).toEqual(["DETAILS", "TABS"]);
-    expect(sent.definition.components[1].tabs).toEqual([
-      { label: "Tab 1", components: [{ key: "details-2", type: "DETAILS" }] },
-    ]);
-    expect(state.replace).toHaveBeenCalledWith("/setup/objects/Deal__c/record-pages/Fresh__c");
+    expect(await screen.findByTestId("record-page-builder-problem")).toHaveTextContent("not shown to everyone yet");
+    expect(state.replace).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByLabelText("Show this page to everyone"));
+    save();
+    await waitFor(() => expect(calls.some((call) => call.key === `PUT ${BASE}/record-pages/Fresh__c`)).toBe(true));
+    expect(calls.filter((call) => call.key === `POST ${BASE}/record-pages`)).toHaveLength(1);
   });
 
-  it("puts the tab it makes and the page into the chosen change set", async () => {
+  it("puts the tab, the page and who sees it into the chosen change set", async () => {
     window.sessionStorage.setItem("platform.workingChangeSet", "set-1");
-    const calls = fakeApi(answers({ "POST /api/v1/metadata/change-sets/set-1/changes": () => json({ data: {} }, 201) }));
+    const calls = fakeApi(
+      answers({
+        "GET /api/v1/metadata/change-sets/set-1": () => json({ data: { id: "set-1", changes: [] } }),
+        "POST /api/v1/metadata/change-sets/set-1/changes": () => json({ data: {} }, 201),
+      }),
+    );
     render(<RecordPageBuilder />);
     await loaded();
 
-    goTo("Custom pages");
-    dragAndDrop(palette().getByRole("button", { name: "Gauge" }), screen.getByRole("button", { name: /Add a tab/ }));
-    await waitFor(() => expect(cards()).toHaveLength(3));
-    fireEvent.click(screen.getByRole("button", { name: "Save the record page" }));
+    dragAndDrop(chip("Gauge"), screen.getByRole("button", { name: "+ Add a tab" }));
+    await screen.findByText("Made when saved");
+    save();
 
     expect(await screen.findByTestId("record-page-builder-notice")).toHaveTextContent("goes live when the set is published");
-    const sent = calls.filter((call) => call.key.endsWith("/changes")).map((call) => JSON.parse(call.body));
-    expect(sent.map((one: { kind: string }) => one.kind)).toEqual(["CREATE_TAB", "UPDATE_RECORD_PAGE"]);
-    expect(sent[0].createTab.definition).toEqual({ kind: "CUSTOM", customPage: "Gauge__c" });
-    expect(calls.some((call) => call.key === "POST /api/v1/metadata/tabs")).toBe(false);
+    const changes = calls.filter((call) => call.key.endsWith("/changes")).map((call) => JSON.parse(call.body));
+    expect(changes.map((one: { kind: string }) => one.kind)).toEqual([
+      "CREATE_TAB", "UPDATE_RECORD_PAGE", "CREATE_RECORD_PAGE_ASSIGNMENT",
+    ]);
+    expect(changes[2].createRecordPageAssignment).toEqual({ recordPage: "Overview__c" });
+    expect(calls.some((call) => call.key === PUT_PAGE || call.key === POST_DEFAULT)).toBe(false);
+  });
+
+  it("does not add a second choice of who sees the page to a change set that has one", async () => {
+    window.sessionStorage.setItem("platform.workingChangeSet", "set-1");
+    fakeApi(
+      answers({
+        "GET /api/v1/metadata/change-sets/set-1": () =>
+          json({ data: { id: "set-1", changes: [{ id: "c", position: 1, objectApiName: "Deal__c", kind: "CREATE_RECORD_PAGE_ASSIGNMENT" }] } }),
+      }),
+    );
+    render(<RecordPageBuilder />);
+    await loaded();
+
+    await waitFor(() => expect(screen.getByLabelText("Show this page to everyone")).not.toBeChecked());
   });
 
   it("shows the words of the API and does not save the page when the tab it needs is refused", async () => {
@@ -348,23 +495,12 @@ describe("RecordPageBuilder", () => {
     render(<RecordPageBuilder />);
     await loaded();
 
-    goTo("Custom pages");
-    dragAndDrop(palette().getByRole("button", { name: "Gauge" }), screen.getByRole("button", { name: /Add a tab/ }));
-    await waitFor(() => expect(cards()).toHaveLength(3));
-    fireEvent.click(screen.getByRole("button", { name: "Save the record page" }));
+    dragAndDrop(chip("Gauge"), zone("Side panel"));
+    await screen.findByText("Made when saved");
+    save();
 
     expect(await screen.findByTestId("record-page-builder-problem")).toHaveTextContent("the most tabs");
-    expect(calls.some((call) => call.key === `PUT ${BASE}/record-pages/Overview__c`)).toBe(false);
+    expect(calls.some((call) => call.key === PUT_PAGE)).toBe(false);
     expect(screen.getByTestId("unsaved")).toBeInTheDocument();
-  });
-
-  it("previews the draft", async () => {
-    fakeApi(answers());
-    render(<RecordPageBuilder />);
-    await loaded();
-
-    fireEvent.click(screen.getByRole("button", { name: "Preview" }));
-
-    expect(await screen.findByTestId("record-page-preview")).toBeInTheDocument();
   });
 });

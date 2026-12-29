@@ -54,8 +54,13 @@ export interface RecordPageDraft {
   name: string;
   label: string;
   description: string;
+  /** Empty: the page names none, and each person gets the layout they get anyway (ADR-0325). */
   layout: string;
+  /** Kept as read: 2 says the page places the record's files itself, so without an attachments part it shows none. */
+  pageFormat?: 2;
   components: ComponentDraft[];
+  /** False: the page lists no buttons of its own and gets the standard ones. True: exactly those ticked, maybe none. */
+  ownActions: boolean;
   actions: Record<ActionName, ActionDraft>;
 }
 
@@ -67,6 +72,7 @@ export const TYPE_TEXT: Record<string, string> = {
   ACTIVITY: "Activity",
   HISTORY: "History",
   TAB: "A tab of the organization",
+  ATTACHMENTS: "Attachments",
 };
 
 export const OPERATOR_OPTIONS: { value: Operator; text: string }[] = [
@@ -113,6 +119,7 @@ export function emptyRecordPage(): RecordPageDraft {
     description: "",
     layout: "",
     components: [emptyComponent("DETAILS", 0)],
+    ownActions: false,
     actions: emptyActions(),
   };
 }
@@ -184,8 +191,10 @@ export function recordPageDraftOf(page: RecordPageView): RecordPageDraft {
     name: page.apiName,
     label: page.label,
     description: page.description,
-    layout: page.definition.layout,
+    layout: page.definition.layout ?? "",
+    ...(page.definition.pageFormat === 2 ? { pageFormat: 2 as const } : {}),
     components: page.definition.components.map((component, index) => componentDraftOf(component, index)),
+    ownActions: page.definition.actions !== undefined,
     actions,
   };
 }
@@ -229,6 +238,9 @@ export function componentOf(draft: ComponentDraft, inTab: boolean): PageComponen
       component.label = draft.label;
     }
   }
+  if (draft.type === "ATTACHMENTS" && draft.label) {
+    component.label = draft.label;
+  }
   if (draft.type === "TABS") {
     component.tabs = draft.tabs.map((tab) => ({
       label: tab.label,
@@ -251,9 +263,13 @@ export function recordPageDefinitionOf(draft: RecordPageDraft): RecordPageDefini
     return entry;
   });
   return {
-    layout: draft.layout,
-    components: draft.components.map((component) => componentOf(component, false) as PageComponent),
-    ...(actions.length > 0 ? { actions } : {}),
+    ...(draft.layout ? { layout: draft.layout } : {}),
+    ...(draft.pageFormat ? { pageFormat: draft.pageFormat } : {}),
+    // Tabs whose last tab was taken out are not a part of the page any more.
+    components: draft.components
+      .filter((component) => component.type !== "TABS" || component.tabs.length > 0)
+      .map((component) => componentOf(component, false) as PageComponent),
+    ...(draft.ownActions ? { actions } : {}),
   };
 }
 

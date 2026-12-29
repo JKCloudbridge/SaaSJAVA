@@ -6,6 +6,7 @@
 - **Related:** ADR-0075 (the setup screens), ADR-0069 to ADR-0075 (layouts, record pages, applications), ADR-0064 to ADR-0067 (change
   sets and releases), ADR-0098 (record types per profile), ADR-0115 to ADR-0118 (sharing), ADR-0127 and ADR-0128 (custom pages and
   tabs), ADR-0129 and ADR-0131 (what the screens ask the server)
+- **Changed by:** [ADR-0325](0325-attachments-as-a-part-of-a-record-page-and-the-three-pane-record-page-builder.md) (2026-12-29). The record page builder has three panes over the whole window; the forms below the tabs are gone. [ADR-0324](0324-record-level-policies-the-current-user-delete-managers-who-change-starting-settings-and-why.md): sharing rules are called record level policies.
 
 ## Context
 

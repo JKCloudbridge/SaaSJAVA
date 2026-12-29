@@ -49,7 +49,7 @@ function descriptor(extra: Partial<RecordPageDescriptor> = {}): RecordPageDescri
     header: { titleField: "name__c", highlightFields: ["amount__c", "stage__c"] },
     above: [],
     tabs: [
-      { label: "Content", blocks: [{ ...DETAILS, columns: [] }] },
+      { label: "Details", blocks: [{ ...DETAILS, columns: [] }] },
       { label: "Related Records", blocks: [{ ...RELATED, columns: [...RELATED.columns] }] },
     ],
     below: [],
@@ -354,7 +354,7 @@ describe("the record page: tabs and regions", () => {
       DEAL_FORM,
       descriptor({
         above: [{ kind: "RELATED_LIST", label: "Above list", object: "Contact__c", field: "deal__c", columns: ["name__c"], limit: 1 }],
-        tabs: [{ label: "Content", blocks: [{ ...DETAILS, columns: [] }] }],
+        tabs: [{ label: "Details", blocks: [{ ...DETAILS, columns: [] }] }],
         below: [{ kind: "RELATED_LIST", label: "Below list", object: "Contact__c", field: "deal__c", columns: ["name__c"], limit: 1 }],
         sidebar: [{ kind: "RELATED_LIST", label: "Side list", object: "Contact__c", field: "deal__c", columns: ["name__c"], limit: 1 }],
       }),
@@ -383,8 +383,72 @@ describe("the record page: tabs and regions", () => {
     fireEvent.change(await screen.findByLabelText(/Name/), { target: { value: "Typed" } });
 
     fireEvent.click(screen.getByRole("tab", { name: "Related Records" }));
-    fireEvent.click(screen.getByRole("tab", { name: "Content" }));
+    fireEvent.click(screen.getByRole("tab", { name: "Details" }));
 
     expect(screen.getByLabelText(/Name/)).toHaveValue("Typed");
+  });
+});
+
+describe("the record page: attachments", () => {
+  const ATTACHMENTS = { kind: "ATTACHMENTS", label: "Attachments", columns: [] as string[] };
+  const DETAILS_TAB = { label: "Details", blocks: [{ ...DETAILS, columns: [] }] };
+
+  it("draws the files where the page puts them, once, and asks for them only when that tab is opened", async () => {
+    const calls = api(
+      {},
+      DEAL_FORM,
+      descriptor({ tabs: [DETAILS_TAB, { label: "Attachments", blocks: [ATTACHMENTS] }] }),
+    );
+    renderPage();
+    await screen.findByTestId("record-details");
+    expect(screen.queryByTestId("record-files")).toBeNull();
+
+    fireEvent.click(screen.getByRole("tab", { name: "Attachments" }));
+
+    expect(await screen.findByTestId("record-files")).toBeInTheDocument();
+    expect(screen.getAllByTestId("record-files")).toHaveLength(1);
+    expect(calls.filter((call) => call.key === FILES)).toHaveLength(1);
+  });
+
+  it("shows no files when the server sends no attachments block", async () => {
+    const calls = api();
+    renderPage();
+    await screen.findByTestId("record-details");
+
+    expect(screen.queryByTestId("record-files")).toBeNull();
+    expect(calls.some((call) => call.key === FILES)).toBe(false);
+  });
+
+  it("still shows the details when the attachments are the only block left", async () => {
+    api({}, DEAL_FORM, descriptor({ tabs: [], below: [ATTACHMENTS] }));
+    renderPage();
+
+    expect(await screen.findByTestId("record-details")).toBeInTheDocument();
+    expect(await screen.findByTestId("record-files")).toBeInTheDocument();
+  });
+
+  it("draws them in the side panel when the page puts them there", async () => {
+    api({}, DEAL_FORM, descriptor({ tabs: [DETAILS_TAB], sidebar: [ATTACHMENTS] }));
+    renderPage();
+
+    const side = await screen.findByRole("complementary", { name: "Side" });
+
+    expect(await within(side).findByTestId("record-files")).toBeInTheDocument();
+    expect(screen.getAllByTestId("record-files")).toHaveLength(1);
+  });
+
+  it("offers the form on Edit even when the page has no details block", async () => {
+    api(
+      { [CONTACT_QUERY]: () => json({ data: [], pagination: { limit: 2, hasMore: false } }) },
+      DEAL_FORM,
+      descriptor({ tabs: [], below: [ATTACHMENTS], above: [{ ...RELATED, columns: ["name__c"] }] }),
+    );
+    renderPage();
+    await screen.findByTestId("page-edit");
+    expect(screen.queryByTestId("record-details")).toBeNull();
+
+    fireEvent.click(screen.getByTestId("page-edit"));
+
+    expect(await screen.findByTestId("record-form")).toBeInTheDocument();
   });
 });

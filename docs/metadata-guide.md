@@ -122,6 +122,14 @@ pluralLabel: Accounts
 description: Free text.       # optional
 managedBy: security           # optional: identity | security | licensing | metadata
 extensible: true              # optional, default true
+sharingDefault: PRIVATE       # optional: fixed, no administrator changes it (templates, fill-ins)
+startingSharing:              # optional, instead of sharingDefault: what the object starts with (ADR-0324)
+  default: PRIVATE            # PRIVATE | PUBLIC_READ; left out: Public read and write
+  policies:                   # at most 10, always for everyone who may use the object
+    - key: assigned           # permanent
+      name: Assigned to me
+      access: READ_WRITE      # READ | READ_WRITE | READ_WRITE_DELETE
+      criterion: { field: assigneeId, op: IS_CURRENT_USER }   # an indexed field
 fields:
   - apiName: name             # permanent
     label: Account name
@@ -210,8 +218,8 @@ Plain words first, then what to change.
 
 - **Page layout.** The structure of a record form of one object: *sections* with *fields* in them. Each field is editable, read only, required on this page, or hidden. A layout must show every required field
   of its object and must not hide it. Make them on the object page, "Page layouts".
-- **Record page.** What a record page is made of: a header, the details (the fields of a layout), related lists (the records that point at this one), tabs, activity and history, in order, in the main part
-  or a side panel, and the actions (edit, delete, clone). A part can be shown only **when** a field has a value or the person holds an ability; the form builds one such condition, and a rule that combines
+- **Record page.** What a record page is made of: a header, the details (the fields of a layout), related lists (the records that point at this one), the attachments, tabs, activity and history, in order, in the main part
+  or a side panel, and the actions (edit, delete, clone, share). A part can be shown only **when** a field has a value or the person holds an ability; the form builds one such condition, and a rule that combines
   several (all/any) is kept as it is. There is no free text.
 - **Application.** A named menu: an icon key, the profiles whose members see it (none chosen: everyone) and items in order: an object, a record page, a link to a page of the organization (`/members`,
   never an address elsewhere) or a heading. Make them at **Setup, Applications**. Members see their menu in the navigation.
@@ -472,15 +480,19 @@ Every object you define gets a **list**, a **create form** and an **edit form** 
 
 ## 19. Record pages: which page people get and how a record looks (Sprint 20)
 
-A **record page** is the screen of one record: a card with its name and a few values, then the page's blocks and tabs, and the actions a person may use. You build the pages in Setup (section 11); this section is about **which page a person gets** and what they see.
+A **record page** is the screen of one record: a card with its name and a few values, then the page's blocks and tabs, its side panel, and the actions a person may use. You build the pages in Setup (section 11); this section is about **which page a person gets** and what they see.
 
 **Which page.** Choose it with a **record page assignment**, in this order: the profile together with the record type, the record type alone, the profile alone, the object's default. The first rule that applies wins. A record page does not change with the application the person came from. Deleting a profile is never blocked; an assignment of a deleted profile is ignored. Assignments are made on the object's **Record pages** section (section 20).
 
-**When you set nothing up.** Every object still has a record screen: the details on a **Content** tab and, if other objects have a link to this one, a **Related Records** tab with a list for each link (five rows, then "View all"). The card shows the record's name and a few of its values.
+**When you set nothing up.** Every object still has a record screen: the details on a **Details** tab, the record's files on an **Attachments** tab and, if other objects have a link to this one, a **Related Records** tab with a list for each link (five rows, then "View all"). The card shows the record's name and a few of its values.
+
+**Attachments are a part of the page.** A page holds at most one *Attachments* part, inside a tab or outside, and it can be shown only when a condition holds. A page that leaves it out shows no files; the files stay stored and nothing about who may read or change them moves (they follow the record, section 17). A page saved before there was such a part keeps its files at the bottom until it is saved again with the new builder.
+
+**The side panel** is drawn beside the page on a wide screen and below it on a narrow one.
 
 **What a person sees is cut to what they may reach.** A related list of an object they may not read, or one that would show a field they may not read, is not there at all; the same for a tab of the organization that was removed and an action their permission does not allow. A condition that tests a field they may not read treats it as empty.
 
-**The details follow the page's layout.** The layout a record page names is the one its details use, for everyone who sees that page; people still see only the fields they may read, and edit only the ones they may edit. A page with no layout of its own (the platform's own page) uses the layout the object has for the person's profile and record type (section 11).
+**The details follow the page's layout.** The layout a record page names is the one its details use, for everyone who sees that page; people still see only the fields they may read, and edit only the ones they may edit. A page may also name no layout: it then uses the layout the object has for the person's profile and record type (section 11), as the platform's own page does.
 
 **Reading and changing.** A record opens as text. **Edit** turns the details into the form of section 18, with **Save** and **Cancel** beside it; **Clone** starts a new record from this one's values (never its owner, a unique value or an identifier from another system); **Share** opens who the record is shared with and its owner; **Delete** asks first. Which of these appear is the record page's own list of actions, cut to what the person may do.
 
@@ -496,7 +508,15 @@ Everything in sections 2 to 19 can be done in Setup without touching the API. Th
 
 **Building a page layout.** *Page layouts* → *New page layout*, or *Build* on one. The **palette** on the left lists the object's fields (a star marks a required one); drag a field into a section, or press Enter on it to add it to the section marked *Adds go here*. Click a section to make it that one. In a section you can rename it, give it one or two columns, drag its fields (or use the arrows) to put them in order, set each field's behaviour (editable, read only, required on this page, hidden), move a field to another section, and take it out. A field is on a layout once; placing it again moves it. A warning lists the required fields that are not on the layout yet, and the system refuses to save until they are. **Preview** draws the layout you are building with sample values. **Save** sends it.
 
-**Building a record page.** *Record pages* → *New record page*, or *Build*. Choose the layout the details use. Then arrange the **tabs**: the palette has *Standard* (Details and a list for each link other objects have to this one), *Tabs* (custom page tabs made in Setup, Tabs; object tabs are not offered here) and *Custom pages*. Drag a chip into a tab, or drop it on the dashed *Add a tab* to start a new tab with it. A custom page is shown through a tab: if no tab shows that page yet, one is made, with the page's name, when you save (it is marked *Made when saved*). *Settings* on a part opens its columns, its row limit and when it is shown. The header, the side panel, lists outside the tabs, the actions and every condition on when something is shown are in the forms below the tabs.
+**Building a record page.** *Record pages* → *New record page*, or *Build*. The builder takes the whole window (*Back* returns) and has three panes; the bar that says where changes go stays.
+
+- **Left, every part, with one search:** *Header*, *Details*, *Attachments*, a list for each link other objects have to this one, the custom page tabs of the organization (object tabs are not offered) and its custom pages. Drag a chip onto the page, or press Enter on it to add it where it says *Adds go here* (click the name of a place to choose it). The header and the attachments can be placed once.
+- **Centre, the page as it will look,** with made-up values: the header card with its buttons, the parts above the tabs, the tabs (a click opens one), the parts below them and the side panel. Drop a part into any of these places, before another part, or onto *+ Add a tab* to give it a tab of its own. Each part can be dragged, moved earlier or later with its buttons, and taken off.
+- **Right, the settings of what you selected.** Nothing selected: the label, the description, the layout of the details (it may be left to the one each person gets) and which buttons the page offers. A tab or *Tab settings*: rename, reorder, add and take out tabs, and when they are shown. A part: its *Place*, its settings and *Shown when* (the header has no condition: everyone who sees the page sees the card).
+
+A custom page is shown through a tab: if no tab shows that page yet, one is made, with the page's name, when you save (it is marked *Made when saved*). A new page starts with the details and the attachments on two tabs. It has **no related lists** until you add them from the left, although the platform's own page shows them by itself. A page made before attachments were a part shows them at the bottom, and the builder puts the part there so that saving keeps them. A page without the part shows no files, and the builder says so.
+
+**Show this page to everyone** (above the panes) is offered while the object has no default page: ticked, Save also makes the page the default, in the same change set when one is chosen. It starts unticked for a page you already gave to a profile or a record type.
 
 **Which record page people get** is chosen under the list of record pages (section 19). Unlike a layout, a record type holds no page of its own, so a record type can be chosen there on its own. *Which record page would a person get?* asks the system and names the rule that decided.
 

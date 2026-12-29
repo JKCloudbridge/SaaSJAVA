@@ -4,6 +4,7 @@
 - **Date:** 2026-10-14
 - **Sprint:** S17A
 - **Related:** [ADR-0091](0091-the-write-pipeline-and-its-order.md) (the seam), [ADR-0097](0097-links-between-records-on-write.md), [ADR-0106](0106-record-links-and-delete-behaviours.md), [ADR-0111](0111-uniqueness-of-field-values.md), [ADR-0112](0112-the-pair-of-parents-of-a-junction-is-unique.md), [ADR-0113](0113-recalculation-of-stored-formula-results.md), [ADR-0115](0115-the-record-access-model-and-how-it-reaches-a-statement.md), [ADR-0117](0117-explicit-sharing-and-who-may-share.md), [ADR-0118](0118-view-all-modify-all-and-one-evaluation.md)
+- **Changed by:** [ADR-0324](0324-record-level-policies-the-current-user-delete-managers-who-change-starting-settings-and-why.md) (2026-12-29). Point 1: removing for good asks the new `PURGE` admission, not `DELETE`.
 
 ## Context
 

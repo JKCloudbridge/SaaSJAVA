@@ -30008,6 +30008,7 @@
               "label" : false,
               "limit" : false,
               "object" : false,
+              "tab" : false,
               "tabs" : false
             }
           }
@@ -30028,6 +30029,7 @@
               "label" : false,
               "limit" : false,
               "object" : false,
+              "tab" : false,
               "tabs" : false,
               "titleField" : false
             }
@@ -30044,10 +30046,53 @@
           "then" : {
             "properties" : {
               "highlightFields" : false,
+              "tab" : false,
               "tabs" : false,
               "titleField" : false
             },
             "required" : [ "columns", "field", "object" ]
+          }
+        }, {
+          "if" : {
+            "properties" : {
+              "type" : {
+                "const" : "ATTACHMENTS"
+              }
+            },
+            "required" : [ "type" ]
+          },
+          "then" : {
+            "properties" : {
+              "columns" : false,
+              "field" : false,
+              "highlightFields" : false,
+              "limit" : false,
+              "object" : false,
+              "tab" : false,
+              "tabs" : false,
+              "titleField" : false
+            }
+          }
+        }, {
+          "if" : {
+            "properties" : {
+              "type" : {
+                "const" : "TAB"
+              }
+            },
+            "required" : [ "type" ]
+          },
+          "then" : {
+            "properties" : {
+              "columns" : false,
+              "field" : false,
+              "highlightFields" : false,
+              "limit" : false,
+              "object" : false,
+              "tabs" : false,
+              "titleField" : false
+            },
+            "required" : [ "tab" ]
           }
         }, {
           "if" : {
@@ -30066,6 +30111,7 @@
               "label" : false,
               "limit" : false,
               "object" : false,
+              "tab" : false,
               "titleField" : false
             },
             "required" : [ "tabs" ]
@@ -30115,6 +30161,9 @@
             "description" : "Left out: MAIN.",
             "enum" : [ "MAIN", "SIDEBAR" ]
           },
+          "tab" : {
+            "$ref" : "#/components/schemas/ApiNameShape"
+          },
           "tabs" : {
             "type" : "array",
             "items" : {
@@ -30128,7 +30177,8 @@
           },
           "type" : {
             "type" : "string",
-            "enum" : [ "HEADER", "DETAILS", "RELATED_LIST", "TABS", "ACTIVITY", "HISTORY" ]
+            "description" : "ATTACHMENTS shows the files of the record (at most one in a page). TAB shows a tab of the organization.",
+            "enum" : [ "HEADER", "DETAILS", "RELATED_LIST", "TABS", "ACTIVITY", "HISTORY", "ATTACHMENTS", "TAB" ]
           },
           "visibleWhen" : {
             "$ref" : "#/components/schemas/VisibilityRule"
@@ -31383,10 +31433,16 @@
             "minItems" : 1
           },
           "layout" : {
-            "$ref" : "#/components/schemas/ApiNameShape"
+            "$ref" : "#/components/schemas/ApiNameShape",
+            "description" : "Left out: the layout the person gets anyway (by profile and record type)."
+          },
+          "pageFormat" : {
+            "type" : "integer",
+            "description" : "2: the page places the files of a record itself. Left out and with no ATTACHMENTS part: files are shown at the bottom.",
+            "enum" : [ 2 ]
           }
         },
-        "required" : [ "components", "layout" ]
+        "required" : [ "components" ]
       },
       "RecordPageDescriptorView" : {
         "type" : "object",
@@ -35857,6 +35913,24 @@
             },
             "required" : [ "tab" ]
           }
+        }, {
+          "if" : {
+            "properties" : {
+              "type" : {
+                "const" : "ATTACHMENTS"
+              }
+            },
+            "required" : [ "type" ]
+          },
+          "then" : {
+            "properties" : {
+              "columns" : false,
+              "field" : false,
+              "limit" : false,
+              "object" : false,
+              "tab" : false
+            }
+          }
         } ],
         "description" : "A component inside a tab: anything but another set of tabs. TAB shows a tab of the organization (Sprint 18): its label is optional and replaces the label of the tab, the same as a TAB entry of an application's navigation.",
         "properties" : {
@@ -35894,7 +35968,7 @@
           },
           "type" : {
             "type" : "string",
-            "enum" : [ "DETAILS", "RELATED_LIST", "ACTIVITY", "HISTORY", "TAB" ]
+            "enum" : [ "DETAILS", "RELATED_LIST", "ACTIVITY", "HISTORY", "TAB", "ATTACHMENTS" ]
           },
           "visibleWhen" : {
             "$ref" : "#/components/schemas/VisibilityRule"

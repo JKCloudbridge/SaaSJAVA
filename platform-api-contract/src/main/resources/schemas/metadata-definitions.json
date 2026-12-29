@@ -455,8 +455,11 @@
             "RELATED_LIST",
             "TABS",
             "ACTIVITY",
-            "HISTORY"
-          ]
+            "HISTORY",
+            "ATTACHMENTS",
+            "TAB"
+          ],
+          "description": "ATTACHMENTS shows the files of the record (at most one in a page). TAB shows a tab of the organization."
         },
         "region": {
           "type": "string",
@@ -511,6 +514,9 @@
           "items": {
             "$ref": "#/components/schemas/PageTab"
           }
+        },
+        "tab": {
+          "$ref": "#/components/schemas/ApiNameShape"
         }
       },
       "allOf": [
@@ -532,7 +538,8 @@
               "field": false,
               "columns": false,
               "limit": false,
-              "tabs": false
+              "tabs": false,
+              "tab": false
             }
           }
         },
@@ -560,7 +567,8 @@
               "limit": false,
               "titleField": false,
               "highlightFields": false,
-              "tabs": false
+              "tabs": false,
+              "tab": false
             }
           }
         },
@@ -584,6 +592,57 @@
             "properties": {
               "titleField": false,
               "highlightFields": false,
+              "tabs": false,
+              "tab": false
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "const": "ATTACHMENTS"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "titleField": false,
+              "highlightFields": false,
+              "object": false,
+              "field": false,
+              "columns": false,
+              "limit": false,
+              "tabs": false,
+              "tab": false
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "const": "TAB"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "tab"
+            ],
+            "properties": {
+              "titleField": false,
+              "highlightFields": false,
+              "object": false,
+              "field": false,
+              "columns": false,
+              "limit": false,
               "tabs": false
             }
           }
@@ -610,7 +669,8 @@
               "object": false,
               "field": false,
               "columns": false,
-              "limit": false
+              "limit": false,
+              "tab": false
             }
           }
         }
@@ -659,7 +719,8 @@
             "RELATED_LIST",
             "ACTIVITY",
             "HISTORY",
-            "TAB"
+            "TAB",
+            "ATTACHMENTS"
           ]
         },
         "visibleWhen": {
@@ -765,6 +826,27 @@
               "limit": false
             }
           }
+        },
+        {
+          "if": {
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "const": "ATTACHMENTS"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "object": false,
+              "field": false,
+              "columns": false,
+              "limit": false,
+              "tab": false
+            }
+          }
         }
       ]
     },
@@ -800,12 +882,19 @@
       "description": "The structure of a record page: which layout its details show, its components in order, and its actions.",
       "additionalProperties": false,
       "required": [
-        "layout",
         "components"
       ],
       "properties": {
         "layout": {
-          "$ref": "#/components/schemas/ApiNameShape"
+          "$ref": "#/components/schemas/ApiNameShape",
+          "description": "Left out: the layout the person gets anyway (by profile and record type)."
+        },
+        "pageFormat": {
+          "type": "integer",
+          "enum": [
+            2
+          ],
+          "description": "2: the page places the files of a record itself. Left out and with no ATTACHMENTS part: files are shown at the bottom."
         },
         "components": {
           "type": "array",

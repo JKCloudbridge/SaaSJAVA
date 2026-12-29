@@ -29,11 +29,12 @@ function allBlocks(page: RecordPageDescriptor): RecordPageBlock[] {
   return [...page.above, ...page.tabs.flatMap((tab) => tab.blocks), ...page.below, ...page.sidebar];
 }
 
-/** A block that is not the details: a related list or a tab of the organization. */
-function OtherBlock({ block, objectApiName, recordId, recordHref, onApprovalChanged }: {
+/** A block that is not the details: a related list, the files of the record or a tab of the organization. */
+function OtherBlock({ block, objectApiName, recordId, recordHref, mayChangeFiles, onApprovalChanged }: {
   block: RecordPageBlock;
   objectApiName: string;
   recordId: string;
+  mayChangeFiles: boolean;
   onApprovalChanged: () => void;
   recordHref: (objectApiName: string, id: string) => string;
 }) {
@@ -43,6 +44,13 @@ function OtherBlock({ block, objectApiName, recordId, recordHref, onApprovalChan
         <section aria-label={block.label}>
           <h2>{block.label}</h2>
           <RecordPageRelatedList block={block} recordId={recordId} recordHref={recordHref} />
+        </section>
+      );
+    case "ATTACHMENTS":
+      return (
+        <section aria-label={block.label}>
+          <h2>{block.label}</h2>
+          <RecordFiles objectApiName={objectApiName} recordId={recordId} mayChange={mayChangeFiles} />
         </section>
       );
     case "TAB":
@@ -61,10 +69,11 @@ function OtherBlock({ block, objectApiName, recordId, recordHref, onApprovalChan
 }
 
 /**
- * The record page of one object (Sprint 20, ADR-0131): a header card with its actions, the page's blocks and tabs,
- * and the record's files, built entirely from what the API resolved for this member (`GET .../record-page`) and what
- * it gave for the object's form (`GET .../form`, Sprint 19, asked with the layout the page names). Nothing here
- * decides a layout, a permission or a visibility rule a second time.
+ * The record page of one object (Sprint 20, ADR-0131): a header card with its actions, the page's blocks and tabs and
+ * its side panel, built entirely from what the API resolved for this member (`GET .../record-page`) and what it gave
+ * for the object's form (`GET .../form`, Sprint 19, asked with the layout the page names). Nothing here decides a
+ * layout, a permission or a visibility rule a second time, nor where the record's files go: they are a block like any
+ * other (ADR-0325). On a wide screen the side panel stands beside the page.
  *
  * <p>A record is read first and changed on purpose: the details are text until the person chooses Edit, which turns
  * the same layout into the form of Sprint 19 (its own preview, conflict recovery and refusals); Save and Cancel then
@@ -151,14 +160,13 @@ export function RecordPageView({ objectApiName, recordId, listHref, recordHref, 
   const lockedForMe = approval.locked && !approval.mayOverride;
   const lockedWords = "This record is locked while it is being approved.";
 
-  // A page whose every block was left out for this member still shows the record.
+  // A page whose every block was left out for this member still shows the record; its files alone do not count. A page
+  // with no details part at all gets the form while it is being edited, so Edit always has something to edit.
   const blocks = allBlocks(page);
-  const details: RecordPageBlock = blocks.find((block) => block.kind === "DETAILS") ?? {
-    kind: "DETAILS",
-    label: "Details",
-    columns: [],
-  };
-  const above = blocks.length === 0 ? [details] : page.above;
+  const placed = blocks.find((block) => block.kind === "DETAILS");
+  const details: RecordPageBlock = placed ?? { kind: "DETAILS", label: "Details", columns: [] };
+  const empty = blocks.every((block) => block.kind === "ATTACHMENTS");
+  const above = empty || (editing && !placed) ? [details, ...page.above] : page.above;
   const tabs = page.tabs;
   const current = Math.min(activeTab, Math.max(tabs.length - 1, 0));
   const tabOfDetails = tabs.findIndex((tab) => tab.blocks.includes(details));
@@ -214,6 +222,7 @@ export function RecordPageView({ objectApiName, recordId, listHref, recordHref, 
           objectApiName={objectApiName}
           recordId={recordId}
           recordHref={recordHref}
+          mayChangeFiles={(form as NonNullable<typeof form>).actions.update}
           onApprovalChanged={() => setRefresh((now) => now + 1)}
         />
       );
@@ -383,48 +392,47 @@ export function RecordPageView({ objectApiName, recordId, listHref, recordHref, 
         />
       ) : null}
 
-      {above.map((block, index) => draw(block, `above-${index}`))}
+      <div className={page.sidebar.length > 0 ? "record-body record-body-side" : "record-body"}>
+        <div className="stack record-main">
+          {above.map((block, index) => draw(block, `above-${index}`))}
 
-      {tabs.length > 1 ? (
-        <div className="control-tabs" role="tablist">
-          {tabs.map((tab, index) => (
-            <button
-              key={`${tab.label}-${index}`}
-              type="button"
-              role="tab"
-              aria-selected={index === current}
-              onClick={() => {
-                setActiveTab(index);
-                setOpened((previous) => new Set(previous).add(index));
-              }}
-            >
-              {tab.label}
-            </button>
-          ))}
+          {tabs.length > 1 ? (
+            <div className="control-tabs" role="tablist">
+              {tabs.map((tab, index) => (
+                <button
+                  key={`${tab.label}-${index}`}
+                  type="button"
+                  role="tab"
+                  aria-selected={index === current}
+                  onClick={() => {
+                    setActiveTab(index);
+                    setOpened((previous) => new Set(previous).add(index));
+                  }}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
+          ) : null}
+
+          {/* A tab that was opened stays drawn (hidden), so a form half filled in is not lost by looking at another. */}
+          {tabs.map((tab, index) =>
+            opened.has(index) || index === current ? (
+              <div key={`${tab.label}-${index}`} role="tabpanel" aria-label={tab.label} hidden={index !== current}>
+                {tab.blocks.map((block, at) => draw(block, `tab-${index}-${at}`))}
+              </div>
+            ) : null,
+          )}
+
+          {page.below.map((block, index) => draw(block, `below-${index}`))}
         </div>
-      ) : null}
 
-      {/* A tab that was opened stays drawn (hidden), so a form half filled in is not lost by looking at another tab. */}
-      {tabs.map((tab, index) =>
-        opened.has(index) || index === current ? (
-          <div key={`${tab.label}-${index}`} role="tabpanel" aria-label={tab.label} hidden={index !== current}>
-            {tab.blocks.map((block, at) => draw(block, `tab-${index}-${at}`))}
-          </div>
-        ) : null,
-      )}
-
-      {page.below.map((block, index) => draw(block, `below-${index}`))}
-
-      {page.sidebar.length > 0 ? (
-        <aside className="stack" aria-label="Side">
-          {page.sidebar.map((block, index) => draw(block, `side-${index}`))}
-        </aside>
-      ) : null}
-
-      <section>
-        <h2>Files</h2>
-        <RecordFiles objectApiName={objectApiName} recordId={recordId} mayChange={form.actions.update} />
-      </section>
+        {page.sidebar.length > 0 ? (
+          <aside className="stack record-side" aria-label="Side">
+            {page.sidebar.map((block, index) => draw(block, `side-${index}`))}
+          </aside>
+        ) : null}
+      </div>
     </div>
   );
 }

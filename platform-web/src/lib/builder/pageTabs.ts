@@ -145,6 +145,8 @@ export function describeComponent(
   labelOfTab: (tabApiName: string) => string | undefined,
 ): string {
   switch (component.type) {
+    case "HEADER":
+      return "Header";
     case "DETAILS":
       return "Details";
     case "RELATED_LIST":
@@ -155,6 +157,8 @@ export function describeComponent(
       return "Activity";
     case "HISTORY":
       return "History";
+    case "ATTACHMENTS":
+      return component.label || "Attachments";
     default:
       return component.type;
   }

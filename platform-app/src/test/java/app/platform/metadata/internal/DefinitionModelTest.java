@@ -284,6 +284,21 @@ class DefinitionModelTest {
     }
 
     @Test
+    void aPageShowsTheAttachmentsOfARecordAtMostOnceWhereverTheyStand() {
+        List<Issue> twice = DefinitionRules.recordPage(CODEC.tree(map("{\"components\":["
+                + "{\"key\":\"a\",\"type\":\"ATTACHMENTS\"},{\"key\":\"t\",\"type\":\"TABS\",\"tabs\":["
+                + "{\"label\":\"T\",\"components\":[{\"key\":\"b\",\"type\":\"ATTACHMENTS\"}]}]},"
+                + "{\"key\":\"c\",\"type\":\"ATTACHMENTS\",\"region\":\"SIDEBAR\"}]}")));
+        List<Issue> once = DefinitionRules.recordPage(CODEC.tree(map("{\"components\":[{\"key\":\"t\","
+                + "\"type\":\"TABS\",\"tabs\":[{\"label\":\"T\",\"components\":["
+                + "{\"key\":\"b\",\"type\":\"ATTACHMENTS\"}]}]}]}")));
+
+        assertThat(twice).extracting(Issue::path).containsExactly("definition.components[1].tabs[0].components[0].type",
+                "definition.components[2].type");
+        assertThat(once).isEmpty();
+    }
+
+    @Test
     void aVisibilityRuleNamesAbilitiesThatExistAndFieldsInOrder() {
         var rule = CODEC.tree(map("{\"all\":[{\"field\":\"a\",\"operator\":\"IS_EMPTY\"},{\"any\":["
                 + "{\"ability\":\"members.view\"},{\"field\":\"b\",\"operator\":\"EQUALS\",\"value\":1}]}]}"));

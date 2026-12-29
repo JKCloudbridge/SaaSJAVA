@@ -10,9 +10,10 @@ import java.util.UUID;
  * exist, ADR-0128). The screen asks nothing else to draw it: {@code DETAILS} reuses the member's own form
  * ({@code GET .../form}), {@code RELATED_LIST} reuses the query engine ({@code POST .../records/query} filtered on
  * {@code field} equal to the open record, columns from {@code columns}), {@code TAB} reuses the sandboxed custom-page
- * frame (Sprint 18) keyed by {@code assetId}.
+ * frame (Sprint 18) keyed by {@code assetId}, {@code ATTACHMENTS} is the files of the open record (ADR-0325). The
+ * server says where the files go: a screen draws them where this block is and nowhere else.
  *
- * @param kind {@code DETAILS}, {@code RELATED_LIST} or {@code TAB}
+ * @param kind {@code DETAILS}, {@code RELATED_LIST}, {@code TAB} or {@code ATTACHMENTS}
  * @param label the heading to show above the block, chosen by the administrator or the related object's plural label
  * @param object for {@code RELATED_LIST}: the object the related records belong to
  * @param field for {@code RELATED_LIST}: the lookup or master-detail field of {@code object} that points here

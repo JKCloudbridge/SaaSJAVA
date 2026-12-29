@@ -114,8 +114,11 @@ final class DefinitionDependencies {
                 DependencyGraph.Node self = DependencyGraph.Node.recordPage(object, page.apiName());
                 JsonNode definition = codec.tree(page.definition());
                 sink.edge(self, "belongs to", DependencyGraph.Node.object(object));
-                sink.edge(self, "shows the details of", DependencyGraph.Node.layout(object,
-                        definition.path("layout").asString()));
+                // A page without a layout uses the one the person gets anyway (ADR-0325), so it needs none.
+                if (definition.has("layout")) {
+                    sink.edge(self, "shows the details of", DependencyGraph.Node.layout(object,
+                            definition.path("layout").asString()));
+                }
                 for (JsonNode component : definition.path("components")) {
                     component(snapshot, sink, page, self, component);
                     for (JsonNode tab : component.path("tabs")) {

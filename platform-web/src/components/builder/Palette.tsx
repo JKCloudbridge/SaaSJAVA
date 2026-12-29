@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState } from "react";
+import { Fragment, useId, useState } from "react";
 import { startDrag } from "@/lib/builder/dragPayload";
 
 export interface PaletteItem {
@@ -26,28 +26,66 @@ export interface PaletteCategory {
 /**
  * The pane of things a person can add to what they are building: categories, a search, and chips. A chip is a button, so
  * it can be dragged with the mouse or added with the keyboard (Enter or Space), which is the same change of the draft.
+ * The categories are shown one at a time, or (`grouped`) all under their names with one search across them.
  */
 export function Palette({
   label,
   categories,
   onPick,
   searchable = false,
+  grouped = false,
 }: {
   label: string;
   categories: PaletteCategory[];
   onPick: (item: PaletteItem, category: string) => void;
   searchable?: boolean;
+  grouped?: boolean;
 }) {
   const [active, setActive] = useState(categories[0]?.id ?? "");
   const [text, setText] = useState("");
   const searchId = useId();
   const category = categories.find((one) => one.id === active) ?? categories[0];
   const needle = text.trim().toLowerCase();
-  const shown = (category?.items ?? []).filter((item) => needle === "" || item.label.toLowerCase().includes(needle));
+  const matching = (items: PaletteItem[]) =>
+    items.filter((item) => needle === "" || item.label.toLowerCase().includes(needle));
+  const groups = (grouped ? categories : category ? [category] : []).map((one) => ({
+    ...one,
+    shown: matching(one.items),
+  }));
+  const searched = grouped ? label.toLowerCase() : (category?.label.toLowerCase() ?? "");
+
+  function chip(item: PaletteItem, categoryId: string) {
+    return (
+      // A div with the role of a button: Firefox does not start a drag from a real button element.
+      <div
+        key={item.key}
+        role="button"
+        tabIndex={item.used ? -1 : 0}
+        aria-disabled={item.used ? true : undefined}
+        className={["palette-chip", item.emphasis ? "palette-chip-new" : ""].filter(Boolean).join(" ")}
+        draggable={!item.used}
+        title={item.used ? `${item.label}: already added` : (item.title ?? "Drag it in, or press Enter to add it")}
+        onDragStart={(event) => startDrag(event, { origin: "palette", key: item.key })}
+        onClick={() => {
+          if (!item.used) {
+            onPick(item, categoryId);
+          }
+        }}
+        onKeyDown={(event) => {
+          if ((event.key === "Enter" || event.key === " ") && !item.used) {
+            event.preventDefault();
+            onPick(item, categoryId);
+          }
+        }}
+      >
+        {item.label}
+      </div>
+    );
+  }
 
   return (
     <aside className="palette" aria-label={label} data-testid="palette">
-      {categories.length > 1 ? (
+      {categories.length > 1 && !grouped ? (
         <div className="palette-nav" role="group" aria-label={`${label}: categories`}>
           {categories.map((one) => (
             <button
@@ -67,48 +105,28 @@ export function Palette({
       {searchable ? (
         <div className="palette-search">
           <label htmlFor={searchId} className="visually-hidden">
-            Search {category?.label.toLowerCase()}
+            Search {searched}
           </label>
           <input
             id={searchId}
             type="search"
-            placeholder={`Search ${category?.label.toLowerCase() ?? ""}…`}
+            placeholder={`Search ${searched}…`}
             value={text}
             onChange={(event) => setText(event.target.value)}
           />
         </div>
       ) : null}
       <div className="palette-grid" data-testid="palette-grid">
-        {shown.length === 0 ? (
-          <p className="hint palette-empty">{needle ? "Nothing matches." : (category?.empty ?? "")}</p>
-        ) : (
-          shown.map((item) => (
-            // A div with the role of a button: Firefox does not start a drag from a real button element.
-            <div
-              key={item.key}
-              role="button"
-              tabIndex={item.used ? -1 : 0}
-              aria-disabled={item.used ? true : undefined}
-              className={["palette-chip", item.emphasis ? "palette-chip-new" : ""].filter(Boolean).join(" ")}
-              draggable={!item.used}
-              title={item.used ? `${item.label}: already added` : (item.title ?? "Drag it in, or press Enter to add it")}
-              onDragStart={(event) => startDrag(event, { origin: "palette", key: item.key })}
-              onClick={() => {
-                if (!item.used) {
-                  onPick(item, category?.id ?? "");
-                }
-              }}
-              onKeyDown={(event) => {
-                if ((event.key === "Enter" || event.key === " ") && !item.used) {
-                  event.preventDefault();
-                  onPick(item, category?.id ?? "");
-                }
-              }}
-            >
-              {item.label}
-            </div>
-          ))
-        )}
+        {groups.map((one) => (
+          <Fragment key={one.id}>
+            {grouped ? <h4 className="palette-heading">{one.label}</h4> : null}
+            {one.shown.length === 0 ? (
+              <p className="hint palette-empty">{needle ? "Nothing matches." : one.empty}</p>
+            ) : (
+              one.shown.map((item) => chip(item, one.id))
+            )}
+          </Fragment>
+        ))}
       </div>
     </aside>
   );

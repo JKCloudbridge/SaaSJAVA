@@ -180,7 +180,7 @@ export function RecordPagesPanel({ object, reload: reloadObject, refreshToken }:
             return list.length === 0 ? "—" : list.map(assignedTo).join("; ");
           },
         },
-        { key: "layout", header: "Layout", kind: "muted", cell: (row) => <code>{row.definition.layout}</code> },
+        { key: "layout", header: "Layout", kind: "muted", cell: (row) => (row.definition.layout ? <code>{row.definition.layout}</code> : "The person's own") },
         {
           key: "actions",
           header: "Actions",
@@ -223,7 +223,7 @@ export function RecordPagesPanel({ object, reload: reloadObject, refreshToken }:
         },
       ]}
       openHref={(row) => `${base}/${encodeURIComponent(row.apiName)}`}
-      searchText={(row) => `${row.label} ${row.apiName} ${row.definition.layout}`}
+      searchText={(row) => `${row.label} ${row.apiName} ${row.definition.layout ?? ""}`}
       searchLabel="Search record pages"
       newHref={offersManage ? `${base}/new` : undefined}
       tools={

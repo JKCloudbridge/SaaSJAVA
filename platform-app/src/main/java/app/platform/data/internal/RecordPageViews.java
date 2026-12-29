@@ -41,6 +41,9 @@ import org.springframework.transaction.annotation.Transactional;
  * {@link Metadata#recordPageFor} resolves; when none resolves the platform's own minimal page is described instead
  * (a header and one {@code DETAILS} tab), so every object still has a working record view with no configuration.
  *
+ * <p>The files of a record are a block too (ADR-0325): where it stands, or that there is none, is decided here and
+ * never by the screen. A page saved before that block existed gets it at the end of the main region.
+ *
  * <p>A block the caller may not reach (a related object they cannot read, a tab whose custom page is gone) is left
  * out of its tab exactly as {@code MyApplications} leaves out an entry the caller may not open; a tab left with no
  * block is left out of the page. Nothing here reads more of a record's values than {@link Records#get} already
@@ -57,6 +60,10 @@ class RecordPageViews {
     private static final int DERIVED_COLUMNS = 4;
     private static final int SUMMARY_FIELDS = 4;
     private static final Set<FieldType> TOO_WIDE = Set.of(FieldType.LONG_TEXT, FieldType.MULTI_PICKLIST);
+    private static final String ATTACHMENTS = "ATTACHMENTS";
+    private static final String ATTACHMENTS_LABEL = "Attachments";
+    /** The page format from which a page without an attachments part shows no files (ADR-0325). */
+    private static final int FILES_PLACED_FORMAT = 2;
 
     /** The parts of a page's body: blocks before the tab strip, the tabs, blocks after it and the side region. */
     private record Body(List<RecordPageBlockView> above, List<RecordPageTabView> tabs,
@@ -156,10 +163,11 @@ class RecordPageViews {
 
     // ---- body ----
 
-    /** The platform's own page: the details, and one list for each link another object has to this one. */
+    /** The platform's own page: the details, the files, and one list for each link another object has to this one. */
     private Body defaultBody(ObjectDefinition object, UUID membershipId) {
         List<RecordPageTabView> tabs = new ArrayList<>();
-        tabs.add(new RecordPageTabView("Content", List.of(details("Details"))));
+        tabs.add(new RecordPageTabView("Details", List.of(details("Details"))));
+        tabs.add(new RecordPageTabView(ATTACHMENTS_LABEL, List.of(attachments(ATTACHMENTS_LABEL))));
         List<RecordPageBlockView> related = derivedRelatedLists(object, membershipId);
         if (!related.isEmpty()) {
             tabs.add(new RecordPageTabView("Related Records", related));
@@ -169,6 +177,10 @@ class RecordPageViews {
 
     private static RecordPageBlockView details(String label) {
         return new RecordPageBlockView("DETAILS", label, null, null, null, null, null, null, null);
+    }
+
+    private static RecordPageBlockView attachments(String label) {
+        return new RecordPageBlockView(ATTACHMENTS, label, null, null, null, null, null, null, null);
     }
 
     private Body body(RecordPage page, UUID membershipId, Predicate<String> hasAbility, Map<String, Object> values) {
@@ -196,7 +208,39 @@ class RecordPageViews {
                 }
             }
         }
+        // Judged on the definition, not on what is left for this member: a part hidden from them stays hidden.
+        if (!placesFiles(page)) {
+            below.add(attachments(ATTACHMENTS_LABEL));
+        }
         return new Body(above, tabs, below, sidebar);
+    }
+
+    /** Whether the page says itself where the files of a record go, or that there are none (ADR-0325). */
+    private static boolean placesFiles(RecordPage page) {
+        if (page.definition().get("pageFormat") instanceof Number format && format.intValue() >= FILES_PLACED_FORMAT) {
+            return true;
+        }
+        if (!(page.definition().get("components") instanceof List<?> components)) {
+            return false;
+        }
+        for (Object raw : components) {
+            if (!(raw instanceof Map<?, ?> component)) {
+                continue;
+            }
+            if (ATTACHMENTS.equals(component.get("type"))) {
+                return true;
+            }
+            if (component.get("tabs") instanceof List<?> tabs && tabs.stream().anyMatch(RecordPageViews::holdsFiles)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean holdsFiles(Object tab) {
+        return tab instanceof Map<?, ?> map && map.get("components") instanceof List<?> components
+                && components.stream()
+                        .anyMatch(one -> one instanceof Map<?, ?> part && ATTACHMENTS.equals(part.get("type")));
     }
 
     private List<RecordPageTabView> tabsOf(Map<?, ?> tabsComponent, UUID membershipId, Predicate<String> hasAbility,
@@ -231,6 +275,7 @@ class RecordPageViews {
             case "DETAILS" -> Optional.of(details(label == null ? "Details" : label));
             case "RELATED_LIST" -> relatedList(component, label, membershipId);
             case "TAB" -> customTab(component, label);
+            case ATTACHMENTS -> Optional.of(attachments(label == null ? ATTACHMENTS_LABEL : label));
             default -> Optional.empty();
         };
     }

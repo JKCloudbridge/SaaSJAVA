@@ -6,6 +6,7 @@
 - **Related:** ADR-0069 and ADR-0070 (the record page definition), ADR-0071 (which layout a person gets: the order this copies),
   ADR-0098 (record types per profile), ADR-0117 (who may share), ADR-0127 and ADR-0128 (custom pages and tabs of the organization),
   ADR-0129 (the member's description of an object and the form the page reuses), ADR-0115 to ADR-0118 and ADR-0125 (record security)
+- **Changed by:** [ADR-0325](0325-attachments-as-a-part-of-a-record-page-and-the-three-pane-record-page-builder.md) (2026-12-29). The platform's own page has the tabs Details, Attachments and Related Records; the files are a part of the page; a page may name no layout; the side panel stands beside the page on a wide screen.
 
 ## Context
 
