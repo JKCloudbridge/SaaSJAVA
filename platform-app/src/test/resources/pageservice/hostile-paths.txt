@@ -1,0 +1,24 @@
+# One path a page might send, one per line: the path, then a tab, then the reason it is refused. A line that starts with # is a comment.
+	empty
+quotes/calculate	no leading slash
+/	only a slash
+//quotes	two slashes in front
+/quotes//calculate	empty part
+/quotes/calculate/	slash at the end
+/quotes/../admin	dot dot part
+/quotes/./calculate	dot part
+/..	dot dot only
+/....	dots only
+/quotes/calculate?x=1	query
+/quotes/calculate#frag	fragment
+/quotes%2fcalculate	escape
+/quotes%2e%2e/admin	escaped dots
+/quotes\\calculate	back slash
+/quotes calculate	space
+/quotes/calculate;x=1	semicolon
+/quotes:8080	colon
+/@evil.example.test/x	at sign
+http://evil.example.test/x	scheme
+//evil.example.test/x	host
+/quotes/calcul%00ate	nul
+/quotes/calculéte	non ascii

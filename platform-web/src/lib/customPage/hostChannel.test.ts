@@ -323,6 +323,143 @@ describe("the host's half of the conversation with a custom page", () => {
     expect(messages[1]).toEqual({ v: PROTOCOL_VERSION, type: "theme", scheme: "dark", theme: { "--color-accent": "mint" } });
   });
 
+  describe("a request to submit a record for approval (CP1, Slice A)", () => {
+    const RECORD = "0190c1f4-8a2b-7c3d-9e4f-0123456789ab";
+    const ask = (port: MessagePort, id: string, object: unknown = "Deal__c", record: unknown = RECORD) =>
+      port.postMessage({ v: PROTOCOL_VERSION, type: "submit-approval", id, object, record });
+    const results = (messages: unknown[]) =>
+      messages.filter((message) => (message as { type?: string }).type === "approval-result");
+
+    it("hands the record of a record page over in the context, and only that", async () => {
+      open({
+        context: {
+          page: { apiName: "Page__c", label: "Page" },
+          user: { id: "u-1" },
+          record: { object: "Deal__c", id: RECORD },
+          locale: "en",
+          scheme: "light",
+        },
+      });
+      const { messages } = await connectFrame();
+      const init = messages[0] as { context: { record?: unknown } };
+
+      expect(init.context.record).toEqual({ object: "Deal__c", id: RECORD });
+    });
+
+    it("refuses a request whose object or record is not the shape of one, and asks nobody", async () => {
+      const asked = vi.fn();
+      open({ onSubmitApproval: asked });
+      const { port, messages } = await connectFrame();
+
+      ask(port, "a1", "1deal", RECORD);
+      ask(port, "a2", "Deal__c", "not-an-id");
+      ask(port, "a3", "Deal__c/../x", RECORD);
+      ask(port, "a4", 7, RECORD);
+      await vi.waitFor(() => expect(results(messages)).toHaveLength(4));
+
+      expect(asked).not.toHaveBeenCalled();
+      expect(results(messages).every((message) => (message as { outcome: string }).outcome === "refused")).toBe(true);
+    });
+
+    it("refuses a request that has no usable identifier, with no answer to send it to", async () => {
+      const asked = vi.fn();
+      open({ onSubmitApproval: asked });
+      const { port, messages } = await connectFrame();
+
+      ask(port, "bad id with spaces");
+      await settle();
+
+      expect(asked).not.toHaveBeenCalled();
+      expect(results(messages)).toHaveLength(0);
+    });
+
+    it("refuses every request when the page around has no box to offer", async () => {
+      open();
+      const { port, messages } = await connectFrame();
+
+      ask(port, "a1");
+      await vi.waitFor(() => expect(results(messages)).toHaveLength(1));
+
+      expect(results(messages)[0]).toMatchObject({ id: "a1", outcome: "refused" });
+    });
+
+    it("passes the object and record to the box and sends back what the person decided, in the host's words", async () => {
+      const asked = vi.fn(async () => ({ outcome: "refused" as const, message: "The record is not ready." }));
+      open({ onSubmitApproval: asked });
+      const { port, messages } = await connectFrame();
+
+      ask(port, "a1");
+      await vi.waitFor(() => expect(results(messages)).toHaveLength(1));
+
+      expect(asked).toHaveBeenCalledWith({ object: "Deal__c", record: RECORD }, expect.any(AbortSignal));
+      expect(results(messages)[0]).toEqual({
+        v: PROTOCOL_VERSION,
+        type: "approval-result",
+        id: "a1",
+        outcome: "refused",
+        message: "The record is not ready.",
+      });
+    });
+
+    it("lets one request be open at a time: a second one is refused and no second box opens", async () => {
+      let decide: (value: { outcome: "submitted" }) => void = () => undefined;
+      const asked = vi.fn(() => new Promise<{ outcome: "submitted" }>((resolve) => (decide = resolve)));
+      open({ onSubmitApproval: asked });
+      const { port, messages } = await connectFrame();
+
+      ask(port, "a1");
+      await vi.waitFor(() => expect(asked).toHaveBeenCalledTimes(1));
+      ask(port, "a2");
+      await vi.waitFor(() => expect(results(messages)).toHaveLength(1));
+
+      expect(results(messages)[0]).toMatchObject({ id: "a2", outcome: "refused" });
+      decide({ outcome: "submitted" });
+      await vi.waitFor(() => expect(results(messages)).toHaveLength(2));
+      expect(results(messages)[1]).toMatchObject({ id: "a1", outcome: "submitted" });
+      expect(asked).toHaveBeenCalledTimes(1);
+    });
+
+    it("pauses after a Cancel: the next request in that time is refused without a box, a later one is not", async () => {
+      const asked = vi.fn(async () => ({ outcome: "cancelled" as const }));
+      open({ onSubmitApproval: asked, approvalPauseMs: 3_000 });
+      const { port, messages } = await connectFrame();
+
+      ask(port, "a1");
+      await vi.waitFor(() => expect(results(messages)).toHaveLength(1));
+      clock += 1_000;
+      ask(port, "a2");
+      await vi.waitFor(() => expect(results(messages)).toHaveLength(2));
+      expect(results(messages)[1]).toMatchObject({ id: "a2", outcome: "refused" });
+      expect(asked).toHaveBeenCalledTimes(1);
+
+      clock += 3_000;
+      ask(port, "a3");
+      await vi.waitFor(() => expect(results(messages)).toHaveLength(3));
+      expect(asked).toHaveBeenCalledTimes(2);
+      expect(results(messages)[2]).toMatchObject({ id: "a3", outcome: "cancelled" });
+    });
+
+    it("ends the box when the page goes away and never answers a page that is gone", async () => {
+      let signal: AbortSignal | undefined;
+      let decide: (value: { outcome: "submitted" }) => void = () => undefined;
+      const asked = vi.fn((_request: unknown, given: AbortSignal) => {
+        signal = given;
+        return new Promise<{ outcome: "submitted" }>((resolve) => (decide = resolve));
+      });
+      const host = open({ onSubmitApproval: asked });
+      const { port, messages } = await connectFrame();
+
+      ask(port, "a1");
+      await vi.waitFor(() => expect(asked).toHaveBeenCalled());
+      host.dispose();
+      decide({ outcome: "submitted" });
+      await settle();
+
+      expect(signal?.aborted).toBe(true);
+      expect(results(messages)).toHaveLength(0);
+    });
+  });
+
   it("stops listening, stops renewing and closes the channel when it is disposed", async () => {
     controlTimers();
     const host = open();

@@ -20,9 +20,11 @@ import app.platform.sharedkernel.solution.ShippedApplicationView;
 import app.platform.sharedkernel.solution.ShippedApplications;
 import app.platform.sharedkernel.solution.ShippedEntryView;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
@@ -154,8 +156,9 @@ class MyApplications {
     }
 
     /**
-     * Whether the signed-in member may open the custom page: some application they see lists a tab that shows it.
-     * Sprint 20 adds the record pages whose tabs show a custom page here, and nowhere else.
+     * Whether the signed-in member may open the custom page: some application they see lists a tab that shows it, or a
+     * record page of an object they may read shows it in a tab (CP1: a page that sits only on a record page could not
+     * load its script before). Nothing else opens it.
      */
     @Transactional(readOnly = true)
     Optional<CustomPage> openable(String customPageApiName) {
@@ -173,7 +176,45 @@ class MyApplications {
                         .findFirst())
                 .flatMap(Optional::stream)
                 .anyMatch(tab -> tab.kind() == Tab.Kind.CUSTOM && tab.customPage().equals(customPageApiName));
-        return listed ? page : Optional.empty();
+        return listed || onReadableRecordPage(context, customPageApiName) ? page : Optional.empty();
+    }
+
+    /** Whether a record page of an object the member may read has a tab that shows the custom page. */
+    private boolean onReadableRecordPage(TenantContext context, String customPageApiName) {
+        Map<String, ObjectAccess> readable = decisions.accessToAll(context.membershipId());
+        Set<String> tabsOfThePage = new HashSet<>();
+        metadata.tabs().stream().filter(tab -> tab.kind() == Tab.Kind.CUSTOM)
+                .filter(tab -> tab.customPage().equals(customPageApiName))
+                .forEach(tab -> tabsOfThePage.add(tab.apiName()));
+        if (tabsOfThePage.isEmpty()) {
+            return false;
+        }
+        return metadata.objects().stream().filter(object -> mayRead(readable, object.apiName()))
+                .flatMap(object -> metadata.recordPages(object.apiName()).stream())
+                .anyMatch(page -> showsATabOf(page.definition().get("components"), tabsOfThePage));
+    }
+
+    /** Whether a list of components of a record page, or one level of tabs inside it, has a TAB naming one of these. */
+    private static boolean showsATabOf(Object components, Set<String> tabs) {
+        if (!(components instanceof List<?> list)) {
+            return false;
+        }
+        for (Object entry : list) {
+            if (!(entry instanceof Map<?, ?> component)) {
+                continue;
+            }
+            if ("TAB".equals(component.get("type")) && tabs.contains(component.get("tab"))) {
+                return true;
+            }
+            if (component.get("tabs") instanceof List<?> nested) {
+                for (Object tab : nested) {
+                    if (tab instanceof Map<?, ?> inner && showsATabOf(inner.get("components"), tabs)) {
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
     }
 
     private TenantContext member() {
@@ -184,6 +225,7 @@ class MyApplications {
     private List<NavigationEntryView> entries(ApplicationDefinition application, Map<String, ObjectAccess> readable,
             boolean scriptsAvailable) {
         List<NavigationEntryView> entries = new ArrayList<>();
+        Set<String> listed = directObjects(application);
         for (NavigationItem item : application.items()) {
             switch (item.type()) {
                 case LINK -> entries.add(new NavigationEntryView("LINK", item.label(), null, null, item.path()));
@@ -194,7 +236,7 @@ class MyApplications {
                 case RECORD_PAGE -> page(item).filter(page -> mayRead(readable, page.objectApiName()))
                         .ifPresent(page -> entries.add(new NavigationEntryView("RECORD_PAGE",
                                 labelOf(item, page.label()), page.objectApiName(), page.apiName(), null)));
-                case TAB -> tab(item, scriptsAvailable).ifPresent(entries::add);
+                case TAB -> tab(item, scriptsAvailable, readable, listed).ifPresent(entries::add);
                 default -> entries.add(new NavigationEntryView("HEADING", item.label(), null, null, null));
             }
         }
@@ -206,9 +248,36 @@ class MyApplications {
         return access != null && access.can(ObjectAction.READ);
     }
 
-    private Optional<NavigationEntryView> tab(NavigationItem item, boolean scriptsAvailable) {
-        Optional<Tab> tab = metadata.tabs().stream().filter(candidate -> candidate.apiName().equals(item.tabApiName()))
-                .findFirst().filter(candidate -> candidate.kind() == Tab.Kind.CUSTOM);
+    /** The objects an application lists straight, by an OBJECT item. */
+    private static Set<String> directObjects(ApplicationDefinition application) {
+        Set<String> objects = new HashSet<>();
+        application.items().stream().filter(item -> item.type() == ApplicationDefinition.ItemType.OBJECT)
+                .forEach(item -> objects.add(item.objectApiName()));
+        return objects;
+    }
+
+    /**
+     * An object tab is an ordinary OBJECT entry (ADR-0323): same address, same read permission, the label of the menu
+     * item else of the tab. An object that is already listed, straight or by an earlier tab, is not listed twice.
+     */
+    private Optional<NavigationEntryView> objectTab(Tab tab, NavigationItem item, Map<String, ObjectAccess> readable,
+            Set<String> listed) {
+        if (listed.contains(tab.object()) || !mayRead(readable, tab.object())) {
+            return Optional.empty();
+        }
+        listed.add(tab.object());
+        return metadata.object(tab.object()).map(object -> new NavigationEntryView("OBJECT",
+                item.label().isEmpty() ? tab.label() : item.label(), object.apiName(), null, null));
+    }
+
+    private Optional<NavigationEntryView> tab(NavigationItem item, boolean scriptsAvailable,
+            Map<String, ObjectAccess> readable, Set<String> listed) {
+        Optional<Tab> named = metadata.tabs().stream()
+                .filter(candidate -> candidate.apiName().equals(item.tabApiName())).findFirst();
+        if (named.isPresent() && named.get().kind() == Tab.Kind.OBJECT) {
+            return objectTab(named.get(), item, readable, listed);
+        }
+        Optional<Tab> tab = named.filter(candidate -> candidate.kind() == Tab.Kind.CUSTOM);
         Optional<CustomPage> page = tab.flatMap(found -> metadata.customPages().stream()
                 .filter(candidate -> candidate.apiName().equals(found.customPage())).findFirst());
         if (tab.isEmpty() || page.isEmpty()) {

@@ -40,8 +40,25 @@ class TabAndCustomPageSchemasTest {
     }
 
     @Test
+    void aTabThatOpensAnObjectFitsAndNeedsItsObject() {
+        assertThat(check(Kind.TAB, "{\"kind\":\"OBJECT\",\"object\":\"Deal__c\",\"iconKey\":\"tool\"}")).isEmpty();
+        assertThat(check(Kind.TAB, "{\"kind\":\"OBJECT\",\"object\":\"Account\"}")).isEmpty();
+        assertThat(paths(check(Kind.TAB, "{\"kind\":\"OBJECT\"}"))).isEqualTo("[definition.object]");
+        assertThat(paths(check(Kind.TAB, "{\"kind\":\"OBJECT\",\"object\":\"deal\"}")))
+                .isEqualTo("[definition.object]");
+    }
+
+    @Test
+    void theTwoKindsCannotBeMixed() {
+        assertThat(paths(check(Kind.TAB, "{\"kind\":\"OBJECT\",\"object\":\"Deal__c\",\"customPage\":\"X__c\"}")))
+                .isEqualTo("[definition.customPage]");
+        assertThat(paths(check(Kind.TAB, "{\"kind\":\"CUSTOM\",\"customPage\":\"X__c\",\"object\":\"Deal__c\"}")))
+                .isEqualTo("[definition.object]");
+    }
+
+    @Test
     void onlyKindsTheCodeKnowsAreAccepted() {
-        assertThat(paths(check(Kind.TAB, "{\"kind\":\"OBJECT\",\"customPage\":\"X__c\"}")))
+        assertThat(paths(check(Kind.TAB, "{\"kind\":\"LINK\",\"customPage\":\"X__c\"}")))
                 .isEqualTo("[definition.kind]");
         assertThat(paths(check(Kind.TAB, "{\"kind\":\"CUSTOM\",\"customPage\":\"x\"}")))
                 .isEqualTo("[definition.customPage]");

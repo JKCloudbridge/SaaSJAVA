@@ -67,6 +67,15 @@ public final class ApiException extends RuntimeException {
                 Map.of(), retryAfterSeconds);
     }
 
+    /**
+     * A failure with the platform's own words, a stable reason or other fields and a {@code Retry-After} header (CP1: a
+     * call to the organization's page service that was refused for now).
+     */
+    public static ApiException waiting(ErrorCode code, String message, Map<String, List<String>> fields,
+            long retryAfterSeconds) {
+        return new ApiException(code, message, fields, retryAfterSeconds);
+    }
+
     /** A validation error for the given fields. */
     public static ApiException validation(Map<String, List<String>> fields) {
         return new ApiException(ErrorCode.VALIDATION_ERROR, ErrorCode.VALIDATION_ERROR.defaultMessage(), fields);

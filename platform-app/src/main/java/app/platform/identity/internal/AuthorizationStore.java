@@ -115,9 +115,17 @@ class AuthorizationStore implements OAuth2AuthorizationService {
      * @param clientRowId the connected application behind the grant, or null for a person's own grant
      * @param secretId the secret that made the grant, or null (a delegated grant names none)
      * @param consentId the consent a delegated grant hangs on, or null
+     * @param checkedPage the page the token of a script was issued for after the platform checked that the member may
+     *        open it, or null (CP1, ADR-0323)
      */
     record Introspected(UUID authorizationId, UUID userId, Set<String> scopes, Instant expiresAt,
-            Instant startedAt, UUID clientRowId, UUID secretId, UUID consentId) {
+            Instant startedAt, UUID clientRowId, UUID secretId, UUID consentId, String checkedPage) {
+
+        /** A grant that is not the token of a script. */
+        Introspected(UUID authorizationId, UUID userId, Set<String> scopes, Instant expiresAt, Instant startedAt,
+                UUID clientRowId, UUID secretId, UUID consentId) {
+            this(authorizationId, userId, scopes, expiresAt, startedAt, clientRowId, secretId, consentId, null);
+        }
 
         /** Whether an application of either kind is behind the grant (its registration is judged on every request). */
         boolean application() {
@@ -318,7 +326,8 @@ class AuthorizationStore implements OAuth2AuthorizationService {
      * scope {@code embedded}.
      */
     Optional<Introspected> introspectEmbedded(String accessToken) {
-        Optional<Object[]> found = jdbc.sql("select a.id, a.user_id, e.bound_tenant_id, e.expires_at, a.created_at "
+        Optional<Object[]> found = jdbc.sql("select a.id, a.user_id, e.bound_tenant_id, e.expires_at, a.created_at, "
+                        + "case when e.page_checked then e.custom_page end as checked_page "
                         + "from embedded_token e join oauth2_authorization a on a.id = e.authorization_id "
                         + "join platform_user u on u.id = a.user_id "
                         + "where e.token_hash = :value and e.deleted_at is null and e.expires_at > now() "
@@ -327,7 +336,7 @@ class AuthorizationStore implements OAuth2AuthorizationService {
                 .param("absolute", (double) tokens.refreshAbsolute().toSeconds())
                 .query((rs, row) -> new Object[] {rs.getObject("id", UUID.class), rs.getObject("user_id", UUID.class),
                         rs.getObject("bound_tenant_id", UUID.class), rs.getObject("expires_at", OffsetDateTime.class),
-                        rs.getObject("created_at", OffsetDateTime.class)})
+                        rs.getObject("created_at", OffsetDateTime.class), rs.getString("checked_page")})
                 .optional();
         if (found.isEmpty()) {
             return Optional.empty();
@@ -339,15 +348,17 @@ class AuthorizationStore implements OAuth2AuthorizationService {
             return Optional.empty();
         }
         return Optional.of(new Introspected((UUID) row[0], userId, Set.of("embedded"),
-                ((OffsetDateTime) row[3]).toInstant(), ((OffsetDateTime) row[4]).toInstant(), null, null, null));
+                ((OffsetDateTime) row[3]).toInstant(), ((OffsetDateTime) row[4]).toInstant(), null, null, null,
+                (String) row[5]));
     }
 
     /** Records an access token of a custom page's script; only its hash is stored. */
     void insertEmbedded(UUID authorizationId, UUID userId, UUID boundTenantId, String tokenHash, String customPage,
-            Instant expiresAt) {
+            boolean pageChecked, Instant expiresAt) {
         jdbc.sql("insert into embedded_token (authorization_id, user_id, bound_tenant_id, token_hash, custom_page, "
-                        + "issued_at, expires_at, created_by, updated_by) values (:authorization, :user, :tenant, "
-                        + ":hash, :page, now(), :expires, :user, :user)")
+                        + "page_checked, issued_at, expires_at, created_by, updated_by) values (:authorization, :user, "
+                        + ":tenant, :hash, :page, :checked, now(), :expires, :user, :user)")
+                .param("checked", pageChecked && customPage != null)
                 .param("authorization", authorizationId)
                 .param("user", userId)
                 .param("tenant", boundTenantId)

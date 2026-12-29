@@ -1012,7 +1012,7 @@
     },
     "TabDefinition": {
       "type": "object",
-      "description": "What a tab is beyond its name (Sprint 18, ADR-0128). The only kind today is CUSTOM: the tab shows a custom page. An object needs no tab of its own: the navigation item OBJECT opens it.",
+      "description": "What a tab is beyond its name (Sprint 18, ADR-0128; the second kind CP1, ADR-0323). A CUSTOM tab shows a custom page. An OBJECT tab opens the list of one object: an application lists it as an ordinary object entry. The kind never changes after the tab is made.",
       "additionalProperties": false,
       "required": [
         "kind"
@@ -1021,11 +1021,15 @@
         "kind": {
           "type": "string",
           "enum": [
-            "CUSTOM"
+            "CUSTOM",
+            "OBJECT"
           ]
         },
         "customPage": {
           "$ref": "#/components/schemas/ApiNameShape"
+        },
+        "object": {
+          "$ref": "#/components/schemas/ObjectNameShape"
         },
         "iconKey": {
           "type": "string",
@@ -1047,7 +1051,30 @@
           "then": {
             "required": [
               "customPage"
-            ]
+            ],
+            "properties": {
+              "object": false
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "const": "OBJECT"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "object"
+            ],
+            "properties": {
+              "customPage": false
+            }
           }
         }
       ]

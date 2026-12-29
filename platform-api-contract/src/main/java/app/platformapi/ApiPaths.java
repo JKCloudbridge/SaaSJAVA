@@ -341,6 +341,15 @@ public final class ApiPaths {
      */
     public static final String WEBHOOKS = V1 + "/webhooks";
 
+    /**
+     * The page service of the organization the host names (CP1, ADR-0323): the setup of its one service, and, under
+     * {@code /calls}, the one call a custom page's script makes through the platform with the token it was given.
+     */
+    public static final String PAGE_SERVICE = V1 + "/page-service";
+
+    /** The one call a custom page's script makes to the organization's page service (CP1, ADR-0323). */
+    public static final String PAGE_SERVICE_CALLS = PAGE_SERVICE + "/calls";
+
     /** What an organization may use of the public API now and what it has used (Sprint 32, ADR-0280). */
     public static final String USAGE = V1 + "/usage";
 

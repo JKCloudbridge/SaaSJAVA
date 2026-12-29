@@ -7,6 +7,7 @@ import app.platform.testsupport.IdentityDb;
 import app.platform.testsupport.PlatformIntegrationTest;
 import app.platform.testsupport.TestBrowser;
 import app.platform.testsupport.TestHttp;
+import app.platform.testsupport.TestHttp.BytesResponse;
 import app.platform.testsupport.TestHttp.Response;
 import app.platform.testsupport.TestOrganizations;
 import app.platform.testsupport.TestOrganizations.Organization;
@@ -70,7 +71,7 @@ class EmbeddedTokenIT {
         Organization organization = organization();
         TestBrowser browser = signedIn(organization);
 
-        Response issued = browser.postJson(TOKENS, "{\"customPage\":\"Inspection__c\"}");
+        Response issued = browser.post(TOKENS);
         String token = tokenOf(issued);
 
         assertThat(token).startsWith("pcs_");
@@ -81,6 +82,19 @@ class EmbeddedTokenIT {
         assertThat(me.status()).as(me.body()).isEqualTo(200);
         assertThat(JsonPath.<String>read(me.body(), "$.data.email"))
                 .isEqualTo(organization.admin().person().email());
+    }
+
+    @Test
+    void aPageThePersonCannotOpenGetsNoTokenInTheWordsOfAPageThatDoesNotExist() {
+        TestBrowser browser = signedIn(organization());
+
+        Response unknown = browser.postJson(TOKENS, "{\"customPage\":\"Inspection__c\"}");
+        Response forged = browser.postJson(TOKENS, "{\"customPage\":\"Forged__c\"}");
+
+        assertThat(unknown.status()).isEqualTo(404);
+        assertThat(forged.status()).isEqualTo(404);
+        assertThat(JsonPath.<String>read(unknown.body(), "$.error.message"))
+                .isEqualTo(JsonPath.<String>read(forged.body(), "$.error.message"));
     }
 
     @Test
@@ -228,7 +242,24 @@ class EmbeddedTokenIT {
         Organization organization = organization();
         UUID user = organization.admin().person().user().id();
 
-        String token = tokenOf(signedIn(organization).postJson(TOKENS, "{\"customPage\":\"Inspection__c\"}"));
+        TestBrowser admin = signedIn(organization);
+        BytesResponse asset = admin.bytes("POST", "/api/v1/metadata/custom-page-assets",
+                "document.title = 'x';".getBytes(java.nio.charset.StandardCharsets.UTF_8), "Content-Type",
+                "text/javascript");
+        String text = new String(asset.body(), java.nio.charset.StandardCharsets.UTF_8);
+        String page = "{\"name\":\"Inspection\",\"label\":\"Inspection\",\"description\":\"\","
+                + "\"definition\":{\"frontend\":{\"assetId\":\"" + JsonPath.read(text, "$.data.id")
+                + "\",\"sha256\":\"" + JsonPath.read(text, "$.data.sha256") + "\",\"size\":"
+                + JsonPath.<Number>read(text, "$.data.size") + "}}}";
+        assertThat(admin.postJson("/api/v1/metadata/custom-pages", page).status()).isEqualTo(201);
+        assertThat(admin.postJson("/api/v1/metadata/tabs", "{\"name\":\"InspectionTab\",\"label\":\"T\","
+                + "\"description\":\"\",\"definition\":{\"kind\":\"CUSTOM\",\"customPage\":\"Inspection__c\"}}")
+                .status()).isEqualTo(201);
+        assertThat(admin.postJson("/api/v1/metadata/applications", "{\"name\":\"InspectionApp\",\"label\":\"A\","
+                + "\"description\":\"\",\"definition\":{\"iconKey\":\"briefcase\",\"profiles\":[],"
+                + "\"items\":[{\"type\":\"TAB\",\"tab\":\"InspectionTab__c\"}]}}").status()).isEqualTo(201);
+
+        String token = tokenOf(admin.postJson(TOKENS, "{\"customPage\":\"Inspection__c\"}"));
 
         assertThat(IdentityDb.auditOfType("auth.embedded.issued"))
                 .anySatisfy(record -> assertThat(record.attributes()).contains("Inspection__c"));

@@ -36,6 +36,17 @@ vi.mock("@/lib/customPage/hostChannel.ts", () => ({
   },
 }));
 
+// The box has its own tests; here only that the frame opens it, hears its answer and closes it.
+vi.mock("./SubmitApprovalBox", () => ({
+  SubmitApprovalBox: ({ onResult }: { onResult: (result: { outcome: "cancelled" }) => void }) => (
+    <div data-testid="submit-approval-box">
+      <button type="button" onClick={() => onResult({ outcome: "cancelled" })}>
+        Cancel
+      </button>
+    </div>
+  ),
+}));
+
 let restoreLog: () => void;
 const logged: string[] = [];
 
@@ -218,5 +229,77 @@ describe("a custom page", () => {
     unmount();
 
     expect(channels[0]!.dispose).toHaveBeenCalled();
+  });
+
+  describe("on a record page (CP1, Slice A)", () => {
+    const RECORD_A = "0190c1f4-8a2b-7c3d-9e4f-0123456789ab";
+    const RECORD_B = "0190c1f4-8a2b-7c3d-9e4f-0123456789ac";
+
+    function renderOn(record?: { object: string; id: string }) {
+      const element = (shown?: { object: string; id: string }) => (
+        <SessionProvider>
+          <CustomPageFrame customPage="Inspection__c" label="Inspection" record={shown} />
+        </SessionProvider>
+      );
+      const view = render(element(record));
+      return { ...view, show: (next?: { object: string; id: string }) => view.rerender(element(next)) };
+    }
+
+    it("tells the page which record it is on, the object and the identifier and nothing else of it", async () => {
+      renderOn({ object: "Deal__c", id: RECORD_A });
+      await waitFor(() => expect(channels).toHaveLength(1));
+
+      expect(channels[0]!.options.context.record).toEqual({ object: "Deal__c", id: RECORD_A });
+    });
+
+    it("tells an application tab nothing about a record", async () => {
+      renderOn();
+      await waitFor(() => expect(channels).toHaveLength(1));
+
+      expect(channels[0]!.options.context).not.toHaveProperty("record");
+    });
+
+    it("starts a new frame for another record, so the old record is never left in the page", async () => {
+      const view = renderOn({ object: "Deal__c", id: RECORD_A });
+      await waitFor(() => expect(channels).toHaveLength(1));
+
+      view.show({ object: "Deal__c", id: RECORD_B });
+
+      await waitFor(() => expect(channels).toHaveLength(2));
+      expect(channels[0]!.dispose).toHaveBeenCalled();
+      expect(channels[1]!.options.context.record).toEqual({ object: "Deal__c", id: RECORD_B });
+    });
+
+    it("opens the box when the page asks and gives the person's answer back; the page's own words are never shown", async () => {
+      renderOn({ object: "Deal__c", id: RECORD_A });
+      await waitFor(() => expect(channels).toHaveLength(1));
+      let answer: Promise<unknown> = Promise.resolve();
+
+      act(() => {
+        answer = channels[0]!.options.onSubmitApproval!(
+          { object: "Deal__c", record: RECORD_A },
+          new AbortController().signal,
+        );
+      });
+
+      expect(await screen.findByTestId("submit-approval-box")).toBeInTheDocument();
+      fireEvent.click(await screen.findByRole("button", { name: "Cancel" }));
+      await expect(answer).resolves.toEqual({ outcome: "cancelled" });
+      expect(screen.queryByTestId("submit-approval-box")).toBeNull();
+    });
+
+    it("closes the box when the page goes away", async () => {
+      renderOn({ object: "Deal__c", id: RECORD_A });
+      await waitFor(() => expect(channels).toHaveLength(1));
+      const controller = new AbortController();
+
+      act(() => {
+        void channels[0]!.options.onSubmitApproval!({ object: "Deal__c", record: RECORD_A }, controller.signal);
+      });
+      expect(await screen.findByTestId("submit-approval-box")).toBeInTheDocument();
+      act(() => controller.abort());
+
+      await waitFor(() => expect(screen.queryByTestId("submit-approval-box")).toBeNull());
+    });
   });
 });

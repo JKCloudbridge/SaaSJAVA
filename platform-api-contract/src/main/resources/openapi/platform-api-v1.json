@@ -12601,6 +12601,413 @@
         "tags" : [ "Organizations" ]
       }
     },
+    "/api/v1/page-service" : {
+      "delete" : {
+        "description" : "Needs page-service.manage. Only while it is switched off.",
+        "operationId" : "removePageService",
+        "responses" : {
+          "200" : {
+            "description" : "OK"
+          },
+          "default" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description" : "Error. The code says what went wrong; the message is safe to show."
+          }
+        },
+        "summary" : "Remove the page service",
+        "tags" : [ "Page service" ]
+      },
+      "get" : {
+        "description" : "Needs page-service.view. NOT_FOUND when none was registered. Never a secret.",
+        "operationId" : "getPageService",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponsePageServiceView"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "default" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description" : "Error. The code says what went wrong; the message is safe to show."
+          }
+        },
+        "summary" : "The page service of the organization",
+        "tags" : [ "Page service" ]
+      },
+      "post" : {
+        "description" : "Needs page-service.manage. One for each organization. Starts switched off, and answers with the signing secret, shown this once.",
+        "operationId" : "createPageService",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/SavePageServiceRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponsePageServiceNewSecret"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "default" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description" : "Error. The code says what went wrong; the message is safe to show."
+          }
+        },
+        "summary" : "Register the page service",
+        "tags" : [ "Page service" ]
+      },
+      "put" : {
+        "description" : "Needs page-service.manage. Only while the service is switched off; makes the last test void.",
+        "operationId" : "updatePageService",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/SavePageServiceRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponsePageServiceView"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "default" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description" : "Error. The code says what went wrong; the message is safe to show."
+          }
+        },
+        "summary" : "Change the address of the page service",
+        "tags" : [ "Page service" ]
+      }
+    },
+    "/api/v1/page-service/calls" : {
+      "post" : {
+        "description" : "Only with the access token of a custom page's script whose page was checked when the token was issued; the page is read from the token, never from this request. The platform checks the path, signs a message that holds the page, the person's identifier, the path and the input, calls the organization's address and hands back the status and the JSON answer. A failure is an error with a stable reason in fields.reason, and fields.outcome says whether the service may have done the work (unknown) or certainly did not (not_done). Never repeated by the platform. Never cached.",
+        "operationId" : "callPageService",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/PageServiceCallRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponsePageServiceAnswerView"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "default" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description" : "Error. The code says what went wrong; the message is safe to show."
+          }
+        },
+        "summary" : "Call the organization's page service from a custom page",
+        "tags" : [ "Page service" ]
+      }
+    },
+    "/api/v1/page-service/catalogue" : {
+      "get" : {
+        "description" : "Needs page-service.view. The bounds, the words about what the organization needs and what the service must check, and the custom pages with whether each may use the service. The screens draw from this and hold no list of their own.",
+        "operationId" : "getPageServiceCatalogue",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponsePageServiceCatalogue"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "default" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description" : "Error. The code says what went wrong; the message is safe to show."
+          }
+        },
+        "summary" : "What the page service is and what binds it",
+        "tags" : [ "Page service" ]
+      }
+    },
+    "/api/v1/page-service/disable" : {
+      "post" : {
+        "description" : "Needs page-service.manage. Calls are refused from this moment.",
+        "operationId" : "disablePageService",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponsePageServiceView"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "default" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description" : "Error. The code says what went wrong; the message is safe to show."
+          }
+        },
+        "summary" : "Switch the page service off",
+        "tags" : [ "Page service" ]
+      }
+    },
+    "/api/v1/page-service/enable" : {
+      "post" : {
+        "description" : "Needs page-service.manage. Only for an address that answered a test as it stands.",
+        "operationId" : "enablePageService",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/PageServiceEnableRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponsePageServiceView"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "default" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description" : "Error. The code says what went wrong; the message is safe to show."
+          }
+        },
+        "summary" : "Switch the page service on",
+        "tags" : [ "Page service" ]
+      }
+    },
+    "/api/v1/page-service/pages" : {
+      "put" : {
+        "description" : "Needs page-service.manage. Every page, those made later too, unless the list is narrowed; an emptied list lets none use it. Allowed while the service is on.",
+        "operationId" : "savePageServicePages",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/SavePageServicePagesRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponsePageServiceView"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "default" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description" : "Error. The code says what went wrong; the message is safe to show."
+          }
+        },
+        "summary" : "Choose which custom pages may use the page service",
+        "tags" : [ "Page service" ]
+      }
+    },
+    "/api/v1/page-service/secret" : {
+      "post" : {
+        "description" : "Needs page-service.manage. The new secret signs at once and is shown this once; the earlier one may keep signing for the hours chosen, or ends at once with 0.",
+        "operationId" : "replacePageServiceSecret",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/PageServiceSecretRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponsePageServiceNewSecret"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "default" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description" : "Error. The code says what went wrong; the message is safe to show."
+          }
+        },
+        "summary" : "Replace the signing secret",
+        "tags" : [ "Page service" ]
+      }
+    },
+    "/api/v1/page-service/secret/previous" : {
+      "delete" : {
+        "description" : "Needs page-service.manage. The earlier secret stops signing at once.",
+        "operationId" : "endPageServiceSecretOverlap",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponsePageServiceView"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "default" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description" : "Error. The code says what went wrong; the message is safe to show."
+          }
+        },
+        "summary" : "End the overlap of two signing secrets",
+        "tags" : [ "Page service" ]
+      }
+    },
+    "/api/v1/page-service/test" : {
+      "post" : {
+        "description" : "Needs page-service.manage. One bounded call, nothing of the answer kept. A service that answers as it stands can then be switched on.",
+        "operationId" : "testPageService",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponsePageServiceTestView"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "default" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description" : "Error. The code says what went wrong; the message is safe to show."
+          }
+        },
+        "summary" : "Send a signed test to the page service",
+        "tags" : [ "Page service" ]
+      }
+    },
     "/api/v1/platform/audit-events" : {
       "get" : {
         "description" : "Newest first, one page at a time, with filters for time, person, kind and target. For platform administrators. Shows platform events only, never an organization's own administration or data. Platform host only.",
@@ -21697,6 +22104,51 @@
         },
         "required" : [ "data" ]
       },
+      "ApiResponsePageServiceAnswerView" : {
+        "type" : "object",
+        "properties" : {
+          "data" : {
+            "$ref" : "#/components/schemas/PageServiceAnswerView"
+          }
+        },
+        "required" : [ "data" ]
+      },
+      "ApiResponsePageServiceCatalogue" : {
+        "type" : "object",
+        "properties" : {
+          "data" : {
+            "$ref" : "#/components/schemas/PageServiceCatalogue"
+          }
+        },
+        "required" : [ "data" ]
+      },
+      "ApiResponsePageServiceNewSecret" : {
+        "type" : "object",
+        "properties" : {
+          "data" : {
+            "$ref" : "#/components/schemas/PageServiceNewSecret"
+          }
+        },
+        "required" : [ "data" ]
+      },
+      "ApiResponsePageServiceTestView" : {
+        "type" : "object",
+        "properties" : {
+          "data" : {
+            "$ref" : "#/components/schemas/PageServiceTestView"
+          }
+        },
+        "required" : [ "data" ]
+      },
+      "ApiResponsePageServiceView" : {
+        "type" : "object",
+        "properties" : {
+          "data" : {
+            "$ref" : "#/components/schemas/PageServiceView"
+          }
+        },
+        "required" : [ "data" ]
+      },
       "ApiResponsePlanInfo" : {
         "type" : "object",
         "properties" : {
@@ -29539,6 +29991,232 @@
           }
         }
       },
+      "PageServiceAnswerView" : {
+        "type" : "object",
+        "properties" : {
+          "answer" : { },
+          "callId" : {
+            "type" : "string"
+          },
+          "requestId" : {
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        },
+        "required" : [ "callId", "requestId" ]
+      },
+      "PageServiceCallRequest" : {
+        "type" : "object",
+        "properties" : {
+          "input" : { },
+          "path" : {
+            "type" : "string",
+            "maxLength" : 500,
+            "minLength" : 0
+          },
+          "requestId" : {
+            "type" : "string",
+            "maxLength" : 64,
+            "minLength" : 0
+          }
+        },
+        "required" : [ "path" ]
+      },
+      "PageServiceCatalogue" : {
+        "type" : "object",
+        "properties" : {
+          "actsAs" : {
+            "type" : "string"
+          },
+          "deadlineSeconds" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "maxInProgress" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "maxOverlapHours" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "maxPathChars" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "maxRequestBytes" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "maxResponseBytes" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "needs" : {
+            "type" : "string"
+          },
+          "outcomeUnknown" : {
+            "type" : "string"
+          },
+          "pages" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/PageServicePageView"
+            }
+          },
+          "perPersonPerMinute" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "secretOnce" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "actsAs", "needs", "outcomeUnknown", "pages", "secretOnce" ]
+      },
+      "PageServiceEnableRequest" : {
+        "type" : "object",
+        "properties" : {
+          "version" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }
+      },
+      "PageServiceNewSecret" : {
+        "type" : "object",
+        "properties" : {
+          "detail" : {
+            "$ref" : "#/components/schemas/PageServiceView"
+          },
+          "secret" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "detail", "secret" ]
+      },
+      "PageServicePageView" : {
+        "type" : "object",
+        "properties" : {
+          "allowed" : {
+            "type" : "boolean"
+          },
+          "apiName" : {
+            "type" : "string"
+          },
+          "label" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "apiName", "label" ]
+      },
+      "PageServiceSecretRequest" : {
+        "type" : "object",
+        "properties" : {
+          "overlapHours" : {
+            "type" : "integer",
+            "format" : "int32",
+            "maximum" : 24,
+            "minimum" : 0
+          }
+        }
+      },
+      "PageServiceTestView" : {
+        "type" : "object",
+        "properties" : {
+          "message" : {
+            "type" : "string"
+          },
+          "passed" : {
+            "type" : "boolean"
+          },
+          "reason" : {
+            "type" : "string"
+          },
+          "verified" : {
+            "type" : "boolean"
+          }
+        },
+        "required" : [ "message", "reason" ]
+      },
+      "PageServiceView" : {
+        "type" : "object",
+        "properties" : {
+          "address" : {
+            "type" : "string"
+          },
+          "allPages" : {
+            "type" : "boolean"
+          },
+          "circuit" : {
+            "type" : "string"
+          },
+          "createdAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "disabledReason" : {
+            "type" : "string"
+          },
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "lastFailureAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "lastFailureReason" : {
+            "type" : "string"
+          },
+          "lastFailureWords" : {
+            "type" : "string"
+          },
+          "lastSuccessAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "pages" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/PageServicePageView"
+            }
+          },
+          "previousSecretUntil" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "running" : {
+            "type" : "boolean"
+          },
+          "secretMadeAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "secretNumber" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "state" : {
+            "type" : "string"
+          },
+          "verified" : {
+            "type" : "boolean"
+          },
+          "verifiedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "version" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        },
+        "required" : [ "address", "circuit", "createdAt", "id", "pages", "secretMadeAt", "state" ]
+      },
       "PageTab" : {
         "type" : "object",
         "additionalProperties" : false,
@@ -32789,6 +33467,43 @@
         },
         "required" : [ "defaultAccess", "grantViaHierarchy" ]
       },
+      "SavePageServicePagesRequest" : {
+        "type" : "object",
+        "properties" : {
+          "allPages" : {
+            "type" : "boolean"
+          },
+          "pages" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string",
+              "maxLength" : 80,
+              "minLength" : 0
+            },
+            "maxItems" : 50,
+            "minItems" : 0
+          },
+          "version" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }
+      },
+      "SavePageServiceRequest" : {
+        "type" : "object",
+        "properties" : {
+          "address" : {
+            "type" : "string",
+            "maxLength" : 2048,
+            "minLength" : 0
+          },
+          "version" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        },
+        "required" : [ "address" ]
+      },
       "SavePlanRequest" : {
         "type" : "object",
         "properties" : {
@@ -35018,10 +35733,28 @@
             "required" : [ "kind" ]
           },
           "then" : {
+            "properties" : {
+              "object" : false
+            },
             "required" : [ "customPage" ]
           }
+        }, {
+          "if" : {
+            "properties" : {
+              "kind" : {
+                "const" : "OBJECT"
+              }
+            },
+            "required" : [ "kind" ]
+          },
+          "then" : {
+            "properties" : {
+              "customPage" : false
+            },
+            "required" : [ "object" ]
+          }
         } ],
-        "description" : "What a tab is beyond its name (Sprint 18, ADR-0128). The only kind today is CUSTOM: the tab shows a custom page. An object needs no tab of its own: the navigation item OBJECT opens it.",
+        "description" : "What a tab is beyond its name (Sprint 18, ADR-0128; the second kind CP1, ADR-0323). A CUSTOM tab shows a custom page. An OBJECT tab opens the list of one object: an application lists it as an ordinary object entry. The kind never changes after the tab is made.",
         "properties" : {
           "customPage" : {
             "$ref" : "#/components/schemas/ApiNameShape"
@@ -35032,7 +35765,10 @@
           },
           "kind" : {
             "type" : "string",
-            "enum" : [ "CUSTOM" ]
+            "enum" : [ "CUSTOM", "OBJECT" ]
+          },
+          "object" : {
+            "$ref" : "#/components/schemas/ObjectNameShape"
           }
         },
         "required" : [ "kind" ]

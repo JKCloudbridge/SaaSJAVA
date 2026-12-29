@@ -70,18 +70,26 @@ const PAGE = `<!doctype html><html><head><meta charset="utf-8"><title>host</titl
     frame.dataset.case = name;
     frame.style.width = "600px";
     frame.style.height = "300px";
-    const seenByHost = { name, connected: false, problems: [], resizes: [], navigations: [], themeSent: false };
+    const seenByHost = { name, connected: false, problems: [], resizes: [], navigations: [], themeSent: false,
+      approvalRequests: [], approvalAborted: 0 };
     const channel = openHostChannel({
       frame,
       hostWindow: window,
       context: { page: { apiName: "Demo__c", label: "Demo" }, user: { id: "11111111-1111-1111-1111-111111111111" },
-        locale: "en", scheme: "light" },
+        record: { object: "Deal__c", id: "0190c1f4-8a2b-7c3d-9e4f-0123456789ab" }, locale: "en", scheme: "light" },
       theme: { "--color-accent": "#0b6e67", "--color-text": "#15202b", "--evil": "red", "--radius-sm": "url(http://x/y)" },
       requestToken: () => requestToken(options.lifetimeSeconds ?? 300),
       onConnected: () => { seenByHost.connected = true; },
       onProblem: (problem) => seenByHost.problems.push(problem),
       onResize: (height) => seenByHost.resizes.push(height),
       onNavigate: (path) => seenByHost.navigations.push(path),
+      // Stands for the host's box: it records what the host would have been asked and lets the "person" decide later.
+      onSubmitApproval: (request, signal) => new Promise((done) => {
+        seenByHost.approvalRequests.push(request);
+        signal.addEventListener("abort", () => { seenByHost.approvalAborted += 1; });
+        setTimeout(() => done({ outcome: options.approvalOutcome ?? "cancelled" }), options.approvalDelayMs ?? 200);
+      }),
+      approvalPauseMs: options.approvalPauseMs ?? 3000,
       connectTimeoutMs: options.connectTimeoutMs ?? 4000,
     });
     window["__channel_" + name] = channel;

@@ -402,7 +402,7 @@ export function ApplicationBuilder() {
               },
               {
                 id: "tabs",
-                label: "Custom tabs",
+                label: "Tabs",
                 empty: "The organization has made no tab yet. Make one in Setup, Tabs.",
                 items: tabs.map((one) => ({
                   key: `tab:${one.apiName}`,

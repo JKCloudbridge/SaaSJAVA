@@ -841,6 +841,20 @@ public final class TenantScopedTables {
                         tenant, delivery, subscription, ActorId.SYSTEM.value(), ActorId.SYSTEM.value());
             });
 
+    /** The page service of an organization (CP1, V113): one live row for each, so a probe retires the last. */
+    public static final TenantScopedTable PAGE_SERVICE = new TenantScopedTable("page_service",
+            (connection, tenant) -> probePageService(connection, tenant));
+
+    /** One counted call of the page service (CP1). A probe row creates its service. */
+    public static final TenantScopedTable PAGE_SERVICE_CALL = new TenantScopedTable("page_service_call",
+            (connection, tenant) -> {
+                UUID service = probePageService(connection, tenant);
+                TenantFixtures.update(connection,
+                        "insert into page_service_call (tenant_id, service_id, user_id, created_by, updated_by) "
+                                + "values (?, ?, ?, ?, ?)",
+                        tenant, service, ActorId.SYSTEM.value(), ActorId.SYSTEM.value(), ActorId.SYSTEM.value());
+            });
+
     /** The numbers of the limits on the public API that the platform set for one organization (Sprint 32). */
     public static final TenantScopedTable RATE_LIMIT_OVERRIDE = new TenantScopedTable("rate_limit_override",
             (connection, tenant) -> {
@@ -1331,9 +1345,24 @@ public final class TenantScopedTables {
             INSPECTION_FILL_DEPARTMENT, INSPECTION_TEMPLATE_EVENT, INSPECTION_DOCUMENT_ROUTING,
             INSPECTION_PLANT_PUBLICATION, INSPECTION_PLANT_REVIEWER, INSPECTION_FILL_PERIOD,
             APPLICATION_SETTING, INSPECTION_ACTION_PLAN_LINK,
-            WEBHOOK_SUBSCRIPTION, WEBHOOK_DELIVERY, WEBHOOK_ATTEMPT, RATE_LIMIT_OVERRIDE);
+            WEBHOOK_SUBSCRIPTION, WEBHOOK_DELIVERY, WEBHOOK_ATTEMPT, RATE_LIMIT_OVERRIDE, PAGE_SERVICE,
+            PAGE_SERVICE_CALL);
 
     private TenantScopedTables() {
+    }
+
+    /** A page service (switched off); one live row for each organization, so an earlier probe is retired first. */
+    private static UUID probePageService(java.sql.Connection connection, UUID tenant) throws java.sql.SQLException {
+        TenantFixtures.update(connection,
+                "update page_service set deleted_at = now(), deleted_by = ?, version = version + 1, updated_by = ? "
+                        + "where tenant_id = ? and deleted_at is null",
+                ActorId.SYSTEM.value(), ActorId.SYSTEM.value(), tenant);
+        UUID service = UUID.randomUUID();
+        TenantFixtures.update(connection,
+                "insert into page_service (id, tenant_id, address, fingerprint, created_by, updated_by) "
+                        + "values (?, ?, 'https://service.example.test', ?, ?, ?)",
+                service, tenant, "e".repeat(64), ActorId.SYSTEM.value(), ActorId.SYSTEM.value());
+        return service;
     }
 
     /** A webhook subscription (switched off) of a member made for the purpose; returns the subscription. */

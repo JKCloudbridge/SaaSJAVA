@@ -109,7 +109,8 @@ export function useRecordApproval({
     void Promise.resolve().then(load);
   }, [load, refresh]);
 
-  async function submit() {
+  /** Sends the ordinary submit. Says whether it worked, with the API's words when it did not (the page's box uses them). */
+  async function submit(): Promise<{ ok: true } | { ok: false; message: string }> {
     setBusy(true);
     setFailure(undefined);
     // Diagnostic (F12 console): the process name this click sends. A name that is not in "offeredProcesses" is the cause of
@@ -134,10 +135,11 @@ export function useRecordApproval({
       setNoticeKey((value) => value + 1);
       await load();
       onChanged();
-    } else {
-      log("warn", "approval submit refused", { objectApiName, recordId, message: outcome.failure.message });
-      setFailure(outcome.failure.message);
+      return { ok: true };
     }
+    log("warn", "approval submit refused", { objectApiName, recordId, message: outcome.failure.message });
+    setFailure(outcome.failure.message);
+    return { ok: false, message: outcome.failure.message };
   }
 
   const done =(text: string) => {

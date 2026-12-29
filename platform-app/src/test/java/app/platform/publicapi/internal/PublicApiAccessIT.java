@@ -5,11 +5,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 import app.platform.identity.PlatformRole;
 import app.platform.testsupport.PlatformIntegrationTest;
 import app.platform.testsupport.TestBrowser;
+import app.platform.testsupport.TestHttp;
 import app.platform.testsupport.TestHttp.Response;
 import app.platform.testsupport.TestOrganizations.Organization;
 import app.platform.testsupport.TestPlatform;
 import app.platform.testsupport.TestSignIn;
 import com.jayway.jsonpath.JsonPath;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Function;
@@ -360,6 +362,7 @@ class PublicApiAccessIT extends PublicApiSupport {
     @Test
     void theTokenOfACustomPagesScriptNeverReachesThePublicApi() {
         World world = world();
+        makeInspectionPage(world.internalAdmin());
         Response issued = world.internalAdmin().postJson("/api/v1/embedded-tokens",
                 "{\"customPage\":\"Inspection__c\"}");
         assertThat(issued.status()).as(issued.body()).isEqualTo(201);
@@ -384,5 +387,24 @@ class PublicApiAccessIT extends PublicApiSupport {
         assertThat(answered.header("Access-Control-Allow-Origin")).isEmpty();
         assertThat(fromAnotherSite.header("Access-Control-Allow-Origin")).isEmpty();
         assertThat(answered.header("Access-Control-Allow-Credentials")).isEmpty();
+    }
+
+    /** A token is only issued for a page that exists and sits in an application the person can open. */
+    private static void makeInspectionPage(TestBrowser admin) {
+        TestHttp.BytesResponse asset = admin.bytes("POST", "/api/v1/metadata/custom-page-assets",
+                "document.title = 'x';".getBytes(StandardCharsets.UTF_8), "Content-Type", "text/javascript");
+        String text = new String(asset.body(), StandardCharsets.UTF_8);
+        String page = "{\"name\":\"Inspection\",\"label\":\"Inspection\",\"description\":\"\","
+                + "\"definition\":{\"frontend\":{\"assetId\":\"" + JsonPath.read(text, "$.data.id")
+                + "\",\"sha256\":\"" + JsonPath.read(text, "$.data.sha256") + "\",\"size\":"
+                + JsonPath.<Number>read(text, "$.data.size") + "}}}";
+        assertThat(admin.postJson("/api/v1/metadata/custom-pages", page).status()).isEqualTo(201);
+        assertThat(admin.postJson("/api/v1/metadata/tabs", "{\"name\":\"InspectionTab\",\"label\":\"T\","
+                + "\"description\":\"\",\"definition\":{\"kind\":\"CUSTOM\",\"customPage\":\"Inspection__c\"}}")
+                .status()).isEqualTo(201);
+        assertThat(admin.postJson("/api/v1/metadata/applications", "{\"name\":\"InspectionApp\","
+                + "\"label\":\"A\",\"description\":\"\",\"definition\":{\"iconKey\":\"briefcase\","
+                + "\"profiles\":[],\"items\":[{\"type\":\"TAB\",\"tab\":\"InspectionTab__c\"}]}}").status())
+                .isEqualTo(201);
     }
 }

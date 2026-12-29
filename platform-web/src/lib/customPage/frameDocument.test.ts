@@ -148,3 +148,37 @@ describe("the document of a custom page", () => {
     expect(JSON.parse(scriptsOf(html).data)).toBe(code);
   });
 });
+
+describe("asking for an approval from the page (CP1, Slice A)", () => {
+  const { bootstrap } = scriptsOf(buildFrameDocument({ code: "1", origin: ORIGIN, autoResize: false }));
+
+  it("offers platform.submitForApproval, which only names a record and gets one of three answers", () => {
+    expect(bootstrap).toContain("submitForApproval: submitForApproval");
+    expect(bootstrap).toContain('type: "submit-approval"');
+    expect(bootstrap).toContain('m.outcome === "submitted" || m.outcome === "cancelled" ? m.outcome : "refused"');
+  });
+
+  it("sends no title, no process and no comment: the host reads those itself", () => {
+    const sender = /post\(\{ type: "submit-approval"[^}]*\}\)/.exec(bootstrap)?.[0] ?? "";
+    expect(sender).toContain("object: request.object");
+    expect(sender).toContain("record: request.record");
+    expect(sender).not.toMatch(/title|process|comment|label/);
+  });
+});
+
+describe("calling the page service from the page (CP1)", () => {
+  const { bootstrap } = scriptsOf(buildFrameDocument({ code: "1", origin: ORIGIN, autoResize: false }));
+
+  it("offers platform.service, which posts a path and an input to the one call address and nothing else", () => {
+    expect(bootstrap).toContain("service: service");
+    expect(bootstrap).toContain('json("/page-service/calls", { method: "POST", json: body })');
+    expect(bootstrap).not.toMatch(/fetch\([^)]*page-service/);
+  });
+
+  it("sends only the path, the input and the page's own request identifier: never a page name or a person", () => {
+    const body = /var body = \{[^}]*\}/.exec(bootstrap)?.[0] ?? "";
+    expect(body).toContain("path: path");
+    expect(body).toContain("input:");
+    expect(bootstrap).not.toMatch(/body\.(page|user|customPage|organization)/);
+  });
+});

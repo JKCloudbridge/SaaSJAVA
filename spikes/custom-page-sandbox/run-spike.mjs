@@ -135,6 +135,28 @@ check("only a path inside the organization is passed on", JSON.stringify(navigat
 const failed = await run("scriptError", CASES.scriptError, { settleMs: 1500 });
 check("a failing script is reported by kind only", failed.problems.includes("promise") && !JSON.stringify(failed).includes("secret"), JSON.stringify(failed.problems));
 
+console.log("\n== Asking for the approval box (CP1, Slice A) ==");
+const RECORD = "0190c1f4-8a2b-7c3d-9e4f-0123456789ab";
+const flood = await run("approvalFlood", CASES.approvalFlood, { settleMs: 3000, approvalDelayMs: 1200 });
+const floodOutcomes = seen.reports.approvalFlood?.outcomes ?? [];
+check("25 requests at once open one box", flood.approvalRequests.length === 1, `${flood.approvalRequests.length} boxes`);
+check("the other 24 are refused, the one is what the person decided",
+  floodOutcomes.filter((o) => o === "refused").length === 24 && floodOutcomes.filter((o) => o === "cancelled").length === 1, JSON.stringify(floodOutcomes));
+const falseTitle = await run("approvalFalseTitle", CASES.approvalFalseTitle, { settleMs: 2500, approvalOutcome: "cancelled" });
+check("only the object and the record reach the host: no title, process, comment or confirm",
+  JSON.stringify(falseTitle.approvalRequests) === JSON.stringify([{ object: "Deal__c", record: RECORD }]), JSON.stringify(falseTitle.approvalRequests));
+check("the answer is what the person decided, whatever the page wrote", seen.reports.approvalFalseTitle?.answer?.outcome === "cancelled",
+  JSON.stringify(seen.reports.approvalFalseTitle));
+const badShape = await run("approvalBadShape", CASES.approvalBadShape, { settleMs: 2500 });
+check("a name or identifier of the wrong shape never opens a box", badShape.approvalRequests.length === 0 &&
+  (seen.reports.approvalBadShape?.outcomes ?? []).every((o) => o === "refused"), JSON.stringify(seen.reports.approvalBadShape));
+const channelsBeforeSelf = await page.evaluate(() => window.__channels);
+const selfConfirm = await run("approvalSelfConfirm", CASES.approvalSelfConfirm, { settleMs: 2500, approvalDelayMs: 800, approvalOutcome: "cancelled" });
+const channelsAfterSelf = await page.evaluate(() => window.__channels);
+check("forged messages over the window open no second box and confirm nothing", selfConfirm.approvalRequests.length === 1 &&
+  seen.reports.approvalSelfConfirm?.answer?.outcome === "cancelled", JSON.stringify([selfConfirm.approvalRequests, seen.reports.approvalSelfConfirm]));
+check("a forged hello made no new channel", channelsAfterSelf - channelsBeforeSelf === 1, `${channelsAfterSelf - channelsBeforeSelf}`);
+
 console.log("\n== Tokens ==");
 await run("renewal", CASES.renewal, { lifetimeSeconds: 66, settleMs: 12000 });
 const renewal = seen.reports.renewal ?? {};

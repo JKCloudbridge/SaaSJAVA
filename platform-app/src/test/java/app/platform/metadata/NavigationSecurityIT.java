@@ -155,6 +155,28 @@ class NavigationSecurityIT extends DefinitionsSupport {
     }
 
     @Test
+    void aPageThatSitsOnlyOnARecordPageLoadsForAMemberWhoMayReadTheObject() {
+        Organization organization = organization();
+        TestBrowser admin = adminWithDealAndContact(organization);
+        pageAndTab(admin, "Inspection", "Inspections", SCRIPT);
+        layoutExists(admin, "Deal__c", "DealLayout", DEAL_LAYOUT_TWO);
+        Response recordPage = createRecordPage(admin, "Deal__c", "Overview", "{\"layout\":\"DealLayout__c\","
+                + "\"components\":[{\"key\":\"more\",\"type\":\"TABS\",\"tabs\":[{\"label\":\"More\","
+                + "\"components\":[{\"key\":\"inspections\",\"type\":\"TAB\",\"tab\":\"Inspections__c\"}]}]}]}");
+        assertThat(recordPage.status()).as(recordPage.body()).isEqualTo(201);
+        Holder reader = holderOf(organization, admin);
+        Holder stranger = holderOf(organization, admin);
+        allowReading(admin, reader.profileId(), "Deal__c");
+
+        Response mayRead = as(organization, reader.member()).get(MY_APPLICATIONS + "/custom-pages/Inspection__c");
+        Response mayNot = as(organization, stranger.member()).get(MY_APPLICATIONS + "/custom-pages/Inspection__c");
+
+        assertThat(mayRead.status()).as(mayRead.body()).isEqualTo(200);
+        assertThat(JsonPath.<String>read(mayRead.body(), "$.data.code")).isEqualTo(SCRIPT);
+        assertThat(mayNot.status()).isEqualTo(404);
+    }
+
+    @Test
     void aScriptThatIsNotWhatWasPublishedIsNeverHandedOut() {
         Organization organization = organization();
         TestBrowser admin = adminWithDealAndContact(organization);

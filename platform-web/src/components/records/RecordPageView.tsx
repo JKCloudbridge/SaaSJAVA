@@ -28,9 +28,11 @@ function allBlocks(page: RecordPageDescriptor): RecordPageBlock[] {
 }
 
 /** A block that is not the details: a related list or a tab of the organization. */
-function OtherBlock({ block, recordId, recordHref }: {
+function OtherBlock({ block, objectApiName, recordId, recordHref, onApprovalChanged }: {
   block: RecordPageBlock;
+  objectApiName: string;
   recordId: string;
+  onApprovalChanged: () => void;
   recordHref: (objectApiName: string, id: string) => string;
 }) {
   switch (block.kind) {
@@ -43,7 +45,13 @@ function OtherBlock({ block, recordId, recordHref }: {
       );
     case "TAB":
       return block.customPageApiName ? (
-        <CustomPageFrame customPage={block.customPageApiName} label={block.label} assetId={block.assetId} />
+        <CustomPageFrame
+          customPage={block.customPageApiName}
+          label={block.label}
+          assetId={block.assetId}
+          record={{ object: objectApiName, id: recordId }}
+          onApprovalChanged={onApprovalChanged}
+        />
       ) : null;
     default:
       return null;
@@ -164,7 +172,16 @@ export function RecordPageView({ objectApiName, recordId, listHref, recordHref, 
 
   function draw(block: RecordPageBlock, key: string) {
     if (block.kind !== "DETAILS") {
-      return <OtherBlock key={key} block={block} recordId={recordId} recordHref={recordHref} />;
+      return (
+        <OtherBlock
+          key={key}
+          block={block}
+          objectApiName={objectApiName}
+          recordId={recordId}
+          recordHref={recordHref}
+          onApprovalChanged={() => setRefresh((now) => now + 1)}
+        />
+      );
     }
     return block === details && editing ? (
       <RecordForm

@@ -278,7 +278,8 @@ export function RecordPageBuilder() {
     fields,
     abilities,
     objects,
-    tabs,
+    // The TAB part picks from custom page tabs only; object tabs open lists and belong in an application.
+    tabs: tabs.filter((tab) => tab.definition.kind !== "OBJECT"),
     fieldsOf: (name) => (name === objectApiName ? object.fields : (others[name] ?? [])),
     ensure: (name) => void fieldsOfObject(name),
   };
@@ -460,7 +461,8 @@ export function RecordPageBuilder() {
 
   const tabPalette: PaletteItem[] = [
     { key: "new-tab", label: "+ New tab", emphasis: true, title: "Adds an empty tab to the page" },
-    ...tabs.map((tab) => ({
+    // A record page shows custom page tabs only; an object tab opens a list, so it belongs in an application.
+    ...tabs.filter((tab) => tab.definition.kind !== "OBJECT").map((tab) => ({
       key: `tab:${tab.apiName}`,
       label: tab.label,
       title: `${tab.label} (${tab.apiName})`,

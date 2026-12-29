@@ -59,6 +59,8 @@ class AbilityTest {
         assertThat(Ability.fromKey("webhooks.view")).contains(Ability.WEBHOOKS_VIEW);
         assertThat(Ability.fromKey("webhooks.manage")).contains(Ability.WEBHOOKS_MANAGE);
         assertThat(Ability.fromKey("webhooks.replay")).contains(Ability.WEBHOOKS_REPLAY);
+        assertThat(Ability.fromKey("page-service.view")).contains(Ability.PAGE_SERVICE_VIEW);
+        assertThat(Ability.fromKey("page-service.manage")).contains(Ability.PAGE_SERVICE_MANAGE);
         assertThat(Ability.fromKey("usage.view")).contains(Ability.USAGE_VIEW);
         assertThat(List.of(Ability.WEBHOOKS_VIEW, Ability.WEBHOOKS_MANAGE, Ability.WEBHOOKS_REPLAY,
                 Ability.USAGE_VIEW)).doesNotContainAnyElementsOf(List.of(Ability.INTEGRATIONS_VIEW,

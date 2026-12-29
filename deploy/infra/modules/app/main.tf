@@ -84,6 +84,7 @@ locals {
     PLATFORM_WEBHOOKS_ENABLED                = tostring(var.webhooks_enabled)
     PLATFORM_INTEGRATION_RELIABILITY_ENABLED = tostring(var.integrations_enabled)
     PLATFORM_INTEGRATION_FILES_ENABLED       = tostring(var.integrations_enabled)
+    PLATFORM_PAGE_SERVICE_ENABLED            = tostring(var.integrations_enabled)
 
     PLATFORM_SHUTDOWN_DELAY   = "${var.shutdown_delay_seconds}s"
     PLATFORM_SHUTDOWN_TIMEOUT = "${var.shutdown_phase_timeout_seconds}s"

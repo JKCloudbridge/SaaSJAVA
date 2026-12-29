@@ -24,6 +24,7 @@ export function PickList({
   onChange,
   multiple,
   emptyWords = "All",
+  withoutDefault = false,
   testId,
 }: {
   label: string;
@@ -33,6 +34,8 @@ export function PickList({
   multiple: boolean;
   /** What the button says when nothing is chosen. */
   emptyWords?: string;
+  /** Single form only: leave out the "Default" row, because a choice must be made. */
+  withoutDefault?: boolean;
   testId?: string;
 }) {
   const [open, setOpen] = useState(false);
@@ -130,7 +133,7 @@ export function PickList({
             </div>
           ) : null}
           <ul className="pick-list">
-            {!multiple ? (
+            {!multiple && !withoutDefault ? (
               <li>
                 <label className="check">
                   <input type="radio" name={`${ids}-one`} checked={value.length === 0} onChange={() => toggle("", false)} />

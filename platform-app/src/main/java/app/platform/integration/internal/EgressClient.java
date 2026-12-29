@@ -318,12 +318,19 @@ class EgressClient {
      * @param failure the reason, or null when a status was read
      * @param status the status code, or 0 when there is a failure
      * @param body the body, empty when there is none
+     * @param contentType the media type the other side named for the body, lower case and without parameters, or
+     *        null when it named none or the body was not read (CP1: the page service accepts only JSON)
      */
-    record Answer(TestReason failure, int status, byte[] body, Integer retryAfterSeconds) {
+    record Answer(TestReason failure, int status, byte[] body, Integer retryAfterSeconds, String contentType) {
+
+        /** An answer whose media type is not needed. */
+        Answer(TestReason failure, int status, byte[] body, Integer retryAfterSeconds) {
+            this(failure, status, body, retryAfterSeconds, null);
+        }
 
         /** An answer that carries no Retry-After. */
         Answer(TestReason failure, int status, byte[] body) {
-            this(failure, status, body, null);
+            this(failure, status, body, null, null);
         }
 
         static Answer failed(TestReason reason) {
@@ -544,7 +551,21 @@ class EgressClient {
         InputStream rest = new SequenceInputStream(new ByteArrayInputStream(buffer, end + 4, length - end - 4), in);
         wire.setSoTimeout((int) Math.max(1, Math.min(settings.readTimeout().toMillis(), remaining(deadline))));
         byte[] body = chunked ? readChunked(rest, maxBody) : readPlain(rest, declared, maxBody);
-        return body == null ? Answer.failed(TestReason.RESPONSE_TOO_LARGE) : new Answer(null, code, body, retryAfter);
+        return body == null ? Answer.failed(TestReason.RESPONSE_TOO_LARGE)
+                : new Answer(null, code, body, retryAfter, contentTypeOf(text));
+    }
+
+    /** The media type of the answer in lower case without its parameters, or null when the head names none. */
+    private static String contentTypeOf(String head) {
+        for (String line : head.split("\r\n")) {
+            int colon = line.indexOf(':');
+            if (colon > 0 && line.substring(0, colon).strip().equalsIgnoreCase("content-type")) {
+                String value = line.substring(colon + 1).strip().toLowerCase(Locale.ROOT);
+                int semicolon = value.indexOf(';');
+                return (semicolon < 0 ? value : value.substring(0, semicolon)).strip();
+            }
+        }
+        return null;
     }
 
     /**

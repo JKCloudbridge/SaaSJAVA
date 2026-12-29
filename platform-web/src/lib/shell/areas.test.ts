@@ -159,6 +159,14 @@ describe("the console rail", () => {
     ).toBe(false);
     expect(linksOf(homeRail(["clients.view"])).some((entry) => entry.href === "/setup/credentials")).toBe(false);
   });
+  it("offers the Page service to those who may view it and to nobody else", () => {
+    expect(linksOf(homeRail(["page-service.view"]))).toContainEqual(
+      expect.objectContaining({ href: "/setup/page-service", ability: "page-service.view" }),
+    );
+    expect(linksOf(homeRail(["webhooks.view", "page-service.manage"])).some((entry) => entry.href === "/setup/page-service"))
+      .toBe(false);
+  });
+
   it("offers Webhooks and API usage each to those who hold their own ability and to nobody else", () => {
     expect(linksOf(homeRail(["webhooks.view"]))).toContainEqual(
       expect.objectContaining({ href: "/setup/webhooks", ability: "webhooks.view" }),
