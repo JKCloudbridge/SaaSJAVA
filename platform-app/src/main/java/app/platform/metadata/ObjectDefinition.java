@@ -1,5 +1,6 @@
 package app.platform.metadata;
 
+import app.platform.security.StartingSharing;
 import java.util.List;
 import java.util.Optional;
 
@@ -30,15 +31,27 @@ import java.util.Optional;
  *        an administrator chooses it. Only {@code PRIVATE} exists: a record is then reached only by its owner, a
  *        member who may view every record, and whom it is shared with, the role hierarchy adds nothing and no
  *        administrator can change it (FA4, ADR-0189)
+ * @param startingSharing the default and the record level policies the object starts with and an administrator may
+ *        change (ADR-0324); none for an object that starts like every other one
  */
 public record ObjectDefinition(String apiName, String label, String pluralLabel, String description,
         DefinitionKind kind, String managedBy, boolean extensible, long version, List<FieldDefinition> fields,
-        String requiresFeature, boolean retainRecords, String sharingDefault, List<String> alsoAvailableWith) {
+        String requiresFeature, boolean retainRecords, String sharingDefault, List<String> alsoAvailableWith,
+        StartingSharing startingSharing) {
 
     /** Copies what is given. */
     public ObjectDefinition {
         fields = List.copyOf(fields);
         alsoAvailableWith = List.copyOf(alsoAvailableWith);
+        startingSharing = startingSharing == null ? StartingSharing.none() : startingSharing;
+    }
+
+    /** An object with no starting settings. */
+    public ObjectDefinition(String apiName, String label, String pluralLabel, String description,
+            DefinitionKind kind, String managedBy, boolean extensible, long version, List<FieldDefinition> fields,
+            String requiresFeature, boolean retainRecords, String sharingDefault, List<String> alsoAvailableWith) {
+        this(apiName, label, pluralLabel, description, kind, managedBy, extensible, version, fields, requiresFeature,
+                retainRecords, sharingDefault, alsoAvailableWith, StartingSharing.none());
     }
 
     /** An object that exists only with its own plan feature (every object before Sprint FA13A). */
@@ -78,7 +91,7 @@ public record ObjectDefinition(String apiName, String label, String pluralLabel,
     /** The same object with other fields (the organization's own fields added to a standard object). */
     public ObjectDefinition withFields(List<FieldDefinition> other) {
         return new ObjectDefinition(apiName, label, pluralLabel, description, kind, managedBy, extensible, version,
-                other, requiresFeature, retainRecords, sharingDefault, alsoAvailableWith);
+                other, requiresFeature, retainRecords, sharingDefault, alsoAvailableWith, startingSharing);
     }
 
     /** The field with the API name, if the object has it. */

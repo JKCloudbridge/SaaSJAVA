@@ -5,7 +5,9 @@ import app.platform.licensing.Licences;
 import app.platform.security.Ability;
 import app.platform.security.DataAccess;
 import app.platform.security.EffectivePermissions;
+import app.platform.security.ObjectAction;
 import app.platform.security.Permissions;
+import app.platform.security.RecordExplanations;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -67,6 +69,46 @@ class DefaultPermissions implements Permissions {
     }
 
     private EffectivePermissions.Effective compute(UUID membershipId, boolean withData) {
+        Held held = heldBy(membershipId, withData);
+        return EffectivePermissions.computeAll(held.profile(),
+                held.policies().stream().map(Named::input).toList(), held.grants());
+    }
+
+    /**
+     * What gives the member an action on an object: each container that alone would give it, judged by the same
+     * calculator as the decision. Nothing is cached: it is asked only to explain.
+     */
+    List<RecordExplanations.Source> sourcesOf(UUID membershipId, String object, ObjectAction action) {
+        return work.run(() -> {
+            Held held = heldBy(membershipId, true);
+            List<RecordExplanations.Source> sources = new ArrayList<>();
+            if (EffectivePermissions.computeAll(held.profile(), List.of(), List.of()).data().allows(object, action)) {
+                sources.add(new RecordExplanations.Source("PROFILE", held.profileName()));
+            }
+            for (Named policy : held.policies()) {
+                if (EffectivePermissions.computeAll(EffectivePermissions.ProfileInput.none(), List.of(policy.input()),
+                        List.of()).data().allows(object, action)) {
+                    sources.add(new RecordExplanations.Source("ACCESS_POLICY", policy.name()));
+                }
+            }
+            if (EffectivePermissions.computeAll(EffectivePermissions.ProfileInput.none(), List.of(), held.grants())
+                    .data().allows(object, action)) {
+                sources.add(new RecordExplanations.Source("INDIVIDUAL_GRANT", null));
+            }
+            return sources;
+        });
+    }
+
+    /** One access policy that reaches the member, with what it contributes. */
+    private record Named(String name, EffectivePermissions.PolicyInput input) {
+    }
+
+    /** What the three kinds of containers of a member contribute. */
+    private record Held(String profileName, EffectivePermissions.ProfileInput profile, List<Named> policies,
+            List<EffectivePermissions.Holding> grants) {
+    }
+
+    private Held heldBy(UUID membershipId, boolean withData) {
         Map<UUID, String> typeKeys = licences.licenceTypeKeys();
         LicenceHolding holding = licences.holdingOf(membershipId);
         AccessStore.ProfileRow profileRow = store.memberAccess(membershipId)
@@ -87,19 +129,19 @@ class DefaultPermissions implements Permissions {
                     Ability.knownAmong(profileRow.abilities()), held == null ? DataAccess.none() : held.profile(),
                     licensed);
         }
-        List<EffectivePermissions.PolicyInput> policies = new ArrayList<>();
+        List<Named> policies = new ArrayList<>();
         for (AccessStore.AssignedPolicy policy : reaching.values()) {
             String needed = policy.requiredLicenceTypeId() == null ? null
                     : typeKeys.get(policy.requiredLicenceTypeId());
             boolean licensed = policy.requiredLicenceTypeId() == null || holding.holds(needed);
-            policies.add(new EffectivePermissions.PolicyInput(new EffectivePermissions.Holding(
-                    Ability.knownAmong(policy.abilities()),
-                    held == null ? DataAccess.none() : held.policies().get(policy.policyId())), licensed));
+            policies.add(new Named(policy.name(), new EffectivePermissions.PolicyInput(
+                    new EffectivePermissions.Holding(Ability.knownAmong(policy.abilities()),
+                            held == null ? DataAccess.none() : held.policies().get(policy.policyId())), licensed)));
         }
         Set<Ability> grantAbilities = Ability.knownAmong(store.grantsOf(membershipId).stream()
                 .map(AccessStore.GrantRow::ability).toList());
         List<EffectivePermissions.Holding> grants = List.of(new EffectivePermissions.Holding(grantAbilities,
                 held == null ? DataAccess.none() : held.member()));
-        return EffectivePermissions.computeAll(profile, policies, grants);
+        return new Held(profileRow == null ? null : profileRow.name(), profile, policies, grants);
     }
 }

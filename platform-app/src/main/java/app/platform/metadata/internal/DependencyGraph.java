@@ -113,7 +113,7 @@ final class DependencyGraph {
                 case RECORD_PAGE_ASSIGNMENT -> "the record page assignment " + item + " of " + object;
                 case VALIDATION_RULE -> "validation rule " + item + " of " + object;
                 case TYPE_ASSIGNMENT -> "the record type assignment " + item + " of " + object;
-                case SHARING_RULE -> "sharing rule " + item + " of " + object;
+                case SHARING_RULE -> "record level policy " + item + " of " + object;
                 case WORKFLOW -> "workflow " + item + " of " + object;
                 case APPROVAL_PROCESS -> "approval process " + item + " of " + object;
                 case TAB -> "tab " + item;

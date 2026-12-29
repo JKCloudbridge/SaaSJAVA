@@ -80,8 +80,8 @@ public enum Ability {
      * sharing rules (Sprint 17, ADR-0116). Sharing one record is decided by owning it or being allowed to change it.
      */
     SHARING_MANAGE("sharing.manage", "Manage sharing",
-            "Set whether each object is private or public, whether managers read what their subordinates own, and "
-                    + "create, change and remove sharing rules."),
+            "Set whether each object is private or public, what managers get of what the people below them own, and "
+                    + "create, change and remove record level policies."),
 
     /**
      * Save a list view for everyone in the organization who may read the object, and change or remove the shared views

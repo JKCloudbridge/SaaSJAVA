@@ -48,6 +48,7 @@ const DEAL = {
     field("stage__c", { label: "Stage", indexed: true }),
     field("open__c", { label: "Open", type: "BOOLEAN", indexed: true }),
     field("note__c", { label: "Note" }),
+    field("assignee__c", { label: "Assigned to", type: "LOOKUP", indexed: true, settings: { targetObject: "User" } }),
   ],
 };
 const UNSET = { object: "Deal__c", defaultAccess: "PUBLIC_READ_WRITE", grantViaHierarchy: true, configured: false };
@@ -94,7 +95,7 @@ describe("SharingPanel", () => {
     expect(screen.getByRole("heading", { name: "Deal — Sharing" })).toBeInTheDocument();
     expect(screen.getByText(/Nobody has set this object up yet/)).toBeInTheDocument();
     expect(form("Default access").getByLabelText("Default access of the organization")).toHaveValue("PUBLIC_READ_WRITE");
-    expect(screen.getByText(/No sharing rules yet/)).toBeInTheDocument();
+    expect(screen.getByText(/No record level policies yet/)).toBeInTheDocument();
   });
 
   it("saves the default access and the hierarchy switch with the version it read", async () => {
@@ -112,7 +113,7 @@ describe("SharingPanel", () => {
 
     expect(await screen.findByTestId("sharing-notice")).toHaveTextContent("It applies to every member now.");
     const sent = JSON.parse(calls.find((call) => call.key === "PUT /api/v1/sharing/objects/Deal__c")?.body ?? "{}");
-    expect(sent).toEqual({ defaultAccess: "PUBLIC_READ", grantViaHierarchy: true, version: 6 });
+    expect(sent).toEqual({ defaultAccess: "PUBLIC_READ", grantViaHierarchy: true, hierarchyAccess: "READ", version: 6 });
   });
 
   it("sends no version for an object nobody has set up", async () => {
@@ -126,7 +127,7 @@ describe("SharingPanel", () => {
 
     await screen.findByTestId("sharing-notice");
     const sent = JSON.parse(calls.find((call) => call.key === "PUT /api/v1/sharing/objects/Deal__c")?.body ?? "{}");
-    expect(sent).toEqual({ defaultAccess: "PRIVATE", grantViaHierarchy: true });
+    expect(sent).toEqual({ defaultAccess: "PRIVATE", grantViaHierarchy: true, hierarchyAccess: "READ" });
   });
 
   it("lists the rules in words: who owns the records, who gets them, at which level", async () => {
@@ -138,10 +139,10 @@ describe("SharingPanel", () => {
     expect(rows[0]).toHaveTextContent("By owner");
     expect(rows[0]).toHaveTextContent("Records owned by Managers and below");
     expect(rows[0]).toHaveTextContent("Analysts");
-    expect(rows[0]).toHaveTextContent("Read only");
+    expect(rows[0]).toHaveTextContent("Read");
     expect(rows[1]).toHaveTextContent("Records where Stage is Open and Open is true");
     expect(rows[1]).toHaveTextContent("Partners");
-    expect(rows[1]).toHaveTextContent("Read and write");
+    expect(rows[1]).toHaveTextContent("Read and change");
     expect(rows[1]).toHaveTextContent("Off");
   });
 
@@ -154,24 +155,24 @@ describe("SharingPanel", () => {
     expect(currentUrl()).toBe(`${SECTION}&rule=${OWNER_RULE.id}`);
     expect(page).toHaveTextContent("Records owned by Managers and below");
     expect(page).toHaveTextContent("Analysts");
-    expect(page).toHaveTextContent("Read only");
+    expect(page).toHaveTextContent("Read");
     expect(page).toHaveTextContent("On");
   });
 
   it("adds a rule by owner, from the form behind New", async () => {
     const calls = fakeApi(answers(SET_UP, [], { "POST /api/v1/sharing/rules": () => json({ data: OWNER_RULE }, 201) }));
     render(panel());
-    await screen.findByText(/No sharing rules yet/);
+    await screen.findByText(/No record level policies yet/);
 
     fireEvent.click(screen.getByRole("button", { name: "New" }));
-    const add = form("New sharing rule");
+    const add = form("New record level policy");
     fireEvent.change(add.getByLabelText("Name"), { target: { value: "Managers see team deals" } });
     fireEvent.change(add.getByLabelText("Owned by"), { target: { value: "ROLE_AND_SUBORDINATES" } });
     fireEvent.change(add.getByLabelText("Role"), { target: { value: ROLE } });
     fireEvent.change(add.getByLabelText("Role that gets access"), { target: { value: OTHER_ROLE } });
-    fireEvent.click(screen.getByRole("button", { name: "Add the rule" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add the policy" }));
 
-    expect(await screen.findByTestId("sharing-notice")).toHaveTextContent("The rule was added.");
+    expect(await screen.findByTestId("sharing-notice")).toHaveTextContent("The policy was added.");
     expect(currentUrl()).toBe(SECTION);
     const sent = JSON.parse(calls.find((call) => call.key === "POST /api/v1/sharing/rules")?.body ?? "{}");
     expect(sent).toEqual({
@@ -183,26 +184,26 @@ describe("SharingPanel", () => {
   it("adds a rule by condition on indexed fields only, with a checkbox compared as true or false", async () => {
     const calls = fakeApi(answers(SET_UP, [], { "POST /api/v1/sharing/rules": () => json({ data: CRITERIA_RULE }, 201) }));
     render(panel());
-    await screen.findByText(/No sharing rules yet/);
+    await screen.findByText(/No record level policies yet/);
 
     fireEvent.click(screen.getByRole("button", { name: "New" }));
-    const add = form("New sharing rule");
+    const add = form("New record level policy");
     fireEvent.change(add.getByLabelText("Name"), { target: { value: "Open deals" } });
     fireEvent.change(add.getByLabelText("Which records"), { target: { value: "CRITERIA" } });
     const fieldSelect = add.getByLabelText("Field");
     expect(within(fieldSelect).getAllByRole("option").map((option) => option.textContent)).toEqual([
-      "Choose a field", "Stage", "Open",
+      "Choose a field", "Stage", "Open", "Assigned to",
     ]);
     fireEvent.change(fieldSelect, { target: { value: "stage__c" } });
     fireEvent.change(add.getByLabelText("Value"), { target: { value: "Open" } });
     fireEvent.click(add.getByRole("button", { name: "Add a condition" }));
     fireEvent.change(add.getAllByLabelText("Field")[1] as HTMLElement, { target: { value: "open__c" } });
     fireEvent.change(add.getAllByLabelText("Value")[1] as HTMLElement, { target: { value: "true" } });
-    fireEvent.change(add.getByLabelText("Shared with"), { target: { value: "GROUP" } });
+    fireEvent.change(add.getByLabelText("Who gets it"), { target: { value: "GROUP" } });
     fireEvent.change(add.getByLabelText("Public group that gets access"), { target: { value: GROUP } });
     fireEvent.change(add.getByLabelText("Access"), { target: { value: "READ_WRITE" } });
-    fireEvent.click(add.getByLabelText("The rule is on"));
-    fireEvent.click(screen.getByRole("button", { name: "Add the rule" }));
+    fireEvent.click(add.getByLabelText("The policy is on"));
+    fireEvent.click(screen.getByRole("button", { name: "Add the policy" }));
 
     await screen.findByTestId("sharing-notice");
     const sent = JSON.parse(calls.find((call) => call.key === "POST /api/v1/sharing/rules")?.body ?? "{}");
@@ -227,12 +228,12 @@ describe("SharingPanel", () => {
     const page = await openRule("Managers see team deals");
 
     fireEvent.click(within(page).getByRole("button", { name: "Edit" }));
-    const change = form("Change the sharing rule");
+    const change = form("Change the record level policy");
     expect(change.queryByLabelText("Which records")).toBeNull();
     fireEvent.change(change.getByLabelText("Access"), { target: { value: "READ_WRITE" } });
-    fireEvent.click(screen.getByRole("button", { name: "Save the rule" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save the policy" }));
 
-    expect(await screen.findByTestId("sharing-notice")).toHaveTextContent("The rule was saved.");
+    expect(await screen.findByTestId("sharing-notice")).toHaveTextContent("The policy was saved.");
     const sent = JSON.parse(calls.find((call) => call.key === `PUT /api/v1/sharing/rules/${OWNER_RULE.id}`)?.body ?? "{}");
     expect(sent.version).toBe(2);
     expect(sent.accessLevel).toBe("READ_WRITE");
@@ -248,10 +249,10 @@ describe("SharingPanel", () => {
     render(panel());
     const page = await openRule("Open deals");
     fireEvent.click(within(page).getByRole("button", { name: "Edit" }));
-    const change = form("Change the sharing rule");
+    const change = form("Change the record level policy");
 
     expect(change.getByRole("button", { name: "Start a new condition" })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Save the rule" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save the policy" }));
 
     await screen.findByTestId("sharing-notice");
     const sent = JSON.parse(calls.find((call) => call.key === `PUT /api/v1/sharing/rules/${nested.id}`)?.body ?? "{}");
@@ -267,9 +268,9 @@ describe("SharingPanel", () => {
 
     fireEvent.click(within(page).getByRole("button", { name: "Remove" }));
     expect(calls.some((call) => call.key.startsWith("DELETE"))).toBe(false);
-    fireEvent.click(screen.getByRole("button", { name: "Yes, remove the rule" }));
+    fireEvent.click(screen.getByRole("button", { name: "Yes, remove the policy" }));
 
-    expect(await screen.findByTestId("sharing-notice")).toHaveTextContent("The rule was removed.");
+    expect(await screen.findByTestId("sharing-notice")).toHaveTextContent("The policy was removed.");
     expect(currentUrl()).toBe(SECTION);
     expect(calls.some((call) => call.key === `DELETE /api/v1/sharing/rules/${OWNER_RULE.id}`)).toBe(true);
   });
@@ -291,12 +292,12 @@ describe("SharingPanel", () => {
       }),
     );
     render(panel());
-    await screen.findByText(/No sharing rules yet/);
+    await screen.findByText(/No record level policies yet/);
     fireEvent.click(screen.getByRole("button", { name: "New" }));
-    fireEvent.click(screen.getByRole("button", { name: "Add the rule" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add the policy" }));
 
     expect(await screen.findByTestId("sharing-problem")).toHaveTextContent("Is not a field that is marked as indexed.");
-    expect(screen.getByRole("form", { name: "New sharing rule" })).toBeInTheDocument();
+    expect(screen.getByRole("form", { name: "New record level policy" })).toBeInTheDocument();
   });
 
   it("shows the API's words for a person who may not manage sharing", async () => {
@@ -309,6 +310,58 @@ describe("SharingPanel", () => {
     render(panel());
 
     expect(await screen.findByTestId("sharing-failed")).toHaveTextContent("You are not allowed to do this.");
+  });
+
+  it("offers \"the current user\" only on a link to a user, and sends a policy for everyone with no target", async () => {
+    const calls = fakeApi(answers(SET_UP, [], { "POST /api/v1/sharing/rules": () => json({ data: CRITERIA_RULE }, 201) }));
+    render(panel());
+    await screen.findByText(/No record level policies yet/);
+    fireEvent.click(screen.getByRole("button", { name: "New" }));
+    const add = form("New record level policy");
+    fireEvent.change(add.getByLabelText("Name"), { target: { value: "Assigned to me" } });
+    fireEvent.change(add.getByLabelText("Which records"), { target: { value: "CRITERIA" } });
+
+    fireEvent.change(add.getByLabelText("Field"), { target: { value: "stage__c" } });
+    expect(within(add.getByLabelText("Comparison")).queryByRole("option", { name: "is the current user" })).toBeNull();
+    fireEvent.change(add.getByLabelText("Field"), { target: { value: "assignee__c" } });
+    fireEvent.change(add.getByLabelText("Comparison"), { target: { value: "IS_CURRENT_USER" } });
+    expect(add.queryByLabelText("Value")).toBeNull();
+    fireEvent.change(add.getByLabelText("Who gets it"), { target: { value: "EVERYONE" } });
+    expect(add.queryByLabelText(/that gets access/)).toBeNull();
+    fireEvent.change(add.getByLabelText("Access"), { target: { value: "READ_WRITE" } });
+    expect(screen.getByText(/cannot change its owner or share it/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Add the policy" }));
+
+    await screen.findByTestId("sharing-notice");
+    const sent = JSON.parse(calls.find((call) => call.key === "POST /api/v1/sharing/rules")?.body ?? "{}");
+    expect(sent.criterion).toEqual({ field: "assignee__c", op: "IS_CURRENT_USER" });
+    expect(sent.targetType).toBe("EVERYONE");
+    expect(sent).not.toHaveProperty("targetId");
+    expect(sent.accessLevel).toBe("READ_WRITE");
+  });
+
+  it("says a policy adds nothing while the default is Public read and write", async () => {
+    fakeApi(answers(UNSET, []));
+    render(panel());
+
+    expect(await screen.findByTestId("sharing-policies-idle")).toHaveTextContent("policies add nothing");
+  });
+
+  it("saves what the people above get from the hierarchy", async () => {
+    const calls = fakeApi(
+      answers({ ...SET_UP, grantViaHierarchy: true, hierarchyAccess: "READ" }, [], {
+        "PUT /api/v1/sharing/objects/Deal__c": () => json({ data: SET_UP }),
+      }),
+    );
+    render(panel());
+    await screen.findByRole("form", { name: "Default access" });
+
+    fireEvent.change(form("Default access").getByLabelText("What the people above get"), { target: { value: "READ_WRITE" } });
+    fireEvent.click(form("Default access").getByRole("button", { name: "Save the default access" }));
+
+    await screen.findByTestId("sharing-notice");
+    const sent = JSON.parse(calls.find((call) => call.key === "PUT /api/v1/sharing/objects/Deal__c")?.body ?? "{}");
+    expect(sent.hierarchyAccess).toBe("READ_WRITE");
   });
 
   it("says that the sharing of a platform object is the platform's", () => {

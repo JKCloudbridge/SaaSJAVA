@@ -16,7 +16,9 @@ import jakarta.validation.constraints.NotNull;
  * @param version the version to send when changing it, 0 when not configured yet
  * @param fixed whether the platform fixes the default of this object ({@code PRIVATE}, hierarchy off): the screen then
  *        offers no choice and a request to change it is refused
+ * @param hierarchyAccess what the hierarchy gives when it is on: {@code READ} or {@code READ_WRITE} (read and change,
+ *        never delete)
  */
 public record ObjectSharingView(@NotNull String object, @NotNull String defaultAccess, boolean grantViaHierarchy,
-        boolean configured, long version, boolean fixed) {
+        boolean configured, long version, boolean fixed, @NotNull String hierarchyAccess) {
 }

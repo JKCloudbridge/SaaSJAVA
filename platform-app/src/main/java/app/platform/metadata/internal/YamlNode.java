@@ -75,6 +75,25 @@ final class YamlNode {
         return texts;
     }
 
+    /** A list of texts, numbers or yes/no values, as written; empty when the key is absent. */
+    List<Object> scalarList(String key) {
+        Object value = values.get(key);
+        if (value == null) {
+            return List.of();
+        }
+        if (!(value instanceof List<?> items)) {
+            throw new IllegalStateException(where + ": '" + key + "' must be a list");
+        }
+        List<Object> scalars = new ArrayList<>();
+        for (Object item : items) {
+            if (!(item instanceof String || item instanceof Number || item instanceof Boolean)) {
+                throw new IllegalStateException(where + ": '" + key + "' must list single values");
+            }
+            scalars.add(item);
+        }
+        return scalars;
+    }
+
     /** A text, number or yes/no written without quotes, read as the text it was written as; null when absent. */
     String optionalScalar(String key) {
         Object value = values.get(key);

@@ -19,10 +19,11 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Who a record is shared with, and who owns it (Sprint 17, ADR-0117). Both are the business of whoever may change the
- * record: the owner, a member the default or a rule lets change it, a member it is shared with at the read-and-write
- * level, a member with "modify all". The question is asked of the same evaluation that answers a list
- * ({@link Decisions#can(UUID, String, ObjectAction, RecordRef)}), so there is no rule here that could drift from it.
+ * Who a record is shared with, and who owns it (Sprint 17, ADR-0117). Both are the business of whoever may manage the
+ * record: the owner, a member the default, a policy or the hierarchy lets change it, a member it is shared with at the
+ * read-and-write level, a member with "modify all". A member who reaches the record only because a policy names them as
+ * "the current user" may change it and may not manage it (ADR-0324). The question is asked of the same statement that
+ * answers a list, so there is no rule here that could drift from it.
  *
  * <p>A record the member cannot reach is answered as one that does not exist. A record the member can read but not
  * change is answered "forbidden": they know it exists, because they can read it. A share never gives the right to
@@ -171,7 +172,7 @@ class RecordSharing {
 
     /** Gives the record to another owner. The owner is a field of the record, so a locked record is refused. */
     DataRecord changeOwner(String objectApiName, UUID id, UUID newOwner, long expectedVersion) {
-        RecordGate.Passed passed = authorization.forEdit(objectApiName, id);
+        RecordGate.Passed passed = authorization.forOwnerChange(objectApiName, id);
         ReferenceDirectory users = directories.get("User");
         if (users == null || !users.exists(newOwner)) {
             throw ApiException.validation("ownerId", "Is not a member of this organization.");
@@ -192,7 +193,7 @@ class RecordSharing {
     }
 
     /**
-     * The gate for managing who sees a record: the member may change it, an approval's lock aside
+     * The gate for managing who sees a record: the member may manage it, an approval's lock aside
      * ({@link RecordAuthorization#forShare}).
      */
     private RecordGate.Passed manage(String objectApiName, UUID id) {

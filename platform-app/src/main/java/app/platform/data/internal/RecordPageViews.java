@@ -16,6 +16,7 @@ import app.platform.security.MemberAccess;
 import app.platform.security.ObjectAccess;
 import app.platform.security.ObjectAction;
 import app.platform.security.Permissions;
+import app.platform.security.RecordAction;
 import app.platformapi.RecordPageActionView;
 import app.platformapi.RecordPageBlockView;
 import app.platformapi.RecordPageDescriptorView;
@@ -68,15 +69,17 @@ class RecordPageViews {
     private final MemberAccess members;
     private final Permissions permissions;
     private final Records records;
+    private final RecordPermission recordPermission;
 
     RecordPageViews(RecordGate gate, FieldSecurity security, Metadata metadata, MemberAccess members,
-            Permissions permissions, Records records) {
+            Permissions permissions, Records records, RecordPermission recordPermission) {
         this.gate = gate;
         this.security = security;
         this.metadata = metadata;
         this.members = members;
         this.permissions = permissions;
         this.records = records;
+        this.recordPermission = recordPermission;
     }
 
     /**
@@ -106,7 +109,12 @@ class RecordPageViews {
         RecordPageHeaderView header = header(page, object, access);
         Body body = page == null ? defaultBody(object, passed.membershipId())
                 : body(page, passed.membershipId(), hasAbility, values);
-        List<RecordPageActionView> actions = actions(page, access, hasAbility, values);
+        // Sharing and giving away a record is not offered for one the member may only change because a policy names
+        // them in it (ADR-0324); the server refuses it anyway.
+        boolean manages = record == null
+                || recordPermission.may(passed, access, record.id(), RecordAction.MANAGE);
+        List<RecordPageActionView> actions = actions(page, access, hasAbility, values).stream()
+                .filter(action -> manages || !"SHARE".equals(action.action())).toList();
         return new RecordPageDescriptorView(page == null ? null : page.apiName(), layoutOf(object, page), header,
                 body.above(), body.tabs(), body.below(), body.sidebar(), actions);
     }

@@ -69,7 +69,8 @@ class SharingController {
             operationId = "setObjectSharing",
             summary = "Set the organization-wide default of an object",
             description = "PRIVATE: members reach only the records they own, the records of the people below them "
-                    + "(when the hierarchy switch is on), the records a rule gives them and the records shared with "
+                    + "(when the hierarchy switch is on), the records a record level policy gives them "
+                    + "and the records shared with "
                     + "them or with a group they are in. PUBLIC_READ: every member reads every record, changes need "
                     + "the same mechanisms. PUBLIC_READ_WRITE: every member reads and changes every record. "
                     + "Members who hold view-all or modify-all on the object are not held by the default. The "
@@ -84,7 +85,7 @@ class SharingController {
     @GetMapping(RULES)
     @Operation(
             operationId = "listSharingRules",
-            summary = "The sharing rules of the organization",
+            summary = "The record level policies of the organization",
             description = "All of them, or those of one object. " + GATE)
     ApiResponse<List<SharingRuleView>> listRules(@RequestParam(required = false) String object) {
         return ApiResponse.of(sharing.rules(object));
@@ -93,13 +94,15 @@ class SharingController {
     @PostMapping(RULES)
     @Operation(
             operationId = "createSharingRule",
-            summary = "Create a sharing rule",
+            summary = "Create a record level policy",
             description = "OWNER: the records owned by the members of a role (or of a role and its subordinates) are "
-                    + "given to a role, a role and its subordinates or a public group. GROUP: the same for the "
+                    + "given to a role, a role and its subordinates, a public group or EVERYONE. "
+                    + "GROUP: the same for the "
                     + "records owned by the members of a public group. CRITERIA: the records that meet a condition "
                     + "on their fields (the model of the record query, on fields flagged as indexed) are given. The "
-                    + "level is READ or READ_WRITE; a rule never gives the right to delete. VALIDATION_ERROR lists "
-                    + "every problem with its place. CONFLICT at the most rules per object. Audited by names, never "
+                    + "level is READ, READ_WRITE or READ_WRITE_DELETE (never more than the access policies allow). "
+                    + "VALIDATION_ERROR lists "
+                    + "every problem with its place. CONFLICT at the most policies per object. Audited by names, never "
                     + "by the condition. " + GATE)
     ResponseEntity<ApiResponse<SharingRuleView>> createRule(@Valid @RequestBody SaveSharingRuleRequest body) {
         return ResponseEntity.status(HttpStatus.CREATED).header(HttpHeaders.CACHE_CONTROL, "no-store")
@@ -109,8 +112,8 @@ class SharingController {
     @GetMapping(RULES + "/{ruleId}")
     @Operation(
             operationId = "getSharingRule",
-            summary = "One sharing rule",
-            description = "NOT_FOUND for a rule of another organization. " + GATE)
+            summary = "One record level policy",
+            description = "NOT_FOUND for a policy of another organization. " + GATE)
     ApiResponse<SharingRuleView> getRule(@PathVariable UUID ruleId) {
         return ApiResponse.of(sharing.rule(ruleId));
     }
@@ -118,8 +121,8 @@ class SharingController {
     @PutMapping(RULES + "/{ruleId}")
     @Operation(
             operationId = "updateSharingRule",
-            summary = "Change a sharing rule",
-            description = "The object and the kind of a rule do not change. The request carries the version that was "
+            summary = "Change a record level policy",
+            description = "The object and the kind of a policy do not change. The request carries the version that was "
                     + "read (CONCURRENT_MODIFICATION otherwise). Takes effect at the next question on every "
                     + "instance. Audited. " + GATE)
     ApiResponse<SharingRuleView> updateRule(@PathVariable UUID ruleId,
@@ -130,8 +133,8 @@ class SharingController {
     @DeleteMapping(RULES + "/{ruleId}")
     @Operation(
             operationId = "deleteSharingRule",
-            summary = "Remove a sharing rule",
-            description = "What the rule gave is taken back at the next question. Audited. " + GATE)
+            summary = "Remove a record level policy",
+            description = "What the policy gave is taken back at the next question. Audited. " + GATE)
     ResponseEntity<Void> deleteRule(@PathVariable UUID ruleId) {
         sharing.deleteRule(ruleId);
         return ResponseEntity.noContent().header(HttpHeaders.CACHE_CONTROL, "no-store").build();

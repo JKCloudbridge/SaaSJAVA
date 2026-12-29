@@ -107,7 +107,7 @@ class GroupService {
             ActorId actor = new ActorId(caller.userId());
             if (sharing.ruleUsing(id).isPresent()) {
                 throw new ApiException(ErrorCode.CONFLICT,
-                        "A sharing rule uses this group. Change or remove the rule first.");
+                        "A record level policy uses this group. Change or remove the policy first.");
             }
             int ended = store.endLinksOfGroup(id, actor);
             store.deleteGroup(id, actor);

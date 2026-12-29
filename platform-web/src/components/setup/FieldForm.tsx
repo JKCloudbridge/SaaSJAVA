@@ -27,6 +27,7 @@ interface Draft {
   type: string;
   required: boolean;
   unique: boolean;
+  indexed: boolean;
   defaultValue: string;
   maxLength: string;
   digits: string;
@@ -65,6 +66,7 @@ function emptyDraft(type: string): Draft {
     type,
     required: false,
     unique: false,
+    indexed: false,
     defaultValue: "",
     maxLength: "",
     digits: "",
@@ -94,6 +96,7 @@ function draftOf(field: FieldView): Draft {
     type: field.type,
     required: field.required,
     unique: field.unique,
+    indexed: field.indexed ?? false,
     defaultValue: field.defaultValue ?? "",
     maxLength: s.maxLength?.toString() ?? "",
     digits: s.digits?.toString() ?? "",
@@ -233,14 +236,13 @@ export function FieldForm({
       defaultValue: spec.allowsDefault && draft.defaultValue !== "" ? draft.defaultValue : undefined,
       settings: settingsOf(spec, draft, controller?.values.map((value) => value.value) ?? []),
     };
+    // A flag that is left out of a request is read as off, so every flag the form holds or has no control for travels.
+    const indexed = ownsList && editing ? editing.indexed : spec.allowsIndexed && draft.indexed;
     if (editing) {
-      // The platform's own flags travel back as they are: only the list and the pairs of such a field change.
-      const kept = ownsList
-        ? { indexed: editing.indexed, externalId: editing.externalId, searchable: editing.searchable }
-        : {};
+      const kept = { indexed, externalId: editing.externalId, searchable: editing.searchable };
       onUpdate({ ...common, ...kept, version: editing.version });
     } else {
-      onCreate({ ...common, name: draft.name, type: draft.type });
+      onCreate({ ...common, indexed, name: draft.name, type: draft.type });
     }
   }
 
@@ -493,6 +495,12 @@ export function FieldForm({
         <label>
           <input type="checkbox" checked={draft.unique} onChange={(event) => set("unique", event.target.checked)} /> Unique
           {spec.settings.includes("targetObject") ? " (makes the link one-to-one)" : ""}
+        </label>
+      ) : null}
+      {spec.allowsIndexed && !draft.unique && !ownsList ? (
+        <label>
+          <input type="checkbox" checked={draft.indexed} onChange={(event) => set("indexed", event.target.checked)} />{" "}
+          Indexed (for filtering large lists and for record level policies)
         </label>
       ) : null}
       {spec.allowsDefault && !ownsList ? (

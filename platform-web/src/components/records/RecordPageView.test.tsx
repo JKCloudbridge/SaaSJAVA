@@ -216,6 +216,31 @@ describe("the record page: editing", () => {
     expect(push).not.toHaveBeenCalled();
   });
 
+  it("says the change was saved and offers the list when the change ended the person's own access", async () => {
+    let saved = false;
+    api({
+      [PATCH]: () => {
+        saved = true;
+        return json({ data: deal("r1", { name__c: "Acme Ltd" }, { version: 8 }) });
+      },
+      [RECORD]: () =>
+        saved
+          ? refusal("NOT_FOUND", "This record does not exist.", 404)
+          : json({ data: deal("r1", { name__c: "Acme" }, { version: 7 }) }),
+    });
+    renderPage();
+    await screen.findByTestId("record-details");
+    fireEvent.click(screen.getByTestId("page-edit"));
+    fireEvent.change(await screen.findByLabelText(/Name/), { target: { value: "Acme Ltd" } });
+    fireEvent.click(screen.getByTestId("page-save"));
+
+    const gone = await screen.findByTestId("record-access-lost");
+    expect(gone).toHaveTextContent("Your change was saved.");
+    expect(gone).toHaveTextContent("You no longer have access to this record.");
+    expect(within(gone).getByRole("link", { name: "Back to the list" })).toHaveAttribute("href", "/records/Deal__c");
+    expect(screen.queryByTestId("record-unavailable")).toBeNull();
+  });
+
   it("goes back to reading on Cancel and drops what was typed", async () => {
     const calls = api();
     renderPage();

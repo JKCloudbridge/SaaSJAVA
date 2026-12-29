@@ -1,58 +1,71 @@
 package app.platform.security.internal;
 
 import app.platform.security.Admission;
+import app.platform.security.CurrentUserCriterion;
 import app.platform.security.Grantee;
 import app.platform.security.RecordAccess;
+import app.platform.security.RecordAction;
+import app.platform.security.RecordReason;
+import app.platform.security.RecordReason.Because;
 import app.platform.security.ShareLevel;
 import app.platformapi.QueryFilterNode;
 import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 /**
- * The rules of record-level security as one pure function (Sprint 17, ADR-0116, ADR-0118): what a member may read,
- * edit and delete, from facts the caller has already read. No database, no cache, no clock: a unit test and a property
- * test run it with generated facts, and the integration tests hold the statements of the data module to the same
- * meaning.
+ * The rules of record-level security as one pure function (Sprint 17, ADR-0116, ADR-0118, ADR-0324): which records a
+ * member may read, change, delete, remove for good and manage, from facts the caller has already read. No database, no
+ * cache, no clock: a unit test and a property test run it with generated facts, and the integration tests hold the
+ * statements of the data module to the same meaning.
  *
- * <p>The rules, in the order they apply:
- * <ol>
- *   <li>A member who may not read the object reaches no record. A member with "modify all" reaches every record in
- *       every way.</li>
- *   <li><strong>Read.</strong> Every record when the member has "view all" or the object's default is not Private.
- *       Otherwise the records the member owns, the records owned by the people below them in the hierarchy (when the
- *       object grants access using the hierarchy), the records that a rule gives to the member (any level), and the
- *       records shared with the member or with a group they are in.</li>
- *   <li><strong>Edit.</strong> Every record when the default is Public Read/Write. Otherwise the member's own records,
- *       the records a rule gives at the read-and-write level and the records shared at that level. The hierarchy gives
- *       no edit right.</li>
- *   <li><strong>Delete.</strong> Every record when the default is Public Read/Write, otherwise only the member's own.
- *       A rule or a share never gives the right to delete.</li>
- * </ol>
- * The three results are contained in each other by construction (delete in edit in read).
+ * <p>The function first lists the <em>reasons</em> ({@link RecordReason}), each with what it gives for every action,
+ * and then takes the union. There is nothing in the answer that is not in a reason, which is what makes an explanation
+ * that tests the reasons one by one agree with the decision. A member who may not read the object has no reason at all.
+ *
+ * <ul>
+ *   <li><strong>Modify all</strong> gives everything. <strong>View all</strong> gives read.</li>
+ *   <li>The <strong>default</strong> Public Read gives read; Public Read/Write gives everything.</li>
+ *   <li>The <strong>owner</strong> may do everything with their own records.</li>
+ *   <li>The <strong>hierarchy</strong>, when the object grants access using it, gives read of the records owned by the
+ *       people below, and change (never delete) when its level is read and change.</li>
+ *   <li>A <strong>record level policy</strong> gives read; change at its second level; delete at its third. It never
+ *       gives removal for good.</li>
+ *   <li>A <strong>share</strong> gives read, or change. It never gives delete.</li>
+ * </ul>
+ *
+ * <p><strong>Manage</strong> (give the record to another owner, share it by hand) is what a member may change for a
+ * reason other than being named in the record: every "current user" comparison counts as false there. The results are
+ * contained in each other by construction: purge in delete, delete in edit, edit in read, manage in edit.
  */
 final class RecordAccessResolver {
 
     private RecordAccessResolver() {
     }
 
-    /** One active sharing rule that reaches the member, with the people or the condition it names. */
-    record Rule(UUID id, ShareLevel level, Set<UUID> owners, QueryFilterNode criterion) {
+    /**
+     * One active record level policy that reaches the member, with the people or the condition it names. A condition is
+     * kept as it was written; "the current user" is bound here, for this member.
+     */
+    record Rule(UUID id, PolicyAccess level, Set<UUID> owners, QueryFilterNode criterion) {
 
         /** Copies the set. */
         Rule {
             owners = owners == null ? Set.of() : Set.copyOf(owners);
         }
 
-        /** A rule that gives the records of these owners. */
-        static Rule ofOwners(UUID id, ShareLevel level, Set<UUID> owners) {
+        /** A policy that gives the records of these owners. */
+        static Rule ofOwners(UUID id, PolicyAccess level, Set<UUID> owners) {
             return new Rule(id, level, owners, null);
         }
 
-        /** A rule that gives the records that meet the condition. */
-        static Rule ofCriterion(UUID id, ShareLevel level, QueryFilterNode criterion) {
+        /** A policy that gives the records that meet the condition. */
+        static Rule ofCriterion(UUID id, PolicyAccess level, QueryFilterNode criterion) {
             return new Rule(id, level, Set.of(), criterion);
         }
     }
@@ -66,18 +79,19 @@ final class RecordAccessResolver {
      * @param modifyAll whether the member holds "modify all" on the object
      * @param defaultAccess the organization-wide default of the object
      * @param hierarchy whether the object grants access using the hierarchy
+     * @param hierarchyChanges whether that access is read and change, not read alone
      * @param user the member's user (the owner of their records)
      * @param groups every public group the member is in, directly or through nested groups
      * @param role the member's own role, or null when they have none
      * @param roleChain the member's own role and every role above it (empty without a role): a share to "a role and
      *        the roles below it" reaches the member when its role is one of these
      * @param subordinates the users below the member in the role tree
-     * @param rules the active rules that reach the member
+     * @param rules the active policies that reach the member
      * @param maxOwners the bound on one set of owners
      */
     record Facts(String object, boolean canRead, boolean viewAll, boolean modifyAll, SharingDefault defaultAccess,
-            boolean hierarchy, UUID user, Set<UUID> groups, UUID role, Set<UUID> roleChain, Set<UUID> subordinates,
-            List<Rule> rules, int maxOwners) {
+            boolean hierarchy, boolean hierarchyChanges, UUID user, Set<UUID> groups, UUID role, Set<UUID> roleChain,
+            Set<UUID> subordinates, List<Rule> rules, int maxOwners) {
 
         /** Copies what is given. */
         Facts {
@@ -88,68 +102,106 @@ final class RecordAccessResolver {
         }
     }
 
-    /** Resolves the three admissions of the facts. */
+    /** The decision, and the reasons it is the union of. */
+    record Resolution(RecordAccess access, List<RecordReason> reasons) {
+    }
+
+    /** Resolves the admissions of the facts. */
     static RecordAccess resolve(Facts facts) {
+        return explain(facts).access();
+    }
+
+    /**
+     * Resolves the admissions and keeps the reasons. When a set of owners is cut at the bound, the reasons are cut to
+     * the same owners, so that no reason says more than the decision does.
+     */
+    static Resolution explain(Facts facts) {
         if (!facts.canRead()) {
-            return RecordAccess.nothing(facts.object());
+            return new Resolution(RecordAccess.nothing(facts.object()), List.of());
         }
-        if (facts.modifyAll()) {
-            return RecordAccess.everything(facts.object());
-        }
-        boolean readsAll = facts.viewAll() || facts.defaultAccess() != SharingDefault.PRIVATE;
-        boolean writesAll = facts.defaultAccess() == SharingDefault.PUBLIC_READ_WRITE;
+        List<RecordReason> reasons = reasons(facts);
+        Map<RecordAction, Admission> decided = new EnumMap<>(RecordAction.class);
         boolean truncated = false;
-
-        Admission read = Admission.everything();
-        if (!readsAll) {
-            Bounded owners = bounded(readOwners(facts), facts.user(), facts.maxOwners());
-            truncated |= owners.cut();
-            read = Admission.anyOf(parts(owners.owners(), facts, ShareLevel.READ, ShareLevel.READ));
-        }
-        Admission edit = Admission.everything();
-        if (!writesAll) {
-            Bounded owners = bounded(editOwners(facts), facts.user(), facts.maxOwners());
-            truncated |= owners.cut();
-            edit = Admission.anyOf(parts(owners.owners(), facts, ShareLevel.READ_WRITE, ShareLevel.READ_WRITE));
-        }
-        Admission delete = writesAll ? Admission.everything()
-                : new Admission.OwnedBy(Set.of(facts.user()));
-        return new RecordAccess(facts.object(), read, edit, delete, truncated);
-    }
-
-    /** The user, the people below them when the object says so, and the owners behind every rule that reaches them. */
-    private static Set<UUID> readOwners(Facts facts) {
-        Set<UUID> owners = new TreeSet<>();
-        owners.add(facts.user());
-        if (facts.hierarchy()) {
-            owners.addAll(facts.subordinates());
-        }
-        facts.rules().forEach(rule -> owners.addAll(rule.owners()));
-        return owners;
-    }
-
-    /** The user and the owners behind the rules that give the read-and-write level. */
-    private static Set<UUID> editOwners(Facts facts) {
-        Set<UUID> owners = new TreeSet<>();
-        owners.add(facts.user());
-        facts.rules().stream().filter(rule -> rule.level().covers(ShareLevel.READ_WRITE))
-                .forEach(rule -> owners.addAll(rule.owners()));
-        return owners;
-    }
-
-    /** The parts of one admission: the owners, the shares, the conditions of the rules of at least the level. */
-    private static List<Admission> parts(Set<UUID> owners, Facts facts, ShareLevel ruleLevel, ShareLevel shareLevel) {
-        List<Admission> parts = new ArrayList<>();
-        if (!owners.isEmpty()) {
-            parts.add(new Admission.OwnedBy(owners));
-        }
-        parts.add(new Admission.SharedWith(granteesOf(facts), shareLevel));
-        for (Rule rule : facts.rules()) {
-            if (rule.criterion() != null && rule.level().covers(ruleLevel)) {
-                parts.add(new Admission.Meets(rule.id(), rule.criterion()));
+        for (RecordAction action : RecordAction.values()) {
+            Admission union = Admission.anyOf(reasons.stream().map(reason -> reason.admitting(action)).toList());
+            Bounded owners = bounded(ownersIn(union), facts.user(), facts.maxOwners());
+            if (owners.cut()) {
+                truncated = true;
+                union = restrict(union, owners.owners());
+                reasons = restrict(reasons, action, owners.owners());
             }
+            decided.put(action, union);
         }
-        return parts;
+        return new Resolution(new RecordAccess(facts.object(), decided.get(RecordAction.READ),
+                decided.get(RecordAction.EDIT), decided.get(RecordAction.DELETE), decided.get(RecordAction.PURGE),
+                decided.get(RecordAction.MANAGE), truncated), reasons);
+    }
+
+    private static List<RecordReason> reasons(Facts facts) {
+        List<RecordReason> reasons = new ArrayList<>();
+        if (facts.modifyAll()) {
+            reasons.add(reason(Because.MODIFY_ALL, null, Admission.everything(), RecordAction.values()));
+        }
+        if (facts.viewAll()) {
+            reasons.add(reason(Because.VIEW_ALL, null, Admission.everything(), RecordAction.READ));
+        }
+        if (facts.defaultAccess() == SharingDefault.PUBLIC_READ) {
+            reasons.add(reason(Because.DEFAULT, null, Admission.everything(), RecordAction.READ));
+        } else if (facts.defaultAccess() == SharingDefault.PUBLIC_READ_WRITE) {
+            reasons.add(reason(Because.DEFAULT, null, Admission.everything(), RecordAction.values()));
+        }
+        reasons.add(reason(Because.OWNER, null, new Admission.OwnedBy(Set.of(facts.user())), RecordAction.values()));
+        if (facts.hierarchy() && !facts.subordinates().isEmpty()) {
+            Admission theirs = new Admission.OwnedBy(facts.subordinates());
+            reasons.add(facts.hierarchyChanges()
+                    ? reason(Because.HIERARCHY, null, theirs, RecordAction.READ, RecordAction.EDIT,
+                            RecordAction.MANAGE)
+                    : reason(Because.HIERARCHY, null, theirs, RecordAction.READ));
+        }
+        facts.rules().forEach(rule -> reasons.add(policy(facts, rule)));
+        reasons.add(shares(facts));
+        return reasons;
+    }
+
+    private static RecordReason reason(Because because, UUID rule, Admission admission, RecordAction... actions) {
+        Map<RecordAction, Admission> gives = new EnumMap<>(RecordAction.class);
+        for (RecordAction action : actions) {
+            gives.put(action, admission);
+        }
+        return new RecordReason(because, rule, gives);
+    }
+
+    /** What one policy gives: by the owners it names, or by its condition with the current user bound. */
+    private static RecordReason policy(Facts facts, Rule rule) {
+        Admission named = Admission.nothing();
+        Admission otherwise = Admission.nothing();
+        if (rule.criterion() != null) {
+            named = new Admission.Meets(rule.id(),
+                    CurrentUserCriterion.bind(rule.criterion(), facts.user()));
+            otherwise = CurrentUserCriterion.asFalse(rule.criterion())
+                    .<Admission>map(left -> new Admission.Meets(rule.id(), left)).orElse(Admission.nothing());
+        } else if (!rule.owners().isEmpty()) {
+            named = new Admission.OwnedBy(rule.owners());
+            otherwise = named;
+        }
+        Map<RecordAction, Admission> gives = new EnumMap<>(RecordAction.class);
+        gives.put(RecordAction.READ, named);
+        if (rule.level().changes()) {
+            gives.put(RecordAction.EDIT, named);
+            gives.put(RecordAction.MANAGE, otherwise);
+        }
+        if (rule.level().deletes()) {
+            gives.put(RecordAction.DELETE, named);
+        }
+        return new RecordReason(Because.POLICY, rule.id(), gives);
+    }
+
+    private static RecordReason shares(Facts facts) {
+        Set<Grantee> grantees = granteesOf(facts);
+        Admission read = new Admission.SharedWith(grantees, ShareLevel.READ);
+        Admission change = new Admission.SharedWith(grantees, ShareLevel.READ_WRITE);
+        return new RecordReason(Because.SHARE, null,
+                Map.of(RecordAction.READ, read, RecordAction.EDIT, change, RecordAction.MANAGE, change));
     }
 
     /**
@@ -189,5 +241,40 @@ final class RecordAccessResolver {
             kept.add(owner);
         }
         return new Bounded(kept, true);
+    }
+
+    /** The owners of the owner part of a union. */
+    private static Set<UUID> ownersIn(Admission admission) {
+        return switch (admission) {
+            case Admission.OwnedBy owned -> owned.owners();
+            case Admission.AnyOf anyOf -> anyOf.parts().stream()
+                    .filter(part -> part instanceof Admission.OwnedBy)
+                    .flatMap(part -> ((Admission.OwnedBy) part).owners().stream())
+                    .collect(Collectors.toSet());
+            default -> Set.of();
+        };
+    }
+
+    /** The same admission with no owner outside those kept. */
+    private static Admission restrict(Admission admission, Set<UUID> kept) {
+        return switch (admission) {
+            case Admission.OwnedBy owned -> {
+                Set<UUID> left = new TreeSet<>(owned.owners());
+                left.retainAll(kept);
+                yield left.isEmpty() ? Admission.nothing() : new Admission.OwnedBy(left);
+            }
+            case Admission.AnyOf anyOf -> Admission.anyOf(anyOf.parts().stream()
+                    .map(part -> restrict(part, kept)).toList());
+            default -> admission;
+        };
+    }
+
+    private static List<RecordReason> restrict(List<RecordReason> reasons, RecordAction action, Set<UUID> kept) {
+        return reasons.stream().map(reason -> {
+            Map<RecordAction, Admission> gives = new EnumMap<>(RecordAction.class);
+            gives.putAll(reason.gives());
+            gives.computeIfPresent(action, (key, admission) -> restrict(admission, kept));
+            return new RecordReason(reason.because(), reason.rule(), gives);
+        }).toList();
     }
 }

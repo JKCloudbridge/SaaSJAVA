@@ -16,11 +16,12 @@ import java.util.List;
  * @param allowsDefault whether a field of this type can have a default value
  * @param calculated whether the value is worked out by the platform, not typed (formula, auto-number)
  * @param formulaResult whether a formula can yield a value of this type
+ * @param allowsIndexed whether a field of this type can be marked as indexed
  */
 public record FieldTypeView(@NotNull String type, @NotNull String label, @NotNull String description,
         @NotNull List<String> settings, @NotNull Boolean allowsRequired, @NotNull Boolean allowsUnique,
         @NotNull Boolean allowsDefault,
-        @NotNull Boolean calculated, @NotNull Boolean formulaResult) {
+        @NotNull Boolean calculated, @NotNull Boolean formulaResult, @NotNull Boolean allowsIndexed) {
 
     public FieldTypeView {
         settings = settings == null ? List.of() : List.copyOf(settings);

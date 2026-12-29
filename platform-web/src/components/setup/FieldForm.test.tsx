@@ -4,8 +4,8 @@ import { FieldForm } from "./FieldForm";
 import type { FieldTypeView, FieldView } from "./objectText";
 
 const TYPES = [
-  { type: "TEXT", label: "Text", description: "A line.", settings: ["maxLength"], allowsRequired: true, allowsUnique: true, allowsDefault: true, calculated: false, formulaResult: true },
-  { type: "PICKLIST", label: "Picklist", description: "One choice.", settings: ["values", "dependency"], allowsRequired: true, allowsUnique: false, allowsDefault: true, calculated: false, formulaResult: false },
+  { type: "TEXT", label: "Text", description: "A line.", settings: ["maxLength"], allowsRequired: true, allowsUnique: true, allowsDefault: true, calculated: false, formulaResult: true, allowsIndexed: true },
+  { type: "PICKLIST", label: "Picklist", description: "One choice.", settings: ["values", "dependency"], allowsRequired: true, allowsUnique: false, allowsDefault: true, calculated: false, formulaResult: false, allowsIndexed: true },
 ] as FieldTypeView[];
 
 function pick(apiName: string, label: string, codes: string[], extra: Record<string, unknown> = {}): FieldView {
@@ -182,5 +182,33 @@ describe("a platform picklist whose list the organization owns", () => {
     expect(sent.settings.dependency.allowed).toEqual({ WI: ["PRD"], IMS: ["NEW"], CSF: [] });
     expect(sent).toMatchObject({ indexed: false, externalId: false, searchable: false, version: 4 });
     expect(screen.getByLabelText("Value 2")).toHaveAttribute("maxlength", "10");
+  });
+});
+
+describe("the indexed flag of a field (RS1)", () => {
+  const TEXT = pick("title__c", "Title", [], {
+    type: "TEXT",
+    settings: {},
+    indexed: true,
+    externalId: false,
+    searchable: true,
+  });
+
+  it("is kept, with the other flags, when another part of the field is saved", () => {
+    const { onUpdate } = renderForm(TEXT);
+
+    fireEvent.change(screen.getByLabelText("Label"), { target: { value: "Heading" } });
+    fireEvent.submit(screen.getByRole("form", { name: "Change the field" }));
+
+    expect(onUpdate.mock.calls[0]?.[0]).toMatchObject({ indexed: true, externalId: false, searchable: true });
+  });
+
+  it("can be switched off by its box", () => {
+    const { onUpdate } = renderForm(TEXT);
+
+    fireEvent.click(screen.getByLabelText(/^Indexed/));
+    fireEvent.submit(screen.getByRole("form", { name: "Change the field" }));
+
+    expect(onUpdate.mock.calls[0]?.[0]).toMatchObject({ indexed: false, searchable: true });
   });
 });

@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 
 import app.platform.security.Ability;
+import app.platform.security.Admission;
 import app.platform.security.DataAccess;
 import app.platform.security.Decision;
 import app.platform.security.Decision.Reason;
@@ -91,6 +92,18 @@ class DecisionMatrixTest {
     }
 
     private static DefaultDecisions decisionsFor(DataAccess dataOfMember, ObjectCatalog catalogue) {
+        // Every record is reachable here: the first matrices are about permissions on objects and fields; record-level
+        // security has its own tests (RecordAccessResolverTest, RecordLevelSecurityIT).
+        return decisionsFor(dataOfMember, catalogue, new RecordSecurity() {
+            @Override
+            public RecordAccess accessTo(UUID membershipId, String object) {
+                return RecordAccess.everything(object);
+            }
+        });
+    }
+
+    private static DefaultDecisions decisionsFor(DataAccess dataOfMember, ObjectCatalog catalogue,
+            RecordSecurity records) {
         TransactionTemplate direct = new TransactionTemplate() {
             @Override
             public <T> T execute(TransactionCallback<T> action) {
@@ -98,15 +111,7 @@ class DecisionMatrixTest {
             }
         };
         AccessWork work = new AccessWork(CONTEXTS, direct);
-        // Every record is reachable here: this matrix is about permissions on objects and fields; record-level security
-        // has its own tests (RecordAccessResolverTest, RecordLevelSecurityIT).
-        RecordSecurity everything = new RecordSecurity() {
-            @Override
-            public RecordAccess accessTo(UUID membershipId, String object) {
-                return RecordAccess.everything(object);
-            }
-        };
-        return new DefaultDecisions(new FixedPermissions(Map.of(MEMBER, dataOfMember)), catalogue, work, everything,
+        return new DefaultDecisions(new FixedPermissions(Map.of(MEMBER, dataOfMember)), catalogue, work, records,
                 new StaticListableBeanFactory().getBeanProvider(RecordMatcher.class));
     }
 
@@ -250,7 +255,46 @@ class DecisionMatrixTest {
         assertThat(access.can(ObjectAction.READ)).isEqualTo(canRead);
     }
 
-    // ---- matrix 3: what must never be told apart ----
+    // ---- matrix 3: a record level policy never gives more than the permissions on the object ----
+
+    /** What a record level policy of each access gives on the record it covers (ADR-0324). */
+    static Stream<Arguments> policyCases() {
+        List<Arguments> cases = new ArrayList<>();
+        for (String level : List.of("READ", "READ_WRITE", "READ_WRITE_DELETE")) {
+            for (Set<ObjectAction> held : List.of(EnumSet.of(ObjectAction.READ), EnumSet.of(ObjectAction.UPDATE),
+                    EnumSet.of(ObjectAction.DELETE), EnumSet.of(ObjectAction.UPDATE, ObjectAction.DELETE))) {
+                cases.add(Arguments.of(level, held));
+            }
+        }
+        return cases.stream();
+    }
+
+    @ParameterizedTest(name = "[{index}] policy={0} held={1}")
+    @MethodSource("policyCases")
+    void anActionOnARecordNeedsBothThePermissionAndThePolicy(String level, Set<ObjectAction> held) {
+        boolean changes = !"READ".equals(level);
+        boolean deletes = "READ_WRITE_DELETE".equals(level);
+        RecordSecurity policy = new RecordSecurity() {
+            @Override
+            public RecordAccess accessTo(UUID membershipId, String object) {
+                return new RecordAccess(object, Admission.everything(),
+                        changes ? Admission.everything() : Admission.nothing(),
+                        deletes ? Admission.everything() : Admission.nothing(), Admission.nothing(),
+                        Admission.nothing(), false);
+            }
+        };
+        DefaultDecisions decisions = decisionsFor(objects(held), CATALOGUE, policy);
+        List<Set<ObjectAction>> counting = List.of(held);
+        RecordRef record = new RecordRef(UUID.randomUUID());
+
+        assertThat(decisions.can(MEMBER, OBJECT, ObjectAction.READ, record).allowed()).isTrue();
+        assertThat(decisions.can(MEMBER, OBJECT, ObjectAction.UPDATE, record).allowed())
+                .isEqualTo(changes && objectAllowed(counting, ObjectAction.UPDATE));
+        assertThat(decisions.can(MEMBER, OBJECT, ObjectAction.DELETE, record).allowed())
+                .isEqualTo(deletes && objectAllowed(counting, ObjectAction.DELETE));
+    }
+
+    // ---- matrix 4: what must never be told apart ----
 
     @Test
     void theDeleteRightIsNeverGivenOnAnObjectWhoseRecordsAreKeptWhateverTheMemberHolds() {

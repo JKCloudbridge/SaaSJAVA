@@ -174,7 +174,7 @@ class DefaultRecords implements Records {
     @Override
     public void purge(String objectApiName, UUID id) {
         RecordGate.Passed passed = gate.pass(objectApiName, ObjectAction.DELETE);
-        DataRecord found = reachable(passed, access(passed), id, RecordAction.DELETE);
+        DataRecord found = reachable(passed, access(passed), id, RecordAction.PURGE);
         if (!found.deleted()) {
             throw new ApiException(ErrorCode.CONFLICT,
                     "Only a record in the recycle bin can be removed for good. Delete it first.");

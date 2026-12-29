@@ -10,6 +10,7 @@ import app.platform.data.RecordQuery;
 import app.platform.data.RecordSlice;
 import app.platform.data.Records;
 import app.platform.security.ShareLevel;
+import app.platformapi.AccessExplanationView;
 import app.platformapi.ApiException;
 import app.platformapi.ApiPageResponse;
 import app.platformapi.ApiPaths;
@@ -17,6 +18,7 @@ import app.platformapi.ApiResponse;
 import app.platformapi.ChangeOwnerRequest;
 import app.platformapi.CreateRecordRequest;
 import app.platformapi.Cursors;
+import app.platformapi.ExplainAccessRequest;
 import app.platformapi.FormulaRecalculationView;
 import app.platformapi.LinkedRecordView;
 import app.platformapi.ObjectIndexStatusView;
@@ -92,13 +94,30 @@ class RecordController {
     private final IndexStatusService indexes;
     private final FormulaRecalculationAdmin recalculation;
     private final RecordSharing sharing;
+    private final RecordAccessExplainer explainer;
 
     RecordController(Records records, IndexStatusService indexes, FormulaRecalculationAdmin recalculation,
-            RecordSharing sharing) {
+            RecordSharing sharing, RecordAccessExplainer explainer) {
         this.records = records;
         this.indexes = indexes;
         this.recalculation = recalculation;
         this.sharing = sharing;
+        this.explainer = explainer;
+    }
+
+    @PostMapping(RECORDS + "/{id}/access-explanation")
+    @Operation(
+            operationId = "explainRecordAccess",
+            summary = "Why a person does or does not reach a record",
+            description = "For whoever may manage sharing and can read the record. Everything that is looked at for "
+                    + "the person is listed: modify all and view all with what gives them, the default, the owner, "
+                    + "the hierarchy, each record level policy and each share, with what each gives on this record, "
+                    + "and the result. Judged with the same statement as the lists. VALIDATION_ERROR for a person who "
+                    + "is not a member; FORBIDDEN without the right to manage sharing. " + UNKNOWN
+                    + "NOT_FOUND also for a record the caller cannot reach.")
+    ApiResponse<AccessExplanationView> explain(@PathVariable String objectApiName, @PathVariable UUID id,
+            @Valid @RequestBody ExplainAccessRequest body) {
+        return ApiResponse.of(explainer.explain(objectApiName, id, body.userId()));
     }
 
     @PostMapping(RECORDS)
@@ -270,8 +289,9 @@ class RecordController {
     @Operation(
             operationId = "listRecordShares",
             summary = "Who a record is shared with",
-            description = "For whoever may change the record. " + UNKNOWN + "NOT_FOUND also for a record the caller "
-                    + "cannot reach; FORBIDDEN for a caller who can read the record but not change it.")
+            description = "For whoever may manage the record: may change it for a reason other than being named in "
+                    + "it by a record level policy. " + UNKNOWN + "NOT_FOUND also for a record the caller cannot "
+                    + "reach; FORBIDDEN for a caller who can read the record but not manage it.")
     ApiResponse<List<RecordShareView>> listShares(@PathVariable String objectApiName, @PathVariable UUID id) {
         return ApiResponse.of(sharing.list(objectApiName, id).stream().map(RecordController::share).toList());
     }
@@ -280,12 +300,12 @@ class RecordController {
     @Operation(
             operationId = "listRecordShareTargets",
             summary = "The roles or public groups a record can be shared with",
-            description = "For whoever may share the record (the right to change it): the names and identifiers of the "
+            description = "For whoever may share the record (the right to manage it): the names and identifiers of the "
                     + "live roles (kind ROLE) or public groups (kind GROUP) of the organization whose name contains "
                     + "the search text, at most 25, by name. It says nothing about the people in them. "
                     + "VALIDATION_ERROR for another kind or a search text over 80 characters. " + UNKNOWN
                     + "NOT_FOUND also for a record the caller cannot reach; FORBIDDEN for a caller who can read the "
-                    + "record but not change it.")
+                    + "record but not manage it.")
     ApiResponse<List<ShareTargetView>> shareTargets(@PathVariable String objectApiName, @PathVariable UUID id,
             @RequestParam String kind, @RequestParam(required = false) String search) {
         return ApiResponse.of(sharing.targets(objectApiName, id, kind, search).stream()
@@ -301,7 +321,7 @@ class RecordController {
                     + "changes the level (and for a role the kind). READ lets them read the record, READ_WRITE lets "
                     + "them read and change it; a share never gives the right to delete. Visible at the next "
                     + "question on every instance, and allowed while an approval has the record locked. Needs the "
-                    + "right to change the record. VALIDATION_ERROR for the owner, for someone who is not a "
+                    + "right to manage the record. VALIDATION_ERROR for the owner, for someone who is not a "
                     + "member, for a group or role that does not exist; CONFLICT at the most shares a record can "
                     + "have. Audited by kind and level, never by a name or a value. " + UNKNOWN)
     ApiResponse<RecordShareView> share(@PathVariable String objectApiName, @PathVariable UUID id,
@@ -315,7 +335,7 @@ class RecordController {
             operationId = "unshareRecord",
             summary = "Take a share back",
             description = "NOT_FOUND when the record is not shared with that user, group or role (the identifier is "
-                    + "the grantee's, whatever its kind). Needs the right to change the record. Audited. " + UNKNOWN)
+                    + "the grantee's, whatever its kind). Needs the right to manage the record. Audited. " + UNKNOWN)
     ResponseEntity<Void> unshare(@PathVariable String objectApiName, @PathVariable UUID id,
             @PathVariable UUID granteeId) {
         sharing.unshare(objectApiName, id, granteeId);
@@ -328,7 +348,7 @@ class RecordController {
             summary = "Give a record to another owner",
             description = "The new owner must be an active member. The request carries the version that was read: "
                     + "CONCURRENT_MODIFICATION (409) when the record has another version now. Needs the right to "
-                    + "change the record. The record keeps its shares. Audited and announced like a change of "
+                    + "manage the record. The record keeps its shares. Audited and announced like a change of "
                     + "the record. " + UNKNOWN)
     ApiResponse<RecordView> changeOwner(@PathVariable String objectApiName, @PathVariable UUID id,
             @Valid @RequestBody ChangeOwnerRequest body) {
