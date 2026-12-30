@@ -2,11 +2,8 @@
 
 import type { components } from "@/lib/api/generated/schema";
 import {
-  emptyComponent,
   OPERATOR_OPTIONS,
   showable,
-  TYPE_TEXT,
-  type AnyComponentType,
   type ComponentDraft,
   type Operator,
   type RuleDraft,
@@ -141,49 +138,25 @@ export interface Knowledge {
   ensure: (objectApiName: string) => void;
 }
 
-export function ComponentEditor({
+/**
+ * The settings of one part of a record page, shown beside the page while the part is selected. Where the part stands is
+ * chosen above them by the builder, and its key is the builder's own, so neither is a setting here. The header has no
+ * "Shown when": the server draws the card for everyone (a rule already stored is kept).
+ */
+export function PartSettings({
   id,
   draft,
-  inTab,
   know,
   onChange,
-  onRemove,
 }: {
   id: string;
   draft: ComponentDraft;
-  inTab: boolean;
   know: Knowledge;
   onChange: (next: ComponentDraft) => void;
-  onRemove: () => void;
 }) {
   const relatedFields = draft.object ? know.fieldsOf(draft.object) : [];
   return (
-    <fieldset className="field" data-testid="page-component">
-      <legend>
-        {TYPE_TEXT[draft.type]} <code>{draft.key}</code>
-      </legend>
-      <div className="field">
-        <label htmlFor={`${id}-key`}>Key</label>
-        <input
-          id={`${id}-key`}
-          value={draft.key}
-          maxLength={40}
-          onChange={(event) => onChange({ ...draft, key: event.target.value })}
-        />
-      </div>
-      {inTab ? null : (
-        <div className="field">
-          <label htmlFor={`${id}-region`}>Place</label>
-          <select
-            id={`${id}-region`}
-            value={draft.region}
-            onChange={(event) => onChange({ ...draft, region: event.target.value === "SIDEBAR" ? "SIDEBAR" : "MAIN" })}
-          >
-            <option value="MAIN">Main part</option>
-            <option value="SIDEBAR">Side panel</option>
-          </select>
-        </div>
-      )}
+    <>
       {draft.type === "HEADER" ? (
         <>
           <div className="field">
@@ -334,102 +307,32 @@ export function ComponentEditor({
           </div>
         </>
       ) : null}
-      {draft.type === "TABS" ? (
-        <>
-          {draft.tabs.map((tab, at) => (
-            <fieldset className="field" key={at} data-testid="page-tab">
-              <legend>Tab {at + 1}</legend>
-              <div className="field">
-                <label htmlFor={`${id}-tab-${at}`}>Tab label</label>
-                <input
-                  id={`${id}-tab-${at}`}
-                  value={tab.label}
-                  maxLength={40}
-                  onChange={(event) =>
-                    onChange({
-                      ...draft,
-                      tabs: draft.tabs.map((one, position) => (position === at ? { ...one, label: event.target.value } : one)),
-                    })
-                  }
-                />
-              </div>
-              {tab.components.map((inner, position) => (
-                <ComponentEditor
-                  key={position}
-                  id={`${id}-tab-${at}-${position}`}
-                  draft={inner}
-                  inTab
-                  know={know}
-                  onChange={(next) =>
-                    onChange({
-                      ...draft,
-                      tabs: draft.tabs.map((one, p) =>
-                        p === at
-                          ? { ...one, components: one.components.map((other, q) => (q === position ? next : other)) }
-                          : one,
-                      ),
-                    })
-                  }
-                  onRemove={() =>
-                    onChange({
-                      ...draft,
-                      tabs: draft.tabs.map((one, p) =>
-                        p === at ? { ...one, components: one.components.filter((_, q) => q !== position) } : one,
-                      ),
-                    })
-                  }
-                />
-              ))}
-              <div className="field">
-                <label htmlFor={`${id}-tab-${at}-add`}>Add to this tab</label>
-                <select
-                  id={`${id}-tab-${at}-add`}
-                  value=""
-                  onChange={(event) => {
-                    if (event.target.value) {
-                      const type = event.target.value as AnyComponentType;
-                      onChange({
-                        ...draft,
-                        tabs: draft.tabs.map((one, p) =>
-                          p === at
-                            ? { ...one, components: [...one.components, emptyComponent(type, one.components.length)] }
-                            : one,
-                        ),
-                      });
-                    }
-                  }}
-                >
-                  <option value="">Choose a component</option>
-                  {(["DETAILS", "RELATED_LIST", "ACTIVITY", "HISTORY", "TAB"] as const).map((type) => (
-                    <option key={type} value={type}>
-                      {TYPE_TEXT[type]}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            </fieldset>
-          ))}
-          <button
-            type="button"
-            className="link-button"
-            onClick={() =>
-              onChange({ ...draft, tabs: [...draft.tabs, { label: `Tab ${draft.tabs.length + 1}`, components: [] }] })
-            }
-          >
-            Add a tab
-          </button>
-        </>
+      {draft.type === "ATTACHMENTS" ? (
+        <div className="field">
+          <label htmlFor={`${id}-label`}>Heading</label>
+          <input
+            id={`${id}-label`}
+            value={draft.label}
+            maxLength={80}
+            placeholder="Attachments"
+            onChange={(event) => onChange({ ...draft, label: event.target.value })}
+          />
+          <p className="hint">The files of the record. Who may add or remove them follows the record.</p>
+        </div>
       ) : null}
-      <RuleEditor
-        id={id}
-        rule={draft.rule}
-        fields={know.fields}
-        abilities={know.abilities}
-        onChange={(rule) => onChange({ ...draft, rule })}
-      />
-      <button type="button" className="link-button" onClick={onRemove}>
-        Take out {draft.key}
-      </button>
-    </fieldset>
+      {draft.type === "DETAILS" ? <p className="hint">The fields of the page&apos;s layout.</p> : null}
+      {draft.type === "ACTIVITY" || draft.type === "HISTORY" ? (
+        <p className="hint">The record screen does not draw this part yet. It is kept as it is.</p>
+      ) : null}
+      {draft.type === "HEADER" ? null : (
+        <RuleEditor
+          id={id}
+          rule={draft.rule}
+          fields={know.fields}
+          abilities={know.abilities}
+          onChange={(rule) => onChange({ ...draft, rule })}
+        />
+      )}
+    </>
   );
 }

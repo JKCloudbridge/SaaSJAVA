@@ -4,75 +4,61 @@ import { useParams, useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { COMMON_TEXT } from "@/components/account/messages";
 import { BuilderShell } from "@/components/builder/BuilderShell";
-import { DropZone } from "@/components/builder/DropZone";
-import { MoveButtons } from "@/components/builder/MoveButtons";
 import { Palette, type PaletteItem } from "@/components/builder/Palette";
 import { ActionMessages, failureText, useAction, type ActionResult } from "@/components/console/useAction";
 import { api } from "@/lib/api/client";
 import type { components } from "@/lib/api/generated/schema";
-import { startDrag, type DragPayload } from "@/lib/builder/dragPayload";
+import type { DragPayload } from "@/lib/builder/dragPayload";
 import {
-  addComponent,
-  addTab,
-  changeComponent,
-  describeComponent,
-  detailsComponent,
-  moveComponent,
-  moveTabTo,
-  nudgeComponent,
-  nudgeTab,
-  relatedListComponent,
-  removeComponent,
-  removeTab,
-  renameTab,
-  tabComponent,
-  tabForPage,
-  type TabTarget,
-} from "@/lib/builder/pageTabs";
+  addStripTab,
+  attachmentsComponent,
+  forBuilder,
+  hasPart,
+  headerComponent,
+  insertPart,
+  movePart,
+  moveStripTab,
+  newRecordPage,
+  nudgePart,
+  partsAt,
+  placeKey,
+  placeOfKey,
+  placesOf,
+  removePart,
+  stripOf,
+  type Place,
+} from "@/lib/builder/pageModel";
+import { detailsComponent, relatedListComponent, tabComponent, tabForPage, type TabTarget } from "@/lib/builder/pageTabs";
 import {
-  ACTION_TEXT,
-  ACTIONS,
   allComponents,
-  emptyComponent,
   emptyRecordPage,
   recordPageDefinitionOf,
   recordPageDraftOf,
   showable,
-  TYPE_TEXT,
   type ComponentDraft,
   type RecordPageDraft,
-  type TabDraft,
 } from "@/lib/builder/recordPageDraft";
+import { useFullScreen } from "@/lib/shell/fullScreen";
 import { usePublishOpenObject } from "@/lib/shell/objectContext";
 import { problemText } from "./objectText";
-import { ComponentEditor, RuleEditor, type Knowledge } from "./RecordPageEditors";
-import { RecordPagePreview } from "./RecordPagePreview";
+import { RecordPageCanvas, TABS_GROUP, type Selection } from "./RecordPageCanvas";
+import type { Knowledge } from "./RecordPageEditors";
+import { PageSettings, SelectedPartSettings, TabsSettings } from "./RecordPageSettings";
 import { addToSet, DRAFTED_TEXT, useWorkingSet } from "./workingSet";
 
 type ObjectView = components["schemas"]["ObjectView"];
 type FieldView = components["schemas"]["FieldView"];
 type LayoutView = components["schemas"]["LayoutView"];
 type RecordPageView = components["schemas"]["RecordPageView"];
+type AssignmentView = components["schemas"]["RecordPageAssignmentView"];
 type ObjectSummary = components["schemas"]["ObjectSummaryView"];
 type AbilityInfo = components["schemas"]["AbilityInfo"];
 type TabView = components["schemas"]["TabView"];
 type CustomPageView = components["schemas"]["CustomPageView"];
 type RelationshipView = components["schemas"]["RelationshipView"];
 
-const TABS_GROUP = "tabs";
 const COLUMNS_ON_A_NEW_LIST = 3;
-
-/** The tab a person is composing: the first TABS component of the page. */
-function tabsIndexOf(draft: RecordPageDraft): number {
-  return draft.components.findIndex((component) => component.type === "TABS");
-}
-
-/** The page, with a TABS component (empty) when it has none. */
-function withTabsComponent(draft: RecordPageDraft): RecordPageDraft {
-  return tabsIndexOf(draft) >= 0
-    ? draft
-    : { ...draft, components: [...draft.components, { ...emptyComponent("TABS", draft.components.length), tabs: [] }] };
-}
+const NOT_SHARED = "The page was saved, but it is not shown to everyone yet:";
 
 /** A part to place: how to make it once the page's other keys are known, and what to call a tab made for it. */
 interface Part {
@@ -81,48 +67,11 @@ interface Part {
 }
 
 /**
- * The page with a part placed in a tab (at `at`, or at the end), or in a tab of its own when no tab is named. The TABS
- * component is made when the page has none. The part's key is chosen here, from the page as it is now, so two parts added
- * in quick succession can never share a key.
- */
-function withPart(draft: RecordPageDraft, cardIndex: number | undefined, part: Part, at?: number): RecordPageDraft {
-  const page = withTabsComponent(draft);
-  const index = tabsIndexOf(page);
-  const component = part.make(page.components);
-  return {
-    ...page,
-    components: page.components.map((one, position) => {
-      if (position !== index) {
-        return one;
-      }
-      const inNewTab = cardIndex === undefined || cardIndex >= one.tabs.length;
-      return {
-        ...one,
-        tabs: inNewTab
-          ? addComponent(addTab(one.tabs, part.label), one.tabs.length, component)
-          : addComponent(one.tabs, cardIndex, component, at),
-      };
-    }),
-  };
-}
-
-/** The page with its tabs changed; the TABS component is made when the page has none. */
-function withTabs(draft: RecordPageDraft, change: (tabs: TabDraft[]) => TabDraft[]): RecordPageDraft {
-  const page = withTabsComponent(draft);
-  const index = tabsIndexOf(page);
-  return {
-    ...page,
-    components: page.components.map((one, position) => (position === index ? { ...one, tabs: change(one.tabs) } : one)),
-  };
-}
-
-/**
- * The record page builder. The page's tabs are composed here by drag and drop: each tab card holds the parts of the tab
- * (the details of the layout, a list of related records, a tab the organization made). A custom page is shown through a
- * tab, so dropping a page chip uses the tab that already shows it or makes one when the page is saved. The other parts of
- * the page (header, side panel, standalone lists), the actions and every rule on when something is shown stay in the
- * forms under the canvas, because they are settings and not arrangement. Save sends one change: the record page
- * (and any tab it needs first), live or into the chosen change set.
+ * The record page builder (ADR-0325), over the whole window: every part that can be placed on the left, the page as it
+ * will look in the middle, the settings of what is selected on the right. It stays a palette and a canvas (ADR-0132):
+ * what a drag or a button means is a pure change of the draft in `pageModel`, and everything a drag does can be done
+ * with the keyboard. Save sends one change: the record page (and any tab it needs first), live or into the chosen change
+ * set; "Show this page to everyone" adds the object's default assignment to the same save.
  */
 export function RecordPageBuilder() {
   const params = useParams<{ objectApiName: string; pageApiName: string }>();
@@ -146,9 +95,12 @@ export function RecordPageBuilder() {
   const [draft, setDraft] = useState<RecordPageDraft>(emptyRecordPage);
   const [pending, setPending] = useState<Record<string, TabTarget & { page: string }>>({});
   const [baseline, setBaseline] = useState("");
-  const [target, setTarget] = useState(0);
-  const [settingsOf, setSettingsOf] = useState<string | undefined>();
-  const [previewing, setPreviewing] = useState(false);
+  const [selection, setSelection] = useState<Selection>({ kind: "page" });
+  const [target, setTarget] = useState("");
+  const [openTab, setOpenTab] = useState(0);
+  const [assignments, setAssignments] = useState<AssignmentView[] | undefined>();
+  const [draftedChoice, setDraftedChoice] = useState<{ set: string; found: boolean } | undefined>();
+  const [everyoneChoice, setEveryoneChoice] = useState<boolean | undefined>();
   const fetching = useRef<Record<string, Promise<FieldView[]>>>({});
 
   const snapshot = useCallback(
@@ -184,7 +136,7 @@ export function RecordPageBuilder() {
   const load = useCallback(async () => {
     try {
       const path = { objectApiName };
-      const [one, layoutList, objectList, abilityList, tabList, pageList, related] = await Promise.all([
+      const [one, layoutList, objectList, abilityList, tabList, pageList, related, assigned] = await Promise.all([
         api.GET("/api/v1/metadata/objects/{objectApiName}", { params: { path } }),
         api.GET("/api/v1/metadata/objects/{objectApiName}/layouts", { params: { path } }),
         api.GET("/api/v1/metadata/objects"),
@@ -192,6 +144,7 @@ export function RecordPageBuilder() {
         api.GET("/api/v1/metadata/tabs"),
         api.GET("/api/v1/metadata/custom-pages"),
         api.GET("/api/v1/metadata/objects/{objectApiName}/relationships", { params: { path } }),
+        api.GET("/api/v1/metadata/objects/{objectApiName}/record-page-assignments", { params: { path } }),
       ]);
       if (!one.data || !layoutList.data) {
         const first = one.data ? layoutList : one;
@@ -205,8 +158,10 @@ export function RecordPageBuilder() {
       setTabs(tabList.data?.data ?? []);
       setCustomPages(pageList.data?.data ?? []);
       setChildren(related.data?.data.children ?? []);
+      // Not readable: the builder then offers nothing about who sees the page.
+      setAssignments(assigned.data?.data);
       if (creating) {
-        const fresh = emptyRecordPage();
+        const fresh = newRecordPage();
         setDraft(fresh);
         setPending({});
         setBaseline(snapshot(fresh, {}));
@@ -220,7 +175,7 @@ export function RecordPageBuilder() {
         return;
       }
       const view = found.data.data;
-      const built = recordPageDraftOf(view);
+      const built = forBuilder(recordPageDraftOf(view));
       setPage(view);
       setDraft(built);
       setPending({});
@@ -238,12 +193,38 @@ export function RecordPageBuilder() {
     void Promise.resolve().then(load);
   }, [load]);
 
+  // A change set may already say who sees which page; the builder then does not add that on its own.
+  useEffect(() => {
+    if (!workingSet) {
+      return;
+    }
+    let current = true;
+    void (async () => {
+      try {
+        const { data } = await api.GET("/api/v1/metadata/change-sets/{id}", { params: { path: { id: workingSet } } });
+        if (current) {
+          const found = (data?.data.changes ?? []).some(
+            (change) => change.objectApiName === objectApiName && change.kind.endsWith("_RECORD_PAGE_ASSIGNMENT"),
+          );
+          setDraftedChoice({ set: workingSet, found });
+        }
+      } catch {
+        // Not readable: the server still refuses a second default when the set is checked.
+      }
+    })();
+    return () => {
+      current = false;
+    };
+  }, [workingSet, objectApiName]);
+
   const reload = useCallback(async () => {
     if (!creating) {
       await load();
     }
   }, [creating, load]);
   const { busy, notice, problem, act } = useAction(reload);
+
+  useFullScreen(Boolean(object && !object.managedBy && !failure), true);
 
   const fields = useMemo(() => (object ? showable(object) : []), [object]);
   const tabLabels = useMemo(() => new Map(tabs.map((tab) => [tab.apiName, tab.label])), [tabs]);
@@ -254,6 +235,8 @@ export function RecordPageBuilder() {
   );
   const dirty = baseline !== "" && snapshot(draft, pending) !== baseline;
   const listHref = `/setup/objects/${encodeURIComponent(objectApiName)}?section=record-pages`;
+  const addressOf = (apiName: string) =>
+    `/setup/objects/${encodeURIComponent(objectApiName)}/record-pages/${encodeURIComponent(apiName)}`;
 
   if (failure) {
     return (
@@ -269,10 +252,18 @@ export function RecordPageBuilder() {
     return <p className="hint">The records of this object belong to the platform, so it has no record pages.</p>;
   }
 
-  const tabsAt = tabsIndexOf(draft);
-  const tabsComponent = tabsAt >= 0 ? draft.components[tabsAt] : undefined;
-  const cards: TabDraft[] = tabsComponent?.tabs ?? [];
-  const targetCard = Math.min(target, Math.max(cards.length - 1, 0));
+  const strip = stripOf(draft);
+  const shownTab = Math.min(openTab, Math.max(strip.length - 1, 0));
+  // Where a part from the list goes: a place outside the tabs when one was chosen and the page still has it, else the
+  // open tab, so that it is never a tab that is not on the screen.
+  const chosen = placesOf(draft).find((one) => one.area !== "tab" && placeKey(one) === target);
+  const targetPlace: Place = chosen ?? (strip.length > 0 ? { area: "tab", tab: shownTab } : { area: "above" });
+
+  const everyoneNow = assignments?.find((one) => one.profileId == null && one.recordType == null);
+  const ownChoice = page !== undefined && (assignments ?? []).some((one) => one.recordPage === page.apiName);
+  const inSet = workingSet !== undefined && draftedChoice?.set === workingSet && draftedChoice.found;
+  const mayShowToEveryone = assignments !== undefined && everyoneNow === undefined;
+  const showToEveryone = mayShowToEveryone && (everyoneChoice ?? (!ownChoice && !inSet));
 
   const know: Knowledge = {
     fields,
@@ -284,28 +275,20 @@ export function RecordPageBuilder() {
     ensure: (name) => void fieldsOfObject(name),
   };
 
-  function setCards(next: (current: TabDraft[]) => TabDraft[]) {
-    setDraft((current) => {
-      const at = tabsIndexOf(current);
-      const component = current.components[at];
-      if (!component) {
-        return current;
-      }
-      return {
-        ...current,
-        components: current.components.map((one, index) => (index === at ? { ...one, tabs: next(one.tabs) } : one)),
-      };
-    });
-  }
-
-  /** The part a palette chip stands for. A related list reads the fields of the other object for its columns. */
+  /** The part a chip of the list stands for. A related list reads the fields of the other object for its columns. */
   async function partFor(key: string): Promise<Part | undefined> {
     const rest = key.slice(key.indexOf(":") + 1);
-    if (key === "std:details") {
-      return { make: (page) => detailsComponent(page), label: "Details" };
+    if (key === "std:header") {
+      return { make: headerComponent, label: "Header" };
     }
-    if (key.startsWith("std:related:")) {
-      const relationship = children[Number(rest.slice("related:".length))];
+    if (key === "std:details") {
+      return { make: detailsComponent, label: "Details" };
+    }
+    if (key === "std:attachments") {
+      return { make: attachmentsComponent, label: "Attachments" };
+    }
+    if (key.startsWith("related:")) {
+      const relationship = children[Number(rest)];
       if (!relationship) {
         return undefined;
       }
@@ -333,41 +316,67 @@ export function RecordPageBuilder() {
     return undefined;
   }
 
-  async function addToCard(cardIndex: number | undefined, key: string, at?: number) {
-    if (key === "new-tab") {
-      setDraft((current) =>
-        withTabs(current, (existing) => addTab(existing)),
-      );
-      return;
-    }
+  /** A chip placed: into a place (before the part at `at`), or into a tab of its own. */
+  async function addFromList(key: string, place: Place | "new-tab", at?: number) {
     const part = await partFor(key);
     if (!part) {
       return;
     }
-    setDraft((current) => withPart(current, cardIndex, part, at));
-    if (cardIndex !== undefined) {
-      setTarget(cardIndex);
+    if (place === "new-tab" && key !== "std:header") {
+      setDraft((current) => {
+        const made = addStripTab(current, part.label);
+        return insertPart(made, { area: "tab", tab: stripOf(made).length - 1 }, part.make(made.components));
+      });
+      setOpenTab(strip.length);
+      return;
+    }
+    // The header has one place of its own, whatever the list is aimed at.
+    const to: Place = key === "std:header" ? { area: "header" } : (place as Place);
+    setDraft((current) => insertPart(current, to, part.make(current.components), at));
+  }
+
+  /** The key of the part a drag from the canvas carries. */
+  function draggedKey(payload: DragPayload): string | undefined {
+    if (payload.origin !== "canvas") {
+      return undefined;
+    }
+    const from = placeOfKey(payload.group);
+    return from ? partsAt(draft, from)[payload.index]?.key : undefined;
+  }
+
+  function dropAt(place: Place, payload: DragPayload, at?: number) {
+    if (payload.origin === "palette") {
+      void addFromList(payload.key, place, at);
+      return;
+    }
+    const key = draggedKey(payload);
+    if (key) {
+      setDraft((current) => movePart(current, key, place, at));
     }
   }
 
-  function dropOnCard(cardIndex: number, payload: DragPayload, at?: number) {
-    if (payload.origin === "palette") {
-      void addToCard(cardIndex, payload.key, at);
+  function dropOnTab(tab: number, payload: DragPayload) {
+    if (payload.origin === "canvas" && payload.group === TABS_GROUP) {
+      setDraft((current) => moveStripTab(current, payload.index, tab));
+      setOpenTab(tab);
       return;
     }
-    if (payload.group === TABS_GROUP) {
-      setCards((current) => moveTabTo(current, payload.index, cardIndex));
-      return;
-    }
-    const from = /^tab:(\d+)$/.exec(payload.group);
-    if (from) {
-      setCards((current) => moveComponent(current, { tab: Number(from[1]), index: payload.index }, { tab: cardIndex, at }));
-    }
+    setOpenTab(tab);
+    dropAt({ area: "tab", tab }, payload);
   }
 
   function dropOnNewTab(payload: DragPayload) {
     if (payload.origin === "palette") {
-      void addToCard(undefined, payload.key);
+      void addFromList(payload.key, "new-tab");
+      return;
+    }
+    const key = draggedKey(payload);
+    if (key) {
+      setDraft((current) => {
+        const made = addStripTab(current);
+        return movePart(made, key, { area: "tab", tab: stripOf(made).length - 1 });
+      });
+      setOpenTab(strip.length);
     }
   }
 
@@ -379,6 +388,35 @@ export function RecordPageBuilder() {
     );
     const toMake = Object.values(pending).filter((one) => neededTabs.has(one.apiName));
     const definition = recordPageDefinitionOf(draft);
+    const saved = snapshot(draft, {});
+
+    async function assign(recordPage: string) {
+      const request = { recordPage };
+      const result = workingSet
+        ? await addToSet(workingSet, {
+            kind: "CREATE_RECORD_PAGE_ASSIGNMENT",
+            objectApiName,
+            createRecordPageAssignment: request,
+          })
+        : await api.POST("/api/v1/metadata/objects/{objectApiName}/record-page-assignments", {
+            params: { path: { objectApiName } },
+            body: request,
+          });
+      if (result.response.ok && workingSet) {
+        setDraftedChoice({ set: workingSet, found: true });
+        setEveryoneChoice(undefined);
+      }
+      return result;
+    }
+
+    function refused(error: unknown, response: Response): ActionResult {
+      return { error, response, problem: problemText(error, response) };
+    }
+
+    function notShared(error: unknown, response: Response): ActionResult {
+      return { error, response, problem: `${NOT_SHARED} ${problemText(error, response)}` };
+    }
+
     void act(async (): Promise<ActionResult> => {
       for (const made of toMake) {
         const request = {
@@ -391,11 +429,7 @@ export function RecordPageBuilder() {
           ? await addToSet(workingSet, { kind: "CREATE_TAB", createTab: request })
           : await api.POST("/api/v1/metadata/tabs", { body: request });
         if (!result.response.ok) {
-          return {
-            error: result.error,
-            response: result.response,
-            problem: problemText(result.error, result.response),
-          };
+          return refused(result.error, result.response);
         }
         setPending((current) => {
           const { [made.apiName]: _made, ...rest } = current;
@@ -403,92 +437,148 @@ export function RecordPageBuilder() {
           return rest;
         });
       }
-      if (!creating && page) {
+
+      if (page) {
         const update = { label: draft.label, description: draft.description, definition, version: page.version };
-        const result = workingSet
-          ? await addToSet(workingSet, {
-              kind: "UPDATE_RECORD_PAGE",
-              objectApiName,
-              itemApiName: page.apiName,
-              updateRecordPage: update,
-            })
-          : await api.PUT("/api/v1/metadata/objects/{objectApiName}/record-pages/{pageApiName}", {
-              params: { path: { objectApiName, pageApiName: page.apiName } },
-              body: update,
-            });
-        if (result.response.ok && workingSet) {
-          setBaseline(snapshot(draft, {}));
+        if (workingSet) {
+          const drafted = await addToSet(workingSet, {
+            kind: "UPDATE_RECORD_PAGE",
+            objectApiName,
+            itemApiName: page.apiName,
+            updateRecordPage: update,
+          });
+          if (!drafted.response.ok) {
+            return refused(drafted.error, drafted.response);
+          }
+          if (showToEveryone) {
+            const shared = await assign(page.apiName);
+            if (!shared.response.ok) {
+              return notShared(shared.error, shared.response);
+            }
+          }
+          setBaseline(saved);
+          return { response: drafted.response, text: DRAFTED_TEXT };
         }
-        return {
-          error: result.error,
-          response: result.response,
-          text: workingSet ? DRAFTED_TEXT : "The record page was saved.",
-          problem: problemText(result.error, result.response),
-        };
+        const result = await api.PUT("/api/v1/metadata/objects/{objectApiName}/record-pages/{pageApiName}", {
+          params: { path: { objectApiName, pageApiName: page.apiName } },
+          body: update,
+        });
+        if (!result.response.ok || !result.data) {
+          return refused(result.error, result.response);
+        }
+        // The next save must carry the new version, also when what follows is refused.
+        setPage(result.data.data);
+        setBaseline(saved);
+        if (showToEveryone) {
+          const shared = await assign(page.apiName);
+          if (!shared.response.ok) {
+            return notShared(shared.error, shared.response);
+          }
+        }
+        if (creating) {
+          router.replace(addressOf(page.apiName));
+        }
+        return { response: result.response, text: "The record page was saved." };
       }
+
       const request = { name: draft.name, label: draft.label, description: draft.description, definition };
       if (workingSet) {
-        const drafted = await addToSet(workingSet, { kind: "CREATE_RECORD_PAGE", objectApiName, createRecordPage: request });
-        if (drafted.response.ok) {
-          setBaseline(snapshot(draft, {}));
-          router.replace(listHref);
+        const drafted = await addToSet(workingSet, {
+          kind: "CREATE_RECORD_PAGE",
+          objectApiName,
+          createRecordPage: request,
+        });
+        if (!drafted.response.ok) {
+          return refused(drafted.error, drafted.response);
         }
-        return {
-          error: drafted.error,
-          response: drafted.response,
-          text: DRAFTED_TEXT,
-          problem: problemText(drafted.error, drafted.response),
-        };
+        setBaseline(saved);
+        if (showToEveryone) {
+          // The platform adds the ending to a name an organization chose.
+          const shared = await assign(`${draft.name}__c`);
+          if (!shared.response.ok) {
+            return notShared(shared.error, shared.response);
+          }
+        }
+        router.replace(listHref);
+        return { response: drafted.response, text: DRAFTED_TEXT };
       }
       const result = await api.POST("/api/v1/metadata/objects/{objectApiName}/record-pages", {
         params: { path: { objectApiName } },
         body: request,
       });
-      if (result.response.ok && result.data) {
-        setBaseline(snapshot(draft, {}));
-        router.replace(
-          `/setup/objects/${encodeURIComponent(objectApiName)}/record-pages/${encodeURIComponent(result.data.data.apiName)}`,
-        );
+      if (!result.response.ok || !result.data) {
+        return refused(result.error, result.response);
       }
-      return {
-        error: result.error,
-        response: result.response,
-        text: "The record page was added.",
-        problem: problemText(result.error, result.response),
-      };
+      setBaseline(saved);
+      if (showToEveryone) {
+        const shared = await assign(result.data.data.apiName);
+        if (!shared.response.ok) {
+          // The page exists now: saving again changes it, it does not make a second one.
+          setPage(result.data.data);
+          return notShared(shared.error, shared.response);
+        }
+      }
+      router.replace(addressOf(result.data.data.apiName));
+      return { response: result.response, text: "The record page was added." };
     });
   }
 
-  const tabPalette: PaletteItem[] = [
-    { key: "new-tab", label: "+ New tab", emphasis: true, title: "Adds an empty tab to the page" },
-    // A record page shows custom page tabs only; an object tab opens a list, so it belongs in an application.
-    ...tabs.filter((tab) => tab.definition.kind !== "OBJECT").map((tab) => ({
-      key: `tab:${tab.apiName}`,
-      label: tab.label,
-      title: `${tab.label} (${tab.apiName})`,
-    })),
-  ];
-  const pagePalette: PaletteItem[] = customPages.map((custom) => {
-    const shown = tabForPage(custom, tabs);
-    return {
-      key: `page:${custom.apiName}`,
-      label: custom.label,
-      title: shown.existing
-        ? `${custom.label}: shown through the tab ${shown.label}`
-        : `${custom.label}: a tab is made for it when you save`,
-    };
-  });
-  const standardPalette: PaletteItem[] = [
-    { key: "std:details", label: "Details", title: "The details of the layout" },
-    ...children.map((relationship, index) => ({
-      key: `std:related:${index}`,
-      label: relationship.listLabel,
-      title: `${relationship.listLabel}: ${relationship.childObject} records linked through ${relationship.field}`,
-    })),
+  const categories = [
+    {
+      id: "parts",
+      label: "Parts",
+      empty: "Nothing to add.",
+      items: [
+        {
+          key: "std:header",
+          label: "Header",
+          title: "The title and highlighted fields",
+          used: hasPart(draft, "HEADER"),
+        },
+        { key: "std:details", label: "Details", title: "The details of the layout" },
+        {
+          key: "std:attachments",
+          label: "Attachments",
+          title: "The files of the record",
+          used: hasPart(draft, "ATTACHMENTS"),
+        },
+      ] satisfies PaletteItem[],
+    },
+    {
+      id: "related",
+      label: "Related lists",
+      empty: "No other object links to this one.",
+      items: children.map((relationship, index) => ({
+        key: `related:${index}`,
+        label: relationship.listLabel,
+        title: `${relationship.listLabel}: ${relationship.childObject} records linked through ${relationship.field}`,
+      })),
+    },
+    {
+      id: "tabs",
+      label: "Tabs of the organization",
+      empty: "The organization has made no tab yet.",
+      // A record page shows custom page tabs only; an object tab opens a list, so it belongs in an application.
+      items: know.tabs.map((tab) => ({ key: `tab:${tab.apiName}`, label: tab.label, title: tab.apiName })),
+    },
+    {
+      id: "pages",
+      label: "Custom pages",
+      empty: "The organization has no custom page yet.",
+      items: customPages.map((custom) => {
+        const shown = tabForPage(custom, tabs);
+        return {
+          key: `page:${custom.apiName}`,
+          label: custom.label,
+          title: shown.existing
+            ? `${custom.label}: shown through the tab ${shown.label}`
+            : `${custom.label}: a tab is made for it when you save`,
+        };
+      }),
+    },
   ];
 
-  const otherAt = draft.components.map((_, index) => index).filter((index) => index !== tabsAt);
-  const identityValid = draft.layout !== "";
+  const selected = selection.kind === "part" && allComponents(draft.components).some((one) => one.key === selection.key);
 
   return (
     <BuilderShell
@@ -502,315 +592,121 @@ export function RecordPageBuilder() {
       title={creating ? "New record page" : draft.label || pageApiName}
       backHref={listHref}
       dirty={dirty}
-      busy={busy || !identityValid}
-      saveLabel={creating ? "Add the record page" : "Save the record page"}
+      busy={busy}
+      saveLabel={creating && !page ? "Add the record page" : "Save the record page"}
       onSave={save}
-      actions={
-        <button
-          type="button"
-          className="button button-secondary"
-          aria-pressed={previewing}
-          onClick={() => setPreviewing(!previewing)}
-        >
-          {previewing ? "Hide the preview" : "Preview"}
-        </button>
-      }
     >
       <ActionMessages notice={notice} problem={problem} testId="record-page-builder" />
-      <section aria-labelledby="page-identity-heading" className="card">
-        <h3 id="page-identity-heading">About this page</h3>
-        <div className="record-grid record-grid-two">
-          {creating ? (
-            <div className="field">
-              <label htmlFor="record-page-name">Name</label>
-              <input
-                id="record-page-name"
-                value={draft.name}
-                maxLength={40}
-                onChange={(event) => setDraft({ ...draft, name: event.target.value })}
-                aria-describedby="record-page-name-hint"
-              />
-              <p className="hint" id="record-page-name-hint">
-                The permanent name, starting with a capital letter, for example Overview. The platform adds the ending __c.
-              </p>
-            </div>
-          ) : (
-            <p>
-              <code>{page?.apiName}</code>. The name of a record page never changes.
-            </p>
-          )}
-          <div className="field">
-            <label htmlFor="record-page-label">Label</label>
+      <div className="report-bar" data-testid="page-audience">
+        {mayShowToEveryone ? (
+          <label>
             <input
-              id="record-page-label"
-              value={draft.label}
-              maxLength={80}
-              onChange={(event) => setDraft({ ...draft, label: event.target.value })}
-            />
-          </div>
-          <div className="field">
-            <label htmlFor="record-page-layout">Layout shown by the details</label>
-            <select
-              id="record-page-layout"
-              value={draft.layout}
-              onChange={(event) => setDraft({ ...draft, layout: event.target.value })}
-            >
-              <option value="">Choose a page layout</option>
-              {layouts.map((layout) => (
-                <option key={layout.apiName} value={layout.apiName}>
-                  {layout.label}
-                </option>
-              ))}
-            </select>
-            {identityValid ? null : <p className="hint">Choose a layout to be able to save the page.</p>}
-          </div>
-          <div className="field">
-            <label htmlFor="record-page-description">Description</label>
-            <input
-              id="record-page-description"
-              value={draft.description}
-              maxLength={500}
-              onChange={(event) => setDraft({ ...draft, description: event.target.value })}
-            />
-          </div>
-        </div>
-      </section>
+              type="checkbox"
+              checked={showToEveryone}
+              onChange={(event) => setEveryoneChoice(event.target.checked)}
+            />{" "}
+            Show this page to everyone
+          </label>
+        ) : null}
+        {everyoneNow && page?.apiName === everyoneNow.recordPage ? (
+          <span>Everyone sees this page: it is the default page of the object.</span>
+        ) : null}
+        {everyoneNow && page?.apiName !== everyoneNow.recordPage ? (
+          <span>
+            Everyone sees the page <code>{everyoneNow.recordPage}</code>. Who sees which page is chosen under Record pages.
+          </span>
+        ) : null}
+        {mayShowToEveryone && !showToEveryone ? (
+          <span className="hint">
+            {inSet
+              ? "The change set already says who sees pages of this object."
+              : "Otherwise only the people you choose under Record pages see it."}
+          </span>
+        ) : null}
+        {hasPart(draft, "ATTACHMENTS") ? null : (
+          <p className="form-message" role="status" data-testid="page-no-attachments">
+            This page has no Attachments part, so it will show no files. The files stay stored.
+          </p>
+        )}
+      </div>
 
-      <section aria-labelledby="page-tabs-heading" className="stack">
-        <h3 id="page-tabs-heading">Tabs</h3>
-        <p className="hint">
-          Drag parts into the tabs of the page. A page with no tabs shows its details only. A custom page is shown through a
-          tab: the page chips use the tab that already shows the page, or make one when you save.
-        </p>
-        <div className="builder">
-          <Palette
-            label="Tabs and parts"
-            categories={[
-              { id: "standard", label: "Standard", items: standardPalette, empty: "Nothing to add." },
-              { id: "tabs", label: "Tabs", items: tabPalette, empty: "The organization has made no tab yet." },
-              { id: "pages", label: "Custom pages", items: pagePalette, empty: "The organization has no custom page yet." },
-            ]}
-            onPick={(item) => void addToCard(item.key === "new-tab" ? undefined : cards.length > 0 ? targetCard : undefined, item.key)}
-          />
-          <div className="canvas" data-testid="record-page-canvas">
-            {cards.map((card, cardIndex) => (
-              <DropZone
-                key={cardIndex}
-                as="section"
-                className={["canvas-card", cardIndex === targetCard ? "is-target" : ""].filter(Boolean).join(" ")}
-                aria-label={`Tab ${card.label || cardIndex + 1}`}
-                data-testid="page-tab-card"
-                onDropPayload={(payload: DragPayload) => dropOnCard(cardIndex, payload)}
-              >
-                <div className="canvas-card-head" onClick={() => setTarget(cardIndex)}>
-                  <span
-                    className="drag-handle"
-                    draggable
-                    title="Drag to reorder the tab"
-                    aria-hidden="true"
-                    onDragStart={(event) => startDrag(event, { origin: "canvas", group: TABS_GROUP, index: cardIndex })}
-                  >
-                    ⠿
-                  </span>
-                  <input
-                    className="canvas-title"
-                    aria-label={`Label of tab ${cardIndex + 1}`}
-                    value={card.label}
-                    maxLength={40}
-                    onFocus={() => setTarget(cardIndex)}
-                    onChange={(event) => setCards((current) => renameTab(current, cardIndex, event.target.value))}
-                  />
-                  {cardIndex === targetCard ? <span className="badge badge-on">Adds go here</span> : null}
-                  <MoveButtons
-                    name={`tab ${card.label || cardIndex + 1}`}
-                    onUp={cardIndex > 0 ? () => setCards((current) => nudgeTab(current, cardIndex, -1)) : undefined}
-                    onDown={
-                      cardIndex < cards.length - 1 ? () => setCards((current) => nudgeTab(current, cardIndex, 1)) : undefined
-                    }
-                    onRemove={() => setCards((current) => removeTab(current, cardIndex))}
-                  />
-                </div>
-                <DropZone
-                  className="canvas-items is-list"
-                  data-testid="page-tab-items"
-                  onDropPayload={(payload: DragPayload) => dropOnCard(cardIndex, payload)}
-                >
-                  {card.components.length === 0 ? (
-                    <p className="canvas-empty">Drag parts here, or choose one in the palette.</p>
-                  ) : null}
-                  {card.components.map((component, at) => {
-                    const settingsKey = `${cardIndex}:${at}`;
-                    return (
-                      <DropZone
-                        key={`${component.key}`}
-                        className="stack"
-                        data-testid="page-tab-part"
-                        onDropPayload={(payload: DragPayload) => dropOnCard(cardIndex, payload, at)}
-                      >
-                        <div className="item-chip item-chip-wide">
-                          <span
-                            className="drag-handle"
-                            draggable
-                            title="Drag to move the part"
-                            aria-hidden="true"
-                            onDragStart={(event) =>
-                              startDrag(event, { origin: "canvas", group: `tab:${cardIndex}`, index: at })
-                            }
-                          >
-                            ⠿
-                          </span>
-                          <span className="entry-fields">
-                            <strong>{describeComponent(component, labelOfTab)}</strong>
-                            <span className="badge">{TYPE_TEXT[component.type] ?? component.type}</span>
-                            {component.type === "TAB" && pending[component.tab] ? (
-                              <span className="badge badge-on">Made when saved</span>
-                            ) : null}
-                          </span>
-                          <button
-                            type="button"
-                            className="link-button"
-                            aria-expanded={settingsOf === settingsKey}
-                            onClick={() => setSettingsOf(settingsOf === settingsKey ? undefined : settingsKey)}
-                          >
-                            Settings
-                          </button>
-                          <MoveButtons
-                            name={describeComponent(component, labelOfTab)}
-                            upLabel="earlier"
-                            downLabel="later"
-                            onUp={at > 0 ? () => setCards((current) => nudgeComponent(current, cardIndex, at, -1)) : undefined}
-                            onDown={
-                              at < card.components.length - 1
-                                ? () => setCards((current) => nudgeComponent(current, cardIndex, at, 1))
-                                : undefined
-                            }
-                            onRemove={() => setCards((current) => removeComponent(current, cardIndex, at))}
-                          />
-                        </div>
-                        {settingsOf === settingsKey ? (
-                          <ComponentEditor
-                            id={`part-${cardIndex}-${at}`}
-                            draft={component}
-                            inTab
-                            know={know}
-                            onChange={(next) => setCards((current) => changeComponent(current, cardIndex, at, next))}
-                            onRemove={() => setCards((current) => removeComponent(current, cardIndex, at))}
-                          />
-                        ) : null}
-                      </DropZone>
-                    );
-                  })}
-                </DropZone>
-              </DropZone>
-            ))}
-            <DropZone
-              as="button"
-              type="button"
-              className="add-dashed"
-              onClick={() => void addToCard(undefined, "new-tab")}
-              onDropPayload={dropOnNewTab}
-            >
-              + Add a tab (or drop a part here to start one)
-            </DropZone>
-          </div>
-        </div>
-      </section>
-
-      <section aria-labelledby="page-other-heading" className="stack">
-        <h3 id="page-other-heading">Other parts of the page</h3>
-        <p className="hint">
-          The header, the side panel, lists outside the tabs, and when each part is shown. The tabs above are the arranged
-          part.
-        </p>
-        {otherAt.map((index) => {
-          const component = draft.components[index] as ComponentDraft;
-          return (
-            <ComponentEditor
-              key={component.key + index}
-              id={`component-${index}`}
-              draft={component}
-              inTab={false}
-              know={know}
-              onChange={(next) =>
-                setDraft({ ...draft, components: draft.components.map((one, at) => (at === index ? next : one)) })
-              }
-              onRemove={() => setDraft({ ...draft, components: draft.components.filter((_, at) => at !== index) })}
-            />
-          );
-        })}
-        <div className="field">
-          <label htmlFor="add-component">Add a part</label>
-          <select
-            id="add-component"
-            value=""
-            onChange={(event) => {
-              if (event.target.value) {
-                setDraft({
-                  ...draft,
-                  components: [
-                    ...draft.components,
-                    emptyComponent(
-                      event.target.value as ComponentDraft["type"],
-                      draft.components.length,
-                    ),
-                  ],
-                });
-              }
-            }}
-          >
-            <option value="">Choose a part</option>
-            {Object.entries(TYPE_TEXT)
-              // A tab is placed in the tabs above; TABS is the canvas itself.
-              .filter(([type]) => type !== "TAB" && !(type === "TABS" && tabsAt >= 0))
-              .map(([type, text]) => (
-                <option key={type} value={type}>
-                  {text}
-                </option>
-              ))}
-          </select>
-        </div>
-        <fieldset className="field">
-          <legend>Actions</legend>
-          {ACTIONS.map((action) => (
-            <div className="field" key={action}>
-              <label>
-                <input
-                  type="checkbox"
-                  checked={draft.actions[action].on}
-                  onChange={(event) =>
-                    setDraft({
-                      ...draft,
-                      actions: { ...draft.actions, [action]: { ...draft.actions[action], on: event.target.checked } },
-                    })
-                  }
-                />{" "}
-                {ACTION_TEXT[action]}
-              </label>
-              {draft.actions[action].on ? (
-                <RuleEditor
-                  id={`action-${action}`}
-                  rule={draft.actions[action].rule}
-                  fields={fields}
-                  abilities={abilities}
-                  onChange={(rule) =>
-                    setDraft({ ...draft, actions: { ...draft.actions, [action]: { ...draft.actions[action], rule } } })
-                  }
-                />
-              ) : null}
-            </div>
-          ))}
-        </fieldset>
-      </section>
-
-      {previewing ? (
-        <RecordPagePreview
-          page={recordPageDefinitionOf(draft)}
-          title={draft.label || "Record page"}
-          layouts={layouts}
-          fields={object.fields}
-          fieldsOf={know.fieldsOf}
+      <div className="report-panes page-panes">
+        <Palette
+          label="All parts"
+          categories={categories}
+          searchable
+          grouped
+          onPick={(item) => void addFromList(item.key, targetPlace)}
         />
-      ) : null}
+        <RecordPageCanvas
+          draft={draft}
+          objectLabel={object.label}
+          fields={object.fields}
+          layouts={layouts}
+          fieldsOf={know.fieldsOf}
+          labelOfTab={labelOfTab}
+          madeOnSave={new Set(Object.keys(pending))}
+          selection={selection}
+          target={placeKey(targetPlace)}
+          openTab={shownTab}
+          onSelect={setSelection}
+          onTarget={(place) => setTarget(placeKey(place))}
+          onOpenTab={(tab) => {
+            setOpenTab(tab);
+            setTarget("");
+          }}
+          onAddTab={() => {
+            setDraft((current) => addStripTab(current));
+            setOpenTab(strip.length);
+            setTarget("");
+            setSelection({ kind: "tabs" });
+          }}
+          onDropAt={dropAt}
+          onDropOnTab={dropOnTab}
+          onDropOnNewTab={dropOnNewTab}
+          onNudge={(key, delta) => setDraft((current) => nudgePart(current, key, delta))}
+          onRemove={(key) => {
+            setDraft((current) => removePart(current, key));
+            if (selection.kind === "part" && selection.key === key) {
+              setSelection({ kind: "page" });
+            }
+          }}
+        />
+        <aside className="report-pane card page-settings" aria-label="Settings" data-testid="page-settings">
+          {selection.kind === "page" || (selection.kind === "part" && !selected) ? null : (
+            <button type="button" className="link-button" onClick={() => setSelection({ kind: "page" })}>
+              Back to the page&apos;s settings
+            </button>
+          )}
+          {selection.kind === "tabs" ? (
+            <TabsSettings draft={draft} onDraft={setDraft} know={know} onOpenTab={setOpenTab} />
+          ) : selection.kind === "part" && selected ? (
+            <SelectedPartSettings
+              draft={draft}
+              onDraft={setDraft}
+              know={know}
+              partKey={selection.key}
+              labelOfTab={labelOfTab}
+              onMoved={(key) => {
+                setTarget(key);
+                const place = placeOfKey(key);
+                if (place?.area === "tab") {
+                  setOpenTab(place.tab);
+                }
+              }}
+              onRemove={() => setSelection({ kind: "page" })}
+            />
+          ) : (
+            <PageSettings
+              draft={draft}
+              onDraft={setDraft}
+              know={know}
+              layouts={layouts}
+              apiName={page?.apiName}
+            />
+          )}
+        </aside>
+      </div>
     </BuilderShell>
   );
 }

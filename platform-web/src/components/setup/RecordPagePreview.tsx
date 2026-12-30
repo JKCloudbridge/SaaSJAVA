@@ -97,11 +97,18 @@ export function RecordPagePreview({
         );
       }
       case "DETAILS":
+        if (!page.layout) {
+          return <p className="hint">The details, in the layout the person gets.</p>;
+        }
         return layout ? (
           <LayoutPreview layout={layout.definition} fields={fields} title={layout.label} />
         ) : (
           <p className="hint">The layout {page.layout} is not available.</p>
         );
+      case "ATTACHMENTS":
+        return <p className="hint">The files attached to the record.</p>;
+      case "TAB":
+        return <p className="hint">The custom page of the tab {(component as TabComponent).tab}.</p>;
       case "RELATED_LIST":
         return related(component);
       case "TABS": {

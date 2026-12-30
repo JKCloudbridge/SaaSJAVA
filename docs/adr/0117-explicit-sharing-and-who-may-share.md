@@ -4,6 +4,7 @@
 - **Date:** 2026-10-13
 - **Sprint:** S17
 - **Related:** [ADR-0115](0115-the-record-access-model-and-how-it-reaches-a-statement.md), [ADR-0116](0116-defaults-hierarchy-and-sharing-rules.md), [ADR-0118](0118-view-all-modify-all-and-one-evaluation.md), [ADR-0119](0119-record-predicates-in-the-plan-and-the-owner-index.md)
+- **Changed by:** [ADR-0324](0324-record-level-policies-the-current-user-delete-managers-who-change-starting-settings-and-why.md) (2026-12-29). Point 3: a person who may change a record only because a record level policy names them as "the current user" can neither share it nor give it to another owner.
 
 ## Context
 

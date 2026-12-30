@@ -172,7 +172,7 @@ html[data-fullscreen="true"] .shell-header,
 html[data-fullscreen="true"] .control-bar,
 html[data-fullscreen="true"] .side-rail,
 html[data-fullscreen="true"] .skip-link,
-html[data-fullscreen="true"] .shell-main > section[aria-label="Where changes go"] {
+html[data-fullscreen="true"]:not([data-changebar="keep"]) .shell-main > section[aria-label="Where changes go"] {
   display: none;
 }
 
@@ -1630,6 +1630,33 @@ a.control-tab:hover {
   display: grid;
   gap: var(--space-5);
   max-width: var(--content-max-width);
+}
+
+/* The record page: its side panel stands beside the page on a wide screen and follows it on a narrow one (ADR-0325). */
+.record-body-side {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--record-side-width);
+  gap: var(--space-4);
+  align-items: start;
+}
+
+.record-main,
+.record-side {
+  min-width: 0;
+}
+
+.record-side {
+  overflow-x: auto;
+}
+
+.record-side .record-grid-two {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+@media (max-width: 64rem) {
+  .record-body-side {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 .record-grid {
@@ -7676,6 +7703,99 @@ a.pb-cell:focus-visible {
   .report-panes[data-properties="false"],
   .report-panes[data-fields="false"][data-properties="false"] {
     grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* The record page builder (ADR-0325): the parts, the page as it will look, the settings. It takes the three panes of
+   the report builder and the cards of the builders; only what those do not say is here. */
+.page-panes {
+  align-items: start;
+}
+
+.page-panes .palette-grid {
+  max-height: var(--report-pane-height);
+}
+
+.palette-heading {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-xs);
+}
+
+.page-settings {
+  position: sticky;
+  top: var(--space-3);
+  max-height: var(--report-pane-height);
+  overflow-y: auto;
+}
+
+.page-canvas {
+  min-width: 0;
+}
+
+.page-canvas .record-body-side {
+  grid-template-columns: minmax(0, 1fr) minmax(0, var(--report-pane-min));
+}
+
+.page-canvas .record-side .canvas-card-head {
+  flex-wrap: wrap;
+}
+
+.page-part.is-selected {
+  border-color: var(--color-accent);
+  box-shadow: var(--shadow-1);
+}
+
+.page-part.drag-over,
+.page-zone.drag-over,
+.page-tab-handle.drag-over {
+  outline: 2px dashed var(--color-accent);
+  outline-offset: -2px;
+}
+
+.page-part-body {
+  padding: var(--space-3);
+  overflow-x: auto;
+}
+
+.page-tabs-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.page-tabs-row .control-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
+.page-tab-handle {
+  padding: var(--space-1-5) var(--space-3);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-md);
+  cursor: pointer;
+  user-select: none;
+}
+
+.page-tab-handle[aria-selected="true"] {
+  background: var(--color-accent-soft);
+  color: var(--color-accent);
+  font-weight: 600;
+}
+
+@media (max-width: 64rem) {
+  .page-canvas .record-body-side {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 60rem) {
+  .page-settings {
+    position: static;
+    max-height: none;
   }
 }
 

@@ -4,6 +4,7 @@
 - **Date:** 2026-10-13
 - **Sprint:** S17
 - **Related:** [ADR-0115](0115-the-record-access-model-and-how-it-reaches-a-statement.md), [ADR-0121](0121-the-object-store-cleanup-and-health.md), [ADR-0012](0012-observability.md), [ADR-0003](0003-rls-defence-in-depth.md)
+- **Changed by:** [ADR-0325](0325-attachments-as-a-part-of-a-record-page-and-the-three-pane-record-page-builder.md) (2026-12-29). Where the files stand on the record page is decided by the page. Who may read, add or remove them is unchanged.
 
 ## Context
 

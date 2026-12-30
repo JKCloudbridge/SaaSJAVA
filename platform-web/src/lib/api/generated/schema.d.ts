@@ -10737,12 +10737,16 @@ export interface components {
              * @enum {string}
              */
             region?: "MAIN" | "SIDEBAR";
+            tab?: components["schemas"]["ApiNameShape"];
             tabs?: components["schemas"]["PageTab"][];
             titleField?: components["schemas"]["FieldNameShape"];
-            /** @enum {string} */
-            type: "HEADER" | "DETAILS" | "RELATED_LIST" | "TABS" | "ACTIVITY" | "HISTORY";
+            /**
+             * @description ATTACHMENTS shows the files of the record (at most one in a page). TAB shows a tab of the organization.
+             * @enum {string}
+             */
+            type: "HEADER" | "DETAILS" | "RELATED_LIST" | "TABS" | "ACTIVITY" | "HISTORY" | "ATTACHMENTS" | "TAB";
             visibleWhen?: components["schemas"]["VisibilityRule"];
-        } & (unknown & unknown & unknown & unknown);
+        } & (unknown & unknown & unknown & unknown & unknown & unknown);
         /** @description The structure of a record form: sections with the fields in them, and how each field behaves. */
         PageLayoutDefinition: {
             sections: components["schemas"]["LayoutSection"][];
@@ -11147,7 +11151,13 @@ export interface components {
         RecordPageDefinition: {
             actions?: components["schemas"]["PageAction"][];
             components: components["schemas"]["PageComponent"][];
-            layout: components["schemas"]["ApiNameShape"];
+            /** @description Left out: the layout the person gets anyway (by profile and record type). */
+            layout?: components["schemas"]["ApiNameShape"];
+            /**
+             * @description 2: the page places the files of a record itself. Left out and with no ATTACHMENTS part: files are shown at the bottom.
+             * @enum {integer}
+             */
+            pageFormat?: 2;
         };
         RecordPageDescriptorView: {
             above: components["schemas"]["RecordPageBlockView"][];
@@ -12653,9 +12663,9 @@ export interface components {
             object?: components["schemas"]["ObjectNameShape"];
             tab?: components["schemas"]["ApiNameShape"];
             /** @enum {string} */
-            type: "DETAILS" | "RELATED_LIST" | "ACTIVITY" | "HISTORY" | "TAB";
+            type: "DETAILS" | "RELATED_LIST" | "ACTIVITY" | "HISTORY" | "TAB" | "ATTACHMENTS";
             visibleWhen?: components["schemas"]["VisibilityRule"];
-        } & (unknown & unknown & unknown);
+        } & (unknown & unknown & unknown & unknown);
         /** @description What a tab is beyond its name (Sprint 18, ADR-0128; the second kind CP1, ADR-0323). A CUSTOM tab shows a custom page. An OBJECT tab opens the list of one object: an application lists it as an ordinary object entry. The kind never changes after the tab is made. */
         TabDefinition: {
             customPage?: components["schemas"]["ApiNameShape"];

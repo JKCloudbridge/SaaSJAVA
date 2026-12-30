@@ -47,7 +47,7 @@ import {
   tabComponent,
   tabForPage,
 } from "./pageTabs";
-import { emptyComponent } from "./recordPageDraft";
+import { emptyComponent, recordPageDefinitionOf, recordPageDraftOf } from "./recordPageDraft";
 import { insertAt, move, removeAt, updateAt } from "./reorder";
 import { criteriaFrom, criteriaNode, describeCriteria, emptyCriteria } from "./sharingCriteria";
 
@@ -264,6 +264,33 @@ describe("page tabs", () => {
     expect(describeComponent({ ...tabComponent([], "Map__c") }, labelOf)).toBe("Map");
     expect(describeComponent({ ...tabComponent([], "Gone__c") }, labelOf)).toBe("Gone__c");
     expect(describeComponent({ ...emptyComponent("RELATED_LIST", 0), label: "Contacts" }, labelOf)).toBe("Contacts");
+  });
+});
+
+describe("record page draft", () => {
+  const stored = (definition: Parameters<typeof recordPageDraftOf>[0]["definition"]) =>
+    recordPageDraftOf({
+      apiName: "Page__c",
+      objectApiName: "Deal__c",
+      label: "Page",
+      description: "",
+      definition,
+      version: 1,
+    });
+
+  it("keeps a page that names no layout without one, and keeps that it places its own files", () => {
+    const definition = {
+      pageFormat: 2 as const,
+      components: [{ key: "files", type: "ATTACHMENTS" as const, label: "Papers" }],
+    };
+
+    expect(recordPageDefinitionOf(stored(definition))).toEqual(definition);
+  });
+
+  it("adds no page format to a page saved before there was one", () => {
+    const definition = { layout: "Main__c", components: [{ key: "details", type: "DETAILS" as const }] };
+
+    expect(recordPageDefinitionOf(stored(definition))).toEqual(definition);
   });
 });
 

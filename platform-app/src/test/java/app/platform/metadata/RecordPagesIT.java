@@ -164,6 +164,57 @@ class RecordPagesIT extends DefinitionsSupport {
         assertThat(admin.request("DELETE", OBJECTS + "/Deal__c/layouts/Details__c", null).status()).isEqualTo(204);
     }
 
+    private static final String PLACED = "{\"pageFormat\":2,\"components\":["
+            + "{\"key\":\"details\",\"type\":\"DETAILS\"},"
+            + "{\"key\":\"files\",\"type\":\"ATTACHMENTS\",\"region\":\"SIDEBAR\"}]}";
+
+    @Test
+    void aPageWithoutALayoutIsStoredAsSentAndKeepsNoLayoutFromBeingRemoved() {
+        TestBrowser admin = adminWithLayout();
+
+        Response created = createRecordPage(admin, "Deal__c", "NoLayout", PLACED);
+
+        assertThat(created.status()).as(created.body()).isEqualTo(201);
+        assertThat(definitionOf(admin.get(PAGES + "/NoLayout__c"))).isEqualTo(JsonPath.parse(PLACED).json());
+        Response removed = admin.request("DELETE", OBJECTS + "/Deal__c/layouts/Details__c", null);
+        assertThat(removed.status()).as("the page names no layout: %s", removed.body()).isEqualTo(204);
+    }
+
+    @Test
+    void aSecondAttachmentsPartIsRefusedByItsPlace() {
+        TestBrowser admin = adminWithLayout();
+
+        Response twice = createRecordPage(admin, "Deal__c", "Twice", "{\"components\":["
+                + "{\"key\":\"a\",\"type\":\"ATTACHMENTS\"},{\"key\":\"b\",\"type\":\"ATTACHMENTS\"}]}");
+
+        assertThat(twice.status()).as(twice.body()).isEqualTo(400);
+        assertThat(places(twice)).containsExactly("definition.components[1].type");
+    }
+
+    @Test
+    void aPageAndItsAssignmentArePublishedInOneChangeSetAndRolledBackTogether() {
+        TestBrowser admin = adminWithLayout();
+        String set = createSet(admin, "A page for everyone");
+        String assignments = OBJECTS + "/Deal__c/record-page-assignments";
+        for (String one : List.of(
+                change("CREATE_RECORD_PAGE", "Deal__c", null, "createRecordPage", layoutRequest("Everyone", PLACED)),
+                change("CREATE_RECORD_PAGE_ASSIGNMENT", "Deal__c", null, "createRecordPageAssignment",
+                        "{\"recordPage\":\"Everyone__c\"}"))) {
+            Response added = addChange(admin, set, one);
+            assertThat(added.status()).as(added.body()).isEqualTo(201);
+        }
+
+        Response published = publish(admin, set);
+
+        assertThat(published.status()).as(published.body()).isEqualTo(200);
+        assertThat(JsonPath.<List<String>>read(admin.get(assignments).body(), "$.data[*].key"))
+                .containsExactly("default");
+        Response rolledBack = admin.postJson(RELEASES + "/latest/rollback", "{}");
+        assertThat(rolledBack.status()).as(rolledBack.body()).isEqualTo(200);
+        assertThat(JsonPath.<List<String>>read(admin.get(PAGES).body(), "$.data[*].apiName")).isEmpty();
+        assertThat(JsonPath.<List<String>>read(admin.get(assignments).body(), "$.data[*].key")).isEmpty();
+    }
+
     @Test
     void aPageWithTheWrongShapeNamesEveryPlace() {
         TestBrowser admin = adminWithLayout();

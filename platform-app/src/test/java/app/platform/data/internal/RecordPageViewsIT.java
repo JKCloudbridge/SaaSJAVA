@@ -93,9 +93,12 @@ class RecordPageViewsIT extends RecordSecuritySupport {
 
         assertThat(answer.status()).as(answer.body()).isEqualTo(200);
         assertThat(answer.body()).as("no page was configured").doesNotContain("\"apiName\":\"");
-        assertThat(tabLabels(answer)).containsExactly("Content");
+        assertThat(tabLabels(answer)).containsExactly("Details", "Attachments");
         assertThat(JsonPath.<List<String>>read(answer.body(), "$.data.tabs[0].blocks[*].kind"))
                 .containsExactly("DETAILS");
+        assertThat(JsonPath.<List<String>>read(answer.body(), "$.data.tabs[1].blocks[*].kind"))
+                .containsExactly("ATTACHMENTS");
+        assertThat(attachmentsIn(answer)).as("the files are drawn once").isEqualTo(1);
         assertThat(JsonPath.<String>read(answer.body(), "$.data.header.titleField")).isEqualTo("name__c");
         List<String> summary = JsonPath.read(answer.body(), "$.data.header.highlightFields");
         assertThat(summary).isNotEmpty().hasSizeLessThanOrEqualTo(5).doesNotContain("name__c");
@@ -109,13 +112,13 @@ class RecordPageViewsIT extends RecordSecuritySupport {
 
         Response answer = pageOf(items.admin(), "Target__c", id);
 
-        assertThat(tabLabels(answer)).containsExactly("Content", "Related Records");
-        assertThat(JsonPath.<String>read(answer.body(), "$.data.tabs[1].blocks[0].kind")).isEqualTo("RELATED_LIST");
-        assertThat(JsonPath.<String>read(answer.body(), "$.data.tabs[1].blocks[0].object")).isEqualTo("Item__c");
-        assertThat(JsonPath.<String>read(answer.body(), "$.data.tabs[1].blocks[0].field")).isEqualTo("link__c");
-        assertThat(JsonPath.<String>read(answer.body(), "$.data.tabs[1].blocks[0].label")).isEqualTo("Items");
-        assertThat(JsonPath.<Integer>read(answer.body(), "$.data.tabs[1].blocks[0].limit")).isEqualTo(5);
-        List<String> columns = JsonPath.read(answer.body(), "$.data.tabs[1].blocks[0].columns");
+        assertThat(tabLabels(answer)).containsExactly("Details", "Attachments", "Related Records");
+        assertThat(JsonPath.<String>read(answer.body(), "$.data.tabs[2].blocks[0].kind")).isEqualTo("RELATED_LIST");
+        assertThat(JsonPath.<String>read(answer.body(), "$.data.tabs[2].blocks[0].object")).isEqualTo("Item__c");
+        assertThat(JsonPath.<String>read(answer.body(), "$.data.tabs[2].blocks[0].field")).isEqualTo("link__c");
+        assertThat(JsonPath.<String>read(answer.body(), "$.data.tabs[2].blocks[0].label")).isEqualTo("Items");
+        assertThat(JsonPath.<Integer>read(answer.body(), "$.data.tabs[2].blocks[0].limit")).isEqualTo(5);
+        List<String> columns = JsonPath.read(answer.body(), "$.data.tabs[2].blocks[0].columns");
         assertThat(columns).as("the name of a record leads, never the link itself").startsWith("name__c")
                 .doesNotContain("link__c");
     }
@@ -135,11 +138,11 @@ class RecordPageViewsIT extends RecordSecuritySupport {
                 + "{\"key\":\"Item__c.link__c\",\"actions\":[\"read\"]}]}");
 
         assertThat(tabLabels(pageOf(as(organization, noItems.member()), "Target__c", id)))
-                .as("the related object is not readable").containsExactly("Content");
+                .as("the related object is not readable").containsExactly("Details", "Attachments");
         assertThat(tabLabels(pageOf(as(organization, noLink.member()), "Target__c", id)))
-                .as("the field the list is filtered on is not readable").containsExactly("Content");
+                .as("the field the list is filtered on is not readable").containsExactly("Details", "Attachments");
         assertThat(tabLabels(pageOf(as(organization, both.member()), "Target__c", id)))
-                .containsExactly("Content", "Related Records");
+                .containsExactly("Details", "Attachments", "Related Records");
     }
 
     @Test
@@ -184,7 +187,8 @@ class RecordPageViewsIT extends RecordSecuritySupport {
         assertThat(tabLabels(answer)).containsExactly("Linked");
         assertThat(JsonPath.<Integer>read(answer.body(), "$.data.tabs[0].blocks[0].limit")).as("the page's own limit")
                 .isEqualTo(3);
-        assertThat(JsonPath.<List<String>>read(answer.body(), "$.data.below[*].label")).containsExactly("After");
+        assertThat(JsonPath.<List<String>>read(answer.body(), "$.data.below[*].label"))
+                .as("a page that does not place its files has them at the end").containsExactly("After", "Attachments");
         assertThat(JsonPath.<Integer>read(answer.body(), "$.data.below[0].limit")).as("the default limit")
                 .isEqualTo(5);
         assertThat(JsonPath.<List<String>>read(answer.body(), "$.data.sidebar[*].label")).containsExactly("Side");
@@ -224,6 +228,92 @@ class RecordPageViewsIT extends RecordSecuritySupport {
         Response answer = pageOf(admin, "Target__c", id);
 
         assertThat(actionsOf(answer)).isEmpty();
+    }
+
+    // ---- where the files of a record go (ADR-0325) ----
+
+    private static void defined(TestBrowser admin, String name, String definition) {
+        Response made = admin.postJson(TARGET_PAGES, "{\"name\":\"" + name + "\",\"label\":\"" + name
+                + "\",\"description\":\"\",\"definition\":" + definition + "}");
+        assertThat(made.status()).as(made.body()).isEqualTo(201);
+    }
+
+    private static int attachmentsIn(Response answer) {
+        return JsonPath.<List<String>>read(answer.body(), "$..[?(@.kind=='ATTACHMENTS')].kind").size();
+    }
+
+    @Test
+    void aPageSavedBeforeItCouldPlaceItsFilesGetsThemAtTheEndOfTheMainPart() {
+        Items items = itemsWithATargetLayout();
+        TestBrowser admin = items.admin();
+        pageMade(admin, "Old", "[{\"key\":\"top\",\"type\":\"DETAILS\"},"
+                + "{\"key\":\"tabs\",\"type\":\"TABS\",\"tabs\":[{\"label\":\"Linked\",\"components\":[" + LIST_BLOCK
+                + "]}]}]", "");
+        assigned(admin, null, null, "Old__c");
+
+        Response answer = pageOf(admin, "Target__c", target(admin, "x"));
+
+        assertThat(tabLabels(answer)).containsExactly("Linked");
+        assertThat(JsonPath.<List<String>>read(answer.body(), "$.data.below[*].kind")).containsExactly("ATTACHMENTS");
+        assertThat(attachmentsIn(answer)).isEqualTo(1);
+    }
+
+    @Test
+    void aPagePlacesItsFilesWhereItSaysAndNowhereElse() {
+        Items items = itemsWithATargetLayout();
+        TestBrowser admin = items.admin();
+        defined(admin, "Placed", "{\"pageFormat\":2,\"components\":[{\"key\":\"top\",\"type\":\"DETAILS\"},"
+                + "{\"key\":\"tabs\",\"type\":\"TABS\",\"tabs\":[{\"label\":\"Papers\",\"components\":["
+                + "{\"key\":\"files\",\"type\":\"ATTACHMENTS\",\"label\":\"Photos\"}]}]}]}");
+        assigned(admin, null, null, "Placed__c");
+
+        Response answer = pageOf(admin, "Target__c", target(admin, "x"));
+
+        assertThat(tabLabels(answer)).containsExactly("Papers");
+        assertThat(JsonPath.<String>read(answer.body(), "$.data.tabs[0].blocks[0].label")).isEqualTo("Photos");
+        assertThat(attachmentsIn(answer)).isEqualTo(1);
+        assertThat(answer.body()).as("the page names no layout").doesNotContain("\"layout\":\"");
+    }
+
+    @Test
+    void aPageThatLeavesTheAttachmentsOutShowsNoFiles() {
+        Items items = itemsWithATargetLayout();
+        TestBrowser admin = items.admin();
+        defined(admin, "NoFiles", "{\"pageFormat\":2,\"components\":[{\"key\":\"top\",\"type\":\"DETAILS\"}]}");
+        assigned(admin, null, null, "NoFiles__c");
+
+        Response answer = pageOf(admin, "Target__c", target(admin, "x"));
+
+        assertThat(attachmentsIn(answer)).isZero();
+    }
+
+    @Test
+    void attachmentsHiddenByARuleAreNotPutBackAtTheEnd() {
+        Items items = itemsWithATargetLayout();
+        TestBrowser admin = items.admin();
+        // No page format: the part alone already says that the page places its files.
+        defined(admin, "Ruled", "{\"components\":[{\"key\":\"top\",\"type\":\"DETAILS\"},"
+                + "{\"key\":\"files\",\"type\":\"ATTACHMENTS\",\"region\":\"SIDEBAR\",\"visibleWhen\":"
+                + "{\"field\":\"label__c\",\"operator\":\"EQUALS\",\"value\":\"x\"}}]}");
+        assigned(admin, null, null, "Ruled__c");
+
+        Response shown = pageOf(admin, "Target__c", target(admin, "x"));
+        Response hidden = pageOf(admin, "Target__c", target(admin, "y"));
+
+        assertThat(JsonPath.<List<String>>read(shown.body(), "$.data.sidebar[*].kind")).containsExactly("ATTACHMENTS");
+        assertThat(attachmentsIn(shown)).isEqualTo(1);
+        assertThat(attachmentsIn(hidden)).isZero();
+    }
+
+    @Test
+    void aPersonWhoMayOnlyReadTheRecordIsStillShownItsAttachments() {
+        Items items = items();
+        String id = newItem(items.admin(), "first");
+        Person reader = person(items.organization(), items.admin(), "read");
+
+        Response answer = pageOf(reader.browser(), "Item__c", id);
+
+        assertThat(attachmentsIn(answer)).isEqualTo(1);
     }
 
     // ---- different pages for different people and record types (the exit criterion) ----

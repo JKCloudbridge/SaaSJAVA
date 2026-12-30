@@ -1116,8 +1116,9 @@ if [ -n "$mail" ]; then
   # assignments of an object start empty and resolve to nothing, and an object that does not exist is not found.
   status="$(client_call "$base/api/v1/objects/Lead__c/record-page")"
   [ "$status" = "200" ] || fail "the record page of Lead__c answered $status: $(cat "$body")"
-  grep -Fq '"label":"Content"' "$body" || fail "the platform's own record page has no Content tab: $(cat "$body")"
+  grep -Fq '"label":"Details"' "$body" || fail "the platform's own record page has no Details tab: $(cat "$body")"
   grep -Fq '"kind":"DETAILS"' "$body" || fail "the platform's own record page has no details: $(cat "$body")"
+  grep -Fq '"kind":"ATTACHMENTS"' "$body" || fail "the platform's own record page has no attachments: $(cat "$body")"
   status="$(client_call "$base/api/v1/objects/Nothing__c/record-page")"
   [ "$status" = "404" ] || fail "the record page of an object that does not exist answered $status: $(cat "$body")"
   status="$(client_call "$base/api/v1/metadata/objects/Lead__c/record-page-assignments")"

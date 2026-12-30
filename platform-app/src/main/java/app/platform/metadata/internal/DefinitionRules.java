@@ -41,11 +41,14 @@ final class DefinitionRules {
         return issues;
     }
 
+    private static final String SECOND_ATTACHMENTS = "A page shows the attachments of a record at most once.";
+
     /** The places where the record page breaks a rule; empty when it keeps them. */
     static List<Issue> recordPage(JsonNode definition) {
         List<Issue> issues = new ArrayList<>();
         Set<String> keys = new HashSet<>();
         int headers = 0;
+        int attachments = 0;
         JsonNode components = definition.path("components");
         for (int c = 0; c < components.size(); c++) {
             JsonNode component = components.get(c);
@@ -56,6 +59,9 @@ final class DefinitionRules {
             if ("HEADER".equals(component.path("type").asString()) && ++headers > 1) {
                 issues.add(new Issue(base + ".type", "A page has at most one header."));
             }
+            if ("ATTACHMENTS".equals(component.path("type").asString()) && ++attachments > 1) {
+                issues.add(new Issue(base + ".type", SECOND_ATTACHMENTS));
+            }
             rule(component.path("visibleWhen"), base + ".visibleWhen", issues);
             JsonNode tabs = component.path("tabs");
             for (int t = 0; t < tabs.size(); t++) {
@@ -64,6 +70,9 @@ final class DefinitionRules {
                     String place = base + ".tabs[" + t + "].components[" + i + "]";
                     if (!keys.add(inside.get(i).path("key").asString())) {
                         issues.add(new Issue(place + ".key", "This key is used twice in the page; keys are unique."));
+                    }
+                    if ("ATTACHMENTS".equals(inside.get(i).path("type").asString()) && ++attachments > 1) {
+                        issues.add(new Issue(place + ".type", SECOND_ATTACHMENTS));
                     }
                     rule(inside.get(i).path("visibleWhen"), place + ".visibleWhen", issues);
                 }

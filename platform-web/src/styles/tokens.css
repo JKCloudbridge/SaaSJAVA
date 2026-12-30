@@ -73,6 +73,8 @@
   --shell-header-height: 3.5rem;
   --shell-nav-width: 14.5rem;
   --rail-width: 11.5rem;
+  /* The side panel of a record page on a wide screen (ADR-0325). */
+  --record-side-width: 20rem;
   --content-max-width: 76rem;
   --size-icon: 1.125rem;
   --size-control: 1.75rem;

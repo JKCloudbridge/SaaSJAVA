@@ -139,6 +139,53 @@ class DefinitionSchemasTest {
     }
 
     @Test
+    void aPageMayLeaveOutItsLayoutAndSayThatItPlacesItsFiles() {
+        assertThat(check(Kind.RECORD_PAGE, """
+                {"pageFormat": 2, "components": [{"key": "d", "type": "DETAILS"}]}
+                """)).isEmpty();
+        for (String other : List.of("1", "3", "\"2\"")) {
+            assertThat(paths(check(Kind.RECORD_PAGE, "{\"pageFormat\": " + other + ", \"components\": "
+                    + "[{\"key\": \"d\", \"type\": \"DETAILS\"}]}"))).as(other).contains("definition.pageFormat");
+        }
+    }
+
+    @Test
+    void attachmentsStandInAnyPlaceOfAPage() {
+        assertThat(check(Kind.RECORD_PAGE, """
+                {"components": [
+                  {"key": "a", "type": "ATTACHMENTS", "label": "Papers", "region": "SIDEBAR",
+                   "visibleWhen": {"ability": "members.view"}},
+                  {"key": "t", "type": "TABS", "tabs": [
+                    {"label": "Files", "components": [{"key": "b", "type": "ATTACHMENTS", "label": "Photos"}]}]}]}
+                """)).isEmpty();
+    }
+
+    @Test
+    void attachmentsTakeNothingThatBelongsToAnotherPart() {
+        List<Issue> issues = check(Kind.RECORD_PAGE, """
+                {"components": [
+                  {"key": "a", "type": "ATTACHMENTS", "object": "Contact__c", "columns": ["name"], "tab": "Field__c"},
+                  {"key": "t", "type": "TABS", "tabs": [
+                    {"label": "A", "components": [{"key": "b", "type": "ATTACHMENTS", "limit": 3}]}]}]}
+                """);
+        assertThat(paths(issues)).contains("definition.components[0].object", "definition.components[0].columns",
+                "definition.components[0].tab", "definition.components[1].tabs[0].components[0].limit");
+    }
+
+    @Test
+    void aTabOfTheOrganizationStandsOutsideTheTabsToo() {
+        assertThat(check(Kind.RECORD_PAGE, """
+                {"components": [{"key": "f", "type": "TAB", "tab": "Field__c", "region": "SIDEBAR"}]}
+                """)).isEmpty();
+        assertThat(paths(check(Kind.RECORD_PAGE, """
+                {"components": [{"key": "f", "type": "TAB"}]}
+                """))).isEqualTo("[definition.components[0].tab]");
+        assertThat(paths(check(Kind.RECORD_PAGE, """
+                {"components": [{"key": "d", "type": "DETAILS", "tab": "Field__c"}]}
+                """))).contains("definition.components[0].tab");
+    }
+
+    @Test
     void anActionMayOpenSharing() {
         assertThat(check(Kind.RECORD_PAGE, """
                 {"layout": "Details__c", "components": [{"key": "d", "type": "DETAILS"}],

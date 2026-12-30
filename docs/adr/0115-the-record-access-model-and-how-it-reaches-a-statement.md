@@ -4,6 +4,7 @@
 - **Date:** 2026-10-13
 - **Sprint:** S17
 - **Related:** [ADR-0040](0040-effective-permissions-and-the-read-contract.md) (union only), [ADR-0047](0047-public-groups.md), [ADR-0050](0050-the-permission-decision-api.md) (the record is accepted and ignored), [ADR-0053](0053-the-security-cache-and-its-version.md), [ADR-0100](0100-the-query-model-and-its-stages.md) (the seam `RecordVisibility`), [ADR-0105](0105-filters-and-orders-without-an-index-on-large-objects.md), [ADR-0116](0116-defaults-hierarchy-and-sharing-rules.md), [ADR-0117](0117-explicit-sharing-and-who-may-share.md), [ADR-0118](0118-view-all-modify-all-and-one-evaluation.md), [ADR-0119](0119-record-predicates-in-the-plan-and-the-owner-index.md)
+- **Changed by:** [ADR-0324](0324-record-level-policies-the-current-user-delete-managers-who-change-starting-settings-and-why.md) (2026-12-29). A `RecordAccess` holds five admissions, not three: purge (remove for good) and manage (change the owner, share) were added.
 
 ## Context
 
