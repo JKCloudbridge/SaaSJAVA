@@ -85,7 +85,7 @@ export function RecordPageRelatedList({ block, recordId, recordHref }: {
 
   const records = loaded?.key === key && loaded.outcome.ok ? loaded.outcome.data.data : undefined;
   const hasMore = loaded?.key === key && loaded.outcome.ok ? loaded.outcome.data.pagination.hasMore : false;
-  const labels = useLookupLabels(object, columns ?? [], (records ?? []).map((entry) => entry.record));
+  const { labels, links } = useLookupLabels(object, columns ?? [], (records ?? []).map((entry) => entry.record));
 
   if (!columns || !records) {
     return (
@@ -129,6 +129,7 @@ export function RecordPageRelatedList({ block, recordId, recordHref }: {
                     field={column}
                     value={record.fields[column.apiName]}
                     labels={labels[column.apiName]}
+                    links={links}
                     recordHref={recordHref}
                   />
                 )}

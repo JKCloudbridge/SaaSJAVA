@@ -34,6 +34,8 @@ interface Draft {
   precision: string;
   scale: string;
   targetObject: string;
+  /** For a lookup: the objects it may point to, in the order chosen (ADR-0326). */
+  targets: string[];
   expression: string;
   resultType: string;
   prefix: string;
@@ -73,6 +75,7 @@ function emptyDraft(type: string): Draft {
     precision: "",
     scale: "",
     targetObject: "",
+    targets: [],
     expression: "",
     resultType: "",
     prefix: "",
@@ -103,6 +106,7 @@ function draftOf(field: FieldView): Draft {
     precision: s.precision?.toString() ?? "",
     scale: s.scale?.toString() ?? "",
     targetObject: s.targetObject ?? "",
+    targets: s.targetObjects ?? (s.targetObject ? [s.targetObject] : []),
     expression: s.expression ?? "",
     resultType: s.resultType ?? "",
     prefix: s.prefix ?? "",
@@ -115,6 +119,11 @@ function draftOf(field: FieldView): Draft {
     controllingField: s.dependency?.controllingField ?? "",
     pairs: pairsOf(s.dependency),
   };
+}
+
+/** The objects a saved lookup points to. */
+function targetsOf(field: FieldView): string[] {
+  return field.settings.targetObjects ?? (field.settings.targetObject ? [field.settings.targetObject] : []);
 }
 
 /** The settings the type takes, from what is typed; empty boxes are left out so the API applies its defaults. */
@@ -136,7 +145,12 @@ function settingsOf(spec: FieldTypeView, draft: Draft, controllingValues: readon
       draft.pairs,
     );
   }
-  if (spec.settings.includes("targetObject")) {
+  if (spec.settings.includes("targetObjects")) {
+    settings.targetObject = draft.targets[0] ?? "";
+    if (draft.targets.length > 1) {
+      settings.targetObjects = draft.targets;
+    }
+  } else if (spec.settings.includes("targetObject")) {
     settings.targetObject = draft.targetObject;
   }
   if (spec.settings.includes("expression")) {
@@ -369,7 +383,42 @@ export function FieldForm({
           </div>
         </>
       ) : null}
-      {spec.settings.includes("targetObject") ? (
+      {spec.settings.includes("targetObjects") ? (
+        <div className="field">
+          <span id="field-targets-label" className="dl-label">
+            Points to
+          </span>
+          <div className="check-list" role="group" aria-labelledby="field-targets-label" aria-describedby="field-targets-hint">
+            {objects.map((object) => {
+              const chosen = draft.targets.includes(object.apiName);
+              // An object the field already points to stays: records may hold one of its records.
+              const kept = editing ? targetsOf(editing).includes(object.apiName) : false;
+              return (
+                <label key={object.apiName}>
+                  <input
+                    type="checkbox"
+                    checked={chosen}
+                    disabled={kept}
+                    onChange={(event) =>
+                      set(
+                        "targets",
+                        event.target.checked
+                          ? [...draft.targets, object.apiName]
+                          : draft.targets.filter((name) => name !== object.apiName),
+                      )
+                    }
+                  />
+                  {object.label} ({object.apiName})
+                </label>
+              );
+            })}
+          </div>
+          <p className="hint" id="field-targets-hint">
+            Choose one object, or several so that a record can be linked to any one of them. Objects can be added later but
+            not taken away. A link to several objects cannot be unique, and users and groups need a field of their own.
+          </p>
+        </div>
+      ) : spec.settings.includes("targetObject") ? (
         <div className="field">
           <label htmlFor="field-target">Points to</label>
           <select
@@ -390,7 +439,7 @@ export function FieldForm({
       {spec.settings.includes("onDelete") ? (
         <div className="field">
           <label htmlFor="field-on-delete">When the other record is removed</label>
-          <select id="field-on-delete" value={draft.onDelete} onChange={(event) => set("onDelete", event.target.value)}>
+          <select id="field-on-delete" value={draft.onDelete} disabled={ownsList} onChange={(event) => set("onDelete", event.target.value)}>
             <option value="">The usual: empty the link (refuse the removal when required)</option>
             <option value="CLEAR">Empty the link and keep the record</option>
             <option value="REFUSE">Refuse the removal while records point to it</option>
@@ -414,6 +463,7 @@ export function FieldForm({
             id="field-list-label"
             value={draft.listLabel}
             maxLength={80}
+            disabled={ownsList}
             onChange={(event) => set("listLabel", event.target.value)}
             aria-describedby="field-list-label-hint"
           />

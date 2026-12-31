@@ -9,9 +9,12 @@ import app.platform.data.QuerySort;
 import app.platform.data.RecordQuery;
 import app.platform.data.Records;
 import app.platform.data.StorageStrategy;
+import app.platform.metadata.FieldConfiguration.PicklistConfiguration;
 import app.platform.metadata.FieldConfiguration.ReferenceConfiguration;
 import app.platform.metadata.FieldDefinition;
+import app.platform.metadata.Metadata;
 import app.platform.metadata.ObjectDefinition;
+import app.platform.metadata.TitlePart;
 import app.platform.security.ObjectAccess;
 import app.platform.security.ObjectAction;
 import app.platform.sharedkernel.directory.ReferenceLabels;
@@ -35,7 +38,8 @@ import org.springframework.transaction.annotation.Transactional;
  * of its own about who may see a record: for an ordinary object it asks {@link Records#query} and
  * {@link Records#search}, which apply the object permission, the field permissions and record-level security of the
  * <em>target</em> object to this member, so a link never names a record the member could not read; for an object a
- * platform module owns (a user) it asks that module's {@link ReferenceLabels}.
+ * platform module owns (a user) it asks that module's {@link ReferenceLabels}. A link that can point to several kinds
+ * of object (ADR-0326) is answered one kind at a time, each by the same rules.
  *
  * <p>No path here lets an expected refusal travel through a transactional proxy: an exception thrown through the record
  * store would mark this call's own transaction rollback-only even when caught, and the commit would then fail. So the
@@ -69,10 +73,12 @@ class LookupService {
     private final Records records;
     private final StorageStrategy storage;
     private final RecordVisibility visibility;
+    private final Metadata metadata;
     private final Map<String, ReferenceLabels> directories = new HashMap<>();
 
     LookupService(RecordGate gate, FieldSecurity security, Records records, StorageStrategy storage,
-            RecordVisibility visibility, List<ReferenceLabels> directories) {
+            RecordVisibility visibility, Metadata metadata, List<ReferenceLabels> directories) {
+        this.metadata = metadata;
         this.gate = gate;
         this.security = security;
         this.records = records;
@@ -82,13 +88,25 @@ class LookupService {
     }
 
     /**
+     * The names found, and for each record the caller may open the object it belongs to. A person is named but is not a
+     * record with a page, so is not listed there. Never printed: the names are text people typed.
+     */
+    record Named(Map<String, String> labels, Map<String, String> objects) {
+
+        @Override
+        public String toString() {
+            return "Named[redacted]";
+        }
+    }
+
+    /**
      * The names of the linked records, by identifier; an identifier that cannot be named is left out.
      *
      * @throws ApiException {@code NOT_FOUND} for an object the member may not read or a field that is not a link they
      *         may read; {@code VALIDATION_ERROR} for a value that is not an identifier
      */
-    Map<String, String> labels(String objectApiName, String fieldApiName, List<String> ids) {
-        String target = targetOf(objectApiName, fieldApiName);
+    Named labels(String objectApiName, String fieldApiName, List<String> ids) {
+        ReferenceConfiguration link = linkOf(objectApiName, fieldApiName);
         Set<UUID> wanted = new LinkedHashSet<>();
         for (int index = 0; index < ids.size(); index++) {
             try {
@@ -97,32 +115,43 @@ class LookupService {
                 throw ApiException.validation("ids[" + index + "]", "Is not an identifier.");
             }
         }
-        Map<String, String> labels = new LinkedHashMap<>();
-        ReferenceLabels directory = directories.get(target);
+        Named named = new Named(new LinkedHashMap<>(), new LinkedHashMap<>());
+        if (link.several()) {
+            Map<UUID, String> objects = storage.objectsOf(wanted);
+            for (String target : link.targets()) {
+                Set<UUID> ofTarget = new LinkedHashSet<>(wanted);
+                ofTarget.removeIf(id -> !target.equals(objects.get(id)));
+                name(target, ofTarget, named);
+            }
+            return named;
+        }
+        ReferenceLabels directory = directories.get(link.firstTarget());
         if (directory != null) {
-            directory.labels(wanted).forEach((id, label) -> labels.put(id.toString(), label));
-            return labels;
+            directory.labels(wanted).forEach((id, label) -> named.labels().put(id.toString(), label));
+            return named;
         }
-        Optional<Target> reachable = reachable(target);
-        if (reachable.isEmpty() || wanted.isEmpty()) {
-            return labels;
+        name(link.firstTarget(), wanted, named);
+        return named;
+    }
+
+    /** Names the records of one object, those the member may read. */
+    private void name(String target, Set<UUID> wanted, Named named) {
+        Optional<Target> reachable = wanted.isEmpty() ? Optional.empty() : reachable(target);
+        if (reachable.isEmpty()) {
+            return;
         }
-        Optional<FieldDefinition> title = title(reachable.get());
-        if (title.isEmpty()) {
-            return labels;
-        }
-        String titleName = title.get().apiName();
         Target pointedAt = reachable.get();
+        CompositeTitle title = titleOf(pointedAt);
+        if (title.fields().isEmpty()) {
+            return;
+        }
         if (pointedAt.access().readableFields().contains("id")) {
             QueryFilter filter = QueryFilter.on("id", QueryFilter.Op.IN, wanted.stream().map(UUID::toString).toArray());
-            RecordQuery query = new RecordQuery(filter, List.of(), List.of(titleName), List.of(), wanted.size(), null);
+            RecordQuery query = new RecordQuery(filter, List.of(), title.fields(), List.of(), wanted.size(), null);
             for (QueriedRecord found : records.query(target, query).records()) {
-                Object value = found.record().fields().get(titleName);
-                if (value != null) {
-                    labels.put(found.record().id().toString(), String.valueOf(value));
-                }
+                keep(named, target, found.record().id(), title.of(found.record().fields()));
             }
-            return labels;
+            return;
         }
         // The member may read the object but not its identifier as a field, so the identifier cannot be a filter:
         // the records are read one at a time, through the same record security as a list; one not reached is absent.
@@ -131,13 +160,16 @@ class LookupService {
             DataRecord found = constraint.isPresent() ? storage.find(target, id, constraint.get())
                     : storage.find(target, id);
             if (found != null && !found.deleted()) {
-                Object value = FieldSecurity.visible(found, pointedAt.access()).fields().get(titleName);
-                if (value != null) {
-                    labels.put(id.toString(), String.valueOf(value));
-                }
+                keep(named, target, id, title.of(FieldSecurity.visible(found, pointedAt.access()).fields()));
             }
         }
-        return labels;
+    }
+
+    private static void keep(Named named, String object, UUID id, String label) {
+        named.objects().put(id.toString(), object);
+        if (label != null) {
+            named.labels().put(id.toString(), label);
+        }
     }
 
     /**
@@ -145,9 +177,12 @@ class LookupService {
      *
      * @param text what the person typed, or null
      * @param limit how many at most; 0 for the default
+     * @param targetObject for a link to several kinds of object, the one to search; null for the first the member may
+     *        read
      */
-    List<LookupOptionView> options(String objectApiName, String fieldApiName, String text, int limit) {
-        String target = targetOf(objectApiName, fieldApiName);
+    List<LookupOptionView> options(String objectApiName, String fieldApiName, String text, int limit,
+            String targetObject) {
+        String target = chosen(linkOf(objectApiName, fieldApiName), targetObject);
         int count = limit <= 0 ? DEFAULT_OPTIONS : Math.min(limit, MAX_OPTIONS);
         String typed = text == null ? "" : text.strip();
         ReferenceLabels directory = directories.get(target);
@@ -160,43 +195,61 @@ class LookupService {
             return List.of();
         }
         Target found = reachable.get();
-        Optional<FieldDefinition> title = title(found);
-        if (title.isEmpty()) {
+        CompositeTitle title = titleOf(found);
+        if (title.fields().isEmpty()) {
             return List.of();
         }
-        String titleName = title.get().apiName();
+        String first = title.fields().get(0);
         boolean searchable = found.definition().fields().stream().anyMatch(field -> field.searchable()
                 && !field.retired() && found.access().readableFields().contains(field.apiName()));
         QueryResult result;
         if (!typed.isEmpty() && searchable) {
             result = records.search(target, typed, count, null);
         } else {
-            QueryFilter filter = typed.isEmpty() ? null : QueryFilter.on(titleName, QueryFilter.Op.CONTAINS, typed);
-            List<QuerySort> order = QueryAnalyzer.queryingOf(title.get()).sortable()
-                    ? List.of(new QuerySort(titleName, false)) : List.of();
-            RecordQuery query = new RecordQuery(filter, order, List.of(titleName), List.of(), count, null);
+            QueryFilter filter = typed.isEmpty() ? null : title.matching(typed);
+            List<QuerySort> order = found.definition().field(first)
+                    .filter(field -> QueryAnalyzer.queryingOf(field).sortable()).isPresent()
+                    ? List.of(new QuerySort(first, false)) : List.of();
+            RecordQuery query = new RecordQuery(filter, order, title.fields(), List.of(), count, null);
             result = records.query(target, query);
         }
         List<LookupOptionView> options = new ArrayList<>();
         for (QueriedRecord record : result.records()) {
-            Object value = record.record().fields().get(titleName);
+            Map<String, Object> values = record.record().fields();
+            // A search answers with whole records as the member may read them, so the parts are all there.
+            String label = title.of(values);
             String id = record.record().id().toString();
             options.add(new LookupOptionView(id,
-                    value == null ? found.definition().label() + " " + id.substring(0, 8) : String.valueOf(value)));
+                    label == null ? found.definition().label() + " " + id.substring(0, 8) : label));
         }
         return options;
     }
 
     // ---- what the link points at ----
 
-    /** The object a link field of an object points to, for a member who may read both the object and the field. */
-    private String targetOf(String objectApiName, String fieldApiName) {
+    /** A link field of an object, for a member who may read both the object and the field. */
+    private ReferenceConfiguration linkOf(String objectApiName, String fieldApiName) {
         RecordGate.Passed passed = gate.pass(objectApiName, ObjectAction.READ);
         ObjectAccess access = security.accessOf(passed.membershipId(), passed.object().apiName());
         return passed.object().field(fieldApiName).filter(field -> access.readableFields().contains(field.apiName()))
                 .map(FieldDefinition::configuration).filter(ReferenceConfiguration.class::isInstance)
-                .map(configuration -> ((ReferenceConfiguration) configuration).targetObject())
+                .map(ReferenceConfiguration.class::cast)
                 .orElseThrow(() -> ApiException.notFound(NOT_A_LINK));
+    }
+
+    /** The object to search. */
+    private String chosen(ReferenceConfiguration link, String asked) {
+        if (asked != null && !link.pointsTo(asked)) {
+            throw ApiException.validation("targetObject", "This link does not point to that kind of record.");
+        }
+        if (asked != null) {
+            return asked;
+        }
+        if (!link.several()) {
+            return link.firstTarget();
+        }
+        return link.targets().stream().filter(target -> reachable(target).isPresent()).findFirst()
+                .orElse(link.firstTarget());
     }
 
     /**
@@ -212,7 +265,30 @@ class LookupService {
         }
     }
 
-    private static Optional<FieldDefinition> title(Target target) {
-        return TitleFields.of(target.definition(), target.access().readableFields());
+    /** How records of the object are named for this member: the parts the object declares, else its one name field. */
+    private CompositeTitle titleOf(Target target) {
+        ObjectDefinition object = target.definition();
+        Set<String> readable = target.access().readableFields();
+        List<TitlePart> parts = object.titleParts().stream()
+                .filter(part -> readable.contains(part.field())
+                        && object.field(part.field()).filter(field -> !field.retired()).isPresent())
+                .toList();
+        if (parts.isEmpty()) {
+            parts = TitleFields.of(object, readable).map(field -> List.of(new TitlePart(field.apiName())))
+                    .orElse(List.of());
+        }
+        return new CompositeTitle(parts, this::listed);
+    }
+
+    /** The stored codes of a picklist with their labels, for a part of a name that stands for one. */
+    private Map<String, String> listed(TitlePart part) {
+        int dot = part.labelsFrom().indexOf('.');
+        Map<String, String> labels = new LinkedHashMap<>();
+        metadata.object(part.labelsFrom().substring(0, dot))
+                .flatMap(object -> object.field(part.labelsFrom().substring(dot + 1)))
+                .map(FieldDefinition::configuration).filter(PicklistConfiguration.class::isInstance)
+                .map(PicklistConfiguration.class::cast)
+                .ifPresent(list -> list.values().forEach(value -> labels.put(value.value(), value.label())));
+        return labels;
     }
 }

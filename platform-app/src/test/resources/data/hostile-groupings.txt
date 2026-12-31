@@ -13,7 +13,6 @@
 # secret__c, which the person may not read.
 # A refusal must carry the code of its line, answer at the stage it belongs to, and repeat nothing that was typed.
 # too_many_records is answered by the plan stage with a real store: SQL-level tests (RecordGroupingIT) hold it.
-no_key | a question with no key | totals=COUNT
 too_many_keys | four keys | keys=name__c,stage__c,code__c,done__c; totals=COUNT
 no_total | a question with no total | keys=name__c
 too_many_totals | nine totals | keys=name__c; totals=COUNT,COUNT,COUNT,COUNT,COUNT,COUNT,COUNT,COUNT,COUNT

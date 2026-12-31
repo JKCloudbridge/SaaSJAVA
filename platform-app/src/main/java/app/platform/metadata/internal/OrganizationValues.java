@@ -4,6 +4,7 @@ import app.platform.identity.OrganizationAdministration.Caller;
 import app.platform.metadata.FieldConfiguration;
 import app.platform.metadata.FieldConfiguration.Dependency;
 import app.platform.metadata.FieldConfiguration.PicklistConfiguration;
+import app.platform.metadata.FieldConfiguration.ReferenceConfiguration;
 import app.platform.metadata.FieldDefinition;
 import app.platform.metadata.FieldType;
 import app.platform.metadata.ObjectDefinition;
@@ -120,6 +121,49 @@ class OrganizationValues {
                 && field.externalId() == Boolean.TRUE.equals(request.externalId())
                 && field.searchable() == Boolean.TRUE.equals(request.searchable())
                 && Objects.equals(field.defaultValue(), blankToNull(request.defaultValue()));
+    }
+
+    /**
+     * Applies a field update to a platform link an organization may add objects to. Only the list of objects may
+     * differ from what the platform has, and only by more.
+     *
+     * @param settings the request's settings, with any object the organization is not shown kept in
+     * @throws ProtectedDefinition when the request changes anything but the objects
+     * @throws ApiException {@code VALIDATION_ERROR} for a list the rules refuse, {@code CONCURRENT_MODIFICATION} when
+     *         the field was changed since it was read
+     */
+    void addTargets(Caller caller, FieldDefinition field, UpdateFieldRequest request, FieldSettings settings,
+            FieldRules.Context context) {
+        if (!platformPartsKept(field, request)) {
+            throw new ProtectedDefinition(caller.userId(), "field.update", field.permissionKey());
+        }
+        FieldRules.Checked checked = FieldRules.checkChange(field.type(), field.configuration(), field.required(),
+                field.unique(), field.defaultValue(), settings, context);
+        ReferenceConfiguration before = (ReferenceConfiguration) field.configuration();
+        ReferenceConfiguration wanted = (ReferenceConfiguration) checked.configuration();
+        if (before.onDelete() != wanted.onDelete() || before.reparentable() != wanted.reparentable()
+                || !before.listLabel().equals(wanted.listLabel())) {
+            throw new ProtectedDefinition(caller.userId(), "field.update", field.permissionKey());
+        }
+        if (request.version() != field.version()) {
+            throw new ApiException(ErrorCode.CONCURRENT_MODIFICATION);
+        }
+        if (wanted.equals(before)) {
+            return;
+        }
+        versions.wrote();
+        OrganizationValuesStore.Row row = store.lock(field.objectApiName(), field.apiName()).orElse(null);
+        String stored = codec.write(wanted);
+        boolean written = row == null
+                ? request.version() == 0 && store.insert(field.objectApiName(), field.apiName(), stored,
+                        caller.userId())
+                : row.version() + 1 == request.version()
+                        && store.update(row.id(), row.version(), stored, caller.userId());
+        if (!written) {
+            throw new ApiException(ErrorCode.CONCURRENT_MODIFICATION);
+        }
+        audit.fieldTargetsAdded(caller.userId(), field.objectApiName(), field.apiName(),
+                wanted.targets().size() - before.targets().size());
     }
 
     // ---- a member adds a value ----

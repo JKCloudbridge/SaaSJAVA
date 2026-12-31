@@ -159,7 +159,7 @@ describe("ApprovalBuilder", () => {
     expect(sent.outcomes.approved).toEqual([{ field: "status__c", value: "Approved" }]);
   });
 
-  it("offers a checkbox to skip a step when nobody can decide it, explains it, and sends it with the step", async () => {
+  it("offers a checkbox to skip a step when nobody can decide it, and sends it with the step", async () => {
     const calls = fakeApi(answers({ "PUT /api/v1/metadata/approvals/Expense__c/Large__c": () => json({ data: PROCESS }) }));
     render(<ApprovalBuilder />);
     await loaded();
@@ -167,7 +167,6 @@ describe("ApprovalBuilder", () => {
     const finance = within(stepCards()[1]!);
     const box = finance.getByLabelText(/Skip this step when nobody can decide it/);
     expect(box).not.toBeChecked();
-    expect(finance.getByText(/fallback approver is asked first/)).toBeInTheDocument();
     fireEvent.click(box);
     expect(box).toBeChecked();
     expect(screen.getByTestId("unsaved")).toBeInTheDocument();

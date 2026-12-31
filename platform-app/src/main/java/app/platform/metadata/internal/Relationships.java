@@ -49,16 +49,21 @@ class Relationships {
         List<RelationshipView> manyToMany = new ArrayList<>();
         for (FieldDefinition field : relationshipFields(self)) {
             ReferenceConfiguration reference = (ReferenceConfiguration) field.configuration();
-            parents.add(view(field.unique() ? "ONE_TO_ONE" : "MANY_TO_ONE", self, field, reference,
-                    reference.targetObject(), null));
+            // One relationship for each object the field may point to that the organization has (ADR-0326).
+            for (String target : reference.targets()) {
+                if (!reference.several() || catalogue.entitled(target)) {
+                    parents.add(view(field.unique() ? "ONE_TO_ONE" : "MANY_TO_ONE", self, field, reference, target,
+                            target, null));
+                }
+            }
         }
         for (ObjectDefinition other : catalogue.objects()) {
             List<FieldDefinition> fields = relationshipFields(other);
             for (FieldDefinition field : fields) {
                 ReferenceConfiguration reference = (ReferenceConfiguration) field.configuration();
-                if (reference.targetObject().equals(objectApiName)) {
+                if (reference.pointsTo(objectApiName)) {
                     children.add(view(field.unique() ? "ONE_TO_ONE" : "ONE_TO_MANY", other, field, reference,
-                            other.apiName(), null));
+                            objectApiName, other.apiName(), null));
                 }
             }
             manyToMany.addAll(throughJunction(other, fields, objectApiName));
@@ -78,12 +83,14 @@ class Relationships {
         for (int i = 0; i < 2; i++) {
             FieldDefinition mine = masters.get(i);
             ReferenceConfiguration reference = (ReferenceConfiguration) mine.configuration();
-            if (!reference.targetObject().equals(objectApiName)) {
+            // A master-detail field has exactly one target (only a lookup may have several).
+            if (!reference.pointsTo(objectApiName)) {
                 continue;
             }
-            String otherEnd = ((ReferenceConfiguration) masters.get(1 - i).configuration()).targetObject();
+            String otherEnd = ((ReferenceConfiguration) masters.get(1 - i).configuration()).firstTarget();
             if (seen.add(otherEnd)) {
-                found.add(view("MANY_TO_MANY", junction, mine, reference, otherEnd, junction.apiName()));
+                found.add(view("MANY_TO_MANY", junction, mine, reference, objectApiName, otherEnd,
+                        junction.apiName()));
             }
         }
         return found;
@@ -98,10 +105,10 @@ class Relationships {
     }
 
     private static RelationshipView view(String type, ObjectDefinition child, FieldDefinition field,
-            ReferenceConfiguration reference, String otherObject, String via) {
+            ReferenceConfiguration reference, String parent, String otherObject, String via) {
         String listLabel = reference.listLabel().isEmpty() ? child.pluralLabel() : reference.listLabel();
         return new RelationshipView(type, field.type().name(), child.apiName(), field.apiName(), field.label(),
-                reference.targetObject(), otherObject, via, reference.onDelete().name(), reference.reparentable(),
+                parent, otherObject, via, reference.onDelete().name(), reference.reparentable(),
                 field.required(), listLabel);
     }
 }

@@ -1,0 +1,42 @@
+# The Task management application (Sprint TM1, ADR-0327): one object, Task. Its file declares what the platform writes,
+# who sees a task and the Mark complete button; this file declares the application and its access policies.
+key: task-management
+feature: task-management
+label: Task Management
+removalNote: >-
+  Taking this feature away hides the Task Management application and its tasks from the organization at once. Nothing is
+  deleted: the tasks and the access policies stay, and everything comes back when the feature is given again.
+order: 7
+application:
+  apiName: task-management
+  label: Task Management
+  iconKey: clipboard
+  group: Operations
+  entries:
+    - type: PLATFORM
+      label: Home
+      pageKey: home
+    - type: OBJECT
+      object: Task
+objects:
+  - Task
+# Delete reaches only the tasks a person owns, for both: View all widens reading and nothing else.
+accessPolicies:
+  - key: user
+    name: Task user
+    description: Creates tasks, and reads and changes the ones that are theirs, assigned to them or assigned by them. Comes with the Task Management application and cannot be changed.
+    objects:
+      Task: [create, read, update, delete]
+    fields:
+      Task:
+        edit: [subject, status, priority, dueDate, assignedToId, relatedToId, contactId, taskDescription]
+        read: [id, assignedById, completedOn, createdAt, updatedAt, ownerId, createdById, updatedById]
+  - key: manager
+    name: Task manager
+    description: As Task user, and reads every task. Comes with the Task Management application and cannot be changed.
+    objects:
+      Task: [create, read, update, delete, view-all]
+    fields:
+      Task:
+        edit: [subject, status, priority, dueDate, assignedToId, relatedToId, contactId, taskDescription]
+        read: [id, assignedById, completedOn, createdAt, updatedAt, ownerId, createdById, updatedById]

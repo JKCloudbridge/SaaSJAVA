@@ -64,8 +64,12 @@ class BulkRecords implements RecordBulk {
     private final IdempotencyStore memory;
     private final JsonMapper json = JsonMapper.builder().build();
 
+    private final AssignmentNotices assignments;
+
     BulkRecords(Records records, RecordGate gate, PlatformTransactionManager transactions, RecordChanges changes,
-            BulkProperties properties, TenantContexts contexts, IdempotencyStore memory) {
+            BulkProperties properties, TenantContexts contexts, IdempotencyStore memory,
+            AssignmentNotices assignments) {
+        this.assignments = assignments;
         this.records = records;
         this.gate = gate;
         this.call = new TransactionTemplate(transactions);
@@ -128,14 +132,19 @@ class BulkRecords implements RecordBulk {
                 }
             }
             boolean failed = false;
-            for (int position = 0; position < request.records().size(); position++) {
-                BulkRecordResult result = one(objectApiName, operation, position, request.records().get(position));
-                results.add(result);
-                failed |= "FAILED".equals(result.status());
-            }
-            if (allOrNone && failed) {
-                status.setRollbackOnly();
-                return false;
+            // One notice for each person for the whole call, not one for each record (ADR-0327).
+            try (var told = assignments.gather("bulk:" + UUID.randomUUID())) {
+                for (int position = 0; position < request.records().size(); position++) {
+                    BulkRecordResult result = one(objectApiName, operation, position,
+                            request.records().get(position));
+                    results.add(result);
+                    failed |= "FAILED".equals(result.status());
+                }
+                if (allOrNone && failed) {
+                    status.setRollbackOnly();
+                    return false;
+                }
+                told.send();
             }
             if (claim != null && results.stream().anyMatch(result -> !"FAILED".equals(result.status()))) {
                 memory.insert(claim, "BULK_RECORDS", objectApiName, outcomeOf(operation, allOrNone, results));

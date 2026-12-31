@@ -38,6 +38,14 @@ class MailLinks {
     }
 
     /**
+     * The list of an object on the organization's own host (TM1, ADR-0327). The caller passes an object name it has
+     * checked.
+     */
+    String records(String slug, String objectApiName) {
+        return scheme + "://" + slug + "." + baseDomain + port + "/records/" + objectApiName;
+    }
+
+    /**
      * The page of a document in an application, on the organization's own host (MC1.1, ADR-0259). The caller passes
      * parts it has checked: the application's key, the entry's identity and the document's identifier. Nothing is
      * decided by opening it.

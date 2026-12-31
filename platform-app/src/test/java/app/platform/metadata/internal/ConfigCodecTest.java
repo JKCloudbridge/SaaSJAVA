@@ -51,6 +51,8 @@ class ConfigCodecTest {
                 Arguments.of(FieldType.MULTI_PICKLIST, new PicklistConfiguration(List.of(
                         new PicklistValue("A", "A \"quoted\" label", true)))),
                 Arguments.of(FieldType.LOOKUP, new ReferenceConfiguration("Account")),
+                Arguments.of(FieldType.LOOKUP, new ReferenceConfiguration(List.of("Account", "Employee__c"),
+                        DeleteBehaviour.CLEAR, false, "")),
                 Arguments.of(FieldType.LOOKUP, new ReferenceConfiguration("Account", DeleteBehaviour.REFUSE, false,
                         "Linked \"things\"")),
                 Arguments.of(FieldType.MASTER_DETAIL,

@@ -678,7 +678,7 @@ the processes, `approvals.manage` to build them and to help a stuck request, and
 for workflows). `approvals.view-all` shows every request for the records a member can read; `approvals.override-lock` lets a member change a locked record
 and end a request. A person who is **asked** to decide needs none of these: they act because of the task they hold.
 
-**Build a manager-then-finance approval.** Setup, *Approval processes*, choose the object, *New approval process*. Give it a name and a label; add the
+**Build a manager-then-finance approval.** Setup, *Approval processes*, choose the object, *Next*, *New approval process*. Give it a name and a label; add the
 entry criteria if only some records may be submitted (for example `amount__c > 100`; empty means any record). Drag a *step* in (or choose it in the palette),
 call it *Manager*, then drag *who is asked* rules onto it: a named person, a public group, the owner of the record, a person named in a field of the record.
 Add a second step *Finance* the same way. For each step choose whether **any one** approver decides it or **every** approver must approve. One rejection ends
@@ -778,7 +778,7 @@ Decisions in [ADR-0181](adr/0181-the-solution-framework.md). Two attributes on a
 
 ### 25.1 Where a shipped object lives
 
-A shipped object is a platform definition like a standard one, but its file lives with the solution that needs it: `platform-app/src/main/resources/solutions/<key>/objects/<Object>.yml` (the metadata module reads that folder by pattern). The solution's own file `solutions/<key>/solution.yml` names the objects it brings and must say the same feature. Everything else in this guide (field rules, never delete or rename a released definition, `retired: true`, the three commands of section 4) applies unchanged. A shipped object is `extensible: false`: an organization cannot add fields of its own to it, but it can still build approval processes, workflows, layouts and record types on it.
+A shipped object is a platform definition like a standard one, but its file lives with the solution that needs it: `platform-app/src/main/resources/solutions/<key>/objects/<Object>.yml` (the metadata module reads that folder by pattern). The solution's own file `solutions/<key>/solution.yml` names the objects it brings and must say the same feature. Everything else in this guide (field rules, never delete or rename a released definition, `retired: true`, the three commands of section 4) applies unchanged. A shipped object is normally `extensible: false` (Task is the exception, section 65): an organization cannot add fields of its own to it, but it can still build approval processes, workflows, layouts and record types on it.
 
 ### 25.2 What an administrator sees
 
@@ -1091,7 +1091,7 @@ a second process, on **Change request** (Setup, Approval processes, choose the o
 groups (for example Plant QMS, then Corporate QMS), but **each process has its own steps**: adding, removing or changing a step in
 one changes nothing in the other. If you want the same people in both, name the same groups in both. Nothing needs a code change.
 
-**How to make it.** Setup, Approval processes, New: object **Change request**, name it (for example Change request review), add step 1
+**How to make it.** Setup, Approval processes, choose the object **Change request**, Next, New approval process, name it (for example Change request review), add step 1
 (approver: the group Plant QMS), add step 2 (approver: the group Corporate QMS) and tick **Skip this step when nobody can decide it**, make it
 active. **Without such a process nobody can raise a change request**: the person is told that an administrator must make it. With it, the person who
 raises a request cannot be a decider of their own request (the process does not allow self-approval), Plant QMS accept or decline first,
@@ -1758,3 +1758,53 @@ small example page, is [page-service-guide.md](page-service-guide.md).
   a page writes appears in the box. A page cannot approve, reject or withdraw.
 - **A custom page on a record page only.** A page that is shown only on a record page now loads for a member who may read that
   object.
+
+## 64. A link to one of several objects (TM1)
+
+*For an administrator; decision ADR-0326.*
+
+1. **Make it** like any lookup (object, Fields, New, type Lookup) and tick more than one object under *Points to*. A record then holds one record of any of them.
+2. **Add objects later** by ticking more. An object cannot be taken away, because records may point to its records; a change set that added one cannot be rolled back.
+3. **Not possible:** a link to several objects cannot be unique, cannot be a master-detail, cannot include users or groups, cannot be followed in a query (`field.name`), and an import cannot find its target by an external identifier (a record's identifier works).
+4. **What a person sees.** The search asks for the kind of record first and offers only the kinds that person may read. A linked record's name is a blue link to its own page. A person who may not read the linked record sees "Linked record" and can still save other changes.
+5. **The list on the other side.** A record's own page lists, under Related Records, what points to it. A record page you designed does not get the list by itself: add the related list to it in the record page builder.
+6. **Names.** A contact is shown by first and last name and a fill-in by its name, plant and month, in links and searches. Searching a contact's name works in small letters, capitals or with a first capital; a name with a capital inside (such as "McName") is found only as written.
+7. **Indexes.** A link to several objects needs no "indexed" flag for "what points to this record".
+
+## 65. What a shipped object declares about its records (TM1)
+
+Decision: ADR-0327. In a shipped object's file:
+
+- `platformValues`: fields only the platform writes. `writes: SAVER` puts the member who saves into a user link when the field
+  named by `when` changes; `writes: TODAY` puts today into a date when that field becomes `is`, and empties it when it leaves.
+  A workflow or an approval is nobody, so `SAVER` is emptied then.
+- `creatorDefaults`: user links that start as the person creating the record.
+- `recordActions`: buttons on the record page that save declared values through the ordinary change.
+- On a field: `searchable: true`, and on a lookup `organizationTargets: true` (an administrator may add objects it points to,
+  never take one away).
+
+Today is judged in the zone `PLATFORM_TIME_ZONE` (default UTC). The built-in `description` of every object is never written by
+a person: an object that needs a description declares its own field.
+
+## 66. "Me", "today" and views that come with an object (TM1)
+
+Decision: ADR-0328. A list filter or saved view may ask, without a value: `IS_CURRENT_USER` and `IS_NOT_CURRENT_USER` on a
+link to a user, `BEFORE_TODAY`, `IS_TODAY` and `AFTER_TODAY` on a date. Each person sees their own answer, and a view
+grants nothing. Workflows and the public API refuse them. Today is the day in the zone `PLATFORM_TIME_ZONE`.
+
+A shipped object's file may declare `listViews`: `key`, `name`, `opensFirst` (at most one), `columns`, `sort` (at most two)
+and `filter`. Everyone who may read the object has these views; nobody changes or removes them, a person saves a copy.
+
+## 67. Telling a person that a record is theirs (TM1)
+
+A shipped object's file may declare `notifyOnAssign: <a link to a user>`. When a save changes that field to somebody else
+than the person saving, they get a notice and a mail that name the object only; an import or a bulk change gives each person
+one notice for the whole job. People switch it off under **Assignments** in their notification preferences. An administrator
+cannot declare it for an own field. Decisions in ADR-0327.
+
+## 68. Reports and a Home dashboard for an application of objects (TM1)
+
+A shipped application that declares `objects` and no templates gets reports over those objects, its own dashboards and a
+Home choice. To ship a Home dashboard, add `solutions/<key>/dashboards/<name>.json` with `"home": true`, one `OBJECT`
+definition for each tile. A total without `keys` is a single number. Conditions may use "me" and "today". Applications an
+administrator makes are not served yet (ADR-0329).

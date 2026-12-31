@@ -274,6 +274,17 @@ class ReportObjectsIT extends ReportsSupport {
         assertThat(counted).isEqualTo(JsonPath.<List<Object>>read(list.body(), "$.data.rows").size());
     }
 
+    @Test
+    void aCountWithoutAGroupingAnswersOneRow() {
+        Filled filled = filled();
+        TestBrowser approver = filled.plants().world().approver().browser();
+
+        List<List<String>> counted = rows(query(approver, FILL, CORE, "{\"totals\":[{\"aggregate\":\"COUNT\"}]}"));
+
+        assertThat(counted).hasSize(1);
+        assertThat(counted.get(0)).hasSize(1);
+    }
+
     // ---- refusals ----
 
     @Test
@@ -288,16 +299,16 @@ class ReportObjectsIT extends ReportsSupport {
                 + "\"}],\"totals\":[{\"aggregate\":\"COUNT\"}]}");
         Response badGrain = query(approver, FILL, CORE, "{\"keys\":[{\"field\":\"createdAt\",\"grain\":\"" + junk
                 + "\"}],\"totals\":[{\"aggregate\":\"COUNT\"}]}");
-        Response noKey = query(approver, FILL, CORE, "{\"totals\":[{\"aggregate\":\"COUNT\"}]}");
+        Response noTotal = query(approver, FILL, CORE, "{\"keys\":[{\"field\":\"status\"}]}");
         Response badValue = query(approver, FILL, CORE, "{\"filter\":" + equal("score", junk)
                 + ",\"keys\":[{\"field\":\"status\"}],\"totals\":[{\"aggregate\":\"COUNT\"}]}");
 
         assertThat(codesOf(unknownAggregate)).containsExactly("unknown_aggregate");
         assertThat(codesOf(unknownField)).containsExactly("unknown_key_field");
         assertThat(codesOf(badGrain)).containsExactly("unknown_grain");
-        assertThat(codesOf(noKey)).containsExactly("no_key");
+        assertThat(codesOf(noTotal)).containsExactly("no_total");
         assertThat(codesOf(badValue)).containsExactly("bad_filter");
-        for (Response refused : List.of(unknownAggregate, unknownField, badGrain, noKey, badValue)) {
+        for (Response refused : List.of(unknownAggregate, unknownField, badGrain, noTotal, badValue)) {
             assertThat(refused.status()).isEqualTo(400);
             assertThat(refused.body().replaceAll("\"(requestId|traceId)\":\"[^\"]*\"", "")).doesNotContain(junk);
         }

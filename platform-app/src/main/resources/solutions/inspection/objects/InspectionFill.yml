@@ -26,6 +26,11 @@ requiresFeature: inspection
 alsoAvailableWith: [document-management, management-core]
 retainRecords: true
 sharingDefault: PRIVATE
+# A link to a fill-in shows its plant and month beside its name (ADR-0326).
+titleFields:
+  - { field: name }
+  - { field: plant, labelsFrom: DepartmentGroup.location }
+  - { field: period, format: MONTH }
 fields:
   - apiName: name
     label: Fill-in name

@@ -6,6 +6,7 @@ import app.platform.data.QueryPlan.After;
 import app.platform.data.QueryPlan.Column;
 import app.platform.data.QueryPlan.Compare;
 import app.platform.data.QueryPlan.Group;
+import app.platform.data.QueryPlan.LinkedTo;
 import app.platform.data.QueryPlan.NoRecords;
 import app.platform.data.QueryPlan.Node;
 import app.platform.data.QueryPlan.OwnedByAny;
@@ -233,6 +234,7 @@ final class JsonbQuerySql {
             case Test test -> test(test);
             case OwnedByAny owned -> "owner_id = any(" + identifiers(owned.owners()) + ")";
             case SharedWithAny shared -> shared(shared);
+            case LinkedTo linked -> linked(linked);
             case NoRecords none -> "false";
         };
     }
@@ -262,6 +264,14 @@ final class JsonbQuerySql {
                 + "where s.tenant_id = :tenant and s.object_api_name = :object and s.deleted_at is null "
                 + "and s.grantee_id = any(" + identifiers(everyone) + ") and (" + branches + ") "
                 + "and s.access_level >= :" + bindValue(shared.level()) + "))";
+    }
+
+    /** The same shape as the share condition: the pointing records are read once, by the index on the target. */
+    private String linked(LinkedTo linked) {
+        return "id = any(array(select l.source_record from record_link l "
+                + "where l.tenant_id = :tenant and l.target_record = any(" + identifiers(linked.targets()) + ") "
+                + "and l.source_object = :object and l.field_api_name = :" + bindValue(linked.field())
+                + " and l.deleted_at is null))";
     }
 
     private String test(Test test) {

@@ -23,6 +23,7 @@ export function BuilderShell({
   saveLabel,
   onSave,
   canSave = true,
+  wide = false,
   actions,
   children,
   testId,
@@ -36,6 +37,8 @@ export function BuilderShell({
   onSave: () => void;
   /** False when the API's list of the person's abilities rules saving out: the button is not drawn (the API still decides). */
   canSave?: boolean;
+  /** The builder takes the whole width of the screen, its panels too. */
+  wide?: boolean;
   /** Extra buttons before Cancel and Save (for example Preview). */
   actions?: ReactNode;
   children: ReactNode;
@@ -55,11 +58,11 @@ export function BuilderShell({
   }, [dirty]);
 
   return (
-    <div className="stack builder-frame" data-testid={testId}>
+    <div className={wide ? "stack builder-frame builder-wide" : "stack builder-frame"} data-testid={testId}>
       <header className="page-head page-head-bar">
         <nav aria-label="Where you are" className="breadcrumb">
           {crumbs.map((crumb, index) => (
-            <span key={crumb.label}>
+            <span key={`${index}-${crumb.label}`}>
               {crumb.href ? (
                 <Link className="breadcrumb-link" href={crumb.href}>
                   {crumb.label}

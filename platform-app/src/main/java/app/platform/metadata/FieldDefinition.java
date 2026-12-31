@@ -29,11 +29,24 @@ package app.platform.metadata;
  *        be a part of a number (FA2A, ADR-0182, ADR-0184)
  * @param platformWritten whether only the platform writes the field: no member, not even one with every right, can
  *        set it through the API, a bulk change or an import (FA2A, ADR-0183)
+ * @param organizationTargets whether an organization may add objects to this platform-defined link to several objects
+ *        (ADR-0327); it never takes one away
  */
 public record FieldDefinition(String objectApiName, String apiName, String label, String description,
         DefinitionKind kind, FieldType type, boolean required, boolean unique, String defaultValue,
         FieldConfiguration configuration, boolean retired, long version, boolean indexed, boolean externalId,
-        boolean searchable, boolean organizationValues, boolean codeValues, boolean platformWritten) {
+        boolean searchable, boolean organizationValues, boolean codeValues, boolean platformWritten,
+        boolean organizationTargets) {
+
+    /** A field whose objects an organization cannot add to (every field before ADR-0327). */
+    public FieldDefinition(String objectApiName, String apiName, String label, String description,
+            DefinitionKind kind, FieldType type, boolean required, boolean unique, String defaultValue,
+            FieldConfiguration configuration, boolean retired, long version, boolean indexed, boolean externalId,
+            boolean searchable, boolean organizationValues, boolean codeValues, boolean platformWritten) {
+        this(objectApiName, apiName, label, description, kind, type, required, unique, defaultValue, configuration,
+                retired, version, indexed, externalId, searchable, organizationValues, codeValues, platformWritten,
+                false);
+    }
 
     /** A field that is not flagged as indexed, as an external identifier or as searchable. */
     public FieldDefinition(String objectApiName, String apiName, String label, String description,
@@ -64,7 +77,7 @@ public record FieldDefinition(String objectApiName, String apiName, String label
     public FieldDefinition forObject(String otherObjectApiName) {
         return new FieldDefinition(otherObjectApiName, apiName, label, description, kind, type, required, unique,
                 defaultValue, configuration, retired, version, indexed, externalId, searchable, organizationValues,
-                codeValues, platformWritten);
+                codeValues, platformWritten, organizationTargets);
     }
 
     /**
@@ -74,7 +87,7 @@ public record FieldDefinition(String objectApiName, String apiName, String label
     public FieldDefinition withValues(FieldConfiguration other, long otherVersion) {
         return new FieldDefinition(objectApiName, apiName, label, description, kind, type, required, unique,
                 defaultValue, other, retired, otherVersion, indexed, externalId, searchable, organizationValues,
-                codeValues, platformWritten);
+                codeValues, platformWritten, organizationTargets);
     }
 
     /** The key of permissions on this field: the object, a dot and the field. */

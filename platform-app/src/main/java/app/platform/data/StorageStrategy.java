@@ -88,6 +88,14 @@ public interface StorageStrategy {
     Set<UUID> liveIds(String objectApiName, Collection<UUID> ids);
 
     /**
+     * Which object each identifier is a record of, in the organization: the question a link that may point to one of
+     * several objects asks, because its value is the identifier alone (ADR-0326). A record in the recycle bin is
+     * included; an identifier of another organization or of no record is absent. It says nothing about who may read
+     * the record: every caller judges that for the object it is told.
+     */
+    Map<UUID, String> objectsOf(Collection<UUID> ids);
+
+    /**
      * Takes the row lock of these records of the object, in identifier order, and holds it until the end of the
      * transaction (Sprint 24, ADR-0148): the first step of the record lock guard and of a submit for approval, so that
      * the two are decided one after the other. It changes nothing and does not change the version. Records that do not

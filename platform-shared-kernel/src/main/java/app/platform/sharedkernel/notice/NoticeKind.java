@@ -73,7 +73,19 @@ public enum NoticeKind {
      * words are the platform's own and lead to the page of webhooks, where the administrator reads the rest. It cannot
      * be switched off, because it says that deliveries stopped.
      */
-    WEBHOOK_STOPPED(Category.ACCOUNT, true, false, Set.of("event"));
+    WEBHOOK_STOPPED(Category.ACCOUNT, true, false, Set.of("event")),
+
+    /**
+     * A record was assigned to the recipient by somebody else, or by an automation (TM1, ADR-0327). No facts: the
+     * words are the platform's own, name the object only, and lead to the record.
+     */
+    RECORD_ASSIGNED(Category.ASSIGNMENTS, false, false, Set.of(), MailTemplate.RECORD_ASSIGNED),
+
+    /**
+     * An import or a bulk change assigned records to the recipient (TM1, ADR-0327): one notice for the whole job.
+     * Facts: {@code object}, the API name of the object. It leads to the list of the object, never to one record.
+     */
+    RECORDS_ASSIGNED(Category.ASSIGNMENTS, false, false, Set.of("object"), MailTemplate.RECORDS_ASSIGNED);
 
     /** What a person switches on or off (ADR-0156). */
     public enum Category {
@@ -86,7 +98,9 @@ public enum NoticeKind {
         /** Change requests on records a person asked for or owns. */
         REQUESTS,
         /** Documents a person made that were published. */
-        DOCUMENTS
+        DOCUMENTS,
+        /** Records, such as tasks, assigned to a person. */
+        ASSIGNMENTS
     }
 
     private final Category category;

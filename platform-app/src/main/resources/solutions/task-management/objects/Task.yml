@@ -1,0 +1,150 @@
+# Shipped object: Task, something somebody has to do (Sprint TM1, ADR-0327). Administrators may add fields of their own.
+#
+# requiresFeature:   an organization without the plan feature does not have this object at all.
+# platformValues:    what only the platform writes, and when.
+# creatorDefaults:   the person who creates a task is its first assignee, unless they choose otherwise.
+# notifyOnAssign:    who is told when a task is given to them by somebody else.
+# startingSharing:   private, plus two record level policies an administrator may change (ADR-0324).
+# listViews:         the views everybody has (ADR-0328). A person may copy one and change the copy.
+apiName: Task
+label: Task
+pluralLabel: Tasks
+description: Something somebody has to do, with the person it is assigned to and what it is about.
+extensible: true
+requiresFeature: task-management
+startingSharing:
+  default: PRIVATE
+  policies:
+    - key: assigned-to-me
+      name: Tasks assigned to me
+      access: READ_WRITE
+      criterion: { op: IS_CURRENT_USER, field: assignedToId }
+    - key: assigned-by-me
+      name: Tasks I assigned
+      access: READ
+      criterion: { op: IS_CURRENT_USER, field: assignedById }
+platformValues:
+  - { field: assignedById, writes: SAVER, when: assignedToId }
+  - { field: completedOn, writes: TODAY, when: status, is: Completed }
+creatorDefaults: [assignedToId]
+notifyOnAssign: assignedToId
+recordActions:
+  - key: complete
+    label: Mark complete
+    set: { status: Completed }
+    unless: status
+    unlessIn: [Completed, Cancelled]
+listViews:
+  - key: mine
+    name: My tasks
+    opensFirst: true
+    columns: [subject, status, priority, dueDate, relatedToId, assignedById]
+    sort: [{ field: dueDate }]
+    filter:
+      op: AND
+      items:
+        - { field: assignedToId, op: IS_CURRENT_USER }
+        - { field: status, op: IN, values: [NotStarted, InProgress, Waiting] }
+  - key: assigned-by-me
+    name: Assigned by me
+    columns: [subject, assignedToId, status, priority, dueDate, relatedToId]
+    sort: [{ field: dueDate }]
+    filter:
+      op: AND
+      items:
+        - { field: assignedById, op: IS_CURRENT_USER }
+        - { field: assignedToId, op: IS_NOT_CURRENT_USER }
+  - key: overdue
+    name: Overdue
+    columns: [subject, assignedToId, status, priority, dueDate, relatedToId]
+    sort: [{ field: dueDate }]
+    filter:
+      op: AND
+      items:
+        - { field: dueDate, op: BEFORE_TODAY }
+        - { field: status, op: IN, values: [NotStarted, InProgress, Waiting] }
+fields:
+  - apiName: subject
+    label: Subject
+    type: TEXT
+    required: true
+    searchable: true
+    settings: { maxLength: 255 }
+
+  - apiName: status
+    label: Status
+    type: PICKLIST
+    required: true
+    default: NotStarted
+    indexed: true
+    settings:
+      values:
+        - { value: NotStarted, label: Not started }
+        - { value: InProgress, label: In progress }
+        - { value: Waiting, label: Waiting }
+        - { value: Completed, label: Completed }
+        - { value: Cancelled, label: Cancelled }
+
+  - apiName: priority
+    label: Priority
+    type: PICKLIST
+    default: Medium
+    settings:
+      values:
+        - { value: Low, label: Low }
+        - { value: Medium, label: Medium }
+        - { value: High, label: High }
+
+  - apiName: dueDate
+    label: Due date
+    type: DATE
+    indexed: true
+
+  - apiName: assignedToId
+    label: Assigned to
+    type: LOOKUP
+    indexed: true
+    settings: { targetObject: User }
+
+  - apiName: assignedById
+    label: Assigned by
+    description: Who last chose the person it is assigned to. The platform writes it.
+    type: LOOKUP
+    indexed: true
+    platformWritten: true
+    settings: { targetObject: User }
+
+  - apiName: relatedToId
+    label: Related to
+    description: What the task is about.
+    type: LOOKUP
+    organizationTargets: true
+    settings:
+      targetObjects:
+        - Account
+        - Opportunity
+        - Case
+        - InspectionTemplate
+        - InspectionFill
+        - EnvironmentTemplate
+        - EnvironmentFill
+
+  - apiName: contactId
+    label: Contact
+    description: Who the task concerns.
+    type: LOOKUP
+    organizationTargets: true
+    settings:
+      targetObjects:
+        - Contact
+
+  # The built-in description of every object is never written by a person, so a task has its own.
+  - apiName: taskDescription
+    label: Description
+    type: LONG_TEXT
+    settings: { maxLength: 32000 }
+
+  - apiName: completedOn
+    label: Completed on
+    type: DATE
+    platformWritten: true

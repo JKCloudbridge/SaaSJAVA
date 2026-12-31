@@ -19,6 +19,8 @@
   --color-accent-hover: #7a3374;
   --color-accent-contrast: #ffffff;
   --color-accent-soft: #f6eef8;
+  /* the name of a linked record: the blue people read as a link (ADR-0326) */
+  --color-link: #1d4ed8;
   --color-success: #17693a;
   --color-success-surface: #e2f4e8;
   --color-danger: #a62323;
@@ -254,6 +256,7 @@
     --color-accent-hover: #e8b0e2;
     --color-accent-contrast: #1c0f1b;
     --color-accent-soft: #2b1a2c;
+    --color-link: #8ab4ff;
     --color-success: #5fd08a;
     --color-success-surface: #14301f;
     --color-danger: #ff8b8b;

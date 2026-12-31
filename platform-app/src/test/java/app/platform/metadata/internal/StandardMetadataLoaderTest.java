@@ -8,6 +8,7 @@ import app.platform.metadata.FieldConfiguration;
 import app.platform.metadata.FieldDefinition;
 import app.platform.metadata.FieldType;
 import app.platform.metadata.ObjectDefinition;
+import app.platform.metadata.TitlePart;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -40,7 +41,7 @@ class StandardMetadataLoaderTest {
                 "Account", "AccessPolicy", "AccessPolicyAssignment", "Case", "Contact", "DepartmentGroup",
                 "EnvironmentChangeRequest", "EnvironmentFill", "EnvironmentTemplate", "Group",
                 "InspectionChangeRequest", "InspectionFill", "InspectionTemplate", "LicenceType", "Opportunity",
-                "Profile", "RecordType", "Role", "User")
+                "Profile", "RecordType", "Role", "Task", "User")
                 .doesNotHaveDuplicates();
         assertThat(standard.objects()).allSatisfy(object -> {
             assertThat(object.kind()).isEqualTo(DefinitionKind.STANDARD);
@@ -52,6 +53,16 @@ class StandardMetadataLoaderTest {
             assertThat(object.fields()).allSatisfy(field -> assertThat(field.objectApiName())
                     .isEqualTo(object.apiName()));
         });
+    }
+
+    @Test
+    void aTaskComesWithThreeViewsAndMyTasksOpensFirst() {
+        ObjectDefinition task = StandardMetadataLoader.load().object("Task").orElseThrow();
+
+        assertThat(task.behaviour().listViews()).extracting(view -> view.name())
+                .containsExactly("My tasks", "Assigned by me", "Overdue");
+        assertThat(task.behaviour().listViews()).filteredOn(view -> view.opensFirst())
+                .extracting(view -> view.key()).containsExactly("mine");
     }
 
     @Test
@@ -110,7 +121,13 @@ class StandardMetadataLoaderTest {
         standard.objects().forEach(object -> object.fields().stream()
                 .filter(field -> field.type().isReference())
                 .forEach(field -> assertThat(names).contains(
-                        ((FieldConfiguration.ReferenceConfiguration) field.configuration()).targetObject())));
+                        ((FieldConfiguration.ReferenceConfiguration) field.configuration()).firstTarget())));
+    }
+
+    @Test
+    void aContactIsNamedByBothItsNames() {
+        assertThat(StandardMetadataLoader.load().object("Contact").orElseThrow().titleParts())
+                .extracting(TitlePart::field).containsExactly("firstName", "lastName");
     }
 
     @ParameterizedTest(name = "{0}")
@@ -190,7 +207,7 @@ class StandardMetadataLoaderTest {
                         + "{ values: [ { value: 'Not a code', label: X } ] } }\n", "is a code of 1 to 10"),
                 Arguments.of("a field only the platform writes that is not text", head
                         + "fields:\n  - { apiName: a, label: A, type: NUMBER, platformWritten: true }\n",
-                        "is a text, decimal or a yes/no field"),
+                        "is a text, decimal, date, yes/no or user field"),
                 Arguments.of("a field only the platform writes that is required", head
                         + "fields:\n  - { apiName: a, label: A, type: TEXT, required: true, platformWritten: true }\n",
                         "is not required"),
@@ -325,7 +342,7 @@ class StandardMetadataLoaderTest {
         StandardMetadata standard = StandardMetadataLoader.load();
 
         Set<String> shipped = Set.of("InspectionTemplate", "InspectionFill", "InspectionChangeRequest",
-                "EnvironmentTemplate", "EnvironmentFill", "EnvironmentChangeRequest", "DepartmentGroup");
+                "EnvironmentTemplate", "EnvironmentFill", "EnvironmentChangeRequest", "DepartmentGroup", "Task");
         assertThat(standard.objects().stream().filter(object -> !shipped
                 .contains(object.apiName()))).allSatisfy(object -> {
                     assertThat(object.requiresFeature()).isNull();

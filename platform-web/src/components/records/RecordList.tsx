@@ -40,9 +40,10 @@ const PAGE_SIZES = [25, 50, 100];
  * records or fields the member may see, because the server only sends those.
  *
  * <p>What it offers: filters (only the fields and comparisons the server says exist), ordering by a column, the choice of
- * columns, paging by cursor (the engine gives no total), saved views (personal and shared), search, selecting rows for
- * a bulk change or delete, and a CSV import. The state of the list lives here and nowhere else; a saved view only fills
- * it in.
+ * columns, paging by cursor (the engine gives no total), saved views (personal, shared and the ones that come with the
+ * object), search, selecting rows for a bulk change or delete, and a CSV import. The state of the list lives here and
+ * nowhere else; a saved view only fills it in. The records are asked once the views are known, so that a view which
+ * opens first does not replace a list already on screen (ADR-0328).
  *
  * @param newHref where the create form of the object is, or undefined when this screen has none
  * @param openHref where a record of the object opens
@@ -120,6 +121,8 @@ export function RecordList({
   const [activeView, setActiveView] = useState<ListView | null>(null);
   const [saving, setSaving] = useState(false);
   const [saveProblem, setSaveProblem] = useState<string | undefined>();
+  // A list that starts from a filter of its own waits for nothing.
+  const [ready, setReady] = useState(initialFilter !== undefined);
 
   // ---- the records ----
 
@@ -128,6 +131,9 @@ export function RecordList({
   const [loaded, setLoaded] = useState<{ key: string; outcome: Outcome<Page> } | null>(null);
 
   useEffect(() => {
+    if (!ready) {
+      return;
+    }
     let live = true;
     void call(() =>
       search
@@ -159,7 +165,7 @@ export function RecordList({
     return () => {
       live = false;
     };
-  }, [requestKey, objectApiName, query, search, pageSize, cursor, form]);
+  }, [ready, requestKey, objectApiName, query, search, pageSize, cursor, form]);
 
   const current = loaded && loaded.key === requestKey ? loaded.outcome : undefined;
   // While the next answer is on its way the last page stays on screen (dimmed), so the list does not jump.
@@ -172,7 +178,7 @@ export function RecordList({
     [query.columns, byName],
   );
   const pageRecords = useMemo(() => (page ? page.records.map((entry) => entry.record) : []), [page]);
-  const labels = useLookupLabels(objectApiName, columnFields, pageRecords);
+  const { labels, links } = useLookupLabels(objectApiName, columnFields, pageRecords);
 
   const titleField = form.titleField ? byName.get(form.titleField) : undefined;
   const titleOf = useCallback(
@@ -185,20 +191,41 @@ export function RecordList({
 
   // ---- saved views ----
 
-  const loadViews = useCallback(async () => {
+  const loadViews = useCallback(async (): Promise<ListView[]> => {
     const outcome = await call(() =>
       api.GET("/api/v1/objects/{objectApiName}/views", { params: { path: { objectApiName } } }),
     );
     if (outcome.ok) {
       setViews(outcome.data.data);
       setViewsFailure(undefined);
-    } else {
-      setViewsFailure("Saved views could not be read.");
+      return outcome.data.data;
     }
+    setViewsFailure("Saved views could not be read.");
+    return [];
   }, [objectApiName]);
 
   useEffect(() => {
-    void Promise.resolve().then(loadViews);
+    let live = true;
+    void Promise.resolve()
+      .then(loadViews)
+      .then((found) => {
+        if (!live) {
+          return;
+        }
+        const first = initialFilter ? undefined : found.find((view) => view.opensFirst);
+        if (first) {
+          const opened = queryOfView(first.definition, form);
+          setActiveView(first);
+          setQuery(opened);
+          setDraft(opened);
+        }
+        setReady(true);
+      });
+    return () => {
+      live = false;
+    };
+    // The view that opens first is chosen when the list is opened, never again over what the person does.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loadViews]);
 
   const modified = useMemo(() => {
@@ -323,6 +350,8 @@ export function RecordList({
   const canChange = form.actions.update;
   const canDelete = form.actions.delete;
   const selectable = canChange || canDelete;
+  // A view that comes with the object is never written over or removed; saving from it makes a copy.
+  const ownView = activeView && !activeView.shipped ? activeView : undefined;
   const chips = query.raw
     ? [{ key: "raw", text: "A filter of the view" }]
     : query.filters.flatMap((row) => {
@@ -412,7 +441,7 @@ export function RecordList({
               >
                 Save view
               </button>
-              {activeView && (activeView.mine || canShare) ? (
+              {ownView && (ownView.mine || canShare) ? (
                 <button type="button" className="link-button" onClick={() => void removeView()}>
                   Delete this view
                 </button>
@@ -435,6 +464,7 @@ export function RecordList({
           ) : null}
           {panel === "filters" ? (
             <FilterBuilder
+              relative
               objectApiName={objectApiName}
               form={form}
               draft={draft}
@@ -483,7 +513,7 @@ export function RecordList({
           {panel === "save" ? (
             <SaveViewPanel
               key={activeView?.id ?? "new"}
-              existing={activeView ?? undefined}
+              existing={ownView}
               canShare={canShare}
               busy={saving}
               problem={saveProblem}
@@ -554,6 +584,7 @@ export function RecordList({
                 columns={columnFields}
                 records={page.records}
                 labels={labels}
+                links={links}
                 sort={query.sort}
                 onSort={sortBy}
                 selected={selected}

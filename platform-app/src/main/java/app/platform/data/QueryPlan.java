@@ -31,7 +31,7 @@ public record QueryPlan(String objectApiName, Node where, List<SortKey> order, A
     public enum SystemColumn { ID, OWNER, CREATED_AT, CREATED_BY, UPDATED_AT, UPDATED_BY }
 
     /** A condition or a group of conditions. */
-    public sealed interface Node permits Group, Test, OwnedByAny, SharedWithAny, NoRecords {
+    public sealed interface Node permits Group, Test, OwnedByAny, SharedWithAny, LinkedTo, NoRecords {
     }
 
     /**
@@ -82,6 +82,28 @@ public record QueryPlan(String objectApiName, Node where, List<SortKey> order, A
         @Override
         public String toString() {
             return "SharedWithAny[" + grantees.size() + ", " + level + "]";
+        }
+    }
+
+    /**
+     * The record's link field points to one of the targets, read from the table of pointers, which every write keeps
+     * (ADR-0326). Used for a link to several kinds of record that has no slot: the pointers have their own index on the
+     * target, so "the records that point here" needs no indexed field.
+     *
+     * @param field the link field
+     * @param targets at least one record
+     */
+    public record LinkedTo(String field, List<UUID> targets) implements Node {
+
+        /** Copies the list. */
+        public LinkedTo {
+            targets = List.copyOf(targets);
+        }
+
+        /** Prints the size only. */
+        @Override
+        public String toString() {
+            return "LinkedTo[" + field + ", " + targets.size() + "]";
         }
     }
 

@@ -113,6 +113,22 @@ describe("an object report", () => {
     expect(body.chart).toMatchObject({ kind: "STACKED_BAR", axis: "k0", split: "k1", bars: ["t0", "t1"].slice(0, 1) });
   });
 
+  it("sends a condition about the person or the day with no value to type", () => {
+    const state = object();
+    state.rows = [
+      { field: "assignedToId", op: "IS_CURRENT_USER", text: "", text2: "", valueKind: "text" },
+      { field: "dueDate", op: "BEFORE_TODAY", text: "left over", text2: "", valueKind: "text" },
+    ];
+
+    expect(toBody(state, kinds).objectQuestion?.filter).toEqual({
+      op: "AND",
+      items: [
+        { op: "IS_CURRENT_USER", field: "assignedToId", values: [] },
+        { op: "BEFORE_TODAY", field: "dueDate", values: [] },
+      ],
+    });
+  });
+
   it("writes a number in a condition with exactly its digits and a yes or no as a boolean", () => {
     const text = stringifyBody(toBody(object(), kinds));
 

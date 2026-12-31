@@ -3,6 +3,7 @@ package app.platform.metadata.internal;
 import app.platform.identity.OrganizationAdministration.Caller;
 import app.platform.metadata.DefinitionKind;
 import app.platform.metadata.FieldConfiguration;
+import app.platform.metadata.FieldConfiguration.ReferenceConfiguration;
 import app.platform.metadata.FieldDefinition;
 import app.platform.metadata.FieldType;
 import app.platform.metadata.ObjectDefinition;
@@ -26,6 +27,7 @@ import app.platformapi.UpdateFieldRequest;
 import app.platformapi.UpdateObjectRequest;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
 import org.springframework.beans.factory.ObjectProvider;
@@ -230,6 +232,12 @@ class MetadataService {
         ObjectDefinition definition = definition(objectApiName);
         FieldDefinition field = definition.field(fieldApiName).orElseThrow(MetadataService::missingField);
         if (field.kind() != DefinitionKind.CUSTOM) {
+            if (field.organizationTargets()) {
+                // The platform owns this field; the organization may add objects to it (ADR-0327).
+                organizationValues.addTargets(caller, field, request,
+                        keepingHiddenTargets(field.configuration(), request.settings()), context(definition, 0));
+                return fieldView(definition(objectApiName), fieldApiName);
+            }
             if (!field.organizationValues()) {
                 throw new ProtectedDefinition(caller.userId(), "field.update", objectApiName + "." + fieldApiName);
             }
@@ -249,7 +257,8 @@ class MetadataService {
         // places and not just the first one found.
         FieldRules.Checked checked = problems.check(() -> FieldRules.checkChange(field.type(),
                 field.configuration(), flag(request.required()), flag(request.unique()) || flag(request.externalId()),
-                request.defaultValue(), request.settings(), context(definition, otherMasterDetails)));
+                request.defaultValue(), keepingHiddenTargets(field.configuration(), request.settings()),
+                context(definition, otherMasterDetails)));
         boolean indexed = Boolean.TRUE.equals(problems.check(
                 () -> FieldRules.checkIndexed(field.type(), flag(request.indexed()))));
         boolean externalId = Boolean.TRUE.equals(problems.check(
@@ -344,7 +353,44 @@ class MetadataService {
     private FieldRules.Context context(ObjectDefinition owner, int otherMasterDetails) {
         return new FieldRules.Context(name -> catalogue.object(name).isPresent(), owner.apiName(), owner.isCustom(),
                 otherMasterDetails, properties.limits().maxPicklistValues(), support.engine(),
-                dependencyLimits.controllingValues(), dependencyLimits.pairs());
+                dependencyLimits.controllingValues(), dependencyLimits.pairs(),
+                name -> catalogue.object(name).map(object -> object.managedBy() != null).orElse(false));
+    }
+
+    /**
+     * The targets of a link that the organization no longer has (a plan feature was switched off) are not shown to it,
+     * so a change sent back from what it was shown does not take them away (ADR-0326).
+     */
+    private FieldSettings keepingHiddenTargets(FieldConfiguration before, FieldSettings asked) {
+        if (asked == null || !(before instanceof ReferenceConfiguration held) || !held.several()) {
+            return asked;
+        }
+        List<String> hidden = held.targets().stream().filter(target -> !catalogue.entitled(target)).toList();
+        if (hidden.isEmpty() || hidden.size() == held.targets().size()
+                || asked.targetObject() == null && asked.targetObjects() == null) {
+            return asked;
+        }
+        LinkedHashSet<String> targets = new LinkedHashSet<>();
+        if (asked.targetObjects() != null) {
+            targets.addAll(asked.targetObjects());
+        }
+        if (asked.targetObject() != null) {
+            targets.add(asked.targetObject());
+        }
+        targets.addAll(hidden);
+        return asked.withTargets(List.copyOf(targets));
+    }
+
+    /** The settings as this organization is told them: without the targets of a link it does not have. */
+    private FieldSettings shownSettings(FieldDefinition field) {
+        if (field.configuration() instanceof ReferenceConfiguration link && link.several()) {
+            List<String> had = link.targets().stream().filter(catalogue::entitled).toList();
+            if (!had.isEmpty() && had.size() < link.targets().size()) {
+                return FieldRules.settingsOf(field.type(), new ReferenceConfiguration(had, link.onDelete(),
+                        link.reparentable(), link.listLabel()));
+            }
+        }
+        return FieldRules.settingsOf(field.type(), field.configuration());
     }
 
     /**
@@ -401,15 +447,15 @@ class MetadataService {
         return fieldView(object.field(fieldApiName).orElseThrow(), formulas);
     }
 
-    private static FieldView fieldView(FieldDefinition field, FormulaAnalysis formulas) {
-        FieldConfiguration configuration = field.configuration();
-        FieldSettings settings = FieldRules.settingsOf(field.type(), configuration);
+    private FieldView fieldView(FieldDefinition field, FormulaAnalysis formulas) {
+        FieldSettings settings = shownSettings(field);
         return new FieldView(field.apiName(), field.label(), field.description(), field.kind().name(),
                 field.type().name(), field.required(), field.unique(), field.indexed(), field.externalId(),
                 field.searchable(), field.defaultValue(), settings,
                 field.retired(), field.kind() == DefinitionKind.CUSTOM, field.version(),
                 storedProblem(field, formulas), field.organizationValues() ? Boolean.TRUE : null,
-                field.codeValues() ? Boolean.TRUE : null, field.platformWritten() ? Boolean.TRUE : null);
+                field.codeValues() ? Boolean.TRUE : null, field.platformWritten() ? Boolean.TRUE : null,
+                field.organizationTargets() ? Boolean.TRUE : null);
     }
 
     /** An object can have only so many searchable fields (the search table keeps the word list of each). */

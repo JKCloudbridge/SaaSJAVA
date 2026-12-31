@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useRef } from "react";
-import type { LabelMap } from "@/lib/records/hooks";
+import type { LabelMap, LinkMap } from "@/lib/records/hooks";
 import { formatValue, recordValue } from "@/lib/records/fieldValue";
 import type { SortKey } from "@/lib/records/queryModel";
 import type { FormField, QueriedRecord, RecordView } from "@/lib/records/types";
@@ -19,6 +19,7 @@ export function ListTable({
   columns,
   records,
   labels,
+  links,
   sort,
   onSort,
   selected,
@@ -32,6 +33,7 @@ export function ListTable({
   columns: readonly FormField[];
   records: readonly QueriedRecord[];
   labels: LabelMap;
+  links?: LinkMap;
   sort: readonly SortKey[];
   /** Called with `additive` when shift is held: the column becomes the second key of the order instead of the only one. */
   onSort: (field: FormField, additive: boolean) => void;
@@ -117,6 +119,7 @@ export function ListTable({
                         field={field}
                         value={value}
                         labels={labels[field.apiName]}
+                        links={links}
                         recordHref={recordHref}
                       />
                     )}

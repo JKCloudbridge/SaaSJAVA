@@ -47,9 +47,12 @@ class DefaultBackgroundWrites implements BackgroundWrites {
     private final SearchIndexer searchIndex;
     private final RecordChanges changes;
     private final RecordLockGuard lockGuard;
+    private final AssignmentNotices assigneeNotices;
 
     DefaultBackgroundWrites(Metadata metadata, WritePipeline pipeline, StorageStrategy storage, RecordLinks links,
-            SearchIndexer searchIndex, RecordChanges changes, RecordLockGuard lockGuard) {
+            SearchIndexer searchIndex, RecordChanges changes, RecordLockGuard lockGuard,
+            AssignmentNotices assigneeNotices) {
+        this.assigneeNotices = assigneeNotices;
         this.lockGuard = lockGuard;
         this.metadata = metadata;
         this.pipeline = pipeline;
@@ -77,6 +80,7 @@ class DefaultBackgroundWrites implements BackgroundWrites {
         links.sync(object, created.id(), plan.set(), plan.clear(), PLATFORM);
         searchIndex.index(object, created, null, PLATFORM);
         changes.createdByWorkflow(source, created.objectApiName(), created.id(), created.version(), plan.names());
+        assigneeNotices.saved(object, null, created, null);
         return created;
     }
 
@@ -116,6 +120,7 @@ class DefaultBackgroundWrites implements BackgroundWrites {
         links.sync(object, updated.id(), plan.set(), plan.clear(), PLATFORM);
         searchIndex.index(object, updated, plan.names(), PLATFORM);
         changes.updatedByWorkflow(source, updated.objectApiName(), updated.id(), updated.version(), plan.names());
+        assigneeNotices.saved(object, current, updated, null);
         return updated;
     }
 

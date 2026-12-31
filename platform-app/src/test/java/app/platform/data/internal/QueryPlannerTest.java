@@ -16,6 +16,8 @@ import app.platform.data.QuerySort;
 import app.platform.data.RecordQuery;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -65,6 +67,24 @@ class QueryPlannerTest {
         assertThat(plan(QueryFilter.or(List.of(indexed, QueryFilter.on("qty__c", Op.GT, 5))), List.of(), COMPLETE)
                 .scan()).isFalse();
         assertThat(plan(plain, List.of(), COMPLETE).scan()).isTrue();
+    }
+
+    @Test
+    void aLinkToSeveralKindsIsAnsweredFromThePointersOnlyWhenTheyAreCompleteAndItHasNoSlot() {
+        String target = "00000000-0000-0000-0000-000000000001";
+        QueryAnalyzer.Analyzed analyzed = analyzer.analyze(thing(), access(), new RecordQuery(
+                QueryFilter.on("owner__c", Op.EQ, target), List.of(), null, List.of(), 10, null));
+
+        QueryPlanner.Planned pointers = planner.plan(analyzed, COMPLETE, Set.of("owner__c"), null, null, 11);
+        QueryPlanner.Planned none = planner.plan(analyzed, COMPLETE, Set.of(), null, null, 11);
+        QueryPlanner.Planned slot = planner.plan(analyzed, Map.of("owner__c", SlotColumn.REF_1),
+                Set.of("owner__c"), null, null, 11);
+
+        assertThat(pointers.plan().where()).isEqualTo(new QueryPlan.LinkedTo("owner__c",
+                List.of(UUID.fromString(target))));
+        assertThat(pointers.scan()).isFalse();
+        assertThat(none.scan()).isTrue();
+        assertThat(((QueryPlan.Test) slot.plan().where()).source()).isInstanceOf(Slot.class);
     }
 
     @Test

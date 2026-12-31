@@ -78,17 +78,33 @@ public sealed interface FieldConfiguration {
     }
 
     /**
-     * A lookup or master-detail: the API name of the object it points to and how the relationship behaves (ADR-0063).
+     * A lookup or master-detail: the objects it may point to and how the relationship behaves (ADR-0063). Almost every
+     * field has one object; a lookup may have several (ADR-0326), and one value still holds one record of one of them.
      *
-     * @param targetObject the object the field points to (the parent of the relationship)
+     * @param targets the API names of the objects the field may point to, at least one; a master-detail has exactly
+     *        one. The first never changes and objects are only ever added
      * @param onDelete what happens to a record that points at a removed one: {@code CLEAR} or {@code REFUSE} for a
      *        lookup, always {@code CASCADE} for a master-detail
      * @param reparentable whether a detail may be moved to another master (a master-detail only)
      * @param listLabel the label of the list of these records on the parent, or empty for the plural label of the
      *        child object
      */
-    record ReferenceConfiguration(String targetObject, DeleteBehaviour onDelete, boolean reparentable,
+    record ReferenceConfiguration(List<String> targets, DeleteBehaviour onDelete, boolean reparentable,
             String listLabel) implements FieldConfiguration {
+
+        /** Copies what is given. */
+        public ReferenceConfiguration {
+            targets = List.copyOf(targets);
+            if (targets.isEmpty()) {
+                throw new IllegalArgumentException("A link points to at least one object.");
+            }
+        }
+
+        /** A reference to one object with the given behaviour. */
+        public ReferenceConfiguration(String targetObject, DeleteBehaviour onDelete, boolean reparentable,
+                String listLabel) {
+            this(List.of(targetObject), onDelete, reparentable, listLabel);
+        }
 
         /** A reference with the behaviour of a lookup that was given no setting. */
         public ReferenceConfiguration(String targetObject) {
@@ -99,6 +115,26 @@ public sealed interface FieldConfiguration {
         public static ReferenceConfiguration defaultsFor(FieldType type, String targetObject) {
             return new ReferenceConfiguration(targetObject,
                     type == FieldType.MASTER_DETAIL ? DeleteBehaviour.CASCADE : DeleteBehaviour.CLEAR, false, "");
+        }
+
+        /** The first object, which is the only one of almost every field. */
+        public String firstTarget() {
+            return targets.get(0);
+        }
+
+        /** Whether a value may be a record of the object. */
+        public boolean pointsTo(String objectApiName) {
+            return targets.contains(objectApiName);
+        }
+
+        /** Whether the field may point to more than one object, so that a value alone does not say which. */
+        public boolean several() {
+            return targets.size() > 1;
+        }
+
+        /** Whether the field points to this object and to no other. */
+        public boolean pointsOnlyTo(String objectApiName) {
+            return !several() && pointsTo(objectApiName);
         }
     }
 

@@ -137,6 +137,9 @@ class ReportDatasetRuns {
     }
 
     private ReportResultView answer(RecordSet set, ReportDefinitionBody body, Integer pageSize, String cursor) {
+        if (set.plain() && !"OBJECT".equals(body.dataset().kind())) {
+            throw ApiException.notFound("This does not exist.");
+        }
         try {
             if ("OBJECT".equals(body.dataset().kind())) {
                 ReportDefinitionObjectQuestion question = body.objectQuestion();

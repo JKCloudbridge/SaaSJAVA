@@ -127,18 +127,23 @@ export function useRecordPage(objectApiName: string, recordType?: string, record
 /** The names of linked records, by link field and then by identifier. A name that could not be given is simply absent. */
 export type LabelMap = Record<string, Record<string, string>>;
 
+/** For a linked record the member may open: its object and, where it has a screen of its own, that screen's address. */
+export type LinkMap = Record<string, { object: string; path?: string | null }>;
+
 /**
  * The names behind the identifiers the records in front of the person hold in link fields (`POST .../lookups/{field}/
  * labels`). Each identifier is asked for once; the answer says nothing about why a name is missing (an unreadable
  * record, a deleted one and a former member look alike), so the screen writes "Linked record" for those and never shows
- * an identifier. The page decides nothing from a name.
+ * an identifier. The page decides nothing from a name. `links` says, by identifier, where each named record opens
+ * (ADR-0326): a person is named but has no page, so is not there.
  */
 export function useLookupLabels(
   objectApiName: string,
   fields: readonly FormField[],
   records: readonly { id: string; ownerId: string; fields: RecordValues }[],
-): LabelMap {
+): { labels: LabelMap; links: LinkMap } {
   const [labels, setLabels] = useState<LabelMap>({});
+  const [links, setLinks] = useState<LinkMap>({});
   const asked = useRef<Record<string, Set<string>>>({});
   const mounted = useRef(true);
   const wanted = useMemo(() => linkIdentifiers(fields, records), [fields, records]);
@@ -167,11 +172,12 @@ export function useLookupLabels(
         ).then((outcome) => {
           if (mounted.current && outcome.ok) {
             setLabels((current) => ({ ...current, [field]: { ...current[field], ...outcome.data.data.labels } }));
+            setLinks((current) => ({ ...current, ...outcome.data.data.links }));
           }
         });
       }
     }
   }, [objectApiName, wanted]);
 
-  return labels;
+  return { labels, links };
 }

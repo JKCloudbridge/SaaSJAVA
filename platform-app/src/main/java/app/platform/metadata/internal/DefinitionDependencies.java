@@ -164,7 +164,7 @@ final class DefinitionDependencies {
                     sink.edge(self, "shows the column", DependencyGraph.Node.field(related, column.asString())));
             snapshot.object(related).flatMap(o -> o.field(field)).ifPresent(through -> {
                 boolean follows = through.configuration() instanceof ReferenceConfiguration reference
-                        && reference.targetObject().equals(page.objectApiName());
+                        && reference.pointsTo(page.objectApiName());
                 if (!follows) {
                     sink.violation(self, DependencyGraph.Node.field(related, field),
                             "Record page " + page.apiName() + " of " + page.objectApiName() + " lists " + related

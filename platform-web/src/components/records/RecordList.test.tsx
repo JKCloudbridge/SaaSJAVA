@@ -477,7 +477,7 @@ describe("saved views", () => {
     renderList({ [VIEWS]: () => refusal("INTERNAL_ERROR", "Something went wrong.", 500) });
 
     expect(await screen.findByText("Saved views could not be read.")).toBeInTheDocument();
-    expect(screen.getByTestId("list-table")).toBeInTheDocument();
+    expect(await screen.findByTestId("list-table")).toBeInTheDocument();
   });
 
   it("run a filter this screen cannot edit, and say it still applies", async () => {
@@ -494,6 +494,60 @@ describe("saved views", () => {
     fireEvent.click(screen.getByRole("button", { name: /Filters/ }));
 
     expect(screen.getByTestId("filter-raw")).toHaveTextContent("still applies");
+  });
+});
+
+describe("views that come with the object", () => {
+  const MY_OWN = view("s1", "My deals", {
+    scope: "SHARED",
+    mine: false,
+    shipped: true,
+    opensFirst: true,
+    definition: { columns: ["name__c"], sort: [], filter: { op: "IS_CURRENT_USER", field: "ownerId" } },
+  });
+
+  it("opens the one that opens first, asking the records once, and lists it as standard", async () => {
+    const calls = renderList({ [VIEWS]: () => json({ data: [MY_OWN] }) });
+    await screen.findByTestId("list-table");
+
+    const rail = screen.getByTestId("views-rail");
+    expect(within(rail).getByText("Standard")).toBeInTheDocument();
+    expect(within(rail).queryByText("Shared")).toBeNull();
+    expect(within(rail).getByRole("button", { name: "My deals" })).toHaveAttribute("aria-current", "true");
+    expect(within(rail).queryByText("changed")).toBeNull();
+    expect(bodies(calls, QUERY)).toHaveLength(1);
+    expect(lastBody(calls, QUERY)?.filter).toEqual({ op: "IS_CURRENT_USER", field: "ownerId", values: [] });
+  });
+
+  it("is never removed or written over, only copied, even by a member who may share views", async () => {
+    renderList({ [VIEWS]: () => json({ data: [MY_OWN] }) }, { abilities: ["views.share"] });
+    await screen.findByTestId("list-table");
+
+    expect(screen.queryByRole("button", { name: "Delete this view" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Save view" }));
+    expect(screen.queryByLabelText(/Replace the view/)).toBeNull();
+  });
+
+  it("offers 'is before today' on a day the server says takes it, with no value to type", async () => {
+    const form: ObjectForm = {
+      ...DEAL_FORM,
+      fields: DEAL_FORM.fields.map((one) =>
+        one.apiName === "closes__c" ? { ...one, relativeOperators: ["BEFORE_TODAY", "IS_TODAY", "AFTER_TODAY"] } : one,
+      ),
+    };
+    const calls = renderList({}, { form });
+    await screen.findByTestId("list-table");
+
+    fireEvent.click(screen.getByRole("button", { name: "Filters" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add condition" }));
+    const builder = screen.getByTestId("filter-builder");
+    fireEvent.change(within(builder).getByLabelText("Field"), { target: { value: "closes__c" } });
+    fireEvent.change(within(builder).getByLabelText("Comparison"), { target: { value: "BEFORE_TODAY" } });
+    expect(within(builder).queryByLabelText("Value")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Apply filters" }));
+
+    await waitFor(() => expect(bodies(calls, QUERY)).toHaveLength(2));
+    expect(lastBody(calls, QUERY)?.filter).toEqual({ op: "BEFORE_TODAY", field: "closes__c", values: [] });
   });
 });
 

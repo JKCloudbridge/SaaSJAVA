@@ -1,7 +1,7 @@
 "use client";
 
 import { useId } from "react";
-import { OPERATOR_LABELS } from "@/lib/records/queryModel";
+import { OPERATOR_LABELS, takesNoValue } from "@/lib/records/queryModel";
 import { valueKindOf, type BuilderState, type ConditionRow } from "@/lib/reports/builderState";
 import { conditionFields, type DatasetInfo } from "@/lib/reports/datasetFields";
 
@@ -46,7 +46,8 @@ export function ConditionsEditor({ state, info, onChange }: { state: BuilderStat
       {state.rows.map((row, at) => {
         const field = fields.find((one) => one.name === row.field);
         const operators = field?.comparisons ?? [];
-        const needsNone = row.op === "IS_EMPTY" || row.op === "IS_NOT_EMPTY";
+        // "is empty", "is me", "is today" and their like are whole conditions: there is nothing to type.
+        const needsNone = takesNoValue(row.op);
         const change = (patch: Partial<ConditionRow>) =>
           onChange({ ...state, rows: state.rows.map((one, index) => (index === at ? { ...one, ...patch } : one)) });
         return (

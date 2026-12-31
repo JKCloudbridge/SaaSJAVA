@@ -5,6 +5,7 @@ import app.platform.data.QueryPlan.After;
 import app.platform.data.QueryPlan.Column;
 import app.platform.data.QueryPlan.Compare;
 import app.platform.data.QueryPlan.Group;
+import app.platform.data.QueryPlan.LinkedTo;
 import app.platform.data.QueryPlan.NoRecords;
 import app.platform.data.QueryPlan.OwnedByAny;
 import app.platform.data.QueryPlan.Payload;
@@ -20,6 +21,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 import org.springframework.stereotype.Component;
 
 /**
@@ -76,7 +78,17 @@ class QueryPlanner {
      */
     Planned plan(QueryAnalyzer.Analyzed analyzed, Map<String, SlotColumn> complete, QueryPlan.Node constraint,
             After after, int fetch) {
-        QueryPlan.Node filter = analyzed.where() == null ? null : node(analyzed.where(), complete);
+        return plan(analyzed, complete, Set.of(), constraint, after, fetch);
+    }
+
+    /**
+     * The same, knowing which link fields can be answered from the table of pointers (ADR-0326).
+     *
+     * @param linked the links to several kinds of record whose pointers are complete
+     */
+    Planned plan(QueryAnalyzer.Analyzed analyzed, Map<String, SlotColumn> complete, Set<String> linked,
+            QueryPlan.Node constraint, After after, int fetch) {
+        QueryPlan.Node filter = analyzed.where() == null ? null : node(analyzed.where(), complete, linked);
         List<SortKey> order = analyzed.keys().stream()
                 .map(key -> new SortKey(source(key.ref(), complete), key.descending())).toList();
         Map<String, Blame> blame = new LinkedHashMap<>();
@@ -100,12 +112,21 @@ class QueryPlanner {
         return new Planned(plan, !filterIndexed || !orderIndexed, List.copyOf(blame.values()));
     }
 
-    private QueryPlan.Node node(QueryAnalyzer.Node node, Map<String, SlotColumn> complete) {
+    private QueryPlan.Node node(QueryAnalyzer.Node node, Map<String, SlotColumn> complete, Set<String> linked) {
         return switch (node) {
             case QueryAnalyzer.Group group -> new Group(group.all(),
-                    group.items().stream().map(item -> node(item, complete)).toList());
-            case QueryAnalyzer.Cond cond -> new Test(source(cond.ref(), complete), cond.compare(), cond.values());
+                    group.items().stream().map(item -> node(item, complete, linked)).toList());
+            case QueryAnalyzer.Cond cond -> condition(cond, complete, linked);
         };
+    }
+
+    private static QueryPlan.Node condition(QueryAnalyzer.Cond cond, Map<String, SlotColumn> complete,
+            Set<String> linked) {
+        String field = cond.ref().name();
+        boolean pointer = cond.ref().system() == null && !complete.containsKey(field) && linked.contains(field)
+                && (cond.compare() == Compare.EQ || cond.compare() == Compare.IN);
+        return pointer ? new LinkedTo(field, cond.values().stream().map(UUID::fromString).toList())
+                : new Test(source(cond.ref(), complete), cond.compare(), cond.values());
     }
 
     private static Source source(QueryAnalyzer.Ref ref, Map<String, SlotColumn> complete) {
@@ -125,6 +146,7 @@ class QueryPlanner {
             case Test test -> usesIndex(test.source(), test.compare());
             case OwnedByAny owned -> true;
             case SharedWithAny shared -> true;
+            case LinkedTo pointer -> true;
             case NoRecords none -> true;
         };
     }
@@ -161,8 +183,8 @@ class QueryPlanner {
                 }
             }
             case QueryAnalyzer.Cond cond -> {
-                Test test = (Test) planned;
-                if (!usesIndex(test.source(), test.compare())) {
+                // A condition answered from the pointers is no reason for a scan.
+                if (planned instanceof Test test && !usesIndex(test.source(), test.compare())) {
                     boolean inherent = !(test.source() instanceof Payload) || !INDEXABLE.contains(test.compare());
                     blame.merge(cond.ref().name(), blameOf(cond.ref(), inherent), QueryPlanner::merge);
                 }

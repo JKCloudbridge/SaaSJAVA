@@ -5,9 +5,12 @@ import app.platform.expression.Limits;
 import app.platform.metadata.DefinitionKind;
 import app.platform.metadata.FieldConfiguration.Dependency;
 import app.platform.metadata.FieldConfiguration.PicklistConfiguration;
+import app.platform.metadata.FieldConfiguration.ReferenceConfiguration;
 import app.platform.metadata.FieldDefinition;
 import app.platform.metadata.FieldType;
+import app.platform.metadata.ObjectBehaviour;
 import app.platform.metadata.ObjectDefinition;
+import app.platform.metadata.TitlePart;
 import app.platformapi.ApiException;
 import app.platformapi.FieldSettings;
 import app.platformapi.PicklistDependency;
@@ -16,6 +19,7 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -67,14 +71,17 @@ final class StandardMetadataLoader {
 
     private static final Set<String> OBJECT_KEYS = Set.of("apiName", "label", "pluralLabel", "description",
             "managedBy", "extensible", "requiresFeature", "alsoAvailableWith", "retainRecords", "sharingDefault",
-            "startingSharing", "fields");
+            "startingSharing", "titleFields", "fields",
+            "platformValues", "creatorDefaults", "recordActions", "listViews", "notifyOnAssign");
+    private static final Set<String> TITLE_KEYS = Set.of("field", "labelsFrom", "format");
+    private static final Set<FieldType> TITLE_TYPES = Set.of(FieldType.TEXT, FieldType.EMAIL, FieldType.PHONE);
     private static final Set<String> FILE_KEYS = Set.of("fields");
     private static final Set<String> FIELD_KEYS = Set.of("apiName", "label", "description", "type", "required",
             "unique", "indexed", "default", "settings", "retired", "organizationValues", "codeValues",
-            "platformWritten");
+            "platformWritten", "searchable", "organizationTargets");
     private static final Set<String> SETTING_KEYS = Set.of("maxLength", "digits", "precision", "scale", "values",
-            "targetObject", "expression", "resultType", "prefix", "startAt", "width", "onDelete", "reparentable",
-            "listLabel", "dependency");
+            "targetObject", "targetObjects", "expression", "resultType", "prefix", "startAt", "width", "onDelete",
+            "reparentable", "listLabel", "dependency");
     private static final Set<String> VALUE_KEYS = Set.of("value", "label", "active");
     private static final Set<String> DEPENDENCY_KEYS = Set.of("controllingField", "allowed");
 
@@ -122,9 +129,42 @@ final class StandardMetadataLoader {
                 objects.add(reading.object(entry.getKey(), read(entry.getValue()), system));
             }
             objects.sort(Comparator.comparing(ObjectDefinition::apiName));
+            checkAcrossObjects(objects);
             return new StandardMetadata(objects, system);
         } catch (IOException e) {
             throw new IllegalStateException("The standard definition files could not be read", e);
+        }
+    }
+
+    /**
+     * What can only be judged once every object is read: a link to one of several objects names only objects whose
+     * records the record store holds (ADR-0326), and a part of a title that borrows labels borrows them from a
+     * picklist that exists.
+     */
+    private static void checkAcrossObjects(List<ObjectDefinition> objects) {
+        Map<String, ObjectDefinition> byName = new HashMap<>();
+        objects.forEach(object -> byName.put(object.apiName(), object));
+        for (ObjectDefinition object : objects) {
+            for (FieldDefinition field : object.fields()) {
+                if (field.configuration() instanceof ReferenceConfiguration link
+                        && (link.several() || field.organizationTargets())
+                        && link.targets().stream().anyMatch(target -> byName.get(target).managedBy() != null)) {
+                    throw new IllegalStateException(object.apiName() + ".yml (" + field.apiName() + "): a link to "
+                            + "one of several objects cannot include an object the platform looks after");
+                }
+            }
+            for (TitlePart part : object.titleParts()) {
+                if (part.labelsFrom() == null) {
+                    continue;
+                }
+                String[] from = part.labelsFrom().split("\\.", 2);
+                boolean picklist = from.length == 2 && byName.containsKey(from[0]) && byName.get(from[0])
+                        .field(from[1]).map(field -> field.type() == FieldType.PICKLIST).orElse(false);
+                if (!picklist) {
+                    throw new IllegalStateException(object.apiName() + ".yml: 'labelsFrom' of the title field '"
+                            + part.field() + "' is Object.field of a picklist");
+                }
+            }
         }
     }
 
@@ -223,12 +263,33 @@ final class StandardMetadataLoader {
             if (all.size() > MAX_FIELDS) {
                 throw new IllegalStateException(where + ": more than " + MAX_FIELDS + " fields");
             }
+            ObjectBehaviour behaviour = BehaviourReader.read(where, node, all);
             ObjectDefinition made = new ObjectDefinition(apiName, label, plural, description, DefinitionKind.STANDARD,
                     managedBy, extensible, 0, all, requiresFeature, retainRecords, sharingDefault,
                     alsoAvailableWith, StartingSharingReader.read(where, node, all, retainRecords,
-                            sharingDefault != null || managedBy != null));
+                            sharingDefault != null || managedBy != null), titleParts(node, all), behaviour);
             checkDependencies(where, made);
             return made;
+        }
+
+        /** The fields that together name a record (ADR-0326). */
+        private static List<TitlePart> titleParts(YamlNode object, List<FieldDefinition> fields) {
+            List<TitlePart> parts = new ArrayList<>();
+            for (YamlNode node : object.nodes("titleFields", TITLE_KEYS)) {
+                String name = node.text("field");
+                FieldDefinition field = fields.stream().filter(candidate -> candidate.apiName().equals(name))
+                        .findFirst().orElse(null);
+                if (field == null || !TITLE_TYPES.contains(field.type())) {
+                    throw new IllegalStateException(node.where() + ": 'field' is a text, e-mail or phone field of "
+                            + "the object");
+                }
+                String format = node.optionalText("format");
+                if (format != null && !"MONTH".equals(format)) {
+                    throw new IllegalStateException(node.where() + ": 'format' is MONTH or left out");
+                }
+                parts.add(new TitlePart(name, node.optionalText("labelsFrom"), format != null));
+            }
+            return parts;
         }
 
         /**
@@ -301,9 +362,19 @@ final class StandardMetadataLoader {
             boolean codeValues = node.flag("codeValues", false);
             boolean platformWritten = node.flag("platformWritten", false);
             checkFlags(where, kind, type, checked, organizationValues, codeValues, platformWritten);
+            boolean organizationTargets = node.flag("organizationTargets", false);
+            if (organizationTargets && type != FieldType.LOOKUP) {
+                throw new IllegalStateException(where + ": 'organizationTargets' belongs to a lookup");
+            }
+            boolean searchable;
+            try {
+                searchable = FieldRules.checkSearchable(type, node.flag("searchable", false));
+            } catch (ApiException e) {
+                throw new IllegalStateException(where + ": " + e.fields());
+            }
             return new FieldDefinition(objectApiName, apiName, label, description, kind, type, checked.required(),
                     checked.unique(), checked.defaultValue(), checked.configuration(), node.flag("retired", false), 0,
-                    indexed, false, false, organizationValues, codeValues, platformWritten);
+                    indexed, false, searchable, organizationValues, codeValues, platformWritten, organizationTargets);
         }
 
         /** What the three attributes of the Functional track need of the field that carries them (ADR-0182, 0183). */
@@ -322,11 +393,14 @@ final class StandardMetadataLoader {
                 throw new IllegalStateException(where + ": every value of a picklist with 'codeValues' is a code of "
                         + "1 to 10 letters, digits, hyphens or underscores");
             }
+            boolean userLink = type == FieldType.LOOKUP && checked.configuration()
+                    instanceof ReferenceConfiguration link && link.pointsOnlyTo("User");
             if (platformWritten && (type != FieldType.TEXT && type != FieldType.BOOLEAN && type != FieldType.DECIMAL
+                    && type != FieldType.DATE && !userLink
                     || checked.required()
                     || checked.defaultValue() != null)) {
-                throw new IllegalStateException(where + ": a field only the platform writes is a text, decimal or a "
-                        + "yes/no field, is not required and has no default (a member could never fill it in)");
+                throw new IllegalStateException(where + ": a field only the platform writes is a text, decimal, date, "
+                        + "yes/no or user field, is not required and has no default (a member could never fill it in)");
             }
         }
 
@@ -349,7 +423,8 @@ final class StandardMetadataLoader {
                     node.optionalText("resultType"), node.optionalText("prefix"), node.optionalLong("startAt"),
                     node.optionalInteger("width"), node.optionalText("onDelete"),
                     node.has("reparentable") ? node.flag("reparentable", false) : null,
-                    node.optionalText("listLabel"), dependency(node));
+                    node.optionalText("listLabel"), dependency(node),
+                    node.has("targetObjects") ? node.textList("targetObjects") : null);
         }
 
         /** The rule of a dependent picklist as the file writes it: the controlling field and the table of pairs. */

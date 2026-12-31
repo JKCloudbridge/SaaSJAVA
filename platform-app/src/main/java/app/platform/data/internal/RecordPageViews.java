@@ -21,6 +21,7 @@ import app.platformapi.RecordPageActionView;
 import app.platformapi.RecordPageBlockView;
 import app.platformapi.RecordPageDescriptorView;
 import app.platformapi.RecordPageHeaderView;
+import app.platformapi.RecordQuickActionView;
 import app.platformapi.RecordPageTabView;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
@@ -120,10 +121,20 @@ class RecordPageViews {
         // them in it (ADR-0324); the server refuses it anyway.
         boolean manages = record == null
                 || recordPermission.may(passed, access, record.id(), RecordAction.MANAGE);
+        // Edit, Delete and the files follow this record, by the same check that refuses (ADR-0327).
+        boolean changes = record == null || access.can(ObjectAction.UPDATE)
+                && recordPermission.may(passed, access, record.id(), RecordAction.EDIT);
+        boolean removes = record == null || access.can(ObjectAction.DELETE)
+                && recordPermission.may(passed, access, record.id(), RecordAction.DELETE);
         List<RecordPageActionView> actions = actions(page, access, hasAbility, values).stream()
-                .filter(action -> manages || !"SHARE".equals(action.action())).toList();
+                .filter(action -> manages || !"SHARE".equals(action.action()))
+                .filter(action -> changes || !"EDIT".equals(action.action()))
+                .filter(action -> removes || !"DELETE".equals(action.action()))
+                .toList();
         return new RecordPageDescriptorView(page == null ? null : page.apiName(), layoutOf(object, page), header,
-                body.above(), body.tabs(), body.below(), body.sidebar(), actions);
+                body.above(), body.tabs(), body.below(), body.sidebar(), actions,
+                record != null && changes ? quickActions(object, access, record.fields()) : List.of(),
+                record != null && changes);
     }
 
     /** The layout the page names, when it still exists; otherwise the member's own resolution decides. */
@@ -321,7 +332,7 @@ class RecordPageViews {
             }
             List<FieldDefinition> links = related.fields().stream()
                     .filter(field -> !field.retired() && field.configuration() instanceof ReferenceConfiguration link
-                            && link.targetObject().equals(object.apiName())
+                            && link.pointsTo(object.apiName())
                             && access.readableFields().contains(field.apiName()))
                     .toList();
             for (FieldDefinition link : links) {
@@ -390,6 +401,17 @@ class RecordPageViews {
     }
 
     // ---- actions ----
+
+    /** The declared buttons the member may use on the record as it is: every field a button sets is theirs to edit. */
+    private static List<RecordQuickActionView> quickActions(ObjectDefinition object, ObjectAccess access,
+            Map<String, Object> values) {
+        return object.behaviour().actions().stream()
+                .filter(action -> access.editableFields().containsAll(action.set().keySet()))
+                .filter(action -> action.unless() == null || !(values.get(action.unless()) instanceof String now
+                        && action.unlessIn().contains(now)))
+                .map(action -> new RecordQuickActionView(action.key(), action.label(), action.set()))
+                .toList();
+    }
 
     private List<RecordPageActionView> actions(RecordPage page, ObjectAccess access, Predicate<String> hasAbility,
             Map<String, Object> values) {

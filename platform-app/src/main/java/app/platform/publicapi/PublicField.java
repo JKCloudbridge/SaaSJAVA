@@ -31,6 +31,8 @@ import java.util.List;
  * @param externalId whether the field holds the identifier the record has in another system
  * @param sortable whether a query can order by this field
  * @param filterOperators the comparisons a filter on this field accepts, empty when it cannot be filtered
+ * @param targetObjects for a link that can point to several kinds of object (ADR-0326): the kinds the caller may
+ *        choose; left out for every other field. targetObject is then the first of them
  */
 @JsonInclude(JsonInclude.Include.NON_NULL)
 @Schema(description = "A field of an object, as far as the caller may use it.")
@@ -62,11 +64,14 @@ public record PublicField(
         Boolean externalId,
         @NotNull @Schema(description = "Whether a query can order by this field.") Boolean sortable,
         @NotNull @Schema(description = "The comparisons a filter on this field accepts. Empty when it cannot be "
-                + "filtered. Read this list; do not copy it.") List<String> filterOperators) {
+                + "filtered. Read this list; do not copy it.") List<String> filterOperators,
+        @Schema(description = "For a link that can point to several kinds of object: the API names of the kinds the "
+                + "caller may choose.") List<String> targetObjects) {
 
     /** Copies the lists. */
     public PublicField {
         values = values == null ? null : List.copyOf(values);
         filterOperators = filterOperators == null ? List.of() : List.copyOf(filterOperators);
+        targetObjects = targetObjects == null ? null : List.copyOf(targetObjects);
     }
 }

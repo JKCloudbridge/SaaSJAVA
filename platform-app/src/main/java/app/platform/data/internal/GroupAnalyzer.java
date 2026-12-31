@@ -46,7 +46,6 @@ class GroupAnalyzer {
     static final int MAX_TOTALS = 8;
     static final int MAX_ORDER = 3;
 
-    static final String NO_KEY = "no_key";
     static final String TOO_MANY_KEYS = "too_many_keys";
     static final String NO_TOTAL = "no_total";
     static final String TOO_MANY_TOTALS = "too_many_totals";
@@ -73,7 +72,7 @@ class GroupAnalyzer {
     static final String TOO_MANY_RECORDS = "too_many_records";
 
     /** Every code the stages can answer with (a test holds the corpus to it). */
-    static final Set<String> CODES = Set.of(NO_KEY, TOO_MANY_KEYS, NO_TOTAL, TOO_MANY_TOTALS, BLANK_FIELD,
+    static final Set<String> CODES = Set.of(TOO_MANY_KEYS, NO_TOTAL, TOO_MANY_TOTALS, BLANK_FIELD,
             REPEATED_KEY, UNKNOWN_AGGREGATE, COUNT_TAKES_NO_FIELD, TOTAL_NEEDS_FIELD, TOO_MANY_ORDERS,
             UNKNOWN_ORDER_TERM, REPEATED_ORDER, BAD_PAGE_SIZE, BAD_FILTER, UNKNOWN_KEY_FIELD, UNKNOWN_TOTAL_FIELD,
             UNKNOWN_FILTER_FIELD, KEY_NOT_GROUPABLE, GRAIN_ON_OTHER_KIND, TOTAL_NOT_A_NUMBER, TOTAL_NOT_COMPARABLE,
@@ -167,6 +166,12 @@ class GroupAnalyzer {
      */
     Analyzed analyze(ObjectDefinition object, ObjectAccess access, RecordGrouping grouping,
             BooleanSupplier formulasCurrent) {
+        return analyze(object, access, grouping, formulasCurrent, null);
+    }
+
+    /** As above, with who is asking and the day, so that a condition may say "me" and "today" (ADR-0328). */
+    Analyzed analyze(ObjectDefinition object, ObjectAccess access, RecordGrouping grouping,
+            BooleanSupplier formulasCurrent, Viewer viewer) {
         shape(grouping);
         Map<String, String> names = new LinkedHashMap<>();
         for (int index = 0; index < grouping.keys().size(); index++) {
@@ -179,7 +184,7 @@ class GroupAnalyzer {
         }
         QueryAnalyzer.Grouped grouped;
         try {
-            grouped = analyzer.analyzeGrouping(object, access, grouping.filter(), names, formulasCurrent);
+            grouped = analyzer.analyzeGrouping(object, access, grouping.filter(), names, formulasCurrent, viewer);
         } catch (ApiException refused) {
             throw withCodes(refused);
         }
@@ -190,9 +195,6 @@ class GroupAnalyzer {
 
     private void shape(RecordGrouping grouping) {
         Refusals refusals = new Refusals();
-        if (grouping.keys().isEmpty()) {
-            refusals.add(NO_KEY, "keys", "Group by at least one field.");
-        }
         if (grouping.keys().size() > MAX_KEYS) {
             refusals.add(TOO_MANY_KEYS, "keys", "Group by at most " + MAX_KEYS + " fields.");
         }

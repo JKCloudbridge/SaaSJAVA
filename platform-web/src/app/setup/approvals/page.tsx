@@ -1,11 +1,17 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 import { ApprovalProcessesPanel } from "@/components/setup/ApprovalProcessesPanel";
 
 export const metadata: Metadata = {
   title: "Approval processes",
 };
 
-/** The approval processes of the organization: what decides a record, step by step, and the way to the requests (a list; a row opens the builder). */
+/** The approval processes: first the object is chosen, then its processes are listed (a row opens the builder). */
 export default function ApprovalProcessesPage() {
-  return <ApprovalProcessesPanel />;
+  // The panel reads the query of the address, which needs a Suspense boundary on a statically built page.
+  return (
+    <Suspense fallback={null}>
+      <ApprovalProcessesPanel />
+    </Suspense>
+  );
 }

@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { api } from "@/lib/api/client";
 import { call } from "@/lib/records/call";
+import { stringifyBody } from "@/lib/records/json";
 import { useOffers } from "@/lib/session/SessionProvider";
 import { cloneHref } from "@/lib/records/paths";
 import { useObjectForm, useRecordPage } from "@/lib/records/hooks";
@@ -20,6 +21,8 @@ import { RecordFiles } from "./RecordFiles";
 import { SharePanel } from "./SharePanel";
 import { AccessExplanationPanel } from "./AccessExplanationPanel";
 import { headingOf, useRecord } from "./RecordFormPage";
+
+const JSON_HEADERS = { "Content-Type": "application/json" };
 
 /** The id of the one form on the page: the header's Save submits it from outside the form. */
 const FORM_ID = "record-page-form";
@@ -213,6 +216,30 @@ export function RecordPageView({ objectApiName, recordId, listHref, recordHref, 
     return true;
   }
 
+  /** A declared button saves its values like any change of the record: the same checks, the version it read. */
+  async function run(set: Record<string, unknown>) {
+    setFailure(undefined);
+    setBusy(true);
+    const outcome = await call(() =>
+      api.PATCH("/api/v1/objects/{objectApiName}/records/{id}", {
+        params: { path: { objectApiName, id: record.id } },
+        body: { version: record.version, fields: set, clear: [] },
+        bodySerializer: stringifyBody,
+        headers: JSON_HEADERS,
+      }),
+    );
+    setBusy(false);
+    if (!outcome.ok) {
+      setFailure(outcome.failure.message);
+      return;
+    }
+    const saved = outcome.data.data;
+    if (await stillMine(saved, "Your change was saved.")) {
+      setOverriddenRecord(saved);
+      reloadPage();
+    }
+  }
+
   function draw(block: RecordPageBlock, key: string) {
     if (block.kind !== "DETAILS") {
       return (
@@ -222,7 +249,7 @@ export function RecordPageView({ objectApiName, recordId, listHref, recordHref, 
           objectApiName={objectApiName}
           recordId={recordId}
           recordHref={recordHref}
-          mayChangeFiles={(form as NonNullable<typeof form>).actions.update}
+          mayChangeFiles={(page as NonNullable<typeof page>).mayChangeFiles === true}
           onApprovalChanged={() => setRefresh((now) => now + 1)}
         />
       );
@@ -283,6 +310,19 @@ export function RecordPageView({ objectApiName, recordId, listHref, recordHref, 
                     {offered("EDIT")?.label ?? "Edit"}
                   </button>
                 ) : null}
+                {page.recordActions.map((action) => (
+                  <button
+                    key={action.key}
+                    type="button"
+                    className="button button-secondary"
+                    onClick={() => void run(action.set)}
+                    disabled={busy || lockedForMe}
+                    title={lockedForMe ? lockedWords : undefined}
+                    data-testid={`page-action-${action.key}`}
+                  >
+                    {action.label}
+                  </button>
+                ))}
                 {mayClone && newHref ? (
                   <Link className="button button-secondary" href={cloneHref(newHref, record.id)} data-testid="page-clone">
                     {offered("CLONE")?.label ?? "Clone"}

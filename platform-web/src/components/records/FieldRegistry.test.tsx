@@ -6,7 +6,11 @@ import type { FieldInput } from "@/lib/records/types";
 import { FieldEditor, FieldReadValue } from "./FieldRegistry";
 
 vi.mock("next/link", () => ({
-  default: ({ href, children }: { href: string; children: React.ReactNode }) => <a href={href}>{children}</a>,
+  default: ({ href, children, className }: { href: string; children: React.ReactNode; className?: string }) => (
+    <a href={href} className={className}>
+      {children}
+    </a>
+  ),
 }));
 
 function editor(one: ReturnType<typeof field>, input: FieldInput = emptyInput(one), onChange = vi.fn(), problems: string[] = []) {
@@ -153,6 +157,46 @@ describe("reading: a value as it reads", () => {
     expect(screen.getByTestId("out")).toHaveTextContent("Linked record");
     expect(screen.getByTestId("out")).not.toHaveTextContent("id-9");
     expect(screen.queryByRole("link")).toBeNull();
+  });
+
+  it("opens a record with a screen of its own at the address the server gave, as a blue link", () => {
+    const link = field("a__c", "LOOKUP", {
+      targetObject: "Account__c",
+      targetOpenable: true,
+      targets: [{ object: "Account__c", label: "Account" }],
+    });
+    render(
+      <FieldReadValue
+        field={link}
+        value="id-1"
+        labels={{ "id-1": "Daily check" }}
+        links={{ "id-1": { object: "InspectionFill", path: "/apps/inspection/s-fill-ins?open=id-1" } }}
+        recordHref={(object, id) => `/records/${object}/${id}`}
+      />,
+    );
+
+    const opened = screen.getByRole("link", { name: "Daily check" });
+    expect(opened).toHaveAttribute("href", "/apps/inspection/s-fill-ins?open=id-1");
+    expect(opened).toHaveClass("record-ref");
+  });
+
+  it("opens the record of the object the server names, for a link to several kinds", () => {
+    const link = field("a__c", "LOOKUP", {
+      targetObject: "Account__c",
+      targetOpenable: true,
+      targets: [{ object: "Account__c", label: "Account" }],
+    });
+    render(
+      <FieldReadValue
+        field={link}
+        value="id-2"
+        labels={{ "id-2": "A case" }}
+        links={{ "id-2": { object: "Case__c", path: null } }}
+        recordHref={(object, id) => `/records/${object}/${id}`}
+      />,
+    );
+
+    expect(screen.getByRole("link", { name: "A case" })).toHaveAttribute("href", "/records/Case__c/id-2");
   });
 
   it("shows nothing for no value", () => {

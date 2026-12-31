@@ -30,9 +30,11 @@ class LookupController {
             + "not read (all answer alike). ";
 
     private final LookupService lookups;
+    private final LinkAddresses addresses;
 
-    LookupController(LookupService lookups) {
+    LookupController(LookupService lookups, LinkAddresses addresses) {
         this.lookups = lookups;
+        this.addresses = addresses;
     }
 
     @PostMapping(LOOKUPS + "/labels")
@@ -45,12 +47,16 @@ class LookupController {
                     + "a person is named by their display name while their membership is active. An identifier that "
                     + "is missing from the answer names a record the caller may not read, one that does not exist, "
                     + "one in the recycle bin, or a person who is no longer a member, and the answer does not say "
-                    + "which. The target is judged by the caller's own permissions and record-level security. A "
-                    + "POST only because the identifiers travel in the body. VALIDATION_ERROR for a value that is not "
-                    + "an identifier. " + UNKNOWN)
+                    + "which. For a record that can be opened, links gives its object and, for a record with a screen "
+                    + "of its own, the address of it. A contact is named by first and last name, a fill-in also by its "
+                    + "plant and month. The target is judged by the caller's own permissions and record-level "
+                    + "security. A POST only because the identifiers travel in the body. VALIDATION_ERROR for a "
+                    + "value that is not an identifier. " + UNKNOWN)
     ApiResponse<LookupLabelsView> labels(@PathVariable String objectApiName, @PathVariable String fieldApiName,
             @Valid @RequestBody LookupLabelsRequest body) {
-        return ApiResponse.of(new LookupLabelsView(lookups.labels(objectApiName, fieldApiName, body.ids())));
+        LookupService.Named named = lookups.labels(objectApiName, fieldApiName, body.ids());
+        // The addresses are asked after the names, outside their transaction (ADR-0326).
+        return ApiResponse.of(new LookupLabelsView(named.labels(), addresses.of(named.objects())));
     }
 
     @PostMapping(LOOKUPS + "/options")
@@ -60,6 +66,7 @@ class LookupController {
             description = "Records of the target object the caller may read whose name contains the text, a few at a "
                     + "time (at most 25, 10 by default): a search over the searchable fields when the target has "
                     + "some, otherwise a match on the name field. Without text the first records in name order. "
+                    + "A link that can point to several kinds of object is searched one kind at a time (targetObject). "
                     + "People are offered while their membership is active. Nothing here lists a directory: the "
                     + "text must match. A POST only because the text travels in the body, never in the address, where "
                     + "every proxy on the way would log it. The write that follows is judged again (a link is accepted "
@@ -67,6 +74,6 @@ class LookupController {
     ApiResponse<List<LookupOptionView>> options(@PathVariable String objectApiName,
             @PathVariable String fieldApiName, @Valid @RequestBody LookupOptionsRequest body) {
         return ApiResponse.of(lookups.options(objectApiName, fieldApiName, body.text(),
-                body.limit() == null ? 0 : body.limit()));
+                body.limit() == null ? 0 : body.limit(), body.targetObject()));
     }
 }

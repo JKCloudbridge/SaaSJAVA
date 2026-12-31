@@ -29,6 +29,7 @@ import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.BooleanSupplier;
@@ -58,6 +59,7 @@ class QueryAnalyzer {
 
     static final String NOT_A_FIELD = "This is not a field of the object.";
     static final String NOT_A_LINK = "This is not a link to another object.";
+    private static final String DOES_NOT_FIT = "This comparison does not fit a field of this kind.";
     static final String CANNOT_FILTER = "This field cannot be used in a filter or an order.";
     static final String FORMULA_NOT_CURRENT = "The results of this object's formulas are being brought up to date, "
             + "so a formula field cannot be used in a filter or an order for a short while. Try again in a few "
@@ -179,16 +181,26 @@ class QueryAnalyzer {
     }
 
     /**
-     * Runs the first three stages.
+     * Runs the first three stages for a query that is nobody's: "current user" and "today" do not fit any field.
      *
      * @param formulasCurrent whether the stored results of the object's formulas are current: a formula field is used
      *        in a filter or an order only while they are (the answer is read only when the query uses one)
      */
     Analyzed analyze(ObjectDefinition object, ObjectAccess access, RecordQuery query,
             BooleanSupplier formulasCurrent) {
+        return analyze(object, access, query, formulasCurrent, null);
+    }
+
+    /**
+     * Runs the first three stages.
+     *
+     * @param viewer the signed-in member who is asking, or null when no member is (ADR-0328)
+     */
+    Analyzed analyze(ObjectDefinition object, ObjectAccess access, RecordQuery query,
+            BooleanSupplier formulasCurrent, Viewer viewer) {
         shape(query);
         Map<String, Ref> refs = fields(object, access, query);
-        return operators(object, refs, query, new Freshness(formulasCurrent));
+        return operators(object, refs, query, new Freshness(formulasCurrent), viewer);
     }
 
     // ---- stage 1: shape ----
@@ -283,14 +295,16 @@ class QueryAnalyzer {
         }
         int count = node.values().size();
         boolean ok = switch (node.op()) {
-            case IS_EMPTY, IS_NOT_EMPTY -> count == 0;
+            case IS_EMPTY, IS_NOT_EMPTY, IS_CURRENT_USER, IS_NOT_CURRENT_USER, BEFORE_TODAY, IS_TODAY,
+                    AFTER_TODAY -> count == 0;
             case BETWEEN -> count == 2;
             case IN -> count >= 1 && count <= limits.maxInValues();
             default -> count == 1;
         };
         if (!ok) {
             findings.add(place + ".values", switch (node.op()) {
-                case IS_EMPTY, IS_NOT_EMPTY -> "This comparison takes no value.";
+                case IS_EMPTY, IS_NOT_EMPTY, IS_CURRENT_USER, IS_NOT_CURRENT_USER, BEFORE_TODAY, IS_TODAY,
+                        AFTER_TODAY -> "This comparison takes no value.";
                 case BETWEEN -> "Give the two ends.";
                 case IN -> "Give 1 to " + limits.maxInValues() + " values.";
                 default -> "Give one value.";
@@ -351,10 +365,10 @@ class QueryAnalyzer {
      * @param names place to field name of every key and total
      */
     Grouped analyzeGrouping(ObjectDefinition object, ObjectAccess access, QueryFilter filter,
-            Map<String, String> names, BooleanSupplier formulasCurrent) {
+            Map<String, String> names, BooleanSupplier formulasCurrent, Viewer viewer) {
         RecordQuery query = new RecordQuery(filter, List.of(), List.of(), List.of(), 0, null);
         Map<String, Ref> refs = fields(object, access, query, names);
-        return new Grouped(operators(object, refs, query, new Freshness(formulasCurrent)), refs);
+        return new Grouped(operators(object, refs, query, new Freshness(formulasCurrent), viewer), refs);
     }
 
     private void fieldsOfNode(ObjectDefinition object, ObjectAccess access, QueryFilter node, String place,
@@ -410,9 +424,10 @@ class QueryAnalyzer {
     // ---- stage 3: operators and values, by the kind of each field ----
 
     private Analyzed operators(ObjectDefinition object, Map<String, Ref> refs, RecordQuery query,
-            Freshness freshness) {
+            Freshness freshness, Viewer viewer) {
         Findings findings = new Findings();
-        Node where = query.filter() == null ? null : node(query.filter(), "filter", refs, findings, freshness);
+        Node where = query.filter() == null ? null
+                : node(query.filter(), "filter", refs, findings, freshness, viewer);
         List<Key> keys = new ArrayList<>();
         Set<String> sorted = new HashSet<>();
         for (int index = 0; index < query.sort().size(); index++) {
@@ -435,8 +450,11 @@ class QueryAnalyzer {
         for (int index = 0; index < query.resolve().size(); index++) {
             QueryResolve resolve = query.resolve().get(index);
             Ref ref = refs.get(resolve.field());
-            if (ref.field().configuration() instanceof ReferenceConfiguration reference) {
-                follows.add(new Follow(ref, reference.targetObject(), resolve.fields()));
+            if (ref.field().configuration() instanceof ReferenceConfiguration reference && reference.several()) {
+                findings.add("resolve[" + index + "].field", "This link can point to several kinds of object, so it "
+                        + "cannot be followed.");
+            } else if (ref.field().configuration() instanceof ReferenceConfiguration reference) {
+                follows.add(new Follow(ref, reference.firstTarget(), resolve.fields()));
             } else {
                 findings.add("resolve[" + index + "].field", NOT_A_LINK);
             }
@@ -449,17 +467,26 @@ class QueryAnalyzer {
     }
 
     private Node node(QueryFilter filter, String place, Map<String, Ref> refs, Findings findings,
-            Freshness freshness) {
+            Freshness freshness, Viewer viewer) {
         if (filter.op().isGroup()) {
             List<Node> items = new ArrayList<>();
             for (int index = 0; index < filter.items().size(); index++) {
                 items.add(node(filter.items().get(index), place + ".items[" + index + "]", refs, findings,
-                        freshness));
+                        freshness, viewer));
             }
             return new Group(filter.op() == QueryFilter.Op.AND, items);
         }
         Ref ref = refs.get(filter.field());
-        Compare compare = Compare.valueOf(filter.op().name());
+        QueryFilter asked = filter;
+        if (filter.op().isRelative()) {
+            Optional<QueryFilter> meant = viewer == null ? Optional.empty() : viewer.meaning(filter, ref.field());
+            if (meant.isEmpty()) {
+                findings.add(place + ".op", DOES_NOT_FIT);
+                return new Cond(ref, Compare.EQ, List.of());
+            }
+            asked = meant.get();
+        }
+        Compare compare = Compare.valueOf(asked.op().name());
         if (ref.kind() == null) {
             findings.add(place + ".field", CANNOT_FILTER);
             return new Cond(ref, compare, List.of());
@@ -469,12 +496,12 @@ class QueryAnalyzer {
             return new Cond(ref, compare, List.of());
         }
         if (!allowed(ref.kind(), ref.system()).contains(compare)) {
-            findings.add(place + ".op", "This comparison does not fit a field of this kind.");
+            findings.add(place + ".op", DOES_NOT_FIT);
             return new Cond(ref, compare, List.of());
         }
         List<String> values = new ArrayList<>();
-        for (int index = 0; index < filter.values().size(); index++) {
-            String text = coerce(ref.kind(), filter.values().get(index));
+        for (int index = 0; index < asked.values().size(); index++) {
+            String text = coerce(ref.kind(), asked.values().get(index));
             if (text == null) {
                 findings.add(place + ".values[" + index + "]", expected(ref.kind()));
             } else {

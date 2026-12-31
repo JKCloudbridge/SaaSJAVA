@@ -7,6 +7,7 @@ import app.platform.data.QueryFilterNodes;
 import app.platform.data.RecordGrouping;
 import app.platform.data.RecordGrouping.Aggregate;
 import app.platform.data.RecordGrouping.Grain;
+import app.platform.data.RecordTitles;
 import app.platform.data.Records;
 import app.platform.inspection.internal.ObjectReportViews.ObjectReportColumnView;
 import app.platform.inspection.internal.ObjectReportViews.ObjectReportDatasetView;
@@ -17,16 +18,20 @@ import app.platform.inspection.internal.ObjectReportViews.ObjectReportOrderReque
 import app.platform.inspection.internal.ObjectReportViews.ObjectReportRequest;
 import app.platform.inspection.internal.ObjectReportViews.ObjectReportResultView;
 import app.platform.inspection.internal.ObjectReportViews.ObjectReportTotalRequest;
+import app.platform.sharedkernel.directory.ReferenceLabels;
 import app.platformapi.ApiException;
 import app.platformapi.FormFieldView;
 import app.platformapi.ObjectFormView;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -41,6 +46,10 @@ import org.springframework.transaction.annotation.Transactional;
  * are narrowed to the application asked, by {@link RecordSet#narrow}, the very rule of every list of these objects, so
  * a record of another application is never counted. Another object is not narrowed.
  *
+ * <p><strong>An application without templates</strong> (TM1, ADR-0329) has reports over its own objects alone, and its
+ * groups are named as people read them: a picklist value by its label, a link by the name of the record or person it
+ * points to, never by an identifier.
+ *
  * <p>Nothing typed (a field, a filter value, a cursor, a number) reaches a log, an audit record or a metric: the
  * counter and the timer carry the result only.
  */
@@ -53,13 +62,20 @@ class ReportObjects {
     private static final Set<String> NUMBERS = Set.of("NUMBER", "DECIMAL", "CURRENCY", "PERCENT");
     private static final Set<String> DAYS = Set.of("DATE", "DATETIME");
 
+    /** What a group reads as when the record its link points to cannot be named for this person. */
+    private static final String UNNAMED = "Unknown";
+
     private final Records records;
+    private final RecordTitles titles;
+    private final Map<String, ReferenceLabels> directories = new HashMap<>();
     private final ObjectDescriptions descriptions;
     private final ReportProperties properties;
     private final MeterRegistry meters;
 
     ReportObjects(Records records, ObjectDescriptions descriptions, ReportProperties properties,
-            MeterRegistry meters) {
+            MeterRegistry meters, RecordTitles titles, List<ReferenceLabels> directories) {
+        this.titles = titles;
+        directories.forEach(directory -> this.directories.put(directory.object(), directory));
         this.records = records;
         this.descriptions = descriptions;
         this.properties = properties;
@@ -69,6 +85,7 @@ class ReportObjects {
     /** What the object offers a report, for the member: its fields with their roles. */
     ObjectReportDatasetView describe(RecordSet set, String object) {
         open();
+        own(set, object);
         ObjectFormView form = descriptions.describe(object);
         List<ObjectReportFieldView> fields = new ArrayList<>();
         for (FormFieldView field : form.fields()) {
@@ -88,7 +105,24 @@ class ReportObjects {
                 ? List.of("SUM", "AVERAGE", "SMALLEST", "LARGEST", "COUNT_DISTINCT") : List.of("COUNT_DISTINCT");
         List<String> grains = usable && DAYS.contains(effective) ? List.of("DAY", "MONTH", "YEAR") : List.of();
         return new ObjectReportFieldView(field.apiName(), field.label(), field.type(), role,
-                field.filterOperators(), grains, totals);
+                comparisons(field), grains, totals);
+    }
+
+    /** The comparisons a condition may make, "me" and "today" among them where the field has them (ADR-0328). */
+    private static List<String> comparisons(FormFieldView field) {
+        if (field.relativeOperators() == null || field.filterOperators().isEmpty()) {
+            return field.filterOperators();
+        }
+        List<String> all = new ArrayList<>(field.filterOperators());
+        all.addAll(field.relativeOperators());
+        return List.copyOf(all);
+    }
+
+    /** An application without templates answers for its own objects alone. */
+    private static void own(RecordSet set, String object) {
+        if (set.plain() && !set.own().contains(object)) {
+            throw ApiException.notFound(NOT_FOUND);
+        }
     }
 
     /** Counts and totals the records of the object the member may read, narrowed to the application when shared. */
@@ -97,6 +131,7 @@ class ReportObjects {
         String result = "refused";
         try {
             open();
+            own(set, object);
             ObjectReportResultView view = work(set, object, request == null
                     ? new ObjectReportRequest(null, null, null, null, null, null) : request);
             result = "ok";
@@ -165,8 +200,70 @@ class ReportObjects {
             row.addAll(group.totals());
             rows.add(row);
         });
+        if (set.plain()) {
+            name(object, keys, rows);
+        }
         return new ObjectReportResultView(columns(keys, totals), rows, answer.nextCursor() != null,
                 answer.nextCursor(), answer.atLeast());
+    }
+
+    /**
+     * Replaces the stored values of the picklist and link keys by what people read. The groups and their numbers are
+     * the record store's; only the words change, and a name is asked under the member's own access.
+     */
+    private void name(String object, List<RecordGrouping.Key> keys, List<List<String>> rows) {
+        ObjectFormView form = descriptions.describe(object);
+        for (int index = 0; index < keys.size(); index++) {
+            String asked = keys.get(index).field();
+            FormFieldView field = form.fields().stream().filter(one -> one.apiName().equals(asked)).findFirst()
+                    .orElse(null);
+            if (field == null) {
+                continue;
+            }
+            Map<String, String> words = new HashMap<>();
+            if (field.values() != null) {
+                field.values().forEach(option -> words.put(option.value(), option.label()));
+            }
+            List<String> targets = new ArrayList<>();
+            if (field.targetObject() != null) {
+                targets.add(field.targetObject());
+            } else if (field.targets() != null) {
+                field.targets().forEach(target -> targets.add(target.object()));
+            }
+            if (!targets.isEmpty()) {
+                words.putAll(names(targets, column(rows, index)));
+            }
+            for (List<String> row : rows) {
+                String value = row.get(index);
+                if (value != null) {
+                    row.set(index, words.getOrDefault(value, targets.isEmpty() ? value : UNNAMED));
+                }
+            }
+        }
+    }
+
+    private static Set<UUID> column(List<List<String>> rows, int index) {
+        Set<UUID> ids = new LinkedHashSet<>();
+        for (List<String> row : rows) {
+            if (row.get(index) != null) {
+                ids.add(UUID.fromString(row.get(index)));
+            }
+        }
+        return ids;
+    }
+
+    private Map<String, String> names(List<String> targets, Set<UUID> ids) {
+        Map<String, String> names = new HashMap<>();
+        for (String target : targets) {
+            ReferenceLabels directory = directories.get(target);
+            Map<UUID, String> found = directory != null ? directory.labels(ids) : titles.titlesOf(target, ids);
+            found.forEach((id, name) -> {
+                if (!name.isEmpty()) {
+                    names.put(id.toString(), name);
+                }
+            });
+        }
+        return names;
     }
 
     private List<ObjectReportColumnView> columns(List<RecordGrouping.Key> keys, List<RecordGrouping.Total> totals) {

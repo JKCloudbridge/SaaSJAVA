@@ -135,8 +135,9 @@ class LinkBackfill {
             store.indexFilled(index.id(), actor);
             return Progress.COMPLETE;
         }
+        // Records without a pointer are older than any second target of the field, so their value is of the first one.
         StorageStrategy.Filled filled = storage.backfillLinks(index.objectApiName(), index.fieldApiName(),
-                reference.targetObject(), index.cursor(), linkSettings.backfillBatchSize(), actor);
+                reference.firstTarget(), index.cursor(), linkSettings.backfillBatchSize(), actor);
         result[0] = filled.processed();
         if (filled.processed() > 0) {
             store.indexProgress(index.id(), filled.lastId(), filled.processed(), actor);

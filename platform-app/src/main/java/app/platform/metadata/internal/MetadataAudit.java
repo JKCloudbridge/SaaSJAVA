@@ -246,6 +246,12 @@ class MetadataAudit {
                 .with("pairs", Integer.toString(pairs)).with("reset", Boolean.toString(reset)));
     }
 
+    /** An administrator added objects to a link the platform defines. */
+    void fieldTargetsAdded(UUID actor, String object, String field, int added) {
+        write(AuditRecord.of("metadata.fieldtargets.added", AuditOutcome.SUCCESS).forUser(actor)
+                .onObject(object + "." + field, null).with("objects_added", Integer.toString(added)));
+    }
+
     /** A member added a value (and the pairs it goes with) from the form. */
     void fieldValueAdded(UUID actor, String object, String field, boolean newValue, int pairsAdded) {
         write(AuditRecord.of("metadata.fieldvalues.added", AuditOutcome.SUCCESS).forUser(actor)

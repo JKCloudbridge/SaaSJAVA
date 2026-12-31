@@ -37,8 +37,10 @@ final class Dependencies {
             for (ObjectDefinition object : snapshot.objects()) {
                 for (FieldDefinition field : object.fields()) {
                     if (field.configuration() instanceof ReferenceConfiguration reference) {
-                        sink.edge(DependencyGraph.Node.field(object.apiName(), field.apiName()), "points to",
-                                DependencyGraph.Node.object(reference.targetObject()));
+                        for (String target : reference.targets()) {
+                            sink.edge(DependencyGraph.Node.field(object.apiName(), field.apiName()), "points to",
+                                    DependencyGraph.Node.object(target));
+                        }
                     }
                 }
             }

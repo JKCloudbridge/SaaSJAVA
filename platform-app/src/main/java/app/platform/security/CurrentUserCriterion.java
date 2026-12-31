@@ -8,10 +8,10 @@ import java.util.UUID;
 
 /**
  * "The current user" in the condition of a record level policy (ADR-0324): a comparison of its own that takes no value,
- * so that no typed text can ever be read as it. It is not one of the comparisons of the query model: a list, a saved
- * view, a workflow selection or a report that sends it is refused like any unknown comparison. A condition that holds
+ * so that no typed text can ever be read as it. A list and a saved view take the comparison of the same name and
+ * meaning (ADR-0328); a workflow selection, the public API and a report refuse it. A condition of a policy that holds
  * it is made into an ordinary condition before the statement is built, by {@link #bind} or {@link #asFalse}, so the
- * statement builder and the data module's stages never see it.
+ * statement builder never sees it.
  */
 public final class CurrentUserCriterion {
 

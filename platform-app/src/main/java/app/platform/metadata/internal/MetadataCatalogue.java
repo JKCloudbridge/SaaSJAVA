@@ -5,6 +5,7 @@ import app.platform.metadata.ApplicationDefinition;
 import app.platform.metadata.ApprovalProcessDefinition;
 import app.platform.metadata.CustomPage;
 import app.platform.metadata.DefinitionKind;
+import app.platform.metadata.FieldConfiguration.ReferenceConfiguration;
 import app.platform.metadata.FieldDefinition;
 import app.platform.metadata.FieldType;
 import app.platform.metadata.LayoutAssignment;
@@ -25,11 +26,14 @@ import app.platform.tenant.TenantContexts;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -258,11 +262,20 @@ class MetadataCatalogue implements Metadata {
             values.put(row.objectApiName() + "." + row.fieldApiName(), row);
         }
         List<ObjectDefinition> objects = new ArrayList<>();
+        Set<String> known = new HashSet<>();
+        standard.objects().forEach(object -> known.add(object.apiName()));
+        store.objects().forEach(row -> known.add(row.apiName()));
         for (ObjectDefinition object : standard.objects()) {
             List<FieldDefinition> fields = new ArrayList<>();
             for (FieldDefinition field : object.fields()) {
-                fields.add(field.organizationValues() ? ownValues(field, values.get(object.apiName() + "."
-                        + field.apiName())) : field);
+                OrganizationValuesStore.Row own = values.get(object.apiName() + "." + field.apiName());
+                if (field.organizationValues()) {
+                    fields.add(ownValues(field, own));
+                } else if (field.organizationTargets()) {
+                    fields.add(ownTargets(field, own, known));
+                } else {
+                    fields.add(field);
+                }
             }
             fields.addAll(custom.getOrDefault(object.apiName(), List.of()));
             objects.add(object.withFields(fields));
@@ -362,6 +375,25 @@ class MetadataCatalogue implements Metadata {
             return field.withValues(field.configuration(), row.version() + 1);
         }
         return field.withValues(codec.read(field.type(), row.config()), row.version() + 1);
+    }
+
+    /**
+     * A platform-defined link with the objects the organization added (ADR-0327), after the platform's own so that the
+     * first never moves. An added object that is gone is left out. The version works as for an own list of values.
+     */
+    private FieldDefinition ownTargets(FieldDefinition field, OrganizationValuesStore.Row row, Set<String> known) {
+        if (row == null) {
+            return field;
+        }
+        if (!(field.configuration() instanceof ReferenceConfiguration platform)
+                || OrganizationValuesStore.PLATFORM_LIST.equals(row.config())
+                || !(codec.read(field.type(), row.config()) instanceof ReferenceConfiguration stored)) {
+            return field.withValues(field.configuration(), row.version() + 1);
+        }
+        LinkedHashSet<String> targets = new LinkedHashSet<>(platform.targets());
+        stored.targets().stream().filter(known::contains).forEach(targets::add);
+        return field.withValues(new ReferenceConfiguration(List.copyOf(targets), platform.onDelete(),
+                platform.reparentable(), platform.listLabel()), row.version() + 1);
     }
 
     private FieldDefinition customField(MetadataStore.FieldRow row) {

@@ -52,6 +52,25 @@ class FieldRulesTest {
         return new FieldSettings(null, null, null, null, null, object, null, null, null, null, null);
     }
 
+    private static FieldSettings targets(String... objects) {
+        return target(null).withTargets(List.of(objects));
+    }
+
+    @Test
+    void aLookupMayPointToSeveralObjectsEachOnce() {
+        ReferenceConfiguration several = (ReferenceConfiguration) FieldRules.check(FieldType.LOOKUP, false, false,
+                null, targets("Account", "Employee__c"), CUSTOM_OBJECT).configuration();
+
+        assertThat(several.targets()).containsExactly("Account", "Employee__c");
+        assertThat(several.several()).isTrue();
+        assertThat(problems(FieldType.LOOKUP, false, false, null, targets("Account", "Account"), CUSTOM_OBJECT))
+                .containsKey("settings.targetObjects");
+        assertThat(problems(FieldType.LOOKUP, false, false, null, targets("Account", "Nope__c"), CUSTOM_OBJECT))
+                .containsKey("settings.targetObjects");
+        assertThat(problems(FieldType.LOOKUP, false, true, null, targets("Account", "Employee__c"), CUSTOM_OBJECT))
+                .containsKey("unique");
+    }
+
     private static Map<String, List<String>> problems(FieldType type, boolean required, boolean unique,
             String defaultValue, FieldSettings settings, FieldRules.Context context) {
         return org.junit.jupiter.api.Assertions.assertThrows(ApiException.class,

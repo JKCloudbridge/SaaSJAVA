@@ -112,7 +112,7 @@ final class WorkflowActionChecks {
                 report.missing(place + ".settings.linkField", NO_FIELD);
             } else if (!link.type().isReference() || link.retired()
                     || !(link.configuration() instanceof ReferenceConfiguration reference)
-                    || !reference.targetObject().equals(triggering.apiName())) {
+                    || !reference.pointsTo(triggering.apiName())) {
                 report.problem(place + ".settings.linkField", "This must be a lookup or master-detail field of "
                         + target.apiName() + " that points to " + triggering.apiName() + ".");
             }
@@ -234,7 +234,7 @@ final class WorkflowActionChecks {
     /** Whether the field is a lookup to a user (the platform-owned object {@code User}). */
     static boolean isUser(FieldDefinition field) {
         return field.type() == FieldType.LOOKUP && field.configuration() instanceof ReferenceConfiguration reference
-                && USER_OBJECT.equals(reference.targetObject());
+                && reference.pointsOnlyTo(USER_OBJECT);
     }
 
     // ---- types ----
@@ -265,9 +265,10 @@ final class WorkflowActionChecks {
         FieldType source = effective(from);
         FieldType target = to.type();
         if (target.isReference()) {
+            // A value is copied only where every record the source may hold is one the target may hold too.
             return source.isReference() && from.configuration() instanceof ReferenceConfiguration left
                     && to.configuration() instanceof ReferenceConfiguration right
-                    && left.targetObject().equals(right.targetObject());
+                    && right.targets().containsAll(left.targets());
         }
         if (target == FieldType.TEXT || target == FieldType.LONG_TEXT) {
             return text(source);

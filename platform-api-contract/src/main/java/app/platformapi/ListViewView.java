@@ -17,10 +17,13 @@ import java.time.Instant;
  * @param definition the filter, the order and the columns
  * @param version the version to send back when changing it
  * @param updatedAt when it was last changed
+ * @param shipped true for a view that comes with the object (ADR-0328): it cannot be changed or removed, only copied,
+ *        and its version and time say nothing; left out for a view a person saved
+ * @param opensFirst true for the view the list of the object opens before "All records"; left out otherwise
  */
 public record ListViewView(@NotNull String id, @NotNull String objectApiName, @NotNull String label,
         @NotNull String scope, @NotNull Boolean mine, @NotNull ListViewDefinition definition, @NotNull Long version,
-        @NotNull Instant updatedAt) {
+        @NotNull Instant updatedAt, Boolean shipped, Boolean opensFirst) {
 
     @Override
     public String toString() {

@@ -145,7 +145,7 @@ export function ApprovalBuilder() {
   const current: ApprovalDraft = draft;
   const kinds = catalogue;
   const dirty = baseline !== "" && snapshotOf(current) !== baseline;
-  const listHref = "/setup/approvals";
+  const listHref = `/setup/approvals?object=${encodeURIComponent(objectApiName)}`;
   const open = unfinishedSteps(current, kinds);
   const fields = object?.fields ?? [];
   const calculated = new Set(fieldTypes.filter((type) => type.calculated).map((type) => type.type));
@@ -294,7 +294,9 @@ export function ApprovalBuilder() {
       });
       if (result.response.ok && result.data) {
         setBaseline(snapshotOf(current));
-        router.replace(`${listHref}/${encodeURIComponent(objectApiName)}/${encodeURIComponent(result.data.data.apiName)}`);
+        router.replace(
+          `/setup/approvals/${encodeURIComponent(objectApiName)}/${encodeURIComponent(result.data.data.apiName)}`,
+        );
       }
       return {
         error: result.error,
@@ -317,7 +319,12 @@ export function ApprovalBuilder() {
   return (
     <BuilderShell
       testId="approval-builder"
-      crumbs={[{ label: "Approval processes", href: listHref }, { label: title }]}
+      crumbs={[
+        { label: "Approval processes", href: "/setup/approvals" },
+        { label: object?.label ?? objectApiName, href: listHref },
+        { label: title },
+      ]}
+      wide
       title={title}
       backHref={listHref}
       dirty={dirty}
@@ -487,9 +494,8 @@ export function ApprovalBuilder() {
           </DropZone>
         </div>
         <p className="hint">
-          At most {kinds.limits.maxSteps} steps in a process and {kinds.limits.maxApproversPerStep} rules in a step. A person
-          who loses their licence, or leaves, is not asked; if nobody can decide the first step the record cannot be
-          submitted, and for a later step an administrator assigns someone. A step marked to be skipped when nobody can
+          A person who loses their licence, or leaves, is not asked; if nobody can decide the first step the record cannot
+          be submitted, and for a later step an administrator assigns someone. A step marked to be skipped when nobody can
           decide it is passed over instead.
         </p>
       </section>

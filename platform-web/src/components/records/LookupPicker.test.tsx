@@ -76,6 +76,34 @@ describe("choosing the record a link points to", () => {
     expect(screen.queryByText("11111111-1111-1111-1111-111111111111")).toBeNull();
   });
 
+  it("asks for the kind of record first when a link can point to several, and searches that kind", async () => {
+    const calls = fakeApi({ [OPTIONS]: () => json({ data: [] }) });
+    const several = {
+      ...ACCOUNT,
+      targets: [
+        { object: "Account__c", label: "Account" },
+        { object: "Case__c", label: "Case" },
+      ],
+    };
+    render(<LookupPicker objectApiName="Deal__c" field={several} id="f" value="" onChange={vi.fn()} />);
+
+    fireEvent.change(screen.getByRole("combobox", { name: "Kind of record for Account" }), {
+      target: { value: "Case__c" },
+    });
+    fireEvent.focus(screen.getByRole("textbox"));
+
+    await waitFor(() => expect(asked(calls)).toEqual(['{"text":"","limit":10,"targetObject":"Case__c"}']));
+  });
+
+  it("says there is nothing to link to when the person may read none of the kinds", () => {
+    render(
+      <LookupPicker objectApiName="Deal__c" field={{ ...ACCOUNT, targets: [] }} id="f" value="" onChange={vi.fn()} />,
+    );
+
+    expect(screen.getByText("There is nothing here you can link to.")).toBeInTheDocument();
+    expect(screen.queryByRole("textbox")).toBeNull();
+  });
+
   it("does not ask anything until the person looks", () => {
     const calls = fakeApi({ [OPTIONS]: () => json({ data: [] }) });
     pick();

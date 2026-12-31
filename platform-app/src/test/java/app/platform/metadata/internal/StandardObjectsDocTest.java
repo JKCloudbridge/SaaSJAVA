@@ -80,7 +80,7 @@ class StandardObjectsDocTest {
         String text = switch (configuration) {
             case TextConfiguration t -> "up to " + t.maxLength() + " characters";
             case DecimalConfiguration d -> d.precision() + " digits, " + d.scale() + " after the point";
-            case ReferenceConfiguration r -> "points to `" + r.targetObject() + "`";
+            case ReferenceConfiguration r -> "points to `" + String.join("`, `", r.targets()) + "`";
             case PicklistConfiguration p -> (field.organizationValues() ? "the organization owns the list; starting "
                     : "") + "values: " + p.values().stream().map(PicklistValue::value)
                             .collect(Collectors.joining(", "))

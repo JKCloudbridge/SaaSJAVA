@@ -29,6 +29,7 @@ import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -60,6 +61,8 @@ final class FieldRules {
     static final long AUTO_NUMBER_START_MAX = 999_999_999_999L;
     static final int FORMULA_MAX = 4000;
     static final int MASTER_DETAIL_PER_OBJECT = 2;
+    /** The most objects one link may point to (ADR-0326). */
+    static final int TARGETS_PER_FIELD = 20;
     static final int PICKLIST_VALUE_MAX = 80;
     /** The most controlling values and pairs of a dependent picklist, unless the settings say otherwise (ADR-0177). */
     static final int DEPENDENCY_CONTROLLING_MAX = 200;
@@ -90,10 +93,27 @@ final class FieldRules {
      * @param otherMasterDetails how many master-detail fields the owner already has besides this one
      * @param maxPicklistValues the most values a picklist may have
      * @param engine the expression engine that reads the text of a formula (ADR-0077)
+     * @param platformOwned whether a part of the platform owns the records of the object (a user, a group): such an
+     *        object can be the only target of a link, never one of several (ADR-0326)
      */
     record Context(Predicate<String> targetExists, String ownerApiName, boolean masterDetailAllowed,
             int otherMasterDetails, int maxPicklistValues, ExpressionEngine engine, int maxDependencyControlling,
-            int maxDependencyPairs) {
+            int maxDependencyPairs, Predicate<String> platformOwned) {
+
+        /** A context in which no object is owned by the platform. */
+        Context(Predicate<String> targetExists, String ownerApiName, boolean masterDetailAllowed,
+                int otherMasterDetails, int maxPicklistValues, ExpressionEngine engine, int maxDependencyControlling,
+                int maxDependencyPairs) {
+            this(targetExists, ownerApiName, masterDetailAllowed, otherMasterDetails, maxPicklistValues, engine,
+                    maxDependencyControlling, maxDependencyPairs, name -> false);
+        }
+
+        /** The same context, in which the objects a field already points to count as existing. */
+        Context keeping(ReferenceConfiguration held) {
+            return new Context(name -> held.pointsTo(name) || targetExists.test(name), ownerApiName,
+                    masterDetailAllowed, otherMasterDetails, maxPicklistValues, engine, maxDependencyControlling,
+                    maxDependencyPairs, platformOwned);
+        }
 
         /** The context with the platform's own limits for a dependent picklist (200 values, 5,000 pairs). */
         Context(Predicate<String> targetExists, String ownerApiName, boolean masterDetailAllowed,
@@ -136,14 +156,28 @@ final class FieldRules {
     static Checked checkChange(FieldType type, FieldConfiguration before, boolean required, boolean unique,
             String defaultValue, FieldSettings settings, Context context) {
         Map<String, List<String>> problems = new LinkedHashMap<>();
-        Checked checked = checkInto(problems, type, required, unique, defaultValue, settings, context);
+        // A target the field already has is not asked for again: an organization that lost a plan feature can still
+        // change the rest of the field (ADR-0326).
+        Context judged = before instanceof ReferenceConfiguration held ? context.keeping(held) : context;
+        Checked checked = checkInto(problems, type, required, unique, defaultValue, settings, judged);
         if (problems.isEmpty()) {
             keepWhatMustStay(problems, before, checked.configuration());
         }
         if (!problems.isEmpty()) {
             throw ApiException.validation(problems);
         }
+        if (before instanceof ReferenceConfiguration was
+                && checked.configuration() instanceof ReferenceConfiguration now) {
+            return new Checked(checked.required(), checked.unique(), checked.defaultValue(), inOrderOf(was, now));
+        }
         return checked;
+    }
+
+    /** The targets the field had, in their order, and then the new ones: the first target never moves. */
+    private static ReferenceConfiguration inOrderOf(ReferenceConfiguration was, ReferenceConfiguration now) {
+        LinkedHashSet<String> targets = new LinkedHashSet<>(was.targets());
+        targets.addAll(now.targets());
+        return new ReferenceConfiguration(List.copyOf(targets), now.onDelete(), now.reparentable(), now.listLabel());
     }
 
     /**
@@ -221,6 +255,8 @@ final class FieldRules {
         } else if (unique && !type.allowsUnique()) {
             add(problems, "unique", "A field of this type cannot be unique.");
             storedUnique = false;
+        } else if (unique && configuration instanceof ReferenceConfiguration link && link.several()) {
+            add(problems, "unique", "A link that can point to several kinds of object cannot be unique.");
         } else if (unique && configuration != null) {
             // What the check for duplicates can handle: the setup of the field, not only its type (ADR-0111).
             SlotClass.uniqueProblem(type, configuration).ifPresent(reason -> add(problems, "unique", reason));
@@ -255,6 +291,7 @@ final class FieldRules {
         given.put("scale", settings.scale());
         given.put("values", settings.values());
         given.put("targetObject", settings.targetObject());
+        given.put("targetObjects", settings.targetObjects());
         given.put("expression", settings.expression());
         given.put("resultType", settings.resultType());
         given.put("prefix", settings.prefix());
@@ -406,15 +443,23 @@ final class FieldRules {
 
     private static FieldConfiguration reference(Map<String, List<String>> problems, FieldType type, FieldSettings s,
             Context context, boolean required) {
-        String target = s.targetObject() == null ? "" : s.targetObject().strip();
-        if (target.isEmpty()) {
-            add(problems, "settings.targetObject", "Choose the object the field points to.");
+        String place = s.targetObjects() == null ? "settings.targetObject" : "settings.targetObjects";
+        List<String> targets = targetsAsked(s);
+        if (targets.isEmpty()) {
+            add(problems, place, "Choose the object the field points to.");
             return ReferenceConfiguration.defaultsFor(type, "");
         }
-        if (!context.targetExists().test(target)) {
-            add(problems, "settings.targetObject", "This object does not exist.");
-        } else if (type == FieldType.MASTER_DETAIL && target.equals(context.ownerApiName())) {
-            add(problems, "settings.targetObject", "A master-detail field cannot point to its own object.");
+        if (targets.size() > TARGETS_PER_FIELD) {
+            add(problems, place, "A field points to at most " + TARGETS_PER_FIELD + " objects.");
+        } else if (targets.stream().distinct().count() != targets.size()) {
+            add(problems, place, "Choose each object once.");
+        } else if (!targets.stream().allMatch(context.targetExists())) {
+            add(problems, place, "This object does not exist.");
+        } else if (targets.size() > 1 && targets.stream().anyMatch(context.platformOwned())) {
+            add(problems, place, "Users, groups and other objects the platform looks after cannot be one of several "
+                    + "objects: add a field of its own for them.");
+        } else if (type == FieldType.MASTER_DETAIL && targets.contains(context.ownerApiName())) {
+            add(problems, place, "A master-detail field cannot point to its own object.");
         }
         if (type == FieldType.MASTER_DETAIL) {
             if (!context.masterDetailAllowed()) {
@@ -425,8 +470,26 @@ final class FieldRules {
             }
         }
         DeleteBehaviour onDelete = deleteBehaviour(problems, type, s.onDelete(), required);
-        return new ReferenceConfiguration(target, onDelete, Boolean.TRUE.equals(s.reparentable()),
-                listLabel(problems, s.listLabel()));
+        return new ReferenceConfiguration(targets.stream().distinct().toList(), onDelete,
+                Boolean.TRUE.equals(s.reparentable()), listLabel(problems, s.listLabel()));
+    }
+
+    /**
+     * The objects a request asks for: the list when it gives one (with the single setting first, when it names one of
+     * them), otherwise the single object.
+     */
+    private static List<String> targetsAsked(FieldSettings s) {
+        String one = s.targetObject() == null ? "" : s.targetObject().strip();
+        if (s.targetObjects() == null) {
+            return one.isEmpty() ? List.of() : List.of(one);
+        }
+        List<String> all = new ArrayList<>(s.targetObjects().stream()
+                .map(target -> target == null ? "" : target.strip()).filter(target -> !target.isEmpty()).toList());
+        if (!one.isEmpty()) {
+            all.remove(one);
+            all.add(0, one);
+        }
+        return all;
     }
 
     /**
@@ -653,8 +716,10 @@ final class FieldRules {
             }
         }
         if (before instanceof ReferenceConfiguration was && after instanceof ReferenceConfiguration now
-                && !was.targetObject().equals(now.targetObject())) {
-            add(problems, "settings.targetObject", "The object a field points to cannot be changed.");
+                && !now.targets().containsAll(was.targets())) {
+            add(problems, "settings.targetObject", was.several()
+                    ? "An object the field points to cannot be taken away: objects can only be added."
+                    : "The object a field points to cannot be changed.");
         }
         if (before instanceof FormulaConfiguration was && after instanceof FormulaConfiguration now
                 && was.resultType() != now.resultType()) {
@@ -668,7 +733,7 @@ final class FieldRules {
     /** The settings of the configuration as the API shows them, only those the type of the field takes. */
     static FieldSettings settingsOf(FieldType type, FieldConfiguration configuration) {
         if (configuration instanceof ReferenceConfiguration reference) {
-            return FieldSettings.reference(reference.targetObject(),
+            return FieldSettings.reference(reference.targets(),
                     type == FieldType.LOOKUP ? reference.onDelete().name() : null,
                     type == FieldType.MASTER_DETAIL ? reference.reparentable() : null, reference.listLabel());
         }
@@ -690,7 +755,7 @@ final class FieldRules {
                             .toList(),
                     picklist.dependency() == null ? null : new PicklistDependency(
                             picklist.dependency().controllingField(), picklist.dependency().allowed()));
-            case ReferenceConfiguration reference -> FieldSettings.reference(reference.targetObject(),
+            case ReferenceConfiguration reference -> FieldSettings.reference(reference.targets(),
                     reference.onDelete().name(), reference.reparentable(), reference.listLabel());
             case FormulaConfiguration formula -> new FieldSettings(null, null, null, null, null, null,
                     formula.expression(), formula.resultType().name(), null, null, null);

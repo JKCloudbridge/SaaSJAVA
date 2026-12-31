@@ -173,7 +173,7 @@ export function RecordForm({
 
   // The labels of the links the record holds (the owner and the lookups), for the read-only fields and the pickers.
   const labelSource = useMemo(() => (base ? [base] : []), [base]);
-  const loadedLabels = useLookupLabels(objectApiName, form.fields, labelSource);
+  const { labels: loadedLabels, links: loadedLinks } = useLookupLabels(objectApiName, form.fields, labelSource);
   const labelOf = (field: FormField, value: string): string | undefined =>
     chosen[`${field.apiName}|${value}`] ?? loadedLabels[field.apiName]?.[value];
 
@@ -583,7 +583,13 @@ export function RecordForm({
                       ) : shown !== undefined ? (
                         shown
                       ) : (
-                        <FieldReadValue field={field} value={value} labels={loadedLabels[name]} recordHref={recordHref} />
+                        <FieldReadValue
+                          field={field}
+                          value={value}
+                          labels={loadedLabels[name]}
+                          links={loadedLinks}
+                          recordHref={recordHref}
+                        />
                       )}
                       {calculated[name] !== undefined && field.calculated ? (
                         <span className="hint"> (will be calculated when saved)</span>
