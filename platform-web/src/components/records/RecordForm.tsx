@@ -65,6 +65,7 @@ export interface FormSlotAccess {
  *
  * @param record the record being edited, or undefined to create one
  * @param template a record to start a new one from (Sprint 20, "Clone"): what a copy keeps is `cloneableInputs`
+ * @param starting what a new record starts with, as chosen before the form (the New box)
  * @param formId the id of the form element, so a button elsewhere on the page can submit it (`form="..."`)
  * @param hideActions leave out the Save, Cancel and Delete row: the page offers its own (the record page's header)
  * @param onRecordTypeChange asked when the person picks another record type; the page loads the description again
@@ -74,6 +75,7 @@ export function RecordForm({
   form,
   record,
   template,
+  starting,
   formId,
   hideActions = false,
   onRecordTypeChange,
@@ -90,6 +92,7 @@ export function RecordForm({
   form: ObjectForm;
   record?: RecordView;
   template?: RecordView;
+  starting?: Readonly<Record<string, FieldInput>>;
   formId?: string;
   hideActions?: boolean;
   onRecordTypeChange: (recordType: string) => void;
@@ -108,7 +111,7 @@ export function RecordForm({
 }) {
   const [base, setBase] = useState<RecordView | undefined>(record);
   const [edits, setEdits] = useState<Record<string, FieldInput>>(() =>
-    template && !record ? cloneableInputs(form, template) : {},
+    template && !record ? cloneableInputs(form, template) : { ...starting },
   );
   const [chosen, setChosen] = useState<Record<string, string>>({});
   // Values a member added from this form, by picklist (the server has them; the form need not reload to offer them).
@@ -141,6 +144,9 @@ export function RecordForm({
   }, [form.fields, base]);
 
   const inputOf = (name: string): FieldInput => edits[name] ?? initial[name] ?? "";
+  const masterField = form.fields.find((field) => field.type === "MASTER_DETAIL");
+  const masterValue = masterField ? inputOf(masterField.apiName) : "";
+  const masterId = typeof masterValue === "string" ? masterValue : "";
 
   // A page that follows what is typed (the live number of a template) is told the text of every field that holds text.
   const texts = useMemo(() => {
@@ -546,6 +552,7 @@ export function RecordForm({
                         input={input}
                         problems={problemsFor(field)}
                         lookupLabel={typeof input === "string" ? labelOf(field, input) : undefined}
+                        master={masterId}
                         onChange={(next, label) => edit(field, next, label)}
                         onBlur={() => setVisited((current) => new Set(current).add(name))}
                       />

@@ -1,0 +1,196 @@
+# Shipped object: NonConformity ("NCR"), the record of one non-conformity with its answer and verification (ADR-0330,
+# ADR-0331). The module auditplan copies the plant from the audit and the department from the process, starts the
+# auditee with the process's and the day with today, and lets only an auditor of the audit create one.
+apiName: NonConformity
+label: NCR
+pluralLabel: NCRs
+description: A requirement that was not met, its answer and its verification.
+extensible: true
+requiresFeature: audit-management
+titleFields:
+  - { field: ncrNumber }
+startingSharing:
+  default: PRIVATE
+  policies:
+    - key: ncr-auditor
+      name: I am the auditor of the NCR
+      access: READ_WRITE
+      criterion: { op: IS_CURRENT_USER, field: auditorId }
+    - key: ncr-auditee
+      name: I am the auditee of the NCR, once it is sent
+      access: READ_WRITE
+      criterion:
+        op: AND
+        items:
+          - { op: IS_CURRENT_USER, field: auditeeId }
+          - { op: NE, field: status, values: [Draft] }
+creatorDefaults: [auditorId]
+platformValues:
+  - { field: status, writes: VALUE, is: Draft }
+  - { field: application, writes: VALUE, is: audit-management }
+sections:
+  - label: Header
+    fields: [ncrNumber, auditId, auditProcessId, department, plant, auditorId, auditeeId, ncrDate, status,
+             application]
+  - label: Finding
+    columns: 1
+    fields: [statement, objectiveEvidence, standard, clause, targetDate]
+  - label: Answer
+    columns: 1
+    fields: [rootCause, disposition, correctiveAction]
+  - label: Verification
+    columns: 1
+    fields: [verification, effective, reasonForOpen, closedOn]
+listViews:
+  - key: to-answer
+    name: To answer
+    columns: [ncrNumber, auditId, department, auditorId, auditeeId, targetDate, status]
+    sort: [{ field: targetDate }]
+    filter: { field: status, op: IN, values: [Sent, SentBack] }
+  - key: to-verify
+    name: To verify
+    columns: [ncrNumber, auditId, department, auditorId, auditeeId, targetDate, status]
+    sort: [{ field: targetDate }]
+    filter: { field: status, op: EQ, values: [Answered] }
+  - key: open
+    name: Open
+    opensFirst: true
+    columns: [ncrNumber, auditId, department, auditorId, auditeeId, targetDate, status]
+    sort: [{ field: targetDate }]
+    filter: { field: status, op: IN, values: [Draft, Sent, Answered, SentBack] }
+  - key: closed
+    name: Closed
+    columns: [ncrNumber, auditId, department, auditorId, auditeeId, targetDate, status]
+    sort: [{ field: targetDate, descending: true }]
+    filter: { field: status, op: EQ, values: [Closed] }
+fields:
+  - apiName: ncrNumber
+    label: NCR No.
+    type: AUTO_NUMBER
+    settings: { prefix: NCR-, startAt: 1, width: 4 }
+
+  - apiName: auditId
+    label: Audit
+    type: MASTER_DETAIL
+    indexed: true
+    readFollowsParent:
+      when: { op: NE, field: status, values: [Draft] }
+    settings: { targetObject: Audit, listLabel: NCRs }
+
+  - apiName: auditProcessId
+    label: Process
+    type: LOOKUP
+    settings: { targetObject: AuditProcess, listLabel: NCRs }
+
+  - apiName: department
+    label: Department
+    type: PICKLIST
+    valuesFrom: DepartmentGroup.department
+    platformWritten: true
+
+  - apiName: plant
+    label: Plant
+    type: PICKLIST
+    valuesFrom: DepartmentGroup.location
+    platformWritten: true
+
+  - apiName: application
+    label: Application
+    type: PICKLIST
+    description: The application the record belongs to. The platform writes it.
+    platformWritten: true
+    settings:
+      values:
+        - { value: audit-management, label: Audit plan }
+
+  - apiName: auditorId
+    label: Auditor
+    type: LOOKUP
+    settings: { targetObject: User }
+
+  - apiName: auditeeId
+    label: Auditee
+    type: LOOKUP
+    indexed: true
+    settings: { targetObject: User }
+
+  - apiName: ncrDate
+    label: Date
+    type: DATE
+
+  - apiName: statement
+    label: Statement of non-conformity
+    type: LONG_TEXT
+    searchable: true
+    settings: { maxLength: 4000 }
+
+  - apiName: objectiveEvidence
+    label: Objective evidence
+    type: LONG_TEXT
+    settings: { maxLength: 4000 }
+
+  - apiName: standard
+    label: Standard
+    type: PICKLIST
+    valuesFrom: Audit.standard
+
+  - apiName: clause
+    label: Clause
+    type: TEXT
+    settings: { maxLength: 100 }
+
+  - apiName: targetDate
+    label: Target date
+    type: DATE
+    indexed: true
+
+  - apiName: rootCause
+    label: Root cause
+    type: LONG_TEXT
+    settings: { maxLength: 4000 }
+
+  - apiName: disposition
+    label: Disposition
+    type: LONG_TEXT
+    settings: { maxLength: 4000 }
+
+  - apiName: correctiveAction
+    label: Corrective action
+    type: LONG_TEXT
+    settings: { maxLength: 4000 }
+
+  - apiName: verification
+    label: Verification
+    type: LONG_TEXT
+    settings: { maxLength: 4000 }
+
+  - apiName: effective
+    label: Effective
+    type: PICKLIST
+    settings:
+      values:
+        - { value: Effective, label: Effective }
+        - { value: NotEffective, label: Not effective }
+
+  - apiName: reasonForOpen
+    label: Reason for keeping it open
+    type: LONG_TEXT
+    settings: { maxLength: 4000 }
+
+  - apiName: closedOn
+    label: Closed on
+    type: DATE
+    platformWritten: true
+
+  - apiName: status
+    label: Status
+    type: PICKLIST
+    indexed: true
+    platformWritten: true
+    settings:
+      values:
+        - { value: Draft, label: Draft }
+        - { value: Sent, label: Sent }
+        - { value: Answered, label: Answered }
+        - { value: SentBack, label: Sent back }
+        - { value: Closed, label: Closed }

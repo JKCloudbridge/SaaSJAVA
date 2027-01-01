@@ -24,6 +24,8 @@ import java.util.UUID;
  *   <li>{@link SharedWith}: the records that are shared, at least at the level, with one of the grantees (a user, a
  *       public group or a role, each matched by kind and identifier).</li>
  *   <li>{@link Meets}: the records that meet a closed condition on their fields (a criteria-based sharing rule).</li>
+ *   <li>{@link Through}: the records whose parent link points at a record that another admission admits, and that
+ *       meet the condition, if there is one (ADR-0330).</li>
  *   <li>{@link AnyOf}: the records that any one of the parts admits. It holds two or more parts that are neither
  *       {@code Everything}, {@code Nothing} nor another {@code AnyOf}: {@link #anyOf} makes sure of that.</li>
  * </ul>
@@ -112,6 +114,36 @@ public sealed interface Admission {
         }
     }
 
+    /**
+     * Records reached through their parent record (ADR-0330).
+     *
+     * @param field the master-detail field that holds the parent
+     * @param parent the parent's object
+     * @param reached the parent records that admit: never every record and never none
+     * @param when the condition a child must also meet, or null
+     */
+    record Through(String field, String parent, Admission reached, QueryFilterNode when) implements Admission {
+
+        @Override
+        public String toString() {
+            return "Through[" + field + ", " + reached + "]";
+        }
+    }
+
+    /**
+     * What reading the parent gives on the children. Nothing when no parent is reached. When every parent is reached,
+     * only the condition is left: a live record has a live parent, because a master takes its details with it.
+     */
+    static Admission through(String field, String parent, Admission reached, QueryFilterNode when) {
+        if (reached instanceof Nothing) {
+            return reached;
+        }
+        if (reached instanceof Everything) {
+            return when == null ? reached : new Meets(new UUID(0L, 0L), when);
+        }
+        return new Through(field, parent, reached, when);
+    }
+
     /** Every record. */
     static Admission everything() {
         return new Everything();
@@ -130,7 +162,7 @@ public sealed interface Admission {
     static Admission anyOf(Collection<? extends Admission> parts) {
         Set<UUID> owners = new TreeSet<>();
         Map<ShareLevel, Set<Grantee>> shared = new LinkedHashMap<>();
-        List<Meets> criteria = new ArrayList<>();
+        List<Admission> criteria = new ArrayList<>();
         List<Admission> pending = new ArrayList<>(parts);
         for (int index = 0; index < pending.size(); index++) {
             switch (pending.get(index)) {
@@ -145,6 +177,7 @@ public sealed interface Admission {
                 case SharedWith with -> shared.computeIfAbsent(with.atLeast(), level -> new TreeSet<>())
                         .addAll(with.grantees());
                 case Meets meets -> criteria.add(meets);
+                case Through through -> criteria.add(through);
             }
         }
         List<Admission> merged = new ArrayList<>();

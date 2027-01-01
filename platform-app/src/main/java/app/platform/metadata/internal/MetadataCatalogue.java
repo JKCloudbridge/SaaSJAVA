@@ -5,6 +5,7 @@ import app.platform.metadata.ApplicationDefinition;
 import app.platform.metadata.ApprovalProcessDefinition;
 import app.platform.metadata.CustomPage;
 import app.platform.metadata.DefinitionKind;
+import app.platform.metadata.FieldConfiguration.PicklistConfiguration;
 import app.platform.metadata.FieldConfiguration.ReferenceConfiguration;
 import app.platform.metadata.FieldDefinition;
 import app.platform.metadata.FieldType;
@@ -35,6 +36,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Stream;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
@@ -280,6 +282,7 @@ class MetadataCatalogue implements Metadata {
             fields.addAll(custom.getOrDefault(object.apiName(), List.of()));
             objects.add(object.withFields(fields));
         }
+        borrowValues(objects);
         List<MetadataStore.ObjectRow> rows = new ArrayList<>(store.objects());
         rows.sort(Comparator.comparing(row -> row.apiName().toLowerCase(Locale.ROOT)));
         for (MetadataStore.ObjectRow row : rows) {
@@ -294,7 +297,42 @@ class MetadataCatalogue implements Metadata {
             recordTypes.computeIfAbsent(row.objectApiName(), name -> new ArrayList<>())
                     .add(recordTypeCodec.read(row));
         }
+        // The starting types of an object come first, in the order of its file, while no row stands for them.
+        Map<String, Set<String>> written = recordTypeStore.startingKeys();
+        for (ObjectDefinition object : objects) {
+            List<RecordType> own = recordTypes.getOrDefault(object.apiName(), List.of());
+            List<RecordType> starting = RecordTypeRules.unwritten(object.behaviour().startingTypes(),
+                    written.getOrDefault(object.apiName(), Set.of()), own);
+            if (!starting.isEmpty()) {
+                recordTypes.put(object.apiName(), Stream.concat(starting.stream(), own.stream()).toList());
+            }
+        }
         return new MetadataSnapshot(objects, recordTypes, definitions());
+    }
+
+    /**
+     * A picklist with {@code valuesFrom} shows the list the organization sees on the picklist it names, switched-off
+     * values included, so that a record holding one stays readable (ADR-0331). Nothing is stored twice.
+     */
+    private static void borrowValues(List<ObjectDefinition> objects) {
+        Map<String, ObjectDefinition> byName = new HashMap<>();
+        objects.forEach(object -> byName.put(object.apiName(), object));
+        objects.replaceAll(object -> {
+            Map<String, String> borrowed = object.behaviour().borrowedValues();
+            if (borrowed.isEmpty()) {
+                return object;
+            }
+            return object.withFields(object.fields().stream().map(field -> {
+                String from = borrowed.get(field.apiName());
+                if (from == null) {
+                    return field;
+                }
+                String[] parts = from.split("\\.", 2);
+                PicklistConfiguration lent = (PicklistConfiguration) byName.get(parts[0]).field(parts[1])
+                        .orElseThrow().configuration();
+                return field.withValues(new PicklistConfiguration(lent.values()), field.version());
+            }).toList());
+        });
     }
 
     /** Layouts, record pages, assignments, applications, tabs, custom pages and record page assignments, as published

@@ -1,0 +1,108 @@
+# Shipped object: AuditProcess, one process of an audit (ADR-0330, ADR-0331): what is audited, by whom and when.
+#
+# ownerFollowsParent: a process row belongs to whoever owns its audit.
+# The module auditplan gives a new row the first auditor and auditee of the audit, copies the audit's plant and lets
+# only someone who may change the audit add a row.
+apiName: AuditProcess
+label: Audit process
+pluralLabel: Audit processes
+description: One process of an audit.
+extensible: true
+requiresFeature: audit-management
+titleFields:
+  - { field: process }
+startingSharing:
+  default: PRIVATE
+platformValues:
+  - { field: status, writes: VALUE, is: Planned }
+  - { field: application, writes: VALUE, is: audit-management }
+offForm: [checkTemplateId, checkFillId]
+fields:
+  - apiName: auditId
+    label: Audit
+    type: MASTER_DETAIL
+    indexed: true
+    ownerFollowsParent: true
+    readFollowsParent: {}
+    settings: { targetObject: Audit, listLabel: Processes }
+
+  - apiName: serialNumber
+    label: Sr. No.
+    type: TEXT
+    settings: { maxLength: 10 }
+
+  - apiName: process
+    label: Process
+    type: TEXT
+    required: true
+    searchable: true
+    settings: { maxLength: 200 }
+
+  - apiName: department
+    label: Department
+    type: PICKLIST
+    valuesFrom: DepartmentGroup.department
+
+  - apiName: scope
+    label: Scope
+    type: LONG_TEXT
+    settings: { maxLength: 4000 }
+
+  - apiName: processDate
+    label: Date
+    type: DATE
+    indexed: true
+
+  - apiName: processTime
+    label: Time
+    type: TIME
+
+  - apiName: auditorId
+    label: Auditor
+    type: LOOKUP
+    indexed: true
+    settings: { targetObject: User }
+
+  - apiName: auditeeId
+    label: Auditee
+    type: LOOKUP
+    indexed: true
+    settings: { targetObject: User }
+
+  - apiName: checkTemplateId
+    label: Check sheet form
+    type: LOOKUP
+    settings: { targetObject: InspectionTemplate }
+
+  - apiName: checkFillId
+    label: Check sheet
+    type: LOOKUP
+    platformWritten: true
+    settings: { targetObject: InspectionFill }
+
+  - apiName: status
+    label: Status
+    type: PICKLIST
+    platformWritten: true
+    settings:
+      values:
+        - { value: Planned, label: Planned }
+        - { value: Scheduled, label: Scheduled }
+        - { value: InProgress, label: In progress }
+        - { value: Done, label: Done }
+        - { value: Cancelled, label: Cancelled }
+
+  - apiName: plant
+    label: Plant
+    type: PICKLIST
+    valuesFrom: DepartmentGroup.location
+    platformWritten: true
+
+  - apiName: application
+    label: Application
+    type: PICKLIST
+    description: The application the record belongs to. The platform writes it.
+    platformWritten: true
+    settings:
+      values:
+        - { value: audit-management, label: Audit plan }

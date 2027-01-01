@@ -13,13 +13,15 @@ import jakarta.validation.constraints.Size;
  * @param limit how many to return at most, 1 to 25; left out, 10
  * @param targetObject for a link that can point to several kinds of object: the one to search (ADR-0326); left out, the
  *        first one the member may read
+ * @param master for a link to a user on a record that belongs to another: the identifier of that record, whose named
+ *        people are offered before everybody else; left out, nobody is put first
  */
 public record LookupOptionsRequest(@Size(max = 200) String text, @Min(0) @Max(100) Integer limit,
-        @Size(max = 60) String targetObject) {
+        @Size(max = 60) String targetObject, @Size(max = 36) String master) {
 
     /** A request for a link that points to one object. */
     public LookupOptionsRequest(String text, Integer limit) {
-        this(text, limit, null);
+        this(text, limit, null, null);
     }
 
     @Override

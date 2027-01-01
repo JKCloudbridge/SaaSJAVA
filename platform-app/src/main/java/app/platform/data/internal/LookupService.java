@@ -9,9 +9,11 @@ import app.platform.data.QuerySort;
 import app.platform.data.RecordQuery;
 import app.platform.data.Records;
 import app.platform.data.StorageStrategy;
+import app.platform.metadata.DefinitionKind;
 import app.platform.metadata.FieldConfiguration.PicklistConfiguration;
 import app.platform.metadata.FieldConfiguration.ReferenceConfiguration;
 import app.platform.metadata.FieldDefinition;
+import app.platform.metadata.FieldType;
 import app.platform.metadata.Metadata;
 import app.platform.metadata.ObjectDefinition;
 import app.platform.metadata.TitlePart;
@@ -25,7 +27,9 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -134,6 +138,36 @@ class LookupService {
         return named;
     }
 
+    /**
+     * The people the master of the record being filled in names, as the member may read it, whose names hold the typed
+     * text: they are offered before everybody else (ADR-0330). Only for a shipped object, and only people.
+     */
+    private Map<UUID, String> namedOnMaster(String objectApiName, String master, String typed,
+            ReferenceLabels directory) {
+        UUID id = RecordLinks.uuidOf(master);
+        Optional<FieldDefinition> link = metadata.object(objectApiName).filter(object -> !object.isCustom())
+                .flatMap(object -> object.fields().stream().filter(field -> field.type() == FieldType.MASTER_DETAIL)
+                        .findFirst());
+        if (id == null || link.isEmpty() || !"User".equals(directory.object())) {
+            return Map.of();
+        }
+        ObjectDefinition parent = metadata
+                .object(((ReferenceConfiguration) link.get().configuration()).firstTarget()).orElseThrow();
+        Map<String, Object> values = records.get(parent.apiName(), id).fields();
+        Set<UUID> people = new LinkedHashSet<>();
+        parent.fields().stream().filter(field -> field.kind() != DefinitionKind.SYSTEM
+                        && field.configuration() instanceof ReferenceConfiguration user && user.pointsOnlyTo("User"))
+                .map(field -> RecordLinks.uuidOf(values.get(field.apiName()))).filter(Objects::nonNull)
+                .forEach(people::add);
+        Map<UUID, String> names = directory.labels(people);
+        String wanted = typed.toLowerCase(Locale.ROOT);
+        Map<UUID, String> named = new LinkedHashMap<>();
+        people.stream().filter(person -> names.containsKey(person)
+                        && names.get(person).toLowerCase(Locale.ROOT).contains(wanted))
+                .forEach(person -> named.put(person, names.get(person)));
+        return named;
+    }
+
     /** Names the records of one object, those the member may read. */
     private void name(String target, Set<UUID> wanted, Named named) {
         Optional<Target> reachable = wanted.isEmpty() ? Optional.empty() : reachable(target);
@@ -181,14 +215,16 @@ class LookupService {
      *        read
      */
     List<LookupOptionView> options(String objectApiName, String fieldApiName, String text, int limit,
-            String targetObject) {
+            String targetObject, String master) {
         String target = chosen(linkOf(objectApiName, fieldApiName), targetObject);
         int count = limit <= 0 ? DEFAULT_OPTIONS : Math.min(limit, MAX_OPTIONS);
         String typed = text == null ? "" : text.strip();
         ReferenceLabels directory = directories.get(target);
         if (directory != null) {
-            return directory.options(typed, count).stream()
-                    .map(option -> new LookupOptionView(option.id().toString(), option.label())).toList();
+            Map<UUID, String> offered = new LinkedHashMap<>(namedOnMaster(objectApiName, master, typed, directory));
+            directory.options(typed, count).forEach(option -> offered.putIfAbsent(option.id(), option.label()));
+            return offered.entrySet().stream()
+                    .map(option -> new LookupOptionView(option.getKey().toString(), option.getValue())).toList();
         }
         Optional<Target> reachable = reachable(target);
         if (reachable.isEmpty()) {

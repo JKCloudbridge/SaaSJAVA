@@ -37,6 +37,13 @@ final class TitleFields {
      * @param readable the API names of the fields the member may read
      */
     static Optional<FieldDefinition> of(ObjectDefinition object, Set<String> readable) {
+        // An object whose file names its records by a number has nothing better among its texts (ADR-0331).
+        Optional<FieldDefinition> numbered = object.titleParts().stream().findFirst()
+                .flatMap(part -> object.field(part.field()))
+                .filter(field -> field.type() == FieldType.AUTO_NUMBER && readable.contains(field.apiName()));
+        if (numbered.isPresent()) {
+            return numbered;
+        }
         Optional<FieldDefinition> searchable = first(object, readable, field -> field.searchable());
         if (searchable.isPresent()) {
             return searchable;

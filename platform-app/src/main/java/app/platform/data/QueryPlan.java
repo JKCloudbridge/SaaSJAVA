@@ -31,7 +31,7 @@ public record QueryPlan(String objectApiName, Node where, List<SortKey> order, A
     public enum SystemColumn { ID, OWNER, CREATED_AT, CREATED_BY, UPDATED_AT, UPDATED_BY }
 
     /** A condition or a group of conditions. */
-    public sealed interface Node permits Group, Test, OwnedByAny, SharedWithAny, LinkedTo, NoRecords {
+    public sealed interface Node permits Group, Test, OwnedByAny, SharedWithAny, LinkedTo, LinkedWhere, NoRecords {
     }
 
     /**
@@ -105,6 +105,17 @@ public record QueryPlan(String objectApiName, Node where, List<SortKey> order, A
         public String toString() {
             return "LinkedTo[" + field + ", " + targets.size() + "]";
         }
+    }
+
+    /**
+     * The record's link points at a live record of another object that meets a condition (read access through the
+     * parent, ADR-0330). Answered from the table of pointers, so the link needs no slot.
+     *
+     * @param field the link
+     * @param objectApiName the object pointed at
+     * @param where the condition on the pointed record
+     */
+    public record LinkedWhere(String field, String objectApiName, Node where) implements Node {
     }
 
     /** No record at all. */

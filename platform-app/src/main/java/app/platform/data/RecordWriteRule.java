@@ -1,5 +1,6 @@
 package app.platform.data;
 
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -30,10 +31,43 @@ public interface RecordWriteRule {
     Changes prepare(String object, DataRecord current, Map<String, Object> merged, Set<String> editableFields,
             boolean platform);
 
+    /**
+     * The values a new record of the object starts with where the caller gave none and emptied none, for fields a
+     * person may write (ADR-0331). Unlike {@link #prepare} these are only a start: the caller's own value wins, and
+     * each is judged like a value the caller typed.
+     *
+     * @param values the values the create has so far, as they arrived
+     * @param today the day in the deployment's time zone
+     */
+    default Map<String, Object> startingValues(String object, Map<String, Object> values, LocalDate today) {
+        return Map.of();
+    }
+
+    /**
+     * The fields a record of the type must have beyond the ones its definition requires: the form marks them and a
+     * write that leaves one without a value is refused.
+     *
+     * @param recordType the API name of the record type, or null when the record has none
+     */
+    default Set<String> requiredFields(String object, String recordType) {
+        return Set.of();
+    }
+
     default void stored(DataRecord before, DataRecord after) { }
+
+    /** A record went to the recycle bin or came back, which does not pass the write pipeline; same transaction. */
+    default void removedOrRestored(DataRecord record) { }
+
+    /** A record was given to another owner, which does not pass the write pipeline; in the same transaction. */
+    default void ownerChanged(DataRecord before, DataRecord after) { }
 
     default Set<String> lockedFields(DataRecord current) {
         return Set.of();
+    }
+
+    /** Whether the record keeps the record type it has; a change is refused in {@link #lockedWords}. */
+    default boolean typeLocked(DataRecord current) {
+        return false;
     }
 
     default String uniqueWords(String field) {

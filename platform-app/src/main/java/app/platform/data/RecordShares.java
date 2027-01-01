@@ -1,6 +1,7 @@
 package app.platform.data;
 
 import app.platform.security.Grantee;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -53,4 +54,12 @@ public interface RecordShares {
      *         its shares ended with it)
      */
     boolean revoke(String object, UUID recordId, Grantee grantee, UUID actor);
+
+    /**
+     * Makes the read shares a rule keeps on the record exactly those of the users given: one is made for each who has
+     * no share yet, and one made this way for anybody else is taken back. A share made by hand is never touched, and
+     * changing such a share by hand makes it a hand-made one. The owner and users who are no longer members get none.
+     * Only one rule may keep the shares of a record.
+     */
+    void keepReaders(String object, UUID recordId, Set<UUID> users, UUID actor);
 }

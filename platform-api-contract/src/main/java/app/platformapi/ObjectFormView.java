@@ -20,11 +20,13 @@ import java.util.List;
  * @param searchEnabled whether the object has a searchable field the member may read, so a search can be run
  * @param fields the fields the member may read and the record type offers, in the object's order
  * @param layout how the form is laid out
+ * @param newBoxField the picklist New asks for, after the record type, before it shows the form; null for an object
+ *        whose New starts with the form, and for a member who may not set the field
  */
 public record ObjectFormView(@NotNull String objectApiName, @NotNull String label, @NotNull String pluralLabel,
         String titleField, @NotNull FormActionsView actions, @NotNull List<FormRecordTypeView> recordTypes,
         String recordType, @NotNull Boolean searchEnabled, @NotNull List<FormFieldView> fields,
-        @NotNull FormLayoutView layout) {
+        @NotNull FormLayoutView layout, String newBoxField) {
 
     /** Copies the lists. */
     public ObjectFormView {

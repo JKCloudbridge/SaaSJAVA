@@ -48,10 +48,12 @@ class DefaultBackgroundWrites implements BackgroundWrites {
     private final RecordChanges changes;
     private final RecordLockGuard lockGuard;
     private final AssignmentNotices assigneeNotices;
+    private final OwnerFromMaster owners;
 
     DefaultBackgroundWrites(Metadata metadata, WritePipeline pipeline, StorageStrategy storage, RecordLinks links,
             SearchIndexer searchIndex, RecordChanges changes, RecordLockGuard lockGuard,
-            AssignmentNotices assigneeNotices) {
+            AssignmentNotices assigneeNotices, OwnerFromMaster owners) {
+        this.owners = owners;
         this.assigneeNotices = assigneeNotices;
         this.lockGuard = lockGuard;
         this.metadata = metadata;
@@ -71,8 +73,9 @@ class DefaultBackgroundWrites implements BackgroundWrites {
         WritePipeline.Plan plan = plan(object, null, set, clear);
         DataRecord created;
         try {
-            created = storage.insert(object.apiName(), plan.recordType(), ownerId == null ? PLATFORM : ownerId,
-                    PLATFORM, plan.set(), plan.slots());
+            created = storage.insert(object.apiName(), plan.recordType(),
+                    owners.ownerOfNew(object, plan.set(), ownerId == null ? PLATFORM : ownerId), PLATFORM, plan.set(),
+                    plan.slots());
         } catch (UniqueValueTakenException taken) {
             throw new BackgroundWriteException(Reason.UNIQUE_CLASH);
         }

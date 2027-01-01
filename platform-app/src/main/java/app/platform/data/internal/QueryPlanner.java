@@ -6,6 +6,7 @@ import app.platform.data.QueryPlan.Column;
 import app.platform.data.QueryPlan.Compare;
 import app.platform.data.QueryPlan.Group;
 import app.platform.data.QueryPlan.LinkedTo;
+import app.platform.data.QueryPlan.LinkedWhere;
 import app.platform.data.QueryPlan.NoRecords;
 import app.platform.data.QueryPlan.OwnedByAny;
 import app.platform.data.QueryPlan.Payload;
@@ -147,6 +148,7 @@ class QueryPlanner {
             case OwnedByAny owned -> true;
             case SharedWithAny shared -> true;
             case LinkedTo pointer -> true;
+            case LinkedWhere parent -> true;
             case NoRecords none -> true;
         };
     }

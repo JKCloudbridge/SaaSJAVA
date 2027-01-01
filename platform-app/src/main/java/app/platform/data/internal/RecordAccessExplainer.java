@@ -1,5 +1,7 @@
 package app.platform.data.internal;
 
+import app.platform.metadata.Metadata;
+import app.platform.metadata.ObjectDefinition;
 import app.platform.security.Ability;
 import app.platform.security.Admission;
 import app.platform.security.Grantee;
@@ -50,8 +52,12 @@ class RecordAccessExplainer {
     private final ShareStore shares;
     private final ShareTargets targets;
 
+    private final Metadata metadata;
+
     RecordAccessExplainer(RecordAuthorization authorization, Permissions permissions,
-            RecordExplanations explanations, RecordMatcher matcher, ShareStore shares, ShareTargets targets) {
+            RecordExplanations explanations, RecordMatcher matcher, ShareStore shares, ShareTargets targets,
+            Metadata metadata) {
+        this.metadata = metadata;
         this.authorization = authorization;
         this.permissions = permissions;
         this.explanations = explanations;
@@ -92,6 +98,8 @@ class RecordAccessExplainer {
         reasons.add(mechanism(object, id, explained, RecordReason.Because.OWNER, NOT_MET));
         reasons.add(mechanism(object, id, explained, RecordReason.Because.HIERARCHY,
                 explained.hierarchy() ? NOT_MET : "OFF"));
+        metadata.object(object).map(found -> found.behaviour().parent())
+                .ifPresent(link -> reasons.add(parent(object, id, explained, link.object())));
         for (RecordExplanations.Policy policy : explained.policies().stream()
                 .sorted(Comparator.comparing(RecordExplanations.Policy::name, String.CASE_INSENSITIVE_ORDER))
                 .toList()) {
@@ -103,6 +111,15 @@ class RecordAccessExplainer {
         }
         reasons.addAll(sharesFor(object, id, explained));
         return reasons;
+    }
+
+    /** Reading through the parent record: the parent's object is named, never the parent record. */
+    private AccessReasonView parent(String object, UUID id, RecordExplanations.Explanation explained,
+            String parentObject) {
+        AccessRightsView gives = gives(object, id, explained, RecordReason.Because.PARENT);
+        String label = metadata.object(parentObject).map(ObjectDefinition::label).orElse(null);
+        return new AccessReasonView(RecordReason.Because.PARENT.name(), label, gives.read() ? APPLIES : NOT_MET, gives,
+                List.of());
     }
 
     /** "Modify all" or "view all": held or not, and from where. */

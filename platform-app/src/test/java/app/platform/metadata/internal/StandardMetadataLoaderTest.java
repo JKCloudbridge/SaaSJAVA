@@ -41,7 +41,8 @@ class StandardMetadataLoaderTest {
                 "Account", "AccessPolicy", "AccessPolicyAssignment", "Case", "Contact", "DepartmentGroup",
                 "EnvironmentChangeRequest", "EnvironmentFill", "EnvironmentTemplate", "Group",
                 "InspectionChangeRequest", "InspectionFill", "InspectionTemplate", "LicenceType", "Opportunity",
-                "Profile", "RecordType", "Role", "Task", "User")
+                "Profile", "RecordType", "Role", "Task", "User", "Audit", "AuditProcess", "NonConformity",
+                "MonthlyCheck", "AuditProcessEntry")
                 .doesNotHaveDuplicates();
         assertThat(standard.objects()).allSatisfy(object -> {
             assertThat(object.kind()).isEqualTo(DefinitionKind.STANDARD);
@@ -207,7 +208,7 @@ class StandardMetadataLoaderTest {
                         + "{ values: [ { value: 'Not a code', label: X } ] } }\n", "is a code of 1 to 10"),
                 Arguments.of("a field only the platform writes that is not text", head
                         + "fields:\n  - { apiName: a, label: A, type: NUMBER, platformWritten: true }\n",
-                        "is a text, decimal, date, yes/no or user field"),
+                        "is a text, decimal, date, yes/no, picklist or lookup field"),
                 Arguments.of("a field only the platform writes that is required", head
                         + "fields:\n  - { apiName: a, label: A, type: TEXT, required: true, platformWritten: true }\n",
                         "is not required"),
@@ -307,8 +308,10 @@ class StandardMetadataLoaderTest {
         // Document Management shows the same records (FA13A, ADR-0225): each object is also available with its feature.
         for (String name : List.of("InspectionTemplate", "InspectionFill", "InspectionChangeRequest")) {
             ObjectDefinition shared = standard.object(name).orElseThrow();
-            assertThat(shared.alsoAvailableWith()).as(name).containsExactly("document-management",
-                    "management-core");
+            // The Audit plan application fills in the forms made there (ADR-0330); it asks for no change.
+            assertThat(shared.alsoAvailableWith()).as(name).containsExactlyElementsOf(
+                    name.equals("InspectionChangeRequest") ? List.of("document-management", "management-core")
+                            : List.of("document-management", "management-core", "audit-management"));
             assertThat(shared.availableWith("document-management"::equals)).as(name).isTrue();
             assertThat(shared.availableWith("inspection"::equals)).as(name).isTrue();
             assertThat(shared.availableWith(feature -> false)).as(name).isFalse();
@@ -316,7 +319,7 @@ class StandardMetadataLoaderTest {
         // The department setup is shared by the three applications that publish to departments (FA13B, ADR-0226).
         ObjectDefinition shared = standard.object("DepartmentGroup").orElseThrow();
         assertThat(shared.alsoAvailableWith()).containsExactlyInAnyOrder("document-management",
-                "environment-management", "management-core");
+                "environment-management", "management-core", "audit-management");
         assertThat(shared.availableWith("environment-management"::equals)).isTrue();
         // Environment Management has records of its own: its objects need its feature alone and nothing else makes
         // them available (FA13B, ADR-0226).
@@ -342,7 +345,8 @@ class StandardMetadataLoaderTest {
         StandardMetadata standard = StandardMetadataLoader.load();
 
         Set<String> shipped = Set.of("InspectionTemplate", "InspectionFill", "InspectionChangeRequest",
-                "EnvironmentTemplate", "EnvironmentFill", "EnvironmentChangeRequest", "DepartmentGroup", "Task");
+                "EnvironmentTemplate", "EnvironmentFill", "EnvironmentChangeRequest", "DepartmentGroup", "Task",
+                "Audit", "AuditProcess", "NonConformity", "MonthlyCheck", "AuditProcessEntry");
         assertThat(standard.objects().stream().filter(object -> !shipped
                 .contains(object.apiName()))).allSatisfy(object -> {
                     assertThat(object.requiresFeature()).isNull();
@@ -360,6 +364,29 @@ class StandardMetadataLoaderTest {
         assertThatThrownBy(() -> StandardMetadataLoader.load("file:" + one.toUri().getPath() + "*.yml",
                 "file:" + two.toUri().getPath() + "*.yml")).isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("defined twice");
+    }
+
+    @Test
+    void readingThroughParentsStopsAtTheGrandparent(@TempDir Path dir) throws IOException {
+        Files.writeString(dir.resolve("_system-fields.yml"), SYSTEM_FIELDS);
+        Files.writeString(dir.resolve("Aa.yml"), "apiName: Aa\nlabel: A\npluralLabel: As\n");
+        for (String[] pair : new String[][] {{"Bb", "Aa"}, {"Cc", "Bb"}}) {
+            Files.writeString(dir.resolve(pair[0] + ".yml"), follower(pair[0], pair[1]));
+        }
+        String location = "file:" + dir.toUri().getPath() + "*.yml";
+        assertThat(StandardMetadataLoader.load(location).object("Cc").orElseThrow().behaviour().parent().object())
+                .isEqualTo("Bb");
+
+        Files.writeString(dir.resolve("Dd.yml"), follower("Dd", "Cc"));
+
+        assertThatThrownBy(() -> StandardMetadataLoader.load(location)).isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("at most 2 levels");
+    }
+
+    private static String follower(String name, String parent) {
+        return "apiName: " + name + "\nlabel: " + name + "\npluralLabel: " + name + "s\nfields:\n"
+                + "  - { apiName: up, label: Up, type: MASTER_DETAIL, indexed: true, readFollowsParent: {}, "
+                + "settings: { targetObject: " + parent + " } }\n";
     }
 
     @Test

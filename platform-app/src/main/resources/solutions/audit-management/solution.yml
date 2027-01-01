@@ -1,20 +1,207 @@
-# The Audit Management application (Functional track FA13A, ADR-0225): announced before it is built. It has only its Home.
-# It brings no objects and no access policies, so there is nothing to read or to protect. It has a plan feature of its
-# own, so an organization can have it with or without any other application. A tab becomes a real page later by
-# changing only this file and registering its page in the web application.
+# The Audit plan application (ADR-0330, ADR-0331): plan an audit, carry it out, report what was found and follow every
+# non-conformity until it is closed. The key, the plan feature and the application's API name stay audit-management,
+# which are permanent; only the words people read say "Audit plan".
+#
+# The Home is the platform's empty one until the dashboard is built. An audit's processes have no tab: they are a list
+# on the audit. The application uses the documents and the fill-ins of Document Management (the forms of an audit are
+# fill-ins) and the department setup (its plants and departments are the same ones).
 key: audit-management
 feature: audit-management
-label: Audit Management
+label: Audit plan
 removalNote: >-
-  Taking this feature away hides the Audit Management application from the organization at once. It holds no data, so nothing is lost,
-  and it comes back when the feature is given again.
+  Taking this feature away hides the Audit plan application, its audits and its NCRs from the organization at once.
+  Nothing is deleted: the records and the access policies stay, and everything comes back when the feature is given
+  again.
 order: 3
 application:
   apiName: audit-management
-  label: Audit Management
+  label: Audit plan
   iconKey: audit
   group: Leadership
   entries:
     - type: PLATFORM
       label: Home
       pageKey: home
+    - type: OBJECT
+      object: Audit
+    - type: OBJECT
+      object: NonConformity
+    - type: OBJECT
+      object: MonthlyCheck
+    - type: OBJECT
+      object: AuditProcessEntry
+objects:
+  - Audit
+  - AuditProcess
+  - NonConformity
+  - MonthlyCheck
+  - AuditProcessEntry
+uses:
+  - InspectionTemplate
+  - InspectionFill
+  - DepartmentGroup
+# Which record each person reaches comes from sharing, never from these policies.
+accessPolicies:
+  - key: planner
+    name: Audit planner
+    description: Creates audits and their processes, reads their NCRs and monthly checks, and keeps the process list. Comes with the Audit plan application and cannot be changed.
+    objects:
+      Audit: [create, read, update, delete]
+      AuditProcess: [create, read, update, delete]
+      NonConformity: [read]
+      MonthlyCheck: [read]
+      AuditProcessEntry: [create, read, update, delete, view-all, modify-all]
+      InspectionTemplate: [read]
+      InspectionFill: [read, update]
+    abilities:
+      - sheets.fill
+    fields:
+      Audit:
+        edit: [title, kind, standard, plant, auditor1Id, auditor2Id, auditor3Id, auditor4Id, auditee1Id, auditee2Id,
+            auditee3Id, auditee4Id, observer1Id, observer2Id, startDate, endDate, circulationDate, openingVenue,
+            openingDate, openingTime, closingVenue, closingDate, closingTime, approvedById]
+        read: [auditNumber, status, application, planTemplateId, summaryTemplateId, planFillId, summaryFillId, id,
+            createdAt, updatedAt, ownerId, createdById, updatedById]
+      AuditProcess:
+        edit: [auditId, serialNumber, process, department, scope, processDate, processTime, auditorId, auditeeId]
+        read: [status, plant, application, checkTemplateId, checkFillId, id, createdAt, updatedAt, ownerId,
+            createdById, updatedById]
+      NonConformity:
+        read: [auditId, auditProcessId, auditorId, auditeeId, ncrDate, statement, objectiveEvidence, standard,
+            clause, targetDate, verification, effective, reasonForOpen, rootCause, disposition, correctiveAction,
+            ncrNumber, department, plant, application, closedOn, status, id, createdAt, updatedAt, ownerId,
+            createdById, updatedById]
+      MonthlyCheck:
+        read: [result, remarks, nonConformityId, month, dueDate, auditeeId, planCreatorId, status, plant,
+            application, id, createdAt, updatedAt, ownerId, createdById, updatedById]
+      AuditProcessEntry:
+        edit: [standard, process, department, scope, checkTemplateId, plant, sortOrder, active]
+        read: [id, createdAt, updatedAt, ownerId, createdById, updatedById]
+      InspectionTemplate:
+        read: [id, name, number, level, documentType, category, partA, partB, retired, revision, lastRevisedAt,
+            application, createdAt, updatedAt, ownerId, createdById, updatedById]
+      InspectionFill:
+        read: [id, name, templateId, status, application, plant, period, score, result, parentFill, scoredOn,
+            planSentOn, createdAt, updatedAt, ownerId, createdById, updatedById]
+  - key: auditor
+    name: Auditor
+    description: Reads the audits they belong to, creates NCRs and fills in the finding and the verification. Comes with the Audit plan application and cannot be changed.
+    objects:
+      Audit: [read]
+      AuditProcess: [read]
+      NonConformity: [create, read, update]
+      MonthlyCheck: [read]
+      AuditProcessEntry: [read]
+      InspectionTemplate: [read]
+      InspectionFill: [read, update]
+    abilities:
+      - sheets.fill
+    fields:
+      Audit:
+        read: [title, kind, standard, plant, auditor1Id, auditor2Id, auditor3Id, auditor4Id, auditee1Id, auditee2Id,
+            auditee3Id, auditee4Id, observer1Id, observer2Id, startDate, endDate, circulationDate, openingVenue,
+            openingDate, openingTime, closingVenue, closingDate, closingTime, approvedById, auditNumber, status,
+            application, planTemplateId, summaryTemplateId, planFillId, summaryFillId, id, createdAt, updatedAt,
+            ownerId, createdById, updatedById]
+      AuditProcess:
+        read: [auditId, serialNumber, process, department, scope, processDate, processTime, auditorId, auditeeId,
+            status, plant, application, checkTemplateId, checkFillId, id, createdAt, updatedAt, ownerId,
+            createdById, updatedById]
+      NonConformity:
+        edit: [auditId, auditProcessId, auditorId, auditeeId, ncrDate, statement, objectiveEvidence, standard,
+            clause, targetDate, verification, effective, reasonForOpen]
+        read: [rootCause, disposition, correctiveAction, ncrNumber, department, plant, application, closedOn,
+            status, id, createdAt, updatedAt, ownerId, createdById, updatedById]
+      MonthlyCheck:
+        read: [result, remarks, nonConformityId, month, dueDate, auditeeId, planCreatorId, status, plant,
+            application, id, createdAt, updatedAt, ownerId, createdById, updatedById]
+      AuditProcessEntry:
+        read: [standard, process, department, scope, checkTemplateId, plant, sortOrder, active, id, createdAt,
+            updatedAt, ownerId, createdById, updatedById]
+      InspectionTemplate:
+        read: [id, name, number, level, documentType, category, partA, partB, retired, revision, lastRevisedAt,
+            application, createdAt, updatedAt, ownerId, createdById, updatedById]
+      InspectionFill:
+        read: [id, name, templateId, status, application, plant, period, score, result, parentFill, scoredOn,
+            planSentOn, createdAt, updatedAt, ownerId, createdById, updatedById]
+  - key: auditee
+    name: Auditee
+    description: Reads the audits they belong to, answers their NCRs and records their monthly checks. Comes with the Audit plan application and cannot be changed.
+    objects:
+      Audit: [read]
+      AuditProcess: [read]
+      NonConformity: [read, update]
+      MonthlyCheck: [read, update]
+      AuditProcessEntry: [read]
+      InspectionTemplate: [read]
+      InspectionFill: [read, update]
+    abilities:
+      - sheets.fill
+    fields:
+      Audit:
+        read: [title, kind, standard, plant, auditor1Id, auditor2Id, auditor3Id, auditor4Id, auditee1Id, auditee2Id,
+            auditee3Id, auditee4Id, observer1Id, observer2Id, startDate, endDate, circulationDate, openingVenue,
+            openingDate, openingTime, closingVenue, closingDate, closingTime, approvedById, auditNumber, status,
+            application, planTemplateId, summaryTemplateId, planFillId, summaryFillId, id, createdAt, updatedAt,
+            ownerId, createdById, updatedById]
+      AuditProcess:
+        read: [auditId, serialNumber, process, department, scope, processDate, processTime, auditorId, auditeeId,
+            status, plant, application, checkTemplateId, checkFillId, id, createdAt, updatedAt, ownerId,
+            createdById, updatedById]
+      NonConformity:
+        edit: [rootCause, disposition, correctiveAction]
+        read: [auditId, auditProcessId, auditorId, auditeeId, ncrDate, statement, objectiveEvidence, standard,
+            clause, targetDate, verification, effective, reasonForOpen, ncrNumber, department, plant,
+            application, closedOn, status, id, createdAt, updatedAt, ownerId, createdById, updatedById]
+      MonthlyCheck:
+        edit: [result, remarks]
+        read: [nonConformityId, month, dueDate, auditeeId, planCreatorId, status, plant, application, id, createdAt,
+            updatedAt, ownerId, createdById, updatedById]
+      AuditProcessEntry:
+        read: [standard, process, department, scope, checkTemplateId, plant, sortOrder, active, id, createdAt,
+            updatedAt, ownerId, createdById, updatedById]
+      InspectionTemplate:
+        read: [id, name, number, level, documentType, category, partA, partB, retired, revision, lastRevisedAt,
+            application, createdAt, updatedAt, ownerId, createdById, updatedById]
+      InspectionFill:
+        read: [id, name, templateId, status, application, plant, period, score, result, parentFill, scoredOn,
+            planSentOn, createdAt, updatedAt, ownerId, createdById, updatedById]
+  - key: viewer
+    name: Audit viewer
+    description: Reads the audits, NCRs and monthly checks that are shared with them, and changes nothing. Comes with the Audit plan application and cannot be changed.
+    objects:
+      Audit: [read]
+      AuditProcess: [read]
+      NonConformity: [read]
+      MonthlyCheck: [read]
+      AuditProcessEntry: [read]
+      InspectionTemplate: [read]
+      InspectionFill: [read]
+    fields:
+      Audit:
+        read: [title, kind, standard, plant, auditor1Id, auditor2Id, auditor3Id, auditor4Id, auditee1Id, auditee2Id,
+            auditee3Id, auditee4Id, observer1Id, observer2Id, startDate, endDate, circulationDate, openingVenue,
+            openingDate, openingTime, closingVenue, closingDate, closingTime, approvedById, auditNumber, status,
+            application, planTemplateId, summaryTemplateId, planFillId, summaryFillId, id, createdAt, updatedAt,
+            ownerId, createdById, updatedById]
+      AuditProcess:
+        read: [auditId, serialNumber, process, department, scope, processDate, processTime, auditorId, auditeeId,
+            status, plant, application, checkTemplateId, checkFillId, id, createdAt, updatedAt, ownerId,
+            createdById, updatedById]
+      NonConformity:
+        read: [auditId, auditProcessId, auditorId, auditeeId, ncrDate, statement, objectiveEvidence, standard,
+            clause, targetDate, verification, effective, reasonForOpen, rootCause, disposition, correctiveAction,
+            ncrNumber, department, plant, application, closedOn, status, id, createdAt, updatedAt, ownerId,
+            createdById, updatedById]
+      MonthlyCheck:
+        read: [result, remarks, nonConformityId, month, dueDate, auditeeId, planCreatorId, status, plant,
+            application, id, createdAt, updatedAt, ownerId, createdById, updatedById]
+      AuditProcessEntry:
+        read: [standard, process, department, scope, checkTemplateId, plant, sortOrder, active, id, createdAt,
+            updatedAt, ownerId, createdById, updatedById]
+      InspectionTemplate:
+        read: [id, name, number, level, documentType, category, partA, partB, retired, revision, lastRevisedAt,
+            application, createdAt, updatedAt, ownerId, createdById, updatedById]
+      InspectionFill:
+        read: [id, name, templateId, status, application, plant, period, score, result, parentFill, scoredOn,
+            planSentOn, createdAt, updatedAt, ownerId, createdById, updatedById]

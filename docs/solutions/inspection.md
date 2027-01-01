@@ -679,8 +679,8 @@ application's page is [management-core.md](management-core.md), the administrato
 
 The fill-in header gained `score`, `result` and `parentFill` (platform-written, indexed; `InspectionFill.yml`, and the same three, always empty, on
 `EnvironmentFill.yml`). The score is calculated by `FillLifecycle.scoreOf` from the cell the sheet marks and judged against the application's limit by
-`FillScores` at every approval (`FillApprovalHooks.beforeApprove`); the last step of a fill-in below the limit is refused until its Action plan has been
-sent. The Action plan is started by `FillIns.startActionPlan` (`POST /api/v1/fill-ins/{id}/action-plan`, state at `GET` of the same address), is
+`FillScores` at every approval (`FillApprovalHooks.beforeApprove`). A score below the limit blocks no step (since 2026-11-17): the review finishes the
+fill-in and the Action plan is written afterwards. The Action plan is started by `FillIns.startActionPlan` (`POST /api/v1/fill-ins/{id}/action-plan`, state at `GET` of the same address), is
 linked by `parentFill`, and is reviewed by the reviewers of the fill-in it answers (`PlantReviewers`). The Action plan form of a document is named in the
 plants dialog (`ActionPlanForms`, table `inspection_action_plan_link`, `GET` and `PUT /api/v1/templates/{id}/plants/action-plan-form`). The notice kind
 `ACTION_PLAN_NEEDED` (category Documents, mail template of the same name) carries facts only: no score, no limit, no plant. A plant head of one of a

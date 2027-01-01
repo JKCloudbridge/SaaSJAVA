@@ -14,7 +14,9 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -60,13 +62,39 @@ class DefaultRecordShares implements RecordShares {
         if (shares.share(recordId, grantee.id()).isPresent()) {
             return Granted.ALREADY_SHARED;
         }
+        return insert(object, recordId, grantee, actor, false);
+    }
+
+    @Override
+    public void keepReaders(String object, UUID recordId, Set<UUID> users, UUID actor) {
+        DataRecord record = storage.find(object, recordId);
+        if (record == null) {
+            return;
+        }
+        ReferenceDirectory members = directories.get("User");
+        Set<UUID> wanted = users.stream().filter(user -> !user.equals(record.ownerId()) && members.exists(user))
+                .collect(Collectors.toSet());
+        for (ShareStore.ShareRow row : shares.shares(recordId)) {
+            if (row.byRule() && !wanted.contains(row.granteeId()) && shares.delete(recordId, row.granteeId())) {
+                changes.unshared(actor, object, recordId, row.granteeType());
+            }
+        }
+        for (UUID user : wanted) {
+            if (shares.share(recordId, user).isEmpty()) {
+                insert(object, recordId, new Grantee(Grantee.Kind.USER, user), actor, true);
+            }
+        }
+    }
+
+    /** The grantee has no share yet, as the caller saw. */
+    private Granted insert(String object, UUID recordId, Grantee grantee, UUID actor, boolean byRule) {
         if (shares.count(recordId) >= properties.maxSharesPerRecord()) {
             throw new ApiException(ErrorCode.CONFLICT, "This record has the most shares it can have. Share it with "
                     + "a public group or a role, or give a rule the job.");
         }
         // The insert itself never overwrites: a share made between the check above and here wins.
         if (!shares.insertAbsent(object, recordId, grantee.kind().name(), grantee.id(), ShareLevel.READ.value(),
-                actor)) {
+                actor, byRule)) {
             return Granted.ALREADY_SHARED;
         }
         changes.shared(actor, object, recordId, grantee.kind().name(), ShareLevel.READ.name());

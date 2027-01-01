@@ -1,5 +1,6 @@
 package app.platform.security;
 
+import app.platformapi.QueryFilterNode;
 import java.util.List;
 import java.util.Optional;
 
@@ -24,14 +25,21 @@ public interface ObjectCatalog {
      *        administrator chooses it (FA4, ADR-0189): the sharing setup then ignores and refuses any choice
      * @param startingSharing the default and the record level policies the object starts with (ADR-0324); none for an
      *        object that starts like every other one and for one whose default is fixed
+     * @param parent the link through which whoever reads the parent reads the record (ADR-0330), or null
      */
     record ObjectInfo(String key, String label, List<FieldInfo> fields, boolean retainRecords,
-            String sharingDefault, StartingSharing startingSharing) {
+            String sharingDefault, StartingSharing startingSharing, ParentLink parent) {
 
         /** Copies what is given. */
         public ObjectInfo {
             fields = List.copyOf(fields);
             startingSharing = startingSharing == null ? StartingSharing.none() : startingSharing;
+        }
+
+        /** An object that nobody reads through a parent. */
+        public ObjectInfo(String key, String label, List<FieldInfo> fields, boolean retainRecords,
+                String sharingDefault, StartingSharing startingSharing) {
+            this(key, label, fields, retainRecords, sharingDefault, startingSharing, null);
         }
 
         /** An object with no starting settings. */
@@ -59,6 +67,17 @@ public interface ObjectCatalog {
         public Optional<FieldInfo> field(String fieldKey) {
             return fields.stream().filter(field -> field.key().equals(fieldKey)).findFirst();
         }
+    }
+
+    /**
+     * Read access that follows the parent (ADR-0330): whoever may read the record a master-detail points at may read
+     * the record that holds it. Read only.
+     *
+     * @param field the master-detail
+     * @param object the parent's object
+     * @param when the condition the child must meet, or null
+     */
+    record ParentLink(String field, String object, QueryFilterNode when) {
     }
 
     /** One field of an object. */

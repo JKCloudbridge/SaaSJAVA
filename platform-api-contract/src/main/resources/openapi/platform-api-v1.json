@@ -28487,6 +28487,11 @@
             "maximum" : 100,
             "minimum" : 0
           },
+          "master" : {
+            "type" : "string",
+            "maxLength" : 36,
+            "minLength" : 0
+          },
           "targetObject" : {
             "type" : "string",
             "maxLength" : 60,
@@ -29583,6 +29588,9 @@
           },
           "layout" : {
             "$ref" : "#/components/schemas/FormLayoutView"
+          },
+          "newBoxField" : {
+            "type" : "string"
           },
           "objectApiName" : {
             "type" : "string"

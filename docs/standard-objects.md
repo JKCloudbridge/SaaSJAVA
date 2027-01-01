@@ -75,6 +75,92 @@ A company or organization that the business sells to, buys from or works with.
 | `shippingPostalCode` | Shipping postal code | TEXT |  |  | up to 20 characters |
 | `shippingCountry` | Shipping country | TEXT |  |  | up to 80 characters |
 
+## Audit
+
+One audit, with what is audited, by whom, when and where.
+
+- Label: Audit / Audits
+- Records managed by: the organization (ordinary data)
+- Own fields: yes
+
+| API name | Label | Type | Required | Unique | Details |
+|----------|-------|------|----------|--------|---------|
+| `auditNumber` | IA No. | AUTO_NUMBER |  | yes | `IA-` + number, 4 digits, from 1 |
+| `title` | Title | TEXT | yes |  | up to 200 characters |
+| `kind` | Kind | PICKLIST | yes |  | the organization owns the list; starting values: Internal, Process, Product, Customer, Supplier, Other |
+| `standard` | Standard | PICKLIST |  |  | the organization owns the list; starting values: Quality, EnvironmentSafety |
+| `plant` | Plant | PICKLIST | yes |  | values: PLANT1, PLANT2, HEAD |
+| `auditor1Id` | Auditor 1 (lead auditor) | LOOKUP |  |  | points to `User` |
+| `auditee1Id` | Auditee 1 | LOOKUP |  |  | points to `User` |
+| `auditor2Id` | Auditor 2 | LOOKUP |  |  | points to `User` |
+| `auditor3Id` | Auditor 3 | LOOKUP |  |  | points to `User` |
+| `auditor4Id` | Auditor 4 | LOOKUP |  |  | points to `User` |
+| `auditee2Id` | Auditee 2 | LOOKUP |  |  | points to `User` |
+| `auditee3Id` | Auditee 3 | LOOKUP |  |  | points to `User` |
+| `auditee4Id` | Auditee 4 | LOOKUP |  |  | points to `User` |
+| `observer1Id` | Observer 1 | LOOKUP |  |  | points to `User` |
+| `observer2Id` | Observer 2 | LOOKUP |  |  | points to `User` |
+| `startDate` | Start date | DATE |  |  |  |
+| `endDate` | End date | DATE |  |  |  |
+| `circulationDate` | Circulation date | DATE |  |  |  |
+| `openingVenue` | Opening meeting venue | TEXT |  |  | up to 200 characters |
+| `openingDate` | Opening meeting date | DATE |  |  |  |
+| `openingTime` | Opening meeting time | TIME |  |  |  |
+| `closingVenue` | Closing meeting venue | TEXT |  |  | up to 200 characters |
+| `closingDate` | Closing meeting date | DATE |  |  |  |
+| `closingTime` | Closing meeting time | TIME |  |  |  |
+| `approvedById` | Approved by | LOOKUP |  |  | points to `User` |
+| `planTemplateId` | Audit plan form | LOOKUP |  |  | points to `InspectionTemplate` |
+| `summaryTemplateId` | Summary report form | LOOKUP |  |  | points to `InspectionTemplate` |
+| `planFillId` | Audit plan | LOOKUP |  |  | points to `InspectionFill`; written by the platform only |
+| `summaryFillId` | Summary report | LOOKUP |  |  | points to `InspectionFill`; written by the platform only |
+| `status` | Status | PICKLIST |  |  | values: Draft, Scheduled, InProgress, Reported, FollowUp, Closed, Cancelled; written by the platform only |
+| `application` | Application | PICKLIST |  |  | values: audit-management; written by the platform only |
+
+## AuditProcess
+
+One process of an audit.
+
+- Label: Audit process / Audit processes
+- Records managed by: the organization (ordinary data)
+- Own fields: yes
+
+| API name | Label | Type | Required | Unique | Details |
+|----------|-------|------|----------|--------|---------|
+| `auditId` | Audit | MASTER_DETAIL | yes |  | points to `Audit` |
+| `serialNumber` | Sr. No. | TEXT |  |  | up to 10 characters |
+| `process` | Process | TEXT | yes |  | up to 200 characters |
+| `department` | Department | PICKLIST |  |  | values: PRD, QLT, MNT, STR, HR, FIN, PLANTHEAD |
+| `scope` | Scope | LONG_TEXT |  |  | up to 4000 characters |
+| `processDate` | Date | DATE |  |  |  |
+| `processTime` | Time | TIME |  |  |  |
+| `auditorId` | Auditor | LOOKUP |  |  | points to `User` |
+| `auditeeId` | Auditee | LOOKUP |  |  | points to `User` |
+| `checkTemplateId` | Check sheet form | LOOKUP |  |  | points to `InspectionTemplate` |
+| `checkFillId` | Check sheet | LOOKUP |  |  | points to `InspectionFill`; written by the platform only |
+| `status` | Status | PICKLIST |  |  | values: Planned, Scheduled, InProgress, Done, Cancelled; written by the platform only |
+| `plant` | Plant | PICKLIST |  |  | values: PLANT1, PLANT2, HEAD; written by the platform only |
+| `application` | Application | PICKLIST |  |  | values: audit-management; written by the platform only |
+
+## AuditProcessEntry
+
+The processes an organization audits.
+
+- Label: Process list / Process list
+- Records managed by: the organization (ordinary data)
+- Own fields: yes
+
+| API name | Label | Type | Required | Unique | Details |
+|----------|-------|------|----------|--------|---------|
+| `standard` | Standard | PICKLIST | yes |  | values: Quality, EnvironmentSafety |
+| `process` | Process | TEXT | yes |  | up to 200 characters |
+| `department` | Department | PICKLIST |  |  | values: PRD, QLT, MNT, STR, HR, FIN, PLANTHEAD |
+| `scope` | Scope | LONG_TEXT |  |  | up to 4000 characters |
+| `checkTemplateId` | Check sheet form | LOOKUP |  |  | points to `InspectionTemplate` |
+| `plant` | Plant | PICKLIST |  |  | values: PLANT1, PLANT2, HEAD |
+| `sortOrder` | Order | NUMBER |  |  |  |
+| `active` | Active | BOOLEAN |  |  | default `true` |
+
 ## Case
 
 A question, request or problem raised by an account or a contact, followed until it is closed.
@@ -282,6 +368,60 @@ A kind of licence the platform sells, for example the licence of an administrato
 | `key` | Key | TEXT | yes | yes | up to 40 characters |
 | `name` | Licence type name | TEXT | yes |  | up to 80 characters |
 | `kind` | Kind | PICKLIST | yes |  | values: Seat, AddOn |
+
+## MonthlyCheck
+
+A monthly check of a closed non-conformity.
+
+- Label: Monthly check / Monthly checks
+- Records managed by: the organization (ordinary data)
+- Own fields: yes
+
+| API name | Label | Type | Required | Unique | Details |
+|----------|-------|------|----------|--------|---------|
+| `nonConformityId` | NCR | MASTER_DETAIL | yes |  | points to `NonConformity` |
+| `month` | Month | TEXT |  |  | up to 7 characters; written by the platform only |
+| `dueDate` | Due date | DATE |  |  | written by the platform only |
+| `result` | Result | PICKLIST |  |  | values: Holds, DoesNotHold |
+| `remarks` | Remarks | LONG_TEXT |  |  | up to 4000 characters |
+| `auditeeId` | Auditee | LOOKUP |  |  | points to `User`; written by the platform only |
+| `planCreatorId` | Plan creator | LOOKUP |  |  | points to `User`; written by the platform only |
+| `status` | Status | PICKLIST |  |  | values: Due, Submitted, SentBack, Accepted; written by the platform only |
+| `plant` | Plant | PICKLIST |  |  | values: PLANT1, PLANT2, HEAD; written by the platform only |
+| `application` | Application | PICKLIST |  |  | values: audit-management; written by the platform only |
+
+## NonConformity
+
+A requirement that was not met, its answer and its verification.
+
+- Label: NCR / NCRs
+- Records managed by: the organization (ordinary data)
+- Own fields: yes
+
+| API name | Label | Type | Required | Unique | Details |
+|----------|-------|------|----------|--------|---------|
+| `ncrNumber` | NCR No. | AUTO_NUMBER |  | yes | `NCR-` + number, 4 digits, from 1 |
+| `auditId` | Audit | MASTER_DETAIL | yes |  | points to `Audit` |
+| `auditProcessId` | Process | LOOKUP |  |  | points to `AuditProcess` |
+| `department` | Department | PICKLIST |  |  | values: PRD, QLT, MNT, STR, HR, FIN, PLANTHEAD; written by the platform only |
+| `plant` | Plant | PICKLIST |  |  | values: PLANT1, PLANT2, HEAD; written by the platform only |
+| `application` | Application | PICKLIST |  |  | values: audit-management; written by the platform only |
+| `auditorId` | Auditor | LOOKUP |  |  | points to `User` |
+| `auditeeId` | Auditee | LOOKUP |  |  | points to `User` |
+| `ncrDate` | Date | DATE |  |  |  |
+| `statement` | Statement of non-conformity | LONG_TEXT |  |  | up to 4000 characters |
+| `objectiveEvidence` | Objective evidence | LONG_TEXT |  |  | up to 4000 characters |
+| `standard` | Standard | PICKLIST |  |  | values: Quality, EnvironmentSafety |
+| `clause` | Clause | TEXT |  |  | up to 100 characters |
+| `targetDate` | Target date | DATE |  |  |  |
+| `rootCause` | Root cause | LONG_TEXT |  |  | up to 4000 characters |
+| `disposition` | Disposition | LONG_TEXT |  |  | up to 4000 characters |
+| `correctiveAction` | Corrective action | LONG_TEXT |  |  | up to 4000 characters |
+| `verification` | Verification | LONG_TEXT |  |  | up to 4000 characters |
+| `effective` | Effective | PICKLIST |  |  | values: Effective, NotEffective |
+| `reasonForOpen` | Reason for keeping it open | LONG_TEXT |  |  | up to 4000 characters |
+| `closedOn` | Closed on | DATE |  |  | written by the platform only |
+| `status` | Status | PICKLIST |  |  | values: Draft, Sent, Answered, SentBack, Closed; written by the platform only |
 
 ## Opportunity
 

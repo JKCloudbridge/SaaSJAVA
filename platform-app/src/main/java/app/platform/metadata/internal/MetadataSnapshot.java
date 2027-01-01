@@ -442,6 +442,7 @@ final class MetadataSnapshot {
         return new ObjectCatalog.ObjectInfo(object.apiName(), object.label(),
                 object.fields().stream().filter(field -> !field.retired())
                         .map(field -> new ObjectCatalog.FieldInfo(field.apiName(), field.label())).toList(),
-                object.retainRecords(), object.sharingDefault(), object.startingSharing());
+                object.retainRecords(), object.sharingDefault(), object.startingSharing(),
+                object.behaviour().parent());
     }
 }

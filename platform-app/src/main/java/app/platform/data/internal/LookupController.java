@@ -74,6 +74,6 @@ class LookupController {
     ApiResponse<List<LookupOptionView>> options(@PathVariable String objectApiName,
             @PathVariable String fieldApiName, @Valid @RequestBody LookupOptionsRequest body) {
         return ApiResponse.of(lookups.options(objectApiName, fieldApiName, body.text(),
-                body.limit() == null ? 0 : body.limit(), body.targetObject()));
+                body.limit() == null ? 0 : body.limit(), body.targetObject(), body.master()));
     }
 }

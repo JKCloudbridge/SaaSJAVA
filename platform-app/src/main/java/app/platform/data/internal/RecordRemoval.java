@@ -83,10 +83,15 @@ class RecordRemoval {
     private final FormulaResults formulas;
     private final RecordPermission permission;
     private final RecordLockGuard lockGuard;
+    private final OwnerFromMaster owners;
+    private final RecordWriteRules writeRules;
 
     RecordRemoval(StorageStrategy storage, RecordLinks links, RecordSlots slots, RecordChanges changes,
             Metadata metadata, Decisions decisions, RecordProperties properties, LinkBackfill linkFill,
-            FormulaResults formulas, RecordPermission permission, RecordLockGuard lockGuard) {
+            FormulaResults formulas, RecordPermission permission, RecordLockGuard lockGuard, OwnerFromMaster owners,
+            RecordWriteRules writeRules) {
+        this.writeRules = writeRules;
+        this.owners = owners;
         this.lockGuard = lockGuard;
         this.permission = permission;
         this.linkFill = linkFill;
@@ -112,23 +117,37 @@ class RecordRemoval {
         if (root == null || root.deleted()) {
             return null;
         }
+        requireDeletable(passed.object(), root);
         Plan plan = plan(passed, root);
         requireNoneLocked(passed, plan);
         for (Doomed doomed : plan.removedWith()) {
             DataRecord removed = storage.softDelete(doomed.object(), doomed.id(), passed.userId(), root.id());
             if (removed != null) {
                 changes.removedWithAnother(removed.objectApiName(), removed.id(), removed.version());
+                writeRules.removedOrRestored(removed);
             }
         }
         for (Pointer pointer : plan.toClear()) {
             clearPointer(pointer.object(), pointer.id(), pointer.field(), passed.userId());
         }
         DataRecord deleted = storage.softDelete(passed.object().apiName(), id, passed.userId());
+        if (deleted != null) {
+            writeRules.removedOrRestored(deleted);
+        }
         if (deleted != null && (!plan.removedWith().isEmpty() || !plan.toClear().isEmpty())) {
             changes.removalSummary(passed.userId(), deleted.objectApiName(), deleted.id(),
                     plan.removedWith().size(), plan.toClear().size());
         }
         return deleted;
+    }
+
+    /** An object may say with which values of a field a record can be removed at all (ADR-0331). */
+    private static void requireDeletable(ObjectDefinition object, DataRecord record) {
+        object.behaviour().deletableWhile().ifPresent(rule -> {
+            if (!(record.fields().get(rule.field()) instanceof String value && rule.values().contains(value))) {
+                throw new ApiException(ErrorCode.CONFLICT, rule.words());
+            }
+        });
     }
 
     /**
@@ -195,6 +214,10 @@ class RecordRemoval {
                                 .contains(row.sourceRecord())) {
                             throw new ApiException(ErrorCode.FORBIDDEN, NOT_ALLOWED);
                         }
+                        metadata.object(row.sourceObject())
+                                .filter(object -> object.behaviour().deletableWhile().isPresent())
+                                .ifPresent(object -> requireDeletable(object,
+                                        storage.find(row.sourceObject(), row.sourceRecord())));
                         going.add(row.sourceRecord());
                         Doomed doomed = new Doomed(row.sourceObject(), row.sourceRecord());
                         removedWith.add(doomed);
@@ -323,6 +346,9 @@ class RecordRemoval {
             return null;
         }
         links.syncAll(definition, restored, actor);
+        // Its master may have been given to another owner while it was in the recycle bin (ADR-0331).
+        restored = owners.restored(definition, restored, actor);
+        writeRules.removedOrRestored(restored);
         // The formulas may have changed while the record was in the bin, and the recalculation reads only live
         // records: the record comes back with results that belong to the formulas of today (ADR-0113).
         boolean refreshed = formulas.refresh(definition, restored).written();

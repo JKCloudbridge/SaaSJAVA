@@ -52,12 +52,14 @@ class DefaultRecords implements Records {
     private final RecordPermission permission;
     private final RecordLockGuard lockGuard;
     private final AssignmentNotices assignments;
+    private final OwnerFromMaster owners;
 
     DefaultRecords(RecordGate gate, WritePipeline pipeline, FieldSecurity security, StorageStrategy storage,
             RecordChanges changes, QueryService queries, RecordVisibility visibility,
             RecordLinks links, RecordRemoval removal, SearchIndexer searchIndex, SearchEngine search,
             RecordPermission permission, RecordLockGuard lockGuard, GroupingService groups,
-            AssignmentNotices assignments) {
+            AssignmentNotices assignments, OwnerFromMaster owners) {
+        this.owners = owners;
         this.assignments = assignments;
         this.groups = groups;
         this.lockGuard = lockGuard;
@@ -82,8 +84,9 @@ class DefaultRecords implements Records {
         WritePipeline.Plan plan = pipeline.run(passed, access, null, recordType, fields, List.of());
         DataRecord created;
         try {
-            created = storage.insert(passed.object().apiName(), plan.recordType(), passed.userId(),
-                    passed.userId(), plan.set(), plan.slots());
+            created = storage.insert(passed.object().apiName(), plan.recordType(),
+                    owners.ownerOfNew(passed.object(), plan.set(), passed.userId()), passed.userId(), plan.set(),
+                    plan.slots());
         } catch (UniqueValueTakenException e) {
             throw taken(e, plan.slots(), access);
         }

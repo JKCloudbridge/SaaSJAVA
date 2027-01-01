@@ -41,6 +41,7 @@ final class StartingSharingReader {
     private static final Set<String> DEFAULTS = Set.of("PRIVATE", "PUBLIC_READ");
     private static final Set<String> LEVELS = Set.of("READ", "READ_WRITE", "READ_WRITE_DELETE");
     private static final Set<String> GROUPS = Set.of("AND", "OR");
+    private static final Set<String> POINTED = Set.of("EQ", "IN", CurrentUserCriterion.OP);
     private static final Set<String> NO_VALUE = Set.of("IS_EMPTY", "IS_NOT_EMPTY", CurrentUserCriterion.OP);
     private static final Set<String> COMPARISONS = Set.of("EQ", "NE", "GT", "GTE", "LT", "LTE", "BETWEEN", "IN",
             "IS_EMPTY", "IS_NOT_EMPTY", CurrentUserCriterion.OP);
@@ -112,6 +113,22 @@ final class StartingSharingReader {
         return new StartingSharing(defaultAccess, policies);
     }
 
+    /**
+     * The condition a child must meet to be read through its parent ({@code readFollowsParent}, ADR-0330), or null
+     * without one. It is written like a policy's and cannot name the current user.
+     */
+    static QueryFilterNode childCondition(YamlNode follows, List<FieldDefinition> fields) {
+        YamlNode when = follows.node("when", CRITERION_KEYS);
+        if (when == null) {
+            return null;
+        }
+        QueryFilterNode condition = condition(when, fields);
+        if (CurrentUserCriterion.uses(condition)) {
+            throw new IllegalStateException(when.where() + ": the condition of a child cannot name the current user");
+        }
+        return condition;
+    }
+
     private static QueryFilterNode condition(YamlNode node, List<FieldDefinition> fields) {
         String op = node.text("op");
         if (GROUPS.contains(op)) {
@@ -128,8 +145,14 @@ final class StartingSharingReader {
         String name = node.text("field");
         FieldDefinition field = fields.stream().filter(candidate -> candidate.apiName().equals(name)).findFirst()
                 .orElseThrow(() -> new IllegalStateException(node.where() + ": '" + name + "' is not a field"));
-        if (field.kind() == DefinitionKind.SYSTEM || field.retired() || !(field.indexed() || field.unique())) {
-            throw new IllegalStateException(node.where() + ": '" + name + "' must be an indexed field of the object");
+        // A link to a user is also found without a slot, by the table of pointers (ADR-0332).
+        boolean userLink = field.type() == FieldType.LOOKUP
+                && field.configuration() instanceof ReferenceConfiguration link && link.pointsOnlyTo("User");
+        boolean indexed = field.indexed() || field.unique();
+        if (field.kind() == DefinitionKind.SYSTEM || field.retired()
+                || !(indexed || userLink && POINTED.contains(op))) {
+            throw new IllegalStateException(node.where() + ": '" + name + "' must be an indexed field of the object, "
+                    + "or a link to a user compared with one of " + POINTED);
         }
         List<Object> values = node.scalarList("values");
         boolean counted = NO_VALUE.contains(op) ? values.isEmpty()
@@ -138,9 +161,7 @@ final class StartingSharingReader {
         if (!counted) {
             throw new IllegalStateException(node.where() + ": the number of 'values' does not fit " + op);
         }
-        if (CurrentUserCriterion.OP.equals(op) && !(field.type() == FieldType.LOOKUP
-                && field.configuration() instanceof ReferenceConfiguration reference
-                && reference.pointsOnlyTo("User"))) {
+        if (CurrentUserCriterion.OP.equals(op) && !userLink) {
             throw new IllegalStateException(node.where() + ": " + op + " needs a field that links to a user");
         }
         return new QueryFilterNode(op, null, name, values.isEmpty() ? null : values);

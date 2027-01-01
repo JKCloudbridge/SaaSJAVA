@@ -1514,8 +1514,8 @@ did not make (give it with an access policy; the Organization administrator hold
 **What happens.** The plant heads of each added plant can read the document and are told (a notice and an e-mail, switchable under Documents). They
 start a fill-in each month: the plant (asked only of a person who is plant head of several) and the month (this month, or an earlier one to catch up).
 One fill-in exists for a document, a plant and a month; a rejected one is returned to its filler. The other plant heads of the plant can read it and
-cannot change it. When the fill-in is sent, step 1 is asked of the reviewers chosen for its plant, groups expanded at that moment; a change of
-reviewers afterwards never reaches a review that is running.
+cannot change it. When the fill-in is sent, step 1 is asked of the reviewers chosen for its plant, groups expanded at that moment; a later change of
+reviewers also reaches the fill-ins that wait: a person taken off loses their task and a person added is asked.
 
 **What it does not do.** Unpublishing or retiring the document in Document Management leaves the plants; taking them back is the creator's act. A
 reviewer should hold no policy that views every fill-in (Reviewer, Approver, Observer): such a policy shows every fill-in whatever the plant. A plant
@@ -1808,3 +1808,31 @@ A shipped application that declares `objects` and no templates gets reports over
 Home choice. To ship a Home dashboard, add `solutions/<key>/dashboards/<name>.json` with `"home": true`, one `OBJECT`
 definition for each tile. A total without `keys` is a single number. Conditions may use "me" and "today". Applications an
 administrator makes are not served yet (ADR-0329).
+
+## 69. More a shipped object's file may bring (AP1, ADR-0331)
+
+Only in object files; an organization cannot declare these.
+
+| Key | Where | What it does |
+|---|---|---|
+| `platformWritten: true` | a picklist or a lookup field too | Only the platform writes it. Not required, no default. |
+| `valuesFrom: Object.field` | a picklist field, instead of `settings` | Shows the list the organization sees on that picklist, switched-off values included. |
+| `ownerFollowsParent: true` | one master-detail field | The record belongs to its master's owner, also after that changes; its owner cannot be changed by itself. |
+| `platformValues: { writes: VALUE, is: x }` | the object | A fixed picklist value written when the record is made. |
+| `deleteOnlyWhile` | the object: `field`, `values`, `words` | The record can be removed only while the field has one of the values; otherwise `words` is the answer. |
+| `sections` | the object: `label`, `columns`, `fields` | The sections of the form the platform lays out itself. A page layout of the organization wins. |
+| `offForm` | the object: field names | Left out of that form. |
+| `titleFields` | may name an auto-number first | The number then names the record. |
+| `readFollowsParent` | one master-detail field: `{}` or `{ when: condition }` | Whoever may read the parent may read the record (never change it), while it meets the condition. The member still needs read on the object. At most two levels, no circle (ADR-0330). |
+| `recordTypes` | the object: `key`, `label`, `active`, `default`, `values` | Starting record types (`<key>__c`). Each applies until the organization changes a record type of the object; then they are its own, and a removed one stays removed. |
+| `newBox` | the object: a picklist | New asks for the record type and then this picklist before it shows the form. |
+
+A list view may filter a date with `IS_THIS_MONTH`, as `IS_TODAY` (section 66).
+
+A write rule (`RecordWriteRule`) of a module may also give a new record starting values for fields people write, require
+more fields for a record type, and be told when a record changes owner, is removed or is brought back.
+
+A link to a user needs no indexed slot for "is me" or "is": lists, views, queries and record level policies find it in
+the table of links (ADR-0332). On a record that belongs to another, the picker of a shipped object offers the people the
+other record names first.
+

@@ -29,6 +29,7 @@ class RecordLockGuardCoverageTest {
 
     /** A class that writes a stored record and asks the guard (directly or through the authorization stage). */
     private static final Map<String, String> GUARDED = Map.of(
+            "OwnerFromMaster.java", "a detail is guarded before it is given to its master's new owner",
             "DefaultRecords.java", "update, delete, restore, purge: the record permission stage asks the guard",
             "RecordRemoval.java", "the details a removal takes and the pointers it clears are guarded before it writes",
             "DefaultBackgroundWrites.java", "a workflow's write asks the guard for the platform",

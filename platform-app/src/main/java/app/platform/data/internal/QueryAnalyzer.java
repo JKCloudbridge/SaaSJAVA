@@ -296,7 +296,7 @@ class QueryAnalyzer {
         int count = node.values().size();
         boolean ok = switch (node.op()) {
             case IS_EMPTY, IS_NOT_EMPTY, IS_CURRENT_USER, IS_NOT_CURRENT_USER, BEFORE_TODAY, IS_TODAY,
-                    AFTER_TODAY -> count == 0;
+                    AFTER_TODAY, IS_THIS_MONTH -> count == 0;
             case BETWEEN -> count == 2;
             case IN -> count >= 1 && count <= limits.maxInValues();
             default -> count == 1;
@@ -304,7 +304,7 @@ class QueryAnalyzer {
         if (!ok) {
             findings.add(place + ".values", switch (node.op()) {
                 case IS_EMPTY, IS_NOT_EMPTY, IS_CURRENT_USER, IS_NOT_CURRENT_USER, BEFORE_TODAY, IS_TODAY,
-                        AFTER_TODAY -> "This comparison takes no value.";
+                        AFTER_TODAY, IS_THIS_MONTH -> "This comparison takes no value.";
                 case BETWEEN -> "Give the two ends.";
                 case IN -> "Give 1 to " + limits.maxInValues() + " values.";
                 default -> "Give one value.";

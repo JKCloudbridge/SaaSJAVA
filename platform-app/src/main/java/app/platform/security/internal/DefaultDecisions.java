@@ -143,6 +143,7 @@ class DefaultDecisions implements Decisions {
             case Admission.OwnedBy ownedBy -> evaluated(object, record, admission);
             case Admission.SharedWith sharedWith -> evaluated(object, record, admission);
             case Admission.Meets meets -> evaluated(object, record, admission);
+            case Admission.Through through -> evaluated(object, record, admission);
         };
     }
 

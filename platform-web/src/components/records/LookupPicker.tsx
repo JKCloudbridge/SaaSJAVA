@@ -31,10 +31,13 @@ export function LookupPicker({
   disabled,
   invalid,
   describedBy,
+  master,
 }: {
   objectApiName: string;
   field: FormField;
   id: string;
+  /** The record the one being filled in belongs to, whose people the server offers first. */
+  master?: string;
   /** The identifier the link holds, or "". */
   value: string;
   /** The name of the record it points to, when it is known. */
@@ -70,7 +73,7 @@ export function LookupPicker({
       api.POST("/api/v1/objects/{objectApiName}/lookups/{fieldApiName}/options", {
         params: { path: { objectApiName, fieldApiName: field.apiName } },
         // The text is part of a name: it goes in the body, never in the address.
-        body: { text: typed, limit: 10, targetObject: target },
+        body: { text: typed, limit: 10, targetObject: target, master: master || undefined },
       }),
     ).then((outcome) => {
       // Only the newest question counts: an older, slower answer must not replace a newer one.

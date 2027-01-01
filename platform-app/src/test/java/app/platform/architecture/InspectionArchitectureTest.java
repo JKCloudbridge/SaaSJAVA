@@ -36,7 +36,9 @@ class InspectionArchitectureTest {
     }
 
     private static ArchRule onlyTheClusterMayShareFromJava() {
-        return noClasses().that().resideOutsideOfPackages("app.platform.inspection..", "app.platform.data..")
+        // The Audit plan module is the second (ADR-0330): it keeps who may read an audit because a process names them.
+        return noClasses().that().resideOutsideOfPackages("app.platform.inspection..", "app.platform.data..",
+                "app.platform.auditplan..")
                 .should().dependOnClassesThat().haveFullyQualifiedName("app.platform.data.RecordShares")
                 .because("sharing a record from Java is an act a module has decided itself; the record store's own "
                         + "endpoints are for people (ADR-0188)")

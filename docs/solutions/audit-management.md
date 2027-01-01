@@ -1,9 +1,64 @@
-# Audit Management (key `audit-management`)
+# Audit plan (key `audit-management`)
 
-Decision: [ADR-0225](../adr/0225-the-order-of-applications-and-objects-and-policies-shared-between-solutions.md) (FA13A). The third tile. It has only its Home, which lists no tabs, and the tile says "Coming soon".
+Plan an audit, carry it out, report what was found and follow every non-conformity until it is closed. Decisions:
+[ADR-0330](../adr/0330-read-access-that-follows-the-parent-record.md),
+[ADR-0331](../adr/0331-what-a-shipped-object-file-may-bring.md),
+[ADR-0332](../adr/0332-finding-a-link-to-a-user-without-an-indexed-slot.md). It replaces the placeholder of
+[ADR-0225](../adr/0225-the-order-of-applications-and-objects-and-policies-shared-between-solutions.md). The key, the plan
+feature and the application's API name stay `audit-management`; the words people read say "Audit plan".
 
-- **Plan feature:** `audit-management` (name Audit Management), in no plan by default. Give it by a plan or an organization override in the console. Taking it away hides
-  the tile and loses nothing, because it holds no data.
-- **File:** `platform-app/src/main/resources/solutions/audit-management/solution.yml`: `order: 3`, one application, no objects, no access policies, no code.
-- **To make a tab real:** change the entry in that file (give it a real page key and, if it shows records, an object that a bundle brings; remove
-  `placeholder: true`) and register the page in the web application, as for the process applications ([processes.md](processes.md)).
+- **Plan feature:** `audit-management`, in no plan by default. Taking it away hides the application and its records;
+  nothing is deleted.
+- **Tabs:** Home (empty until the dashboard), Audits, NCRs, Monthly checks, Process list.
+- **Files:** `platform-app/src/main/resources/solutions/audit-management/`: `solution.yml` (application and access
+  policies) and `objects/*.yml`. Rules only an audit has: module `app.platform.auditplan`.
+
+## Objects
+
+| Object | What it is | Owner |
+|---|---|---|
+| `Audit` | One audit | The plan creator |
+| `AuditProcess` | One process of an audit (a list on the audit, no tab) | The audit's owner, also after it changes |
+| `NonConformity` ("NCR") | One non-conformity with answer and verification | The auditor who creates it |
+| `MonthlyCheck` | One month's check of a closed NCR, made by the platform | Set by the platform |
+| `AuditProcessEntry` ("Process list") | The processes an organization audits | Who adds it; everyone reads |
+
+Plant and department are the lists of Department groups, so an audit and a publication mean the same places. The
+fields are listed in [standard-objects.md](../standard-objects.md).
+
+## Rules
+
+- An audit is removed only while it is Draft, together with its processes.
+- Only somebody who may change an audit adds a process to it. Only an auditor of the audit (Auditor 1 to 4, or the
+  auditor of one of its processes) creates an NCR for it.
+- A process starts with the audit's first auditor and auditee; an NCR starts with its process's auditee and today.
+- First party needs Auditor 1 and Auditee 1. Nobody is named twice among the auditors, the auditees or the observers;
+  somebody may be both in one audit, never on one process. The people of a closed audit are fixed.
+- The ten people of an audit read it through the sharing policy "Named in the audit". Somebody named only on a process
+  gets a read share of the audit, which goes with their last process; a share made by hand stays.
+- The platform copies the plant to processes, NCRs and monthly checks, the department to NCRs, and the auditee and
+  plan creator to monthly checks, also when the record above changes.
+- The access policies (Audit planner, Auditor, Auditee, Audit viewer) say what a person may do; which records they
+  reach comes from sharing.
+
+## Who sees what
+
+- Whoever may read an audit reads its processes and its NCRs; whoever may read an NCR reads its monthly checks
+  (`readFollowsParent`, ADR-0330). Reading only: it never lets anyone change, delete or share.
+- An NCR that is still Draft is not reached through its audit. Its auditor sees it; so do its owner and the owner's
+  managers, as for every record.
+- The auditor of an NCR reads and changes it; its auditee does once it is sent. The auditee of a monthly check reads
+  and changes it. These are record level policies an administrator can change. That reading follows the audit is part
+  of the objects and cannot be changed in Setup.
+
+## Party and kind
+
+- The record types First party (default), Second party and Third party come with the object; the last two start
+  inactive. Each allows its own kinds. An administrator renames, switches on or removes them in Object settings.
+- New asks for the party and then the kind in a box. A step with one choice is skipped.
+- Party and kind are fixed once the audit is no longer Draft. A change of party keeps the kind the audit has.
+
+## What is not built yet
+
+The fill-in tabs, Schedule and emails, the NCR buttons and the dashboard. A person's name is plain text: there is no
+page for one user to link to.

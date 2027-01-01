@@ -200,8 +200,12 @@ export function SharingPanel({ object }: ObjectTabProps) {
     );
   }
 
+  // A link to a person is found without an index, so it can be used in a condition like an indexed field.
   const fields = object.fields.filter(
-    (field) => field.kind !== "SYSTEM" && !field.retired && (field.indexed || field.unique || field.externalId),
+    (field) =>
+      field.kind !== "SYSTEM" &&
+      !field.retired &&
+      (field.indexed || field.unique || field.externalId || (field.type === "LOOKUP" && field.settings?.targetObject === "User")),
   );
   const labelOf = (name: string) => object.fields.find((field) => field.apiName === name)?.label ?? name;
   const typeOf = (name: string) => object.fields.find((field) => field.apiName === name)?.type;
@@ -659,7 +663,7 @@ function RuleFields({
       ) : null}
       {draft.kind === "CRITERIA" ? (
         <fieldset className="field">
-          <legend>The condition (on fields marked as indexed)</legend>
+          <legend>The condition (on fields marked as indexed, or links to a person)</legend>
           {draft.criteria.kind === "kept" ? (
             <p>
               {describeCriteria(draft.criteria.node, labelOf)}.{" "}

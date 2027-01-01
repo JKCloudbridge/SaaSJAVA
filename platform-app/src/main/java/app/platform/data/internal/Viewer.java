@@ -24,7 +24,7 @@ record Viewer(UUID user, LocalDate today) {
     private static final List<String> ON_A_USER = List.of(QueryFilter.Op.IS_CURRENT_USER.name(),
             QueryFilter.Op.IS_NOT_CURRENT_USER.name());
     private static final List<String> ON_A_DAY = List.of(QueryFilter.Op.BEFORE_TODAY.name(),
-            QueryFilter.Op.IS_TODAY.name(), QueryFilter.Op.AFTER_TODAY.name());
+            QueryFilter.Op.IS_TODAY.name(), QueryFilter.Op.AFTER_TODAY.name(), QueryFilter.Op.IS_THIS_MONTH.name());
 
     /** The comparisons without a value the field takes; empty for a field that is neither a user nor a day. */
     static List<String> offered(FieldDefinition field) {
@@ -40,6 +40,10 @@ record Viewer(UUID user, LocalDate today) {
     Optional<QueryFilter> meaning(QueryFilter asked, FieldDefinition field) {
         if (!offered(field).contains(asked.op().name())) {
             return Optional.empty();
+        }
+        if (asked.op() == QueryFilter.Op.IS_THIS_MONTH) {
+            return Optional.of(QueryFilter.on(asked.field(), QueryFilter.Op.BETWEEN,
+                    today.withDayOfMonth(1).toString(), today.withDayOfMonth(today.lengthOfMonth()).toString()));
         }
         QueryFilter.Op op = switch (asked.op()) {
             case IS_CURRENT_USER, IS_TODAY -> QueryFilter.Op.EQ;

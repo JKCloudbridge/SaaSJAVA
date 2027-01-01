@@ -160,13 +160,48 @@ class RecordAccessPropertyTest {
                 Arbitraries.of("Open", "Closed")).as(Rec::new);
     }
 
+    // ---- reading through the parent record (ADR-0330) ----
+
+    @Property
+    void readingTheParentAddsReadingAndNothingElse(@ForAll("scenarios") Scenario child,
+            @ForAll("scenarios") Scenario parent, @ForAll boolean conditional) {
+        QueryFilterNode when = conditional ? OPEN : null;
+        Admission above = RecordAccessResolver.resolve(parent.facts()).read();
+        RecordAccessResolver.Facts own = child.facts();
+        RecordAccess without = RecordAccessResolver.resolve(own);
+        RecordAccess with = RecordAccessResolver.resolve(new RecordAccessResolver.Facts(own.object(), own.canRead(),
+                own.viewAll(), own.modifyAll(), own.defaultAccess(), own.hierarchy(), own.hierarchyChanges(),
+                own.user(), own.groups(), own.role(), own.roleChain(), own.subordinates(), own.rules(),
+                own.maxOwners(), Admission.through("master__c", "Master__c", above, when)));
+
+        for (Rec record : child.records()) {
+            for (Rec master : parent.records()) {
+                boolean through = own.canRead() && (when == null || holds(when, record, null))
+                        && admits(above, master);
+
+                assertThat(admits(with.read(), record, master))
+                        .isEqualTo(admits(without.read(), record) || through);
+            }
+        }
+        for (RecordAction action : List.of(RecordAction.EDIT, RecordAction.DELETE, RecordAction.PURGE,
+                RecordAction.MANAGE)) {
+            assertThat(with.forAction(action)).isEqualTo(without.forAction(action));
+        }
+    }
+
     // ---- what an admission means (the specification the statements are held to) ----
 
     private static boolean admits(Admission admission, Rec record) {
+        return admits(admission, record, null);
+    }
+
+    private static boolean admits(Admission admission, Rec record, Rec master) {
         return switch (admission) {
             case Admission.Everything everything -> true;
             case Admission.Nothing nothing -> false;
-            case Admission.AnyOf anyOf -> anyOf.parts().stream().anyMatch(part -> admits(part, record));
+            case Admission.Through through -> (through.when() == null || holds(through.when(), record, null))
+                    && admits(through.reached(), master);
+            case Admission.AnyOf anyOf -> anyOf.parts().stream().anyMatch(part -> admits(part, record, master));
             case Admission.OwnedBy owned -> owned.owners().contains(record.owner());
             case Admission.SharedWith shared -> record.shares().entrySet().stream().anyMatch(share ->
                     shared.grantees().contains(new Grantee(share.getValue().kind(), share.getKey()))

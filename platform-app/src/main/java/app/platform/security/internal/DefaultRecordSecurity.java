@@ -1,5 +1,6 @@
 package app.platform.security.internal;
 
+import app.platform.security.Admission;
 import app.platform.security.DataAccess;
 import app.platform.security.GroupMembers;
 import app.platform.security.ObjectAction;
@@ -134,9 +135,13 @@ class DefaultRecordSecurity implements RecordSecurity {
         Set<UUID> subordinates = lookBelow ? store.usersBelow(role) : Set.of();
         List<SharingStore.RuleRow> active = sharing.activeRules(info);
         List<RecordAccessResolver.Rule> rules = rulesReaching(active, role, roleChain, memberGroups);
+        // The parent's answer comes from this same function, so a parent's parent is followed too.
+        ObjectCatalog.ParentLink link = info.parent();
+        Admission parent = link == null ? Admission.nothing() : Admission.through(link.field(), link.object(),
+                accessTo(membershipId, link.object()).read(), link.when());
         return Optional.of(new Gathered(new RecordAccessResolver.Facts(object, canRead, viewAll, modifyAll,
                 defaultAccess, setting.hierarchy(), setting.hierarchyChanges(), user, memberGroups, role, roleChain,
-                subordinates, rules, maxOwners), setting, active));
+                subordinates, rules, maxOwners, parent), setting, active));
     }
 
     /** The policies that reach a member with this role and these groups, with their people. */
