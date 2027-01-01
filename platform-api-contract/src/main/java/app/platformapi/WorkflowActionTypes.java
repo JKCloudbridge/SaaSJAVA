@@ -64,7 +64,11 @@ public final class WorkflowActionTypes {
         /** The API name of a field of the object whose records the action sets (see {@link Type#assignedObject}). */
         ASSIGNED_FIELD,
         /** The API name of an approval process of the object of the workflow (Sprint 24). */
-        APPROVAL_PROCESS
+        APPROVAL_PROCESS,
+        /** Several API names of fields of the object of the workflow, separated by commas (AP2, ADR-0334). */
+        FIELDS,
+        /** Text of several lines. */
+        LINES
     }
 
     /**
@@ -132,6 +136,14 @@ public final class WorkflowActionTypes {
 
     private static final Pattern NAME = Pattern.compile("^[A-Za-z][A-Za-z0-9_]{0,59}$");
 
+    /** The most user fields one action may name. */
+    public static final int MOST_RECIPIENTS = 12;
+
+    private static final Pattern NAMES = Pattern.compile(
+            "^[A-Za-z][A-Za-z0-9_]{0,59}(,[A-Za-z][A-Za-z0-9_]{0,59}){0," + (MOST_RECIPIENTS - 1) + "}$");
+    private static final Pattern SUBJECT = Pattern.compile("^[^\\r\\n]{1,150}$");
+    private static final Pattern BODY = Pattern.compile("^[\\s\\S]{1,1000}$");
+
     private static final List<Type> TYPES = List.of(
             new Type(UPDATE_RECORD, "Sets fields of the record that started the workflow, to a value written here or "
                     + "copied from another field of the same record. The change is made as the platform and goes "
@@ -148,12 +160,22 @@ public final class WorkflowActionTypes {
                                             + "this workflow: it is set to the record that started the workflow.",
                                     Refers.ASSIGNED_FIELD))),
             new Type(SEND_EMAIL, "Queues a mail to the person the record names: a member (a user field) or an address "
-                    + "(an e-mail field). The mail says that a record of the object needs attention and links to "
-                    + "it. It never contains a value of the record.", Assignments.NONE,
-                    List.of(new Setting("recipientField", true, NAME,
-                                    "A user field or an e-mail field of the object of this workflow.", Refers.FIELD),
+                    + "(an e-mail field), or the members several user fields name. The mail says that a record of the "
+                    + "object needs attention and links to it. It contains a value of the record only where you "
+                    + "write a subject and a text of your own with that field in them; mail leaves the platform.",
+                    Assignments.NONE,
+                    List.of(new Setting("recipientField", false, NAME,
+                                    "One user field or e-mail field of the object of this workflow.", Refers.FIELD),
+                            new Setting("recipientFields", false, NAMES,
+                                    "Or up to " + MOST_RECIPIENTS + " user fields. An empty field is skipped and a "
+                                            + "person named twice gets one mail.", Refers.FIELDS),
                             new Setting("template", true, Pattern.compile("^" + TEMPLATE_RECORD_NOTICE + "$"),
-                                    "Which mail to send.", List.of(TEMPLATE_RECORD_NOTICE)))),
+                                    "Which mail to send.", List.of(TEMPLATE_RECORD_NOTICE)),
+                            new Setting("subject", false, SUBJECT,
+                                    "A subject of your own, one line of at most 150 characters."),
+                            new Setting("body", false, BODY, "A text of your own of at most 1000 characters. "
+                                    + "{organization}, {object}, {workflow} and {apiNameOfAField} are filled in; a "
+                                    + "value the recipient may not read shows as a dash.", Refers.LINES))),
             new Type(START_APPROVAL, "Submits the record that started the workflow for approval under a process of the "
                     + "object. The platform is the submitter. The workflow does not wait for "
                     + "the decision: what follows "
@@ -173,7 +195,10 @@ public final class WorkflowActionTypes {
                             List.of("OWNER", "FIELD")),
                     new Setting("recipientField", false, NAME,
                             "For FIELD: a field of the object of this workflow that links to a user.",
-                            Refers.FIELD))),
+                            Refers.FIELD),
+                    new Setting("recipientFields", false, NAMES,
+                            "For FIELD, instead of the one field: up to " + MOST_RECIPIENTS + " user fields. An empty "
+                                    + "field is skipped.", Refers.FIELDS))),
             new Type(SET_FIELDS, "Before the record is saved, sets fields of the record being saved to a value "
                     + "written here or copied from another field of the same record. It is the whole of a "
                     + "before-save automation: it writes no other record, sends nothing and starts nothing. What "

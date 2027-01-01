@@ -71,7 +71,7 @@ class WritePipeline {
             "required",
             "relationship", "dependent", "unique", "rule", "formula");
 
-    private static final String MISSING_LINK = "The linked record does not exist.";
+    static final String MISSING_LINK = "The linked record does not exist.";
     // The words say that the value is in use, never whose record holds it: it may be one the member cannot see, and the
     // check runs across the whole organization whatever anyone can see (ADR-0125).
     static final String VALUE_TAKEN = "This value is already in use. This field must be unique.";
@@ -116,12 +116,14 @@ class WritePipeline {
     private final RecordWriteRules writeRules;
     private final DeclaredValues declared;
     private final Today today;
+    private final OfferedLinks offered;
 
     WritePipeline(RecordValues shape, RecordTypeCheck recordTypes, FieldSecurity security,
             Calculations calculations, AutoNumbers autoNumbers, StorageStrategy storage, Metadata metadata,
             RecordSlots slots, RecordLinks recordLinks, List<ReferenceDirectory> directories,
             RecordVisibility visibility, BeforeSave beforeSave, DependentValues dependentValues,
-            RecordWriteRules writeRules, DeclaredValues declared, Today today) {
+            RecordWriteRules writeRules, DeclaredValues declared, Today today, OfferedLinks offered) {
+        this.offered = offered;
         this.today = today;
         this.declared = declared;
         this.writeRules = writeRules;
@@ -301,6 +303,11 @@ class WritePipeline {
             }
         });
 
+        // 6c. offered: a link that offers only some records, judged after the platform's own values are in (ADR-0333)
+        Findings offers = new Findings();
+        offered.check(object, held, merged, typed, cleared, offers);
+        throwIfAny("relationship", offers, refused);
+
         // 7. unique (the database refuses a duplicate that slips past this, and the answer is the same)
         Findings unique = new Findings();
         UUID self = current == null ? null : current.id();
@@ -357,6 +364,10 @@ class WritePipeline {
 
     void stored(DataRecord before, DataRecord after) {
         writeRules.stored(before, after);
+    }
+
+    void ownerChanged(DataRecord before, DataRecord after) {
+        writeRules.ownerChanged(before, after);
     }
 
     String uniqueWords(String object, String field, String fallback) {

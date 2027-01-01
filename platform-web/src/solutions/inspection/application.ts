@@ -1,4 +1,5 @@
 import { useParams } from "next/navigation";
+import { createContext, useContext } from "react";
 import { useOptionalApplications } from "@/lib/applications/ApplicationsProvider";
 import { DEFAULT_APPLICATION } from "./appPaths";
 
@@ -9,12 +10,24 @@ export function useApplicationLabel(application: string): string {
 }
 
 /**
+ * Set where these screens are drawn inside a page of another application (the fill-in tab of a record, ADR-0333): the
+ * application whose records they are and the objects that hold them, both as the server answered them.
+ */
+export interface RecordScope {
+  application: string;
+  roles: Readonly<Record<string, string>>;
+}
+
+export const RecordScopeContext = createContext<RecordScope | null>(null);
+
+/**
  * The application the address names, decoded (FA13A, ADR-0225). Outside an application address (a test, a stand-alone
  * render) it is the first application that shows these pages.
  */
 export function useApplication(): string {
   const params = useParams<{ application?: string }>();
-  const named = params?.application;
+  const inside = useContext(RecordScopeContext);
+  const named = inside?.application ?? params?.application;
   return named ? decodeURIComponent(named) : DEFAULT_APPLICATION;
 }
 

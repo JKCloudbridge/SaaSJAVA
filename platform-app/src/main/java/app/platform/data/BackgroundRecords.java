@@ -57,4 +57,12 @@ public interface BackgroundRecords {
      * @throws app.platformapi.ApiException {@code VALIDATION_ERROR} when the selection does not fit the query model
      */
     List<DataRecord> scan(String objectApiName, QueryFilterNode selection, UUID afterId, int limit);
+
+    /**
+     * The records of an object whose link field points at a record (AP2): answered from the record links the write
+     * pipeline keeps, so the field needs no index of its own. At most a few are expected.
+     */
+    default List<UUID> pointing(String sourceObject, String field, UUID target) {
+        throw new UnsupportedOperationException("Not answered here");
+    }
 }

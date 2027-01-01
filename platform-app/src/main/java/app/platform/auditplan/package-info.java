@@ -12,7 +12,8 @@
  *   <li>decides who may add a process row (someone who may change the audit) and who may create an NCR (an auditor of
  *   the audit);</li>
  *   <li>checks the people of an audit (who must be named, nobody twice in one role, nobody auditing their own
- *   process) and keeps the people of the processes able to read the audit.</li>
+ *   process) and keeps the people of the processes able to read the audit;</li>
+ *   <li>schedules and cancels an audit, tells its people and adds the lines of those mails (ADR-0334).</li>
  * </ul>
  *
  * <p>Nothing here writes a record except through the record store's own write pipeline, decides who may see a record,
@@ -28,6 +29,7 @@
             "sharedkernel",
             "tenant",
             "security",
+            "metadata",
             "data"
         })
 package app.platform.auditplan;

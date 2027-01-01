@@ -165,6 +165,8 @@ class NotificationTemplateService implements NotificationTemplates {
             case ACTION_PLAN_NEEDED -> "A fill-in the person filled scored below the limit (the platform's own text).";
             case WEBHOOK_STOPPED -> "A webhook was switched off after a long failure (the platform's own text).";
             case RECORD_ASSIGNED -> "A record was assigned to the person (the platform's own text).";
+            case RECORD_SCHEDULED, RECORD_SCHEDULE_CHANGED, RECORD_TAKEN_OFF, RECORD_UNSCHEDULED ->
+                    "Something a person is named on was scheduled, changed or cancelled (the platform's own text).";
             case RECORDS_ASSIGNED -> "An import or a bulk change assigned records to the person (the platform's own "
                     + "text).";
         };

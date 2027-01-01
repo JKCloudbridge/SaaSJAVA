@@ -10,7 +10,13 @@ titleFields:
   - { field: process }
 startingSharing:
   default: PUBLIC_READ
-offForm: [checkTemplateId]
+offers:
+  - field: checkTemplateId
+    rule: published-forms
+    by: plant
+    optional: true
+    choose: Choose the plant first.
+    none: No check sheet is published to this plant for you. Ask the person who publishes documents.
 fields:
   - apiName: standard
     label: Standard

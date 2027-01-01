@@ -341,6 +341,8 @@ function Sample({
       return (
         <p className="hint">The custom page of the tab {labelOfTab(part.tab) ?? part.tab} appears here.</p>
       );
+    case "FILL":
+      return <p className="hint">The form of the fill-in tab {part.fillTab} is filled in here.</p>;
     default:
       return <p className="hint">Not drawn on the record screen yet.</p>;
   }

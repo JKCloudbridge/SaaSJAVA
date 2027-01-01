@@ -74,7 +74,7 @@ final class StandardMetadataLoader {
             "managedBy", "extensible", "requiresFeature", "alsoAvailableWith", "retainRecords", "sharingDefault",
             "startingSharing", "titleFields", "fields",
             "platformValues", "creatorDefaults", "recordActions", "listViews", "notifyOnAssign", "sections",
-            "offForm", "deleteOnlyWhile", "recordTypes", "newBox");
+            "offForm", "deleteOnlyWhile", "recordTypes", "newBox", "fillTabs", "offers", "rowEditing", "printView");
     private static final Set<String> TITLE_KEYS = Set.of("field", "labelsFrom", "format");
     private static final Set<FieldType> TITLE_TYPES = Set.of(FieldType.TEXT, FieldType.EMAIL, FieldType.PHONE,
             FieldType.AUTO_NUMBER);
@@ -200,6 +200,7 @@ final class StandardMetadataLoader {
                 }
                 up = byName.get(up.object()).behaviour().parent();
             }
+            ScreenReader.checkAcross(object, byName);
             for (FieldDefinition field : object.fields()) {
                 if (field.configuration() instanceof ReferenceConfiguration link
                         && (link.several() || field.organizationTargets())

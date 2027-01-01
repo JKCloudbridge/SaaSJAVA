@@ -17,14 +17,17 @@ import java.util.List;
  * @param extensible whether the organization may add its own fields to it
  * @param version the version to send back when changing a custom object (0 for a standard one)
  * @param fields the fields: system fields first, then the standard ones, then the ones of the organization
+ * @param fillTabs the fill-in tabs the object declares (ADR-0333), which a record page can place; left out for
+ *        every object with none
  */
 public record ObjectView(@NotNull String apiName, @NotNull String label, @NotNull String pluralLabel,
         @NotNull String description, @NotNull String kind, String managedBy, @NotNull Boolean editable,
         @NotNull Boolean extensible,
-        @NotNull Long version, @NotNull List<FieldView> fields) {
+        @NotNull Long version, @NotNull List<FieldView> fields, List<FillTabView> fillTabs) {
 
     public ObjectView {
         fields = fields == null ? List.of() : List.copyOf(fields);
+        fillTabs = fillTabs == null || fillTabs.isEmpty() ? null : List.copyOf(fillTabs);
     }
 
     @Override

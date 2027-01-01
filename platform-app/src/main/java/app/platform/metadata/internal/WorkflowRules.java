@@ -3,6 +3,7 @@ package app.platform.metadata.internal;
 import app.platform.expression.ExpressionException;
 import app.platform.metadata.ApprovalProcessDefinition;
 import app.platform.metadata.WorkflowDefinition;
+import app.platform.sharedkernel.mail.MailWording;
 import app.platformapi.QueryFilterNode;
 import app.platformapi.WorkflowActionSpec;
 import app.platformapi.WorkflowActionTypes;
@@ -100,13 +101,14 @@ class WorkflowRules {
         WorkflowDefinition.Kind kind = WorkflowDefinition.Kind.fromCode(trigger.kind()).orElse(null);
         if (kind == null) {
             problems.add("trigger.kind", "Choose one of RECORD_CREATED, RECORD_UPDATED, RECORD_DELETED, "
-                    + "FIELD_CHANGED, EVERY_DAY, EVERY_WEEK, DATE_TIME, DAYS_AFTER_DATE, APPROVAL_OUTCOME, "
+                    + "FIELD_CHANGED, EVERY_DAY, EVERY_WEEK, DATE_TIME, DAYS_AFTER_DATE, "
+                    + "DAYS_BEFORE_DATE, APPROVAL_OUTCOME, "
                     + "BEFORE_CREATE or BEFORE_UPDATE. "
                     + "Triggers from external systems are not available yet.");
             return null;
         }
         boolean fieldsWanted = kind == WorkflowDefinition.Kind.FIELD_CHANGED;
-        boolean dateFieldWanted = kind == WorkflowDefinition.Kind.DAYS_AFTER_DATE;
+        boolean dateFieldWanted = kind.countsFromDate();
         boolean timeWanted = kind == WorkflowDefinition.Kind.EVERY_DAY || kind == WorkflowDefinition.Kind.EVERY_WEEK
                 || dateFieldWanted;
         boolean dayWanted = kind == WorkflowDefinition.Kind.EVERY_WEEK;
@@ -133,7 +135,8 @@ class WorkflowRules {
         Integer days = null;
         if (dateFieldWanted) {
             field = fieldName(problems, "trigger.field", trigger.field());
-            days = days(problems, trigger.days());
+            days = days(problems, trigger.days(),
+                    kind == WorkflowDefinition.Kind.DAYS_BEFORE_DATE ? 1 : 0);
         }
         String zone = null;
         ZoneId zoneId = null;
@@ -236,9 +239,9 @@ class WorkflowRules {
         return clean;
     }
 
-    private static Integer days(Problems problems, Integer asked) {
-        if (asked == null || asked < 0 || asked > MOST_DAYS) {
-            problems.add("trigger.days", "Give a number of days from 0 to " + MOST_DAYS + ".");
+    private static Integer days(Problems problems, Integer asked, int least) {
+        if (asked == null || asked < least || asked > MOST_DAYS) {
+            problems.add("trigger.days", "Give a number of days from " + least + " to " + MOST_DAYS + ".");
             return null;
         }
         return asked;
@@ -444,14 +447,43 @@ class WorkflowRules {
     /** Rules between the settings of one action that no single setting can state. */
     private static void related(Problems problems, String place, WorkflowActionTypes.Type type,
             Map<String, String> settings) {
+        boolean one = settings.containsKey("recipientField");
+        boolean several = settings.containsKey("recipientFields");
+        if (type.type().equals(WorkflowActionTypes.SEND_EMAIL)) {
+            if (one == several) {
+                problems.add(place + ".settings.recipientField", "Name one field, or several, and not both.");
+            }
+            ownText(problems, place, settings);
+        }
         if (!type.type().equals(WorkflowActionTypes.NOTIFY)) {
             return;
         }
         boolean field = "FIELD".equals(settings.get("recipient"));
-        if (field && !settings.containsKey("recipientField")) {
-            problems.add(place + ".settings.recipientField", "Name the user field when the recipient is FIELD.");
-        } else if (!field && settings.containsKey("recipientField")) {
+        if (field && one == several) {
+            problems.add(place + ".settings.recipientField", "Name one user field, or several, when the recipient is "
+                    + "FIELD.");
+        } else if (!field && (one || several)) {
             problems.add(place + ".settings.recipientField", "Leave this out when the recipient is the owner.");
+        }
+    }
+
+    /** A subject and a text come together, and hold no link, address or stray brace (ADR-0334). */
+    private static void ownText(Problems problems, String place, Map<String, String> settings) {
+        String subject = settings.get("subject");
+        String body = settings.get("body");
+        if ((subject == null) != (body == null)) {
+            problems.add(place + ".settings." + (subject == null ? "subject" : "body"),
+                    "Write both a subject and a text, or neither.");
+            return;
+        }
+        if (subject == null) {
+            return;
+        }
+        MailWording.problem(subject).ifPresent(words -> problems.add(place + ".settings.subject", words));
+        MailWording.problem(body).ifPresent(words -> problems.add(place + ".settings.body", words));
+        if (!MailWording.names(subject).stream().allMatch(name -> name.equals("organization")
+                || name.equals("object") || name.equals("workflow"))) {
+            problems.add(place + ".settings.subject", "A subject takes no value of the record.");
         }
     }
 

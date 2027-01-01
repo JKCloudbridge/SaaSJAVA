@@ -16,6 +16,7 @@ import app.platform.metadata.FieldDefinition;
 import app.platform.metadata.FieldType;
 import app.platform.metadata.Metadata;
 import app.platform.metadata.ObjectDefinition;
+import app.platform.metadata.RecordScreens.LinkOffer;
 import app.platform.metadata.TitlePart;
 import app.platform.security.ObjectAccess;
 import app.platform.security.ObjectAction;
@@ -60,6 +61,9 @@ class LookupService {
 
     static final int DEFAULT_OPTIONS = 10;
     static final int MAX_OPTIONS = 25;
+    /** How many records are asked at a time, and how often, to find those an offer admits. */
+    private static final int NARROWED_PAGE = 100;
+    private static final int NARROWED_ROUNDS = 5;
     private static final int BY_READ_LIMIT = 100;
 
     private static final String NOT_A_LINK = "This is not a link to another object.";
@@ -78,10 +82,13 @@ class LookupService {
     private final StorageStrategy storage;
     private final RecordVisibility visibility;
     private final Metadata metadata;
+    private final OfferedLinks offeredLinks;
     private final Map<String, ReferenceLabels> directories = new HashMap<>();
 
     LookupService(RecordGate gate, FieldSecurity security, Records records, StorageStrategy storage,
-            RecordVisibility visibility, Metadata metadata, List<ReferenceLabels> directories) {
+            RecordVisibility visibility, Metadata metadata, List<ReferenceLabels> directories,
+            OfferedLinks offeredLinks) {
+        this.offeredLinks = offeredLinks;
         this.metadata = metadata;
         this.gate = gate;
         this.security = security;
@@ -215,7 +222,7 @@ class LookupService {
      *        read
      */
     List<LookupOptionView> options(String objectApiName, String fieldApiName, String text, int limit,
-            String targetObject, String master) {
+            String targetObject, String master, String by) {
         String target = chosen(linkOf(objectApiName, fieldApiName), targetObject);
         int count = limit <= 0 ? DEFAULT_OPTIONS : Math.min(limit, MAX_OPTIONS);
         String typed = text == null ? "" : text.strip();
@@ -231,6 +238,13 @@ class LookupService {
             return List.of();
         }
         Target found = reachable.get();
+        // A link that offers only some records (ADR-0333) keeps to those its rule admits for the value it depends on.
+        ObjectDefinition source = metadata.object(objectApiName).orElseThrow();
+        LinkOffer offer = source.behaviour().screens().offers().get(fieldApiName);
+        String offeredFor = offer == null ? null : offeredFor(source, offer, master, by);
+        if (offer != null && offeredFor == null && !offer.optional()) {
+            return List.of();
+        }
         CompositeTitle title = titleOf(found);
         if (title.fields().isEmpty()) {
             return List.of();
@@ -238,27 +252,48 @@ class LookupService {
         String first = title.fields().get(0);
         boolean searchable = found.definition().fields().stream().anyMatch(field -> field.searchable()
                 && !field.retired() && found.access().readableFields().contains(field.apiName()));
-        QueryResult result;
-        if (!typed.isEmpty() && searchable) {
-            result = records.search(target, typed, count, null);
-        } else {
-            QueryFilter filter = typed.isEmpty() ? null : title.matching(typed);
-            List<QuerySort> order = found.definition().field(first)
-                    .filter(field -> QueryAnalyzer.queryingOf(field).sortable()).isPresent()
-                    ? List.of(new QuerySort(first, false)) : List.of();
-            RecordQuery query = new RecordQuery(filter, order, title.fields(), List.of(), count, null);
-            result = records.query(target, query);
-        }
+        QueryFilter filter = typed.isEmpty() ? null : title.matching(typed);
+        List<QuerySort> order = found.definition().field(first)
+                .filter(field -> QueryAnalyzer.queryingOf(field).sortable()).isPresent()
+                ? List.of(new QuerySort(first, false)) : List.of();
+        int page = offeredFor == null ? count : NARROWED_PAGE;
         List<LookupOptionView> options = new ArrayList<>();
-        for (QueriedRecord record : result.records()) {
-            Map<String, Object> values = record.record().fields();
-            // A search answers with whole records as the member may read them, so the parts are all there.
-            String label = title.of(values);
-            String id = record.record().id().toString();
-            options.add(new LookupOptionView(id,
-                    label == null ? found.definition().label() + " " + id.substring(0, 8) : label));
+        String cursor = null;
+        for (int round = 0; round < NARROWED_ROUNDS && options.size() < count; round++) {
+            QueryResult result = !typed.isEmpty() && searchable ? records.search(target, typed, page, cursor)
+                    : records.query(target, new RecordQuery(filter, order, title.fields(), List.of(), page, cursor));
+            Set<UUID> admitted = offeredFor == null ? null : offeredLinks.admitted(offer, target, offeredFor,
+                    result.records().stream().map(record -> record.record().id()).toList());
+            for (QueriedRecord record : result.records()) {
+                if (options.size() < count && (admitted == null || admitted.contains(record.record().id()))) {
+                    // A search answers with whole records as the member may read them, so the parts are all there.
+                    String label = title.of(record.record().fields());
+                    String id = record.record().id().toString();
+                    options.add(new LookupOptionView(id,
+                            label == null ? found.definition().label() + " " + id.substring(0, 8) : label));
+                }
+            }
+            cursor = result.nextCursor();
+            if (cursor == null || admitted == null) {
+                break;
+            }
         }
         return options;
+    }
+
+    /** The value an offer depends on: what the form holds, or read from the record above by a member who may. */
+    private String offeredFor(ObjectDefinition source, LinkOffer offer, String master, String by) {
+        if (offer.from() == null) {
+            return by == null || by.isBlank() ? null : by;
+        }
+        UUID above = RecordLinks.uuidOf(master);
+        if (above == null) {
+            return null;
+        }
+        String parent = ((ReferenceConfiguration) source.field(offer.from()).orElseThrow().configuration())
+                .firstTarget();
+        return records.get(parent, above).fields().get(offer.by()) instanceof String text && !text.isBlank() ? text
+                : null;
     }
 
     // ---- what the link points at ----

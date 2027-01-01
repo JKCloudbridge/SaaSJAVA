@@ -19,7 +19,7 @@ interface Rows {
 }
 
 /** What asking an object for its own fields, to describe a related list's columns, came to. */
-function useColumns(objectApiName: string, names: readonly string[]) {
+export function useColumns(objectApiName: string, names: readonly string[]) {
   const [loaded, setLoaded] = useState<{ key: string; fields: FormField[] } | null>(null);
   const key = `${objectApiName}|${names.join(",")}`;
   useEffect(() => {

@@ -7,6 +7,7 @@ import app.platform.metadata.FieldDefinition;
 import app.platform.metadata.FieldType;
 import app.platform.metadata.ObjectDefinition;
 import app.platform.metadata.WorkflowDefinition;
+import app.platform.sharedkernel.mail.MailWording;
 import app.platformapi.WorkflowActionTypes;
 import java.util.HashSet;
 import java.util.List;
@@ -196,6 +197,8 @@ final class WorkflowActionChecks {
 
     private static void mail(ObjectDefinition triggering, WorkflowDefinition.Action action, String place,
             Report report) {
+        recipients(triggering, action, place, report, "mails the person in");
+        values(triggering, action, place, report);
         String name = action.settings().get("recipientField");
         if (name == null) {
             return;
@@ -214,6 +217,7 @@ final class WorkflowActionChecks {
 
     private static void notify(ObjectDefinition triggering, WorkflowDefinition.Action action, String place,
             Report report) {
+        recipients(triggering, action, place, report, "notifies the person in");
         String name = action.settings().get("recipientField");
         if (name == null) {
             return;
@@ -225,6 +229,56 @@ final class WorkflowActionChecks {
         } else if (field.retired() || !isUser(field)) {
             report.problem(place + ".settings.recipientField", "This must be a field that links to a user.");
         }
+    }
+
+    /** Each of several named fields is a link to a user, and an edge of the graph. */
+    private static void recipients(ObjectDefinition triggering, WorkflowDefinition.Action action, String place,
+            Report report, String relation) {
+        String names = action.settings().get("recipientFields");
+        if (names == null) {
+            return;
+        }
+        String where = place + ".settings.recipientFields";
+        for (String name : names.split(",")) {
+            report.needsField(triggering.apiName(), name, relation);
+            FieldDefinition field = triggering.field(name).orElse(null);
+            if (field == null) {
+                report.missing(where, NO_FIELD);
+            } else if (field.retired() || !isUser(field)) {
+                report.problem(where, "Each of these must be a field that links to a user.");
+            }
+        }
+    }
+
+    /** The fields whose values a mail's own text names: only short values, and each an edge of the graph. */
+    private static void values(ObjectDefinition triggering, WorkflowDefinition.Action action, String place,
+            Report report) {
+        String body = action.settings().get("body");
+        if (body == null) {
+            return;
+        }
+        String where = place + ".settings.body";
+        for (String name : MailWording.names(body)) {
+            if (name.equals("organization") || name.equals("object") || name.equals("workflow")) {
+                continue;
+            }
+            report.needsField(triggering.apiName(), name, "writes into its mail");
+            FieldDefinition field = triggering.field(name).orElse(null);
+            if (field == null) {
+                report.missing(where, NO_FIELD);
+            } else if (field.retired() || !shortValue(field.type())) {
+                report.problem(where, "Only a field with a short value can be written into a mail: not a long text, "
+                        + "a link or a formula.");
+            }
+        }
+    }
+
+    private static boolean shortValue(FieldType type) {
+        return switch (type) {
+            case TEXT, NUMBER, DECIMAL, CURRENCY, PERCENT, BOOLEAN, DATE, TIME, EMAIL, PHONE, PICKLIST, AUTO_NUMBER ->
+                    true;
+            default -> false;
+        };
     }
 
     private static boolean isEmail(FieldDefinition field) {

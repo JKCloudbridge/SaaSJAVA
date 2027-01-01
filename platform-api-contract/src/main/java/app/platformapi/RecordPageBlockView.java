@@ -10,10 +10,11 @@ import java.util.UUID;
  * exist, ADR-0128). The screen asks nothing else to draw it: {@code DETAILS} reuses the member's own form
  * ({@code GET .../form}), {@code RELATED_LIST} reuses the query engine ({@code POST .../records/query} filtered on
  * {@code field} equal to the open record, columns from {@code columns}), {@code TAB} reuses the sandboxed custom-page
- * frame (Sprint 18) keyed by {@code assetId}, {@code ATTACHMENTS} is the files of the open record (ADR-0325). The
- * server says where the files go: a screen draws them where this block is and nowhere else.
+ * frame (Sprint 18) keyed by {@code assetId}, {@code ATTACHMENTS} is the files of the open record (ADR-0325),
+ * {@code FILL} is a fill-in tab of the record ({@code GET .../fill-tabs/{fillTab}}, ADR-0333). The server says where
+ * each goes: a screen draws them where this block is and nowhere else.
  *
- * @param kind {@code DETAILS}, {@code RELATED_LIST}, {@code TAB} or {@code ATTACHMENTS}
+ * @param kind {@code DETAILS}, {@code RELATED_LIST}, {@code TAB}, {@code ATTACHMENTS} or {@code FILL}
  * @param label the heading to show above the block, chosen by the administrator or the related object's plural label
  * @param object for {@code RELATED_LIST}: the object the related records belong to
  * @param field for {@code RELATED_LIST}: the lookup or master-detail field of {@code object} that points here
@@ -23,9 +24,13 @@ import java.util.UUID;
  * @param assetId for {@code TAB}: the identity of the custom page's script, so the frame's cache knows when to fetch
  *        it again, or null while the custom page capability is not configured on this instance
  * @param limit for {@code RELATED_LIST}: how many rows to show before "view all" (the component's own, else 5)
+ * @param fillTab for {@code FILL}: the tab's key
+ * @param rows for a {@code RELATED_LIST} whose rows are kept on the record above them (ADR-0333): how to keep them;
+ *        left out for every other list
  */
 public record RecordPageBlockView(@NotNull String kind, @NotNull String label, String object, String field,
-        List<String> columns, String tabApiName, String customPageApiName, UUID assetId, Integer limit) {
+        List<String> columns, String tabApiName, String customPageApiName, UUID assetId, Integer limit,
+        String fillTab, RecordRowsView rows) {
 
     public RecordPageBlockView {
         columns = columns == null ? List.of() : List.copyOf(columns);

@@ -34,7 +34,7 @@ final class ScheduleMath {
     static Optional<Instant> next(WorkflowDefinition.Trigger trigger, Instant after) {
         ZoneId zone = trigger.timeZone();
         return switch (trigger.kind()) {
-            case EVERY_DAY, DAYS_AFTER_DATE -> Optional.of(daily(trigger.time(), zone, after));
+            case EVERY_DAY, DAYS_AFTER_DATE, DAYS_BEFORE_DATE -> Optional.of(daily(trigger.time(), zone, after));
             case EVERY_WEEK -> Optional.of(weekly(trigger, zone, after));
             case DATE_TIME -> {
                 Instant moment = trigger.at().atZone(zone).toInstant();

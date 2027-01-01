@@ -66,6 +66,7 @@ Audit.summaryTemplateId LOOKUP target=InspectionTemplate
 Audit.planFillId LOOKUP platformWritten target=InspectionFill
 Audit.summaryFillId LOOKUP platformWritten target=InspectionFill
 Audit.status PICKLIST indexed platformWritten values=Draft,Scheduled,InProgress,Reported,FollowUp,Closed,Cancelled
+Audit.cancelReason TEXT platformWritten
 Audit.application PICKLIST platformWritten values=audit-management
 AuditProcess managedBy=none requiresFeature=audit-management
 AuditProcess.auditId MASTER_DETAIL indexed target=Audit
@@ -75,6 +76,7 @@ AuditProcess.department PICKLIST values=PRD,QLT,MNT,STR,HR,FIN,PLANTHEAD
 AuditProcess.scope LONG_TEXT
 AuditProcess.processDate DATE indexed
 AuditProcess.processTime TIME
+AuditProcess.sortOrder NUMBER
 AuditProcess.auditorId LOOKUP indexed target=User
 AuditProcess.auditeeId LOOKUP indexed target=User
 AuditProcess.checkTemplateId LOOKUP target=InspectionTemplate

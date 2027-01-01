@@ -40,6 +40,15 @@ uses:
   - InspectionTemplate
   - InspectionFill
   - DepartmentGroup
+# What an organization may change in Setup, Application settings (ADR-0334): off until it chooses.
+settings:
+  - key: emailDetails
+    label: Show audit details in emails
+    description: >-
+      Adds the IA No., plant, standard, dates and the person's own processes to the mail that says an audit was
+      scheduled, changed or cancelled. Mail leaves the platform.
+    kind: SWITCH
+    default: 0
 # Which record each person reaches comes from sharing, never from these policies.
 accessPolicies:
   - key: planner
@@ -59,13 +68,15 @@ accessPolicies:
       Audit:
         edit: [title, kind, standard, plant, auditor1Id, auditor2Id, auditor3Id, auditor4Id, auditee1Id, auditee2Id,
             auditee3Id, auditee4Id, observer1Id, observer2Id, startDate, endDate, circulationDate, openingVenue,
-            openingDate, openingTime, closingVenue, closingDate, closingTime, approvedById]
-        read: [auditNumber, status, application, planTemplateId, summaryTemplateId, planFillId, summaryFillId, id,
-            createdAt, updatedAt, ownerId, createdById, updatedById]
-      AuditProcess:
-        edit: [auditId, serialNumber, process, department, scope, processDate, processTime, auditorId, auditeeId]
-        read: [status, plant, application, checkTemplateId, checkFillId, id, createdAt, updatedAt, ownerId,
+            openingDate, openingTime, closingVenue, closingDate, closingTime, approvedById, planTemplateId,
+            summaryTemplateId]
+        read: [auditNumber, status, application, cancelReason, planFillId, summaryFillId, id, createdAt, updatedAt, ownerId,
             createdById, updatedById]
+      AuditProcess:
+        edit: [auditId, serialNumber, process, department, scope, processDate, processTime, auditorId, auditeeId,
+            checkTemplateId, sortOrder]
+        read: [status, plant, application, checkFillId, id, createdAt, updatedAt, ownerId, createdById,
+            updatedById]
       NonConformity:
         read: [auditId, auditProcessId, auditorId, auditeeId, ncrDate, statement, objectiveEvidence, standard,
             clause, targetDate, verification, effective, reasonForOpen, rootCause, disposition, correctiveAction,
@@ -101,10 +112,11 @@ accessPolicies:
         read: [title, kind, standard, plant, auditor1Id, auditor2Id, auditor3Id, auditor4Id, auditee1Id, auditee2Id,
             auditee3Id, auditee4Id, observer1Id, observer2Id, startDate, endDate, circulationDate, openingVenue,
             openingDate, openingTime, closingVenue, closingDate, closingTime, approvedById, auditNumber, status,
-            application, planTemplateId, summaryTemplateId, planFillId, summaryFillId, id, createdAt, updatedAt,
+            application, planTemplateId, summaryTemplateId, planFillId, summaryFillId, cancelReason, id, createdAt, updatedAt,
             ownerId, createdById, updatedById]
       AuditProcess:
-        read: [auditId, serialNumber, process, department, scope, processDate, processTime, auditorId, auditeeId,
+        read: [auditId, serialNumber, process, department, scope, processDate, processTime, sortOrder, auditorId,
+            auditeeId,
             status, plant, application, checkTemplateId, checkFillId, id, createdAt, updatedAt, ownerId,
             createdById, updatedById]
       NonConformity:
@@ -142,10 +154,11 @@ accessPolicies:
         read: [title, kind, standard, plant, auditor1Id, auditor2Id, auditor3Id, auditor4Id, auditee1Id, auditee2Id,
             auditee3Id, auditee4Id, observer1Id, observer2Id, startDate, endDate, circulationDate, openingVenue,
             openingDate, openingTime, closingVenue, closingDate, closingTime, approvedById, auditNumber, status,
-            application, planTemplateId, summaryTemplateId, planFillId, summaryFillId, id, createdAt, updatedAt,
+            application, planTemplateId, summaryTemplateId, planFillId, summaryFillId, cancelReason, id, createdAt, updatedAt,
             ownerId, createdById, updatedById]
       AuditProcess:
-        read: [auditId, serialNumber, process, department, scope, processDate, processTime, auditorId, auditeeId,
+        read: [auditId, serialNumber, process, department, scope, processDate, processTime, sortOrder, auditorId,
+            auditeeId,
             status, plant, application, checkTemplateId, checkFillId, id, createdAt, updatedAt, ownerId,
             createdById, updatedById]
       NonConformity:
@@ -182,10 +195,11 @@ accessPolicies:
         read: [title, kind, standard, plant, auditor1Id, auditor2Id, auditor3Id, auditor4Id, auditee1Id, auditee2Id,
             auditee3Id, auditee4Id, observer1Id, observer2Id, startDate, endDate, circulationDate, openingVenue,
             openingDate, openingTime, closingVenue, closingDate, closingTime, approvedById, auditNumber, status,
-            application, planTemplateId, summaryTemplateId, planFillId, summaryFillId, id, createdAt, updatedAt,
+            application, planTemplateId, summaryTemplateId, planFillId, summaryFillId, cancelReason, id, createdAt, updatedAt,
             ownerId, createdById, updatedById]
       AuditProcess:
-        read: [auditId, serialNumber, process, department, scope, processDate, processTime, auditorId, auditeeId,
+        read: [auditId, serialNumber, process, department, scope, processDate, processTime, sortOrder, auditorId,
+            auditeeId,
             status, plant, application, checkTemplateId, checkFillId, id, createdAt, updatedAt, ownerId,
             createdById, updatedById]
       NonConformity:

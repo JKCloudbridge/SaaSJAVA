@@ -118,6 +118,16 @@ class RecordLinkStore {
         jdbc.sql(REMOVE_ALL).param("tenant", tenant()).param("record", sourceRecord).update();
     }
 
+    /** The records of one object whose field points at a record, at most {@code limit}. */
+    List<UUID> pointing(String sourceObject, String field, UUID target, int limit) {
+        return jdbc.sql("select source_record from record_link where tenant_id = :tenant and target_record = :target "
+                        + "and source_object = :object and field_api_name = :field and deleted_at is null "
+                        + "order by source_record limit :limit")
+                .param("tenant", tenant()).param("target", target).param("object", sourceObject)
+                .param("field", field).param("limit", limit)
+                .query((rs, row) -> rs.getObject("source_record", UUID.class)).list();
+    }
+
     /** The pointers at a record, at most {@code limit}, in a stable order. */
     List<Incoming> incoming(UUID target, int limit) {
         return jdbc.sql(INCOMING).param("tenant", tenant()).param("target", target).param("limit", limit)

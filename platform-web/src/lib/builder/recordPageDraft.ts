@@ -38,6 +38,8 @@ export interface ComponentDraft {
   limit: string;
   /** For TAB: the tab of the organization it shows (Sprint 20). */
   tab: string;
+  /** For a fill-in tab part: the key the object declares. */
+  fillTab: string;
   tabs: TabDraft[];
   rule: RuleDraft;
 }
@@ -73,6 +75,7 @@ export const TYPE_TEXT: Record<string, string> = {
   HISTORY: "History",
   TAB: "A tab of the organization",
   ATTACHMENTS: "Attachments",
+  FILL: "Fill-in tab",
 };
 
 export const OPERATOR_OPTIONS: { value: Operator; text: string }[] = [
@@ -98,6 +101,7 @@ export function emptyComponent(type: AnyComponentType, index: number): Component
     columns: [],
     limit: "",
     tab: "",
+    fillTab: "",
     tabs: type === "TABS" ? [{ label: "Tab 1", components: [] }] : [],
     rule: { kind: "none" },
   };
@@ -174,6 +178,7 @@ export function componentDraftOf(component: PageComponent | TabComponent, index:
     columns: component.columns ?? [],
     limit: component.limit === undefined ? "" : String(component.limit),
     tab: (component as TabComponent).tab ?? "",
+    fillTab: (component as TabComponent).fillTab ?? "",
     tabs: (page.tabs ?? []).map((tab) => ({
       label: tab.label,
       components: tab.components.map((inner, at) => componentDraftOf(inner, at)),
@@ -237,6 +242,9 @@ export function componentOf(draft: ComponentDraft, inTab: boolean): PageComponen
     if (draft.label) {
       component.label = draft.label;
     }
+  }
+  if (draft.type === "FILL") {
+    component.fillTab = draft.fillTab;
   }
   if (draft.type === "ATTACHMENTS" && draft.label) {
     component.label = draft.label;

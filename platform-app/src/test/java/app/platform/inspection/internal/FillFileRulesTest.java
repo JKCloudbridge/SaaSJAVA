@@ -44,7 +44,7 @@ class FillFileRulesTest {
     private final AuditRecorder audit = mock(AuditRecorder.class);
     private final TenantContexts contexts = new TenantContexts();
     private final FillFileRules rules = new FillFileRules(fills, permissions, audit, contexts,
-            new SimpleMeterRegistry(), RecordSetsFixture.both());
+            new SimpleMeterRegistry(), RecordSetsFixture.both(), java.util.List.of());
 
     private void state(FillStatus status, Instant archivedAt) {
         Instant now = Instant.now();

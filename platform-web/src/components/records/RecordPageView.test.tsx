@@ -61,6 +61,7 @@ function descriptor(extra: Partial<RecordPageDescriptor> = {}): RecordPageDescri
       { action: "SHARE", label: "Share" },
     ],
     recordActions: [],
+    buttons: [],
     mayChangeFiles: true,
     ...extra,
   };
@@ -82,6 +83,8 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  // The open tab is written into the address, which the tests of one file share.
+  window.history.replaceState(null, "", "/");
   document.cookie = "XSRF-TOKEN=; path=/; max-age=0";
 });
 

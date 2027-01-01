@@ -23,7 +23,10 @@ class FillNoticeDestination implements NoticeDestination {
     private final Records records;
     private final RecordSets sets;
 
-    FillNoticeDestination(Records records, RecordSets sets) {
+    private final RecordFillLinks links;
+
+    FillNoticeDestination(Records records, RecordSets sets, RecordFillLinks links) {
+        this.links = links;
         this.records = records;
         this.sets = sets;
     }
@@ -55,6 +58,12 @@ class FillNoticeDestination implements NoticeDestination {
         }
         try {
             Object routed = records.get(set.fill(), id).fields().get(RecordSets.APPLICATION_FIELD);
+            // A fill-in started in a record is opened there, on its tab (ADR-0333).
+            RecordFillLinks.Home home = links.homeOf(set.fill(), id).orElse(null);
+            if (home != null) {
+                records.get(home.object().apiName(), home.record().id());
+                return Optional.of(RecordFillLinks.address(home.object(), home.record(), home.tab()));
+            }
             return Optional.of("/apps/" + sets.applicationFor(set, routed) + "/" + Fills.ENTRY + "?open=" + id);
         } catch (ApiException refused) {
             if (refused.code() == ErrorCode.NOT_FOUND || refused.code() == ErrorCode.FORBIDDEN) {

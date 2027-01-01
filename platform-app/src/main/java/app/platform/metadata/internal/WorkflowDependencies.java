@@ -61,7 +61,7 @@ class WorkflowDependencies implements DependencyGraph.Contributor {
             sink.edge(self, "starts when it ends", DependencyGraph.Node.approvalProcess(object.apiName(),
                     trigger.process()));
         }
-        if (trigger.kind() == WorkflowDefinition.Kind.DAYS_AFTER_DATE && trigger.field() != null) {
+        if (trigger.kind().countsFromDate() && trigger.field() != null) {
             sink.edge(self, "counts days from", DependencyGraph.Node.field(object.apiName(), trigger.field()));
             FieldDefinition field = object.field(trigger.field()).orElse(null);
             if (field != null && field.type() != FieldType.DATE && field.type() != FieldType.DATETIME) {

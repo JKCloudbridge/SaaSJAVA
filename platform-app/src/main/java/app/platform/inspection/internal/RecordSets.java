@@ -218,6 +218,12 @@ final class RecordSets {
                 .findFirst();
     }
 
+    /** The application that shows every record of the set, when the organization has it: the one to ask with. */
+    Optional<String> sourceApplication(RecordSet set) {
+        return applicationsOf.getOrDefault(set, List.of()).stream()
+                .filter(application -> declarations.available(application).isPresent()).findFirst();
+    }
+
     /** The set whose fill-in object this is (the one that shows every fill-in). */
     Optional<RecordSet> ofFill(String object) {
         return applicationsOf.keySet().stream().filter(set -> !set.narrowed() && set.fill().equals(object))

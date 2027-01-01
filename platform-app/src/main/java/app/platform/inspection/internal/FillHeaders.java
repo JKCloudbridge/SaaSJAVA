@@ -93,6 +93,17 @@ class FillHeaders {
                 List.of(new Assignment(Fills.PLAN_SENT_ON, new Value.Literal(day))));
     }
 
+    /** Writes on a record the link to the fill-in that was started for one of its tabs (ADR-0333). */
+    void link(String recordObject, UUID recordId, String fillField, UUID fillId) {
+        writes.update(Source.solution("fill.link", fillId), recordObject, recordId,
+                List.of(new Assignment(fillField, new Value.Literal(fillId.toString()))));
+    }
+
+    /** Gives the header of a fill-in that was handed over to its new filler, so that their rights follow. */
+    void handOver(String fillObject, UUID fillId, UUID filler) {
+        writes.reassign(Source.solution("fill.handover", fillId), fillObject, fillId, filler);
+    }
+
     /** Follows a move of the fill-in on its header. */
     void status(String fillObject, UUID fillId, FillStatus status) {
         writes.update(Source.solution("fill.status", fillId), fillObject, fillId,

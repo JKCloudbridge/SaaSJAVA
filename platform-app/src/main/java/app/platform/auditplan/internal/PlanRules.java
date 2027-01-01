@@ -3,12 +3,14 @@ package app.platform.auditplan.internal;
 import app.platform.data.DataRecord;
 import app.platform.data.RecordWriteRule;
 import app.platformapi.ApiException;
+import app.platformapi.ErrorCode;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import org.springframework.stereotype.Component;
 
@@ -20,9 +22,11 @@ class PlanRules implements RecordWriteRule {
     private static final String CLOSED = "Closed";
 
     private final PlanRecords records;
+    private final PlanNotices notices;
 
-    PlanRules(PlanRecords records) {
+    PlanRules(PlanRecords records, PlanNotices notices) {
         this.records = records;
+        this.notices = notices;
     }
 
     @Override
@@ -42,7 +46,25 @@ class PlanRules implements RecordWriteRule {
         oncePerRole(merged, PlanNames.AUDITORS, "an auditor");
         oncePerRole(merged, PlanNames.AUDITEES, "an auditee");
         oncePerRole(merged, PlanNames.OBSERVERS, "an observer");
+        // Judged when a date is given or changed: a record that already says otherwise is not blocked by other edits.
+        if (current == null || dateChanged(current, merged, PlanNames.START)
+                || dateChanged(current, merged, PlanNames.END)) {
+            if (merged.get(PlanNames.START) instanceof String start && merged.get(PlanNames.END) instanceof String end
+                    && end.compareTo(start) < 0) {
+                throw ApiException.validation(PlanNames.END, "The end date cannot be before the start date.");
+            }
+        }
         return Changes.none();
+    }
+
+    private static boolean dateChanged(DataRecord current, Map<String, Object> merged, String field) {
+        return !Objects.equals(current.fields().get(field), merged.get(field));
+    }
+
+    /** Whether a day lies within the dates the audit has; days are stored as year-month-day. */
+    static boolean within(Map<String, Object> plan, String day) {
+        return !(plan.get(PlanNames.START) instanceof String start && day.compareTo(start) < 0)
+                && !(plan.get(PlanNames.END) instanceof String end && day.compareTo(end) > 0);
     }
 
     private static void oncePerRole(Map<String, Object> merged, List<String> fields, String role) {
@@ -71,7 +93,8 @@ class PlanRules implements RecordWriteRule {
         if (typeLocked(current)) {
             locked.add(PlanNames.KIND);
         }
-        if (CLOSED.equals(current.fields().get(PlanNames.STATUS))) {
+        if (CLOSED.equals(current.fields().get(PlanNames.STATUS))
+                || PlanNames.CANCELLED.equals(current.fields().get(PlanNames.STATUS))) {
             locked.addAll(PlanNames.AUDITORS);
             locked.addAll(PlanNames.AUDITEES);
             locked.addAll(PlanNames.OBSERVERS);
@@ -87,11 +110,12 @@ class PlanRules implements RecordWriteRule {
 
     @Override
     public String lockedWords() {
-        return "A scheduled audit keeps its party and kind, and a closed audit its people.";
+        return "A scheduled audit keeps its party and kind, and a closed or cancelled audit its people.";
     }
 
     @Override
     public void stored(DataRecord before, DataRecord after) {
+        notices.planStored(before, after);
         if (!PlanRecords.changed(before, after, PlanNames.PLANT)) {
             return;
         }
@@ -99,6 +123,16 @@ class PlanRules implements RecordWriteRule {
         Map<String, Object> plant = Collections.singletonMap(PlanNames.PLANT, after.fields().get(PlanNames.PLANT));
         records.of(PlanNames.ROW, PlanNames.PLAN_ID, after.id()).forEach(row -> records.bring(row, plant));
         records.of(PlanNames.NCR, PlanNames.PLAN_ID, after.id()).forEach(ncr -> records.bring(ncr, plant));
+    }
+
+    /** A fill-in is a kept record, so an audit whose form was started is cancelled and never deleted. */
+    @Override
+    public void removedOrRestored(DataRecord audit) {
+        if (audit.deleted() && (audit.fields().get(PlanNames.PLAN_FILL) != null
+                || audit.fields().get(PlanNames.SUMMARY_FILL) != null)) {
+            throw new ApiException(ErrorCode.CONFLICT,
+                    "A form was started in this audit. Cancel the audit instead of deleting it.");
+        }
     }
 
     /** The plan creator of a monthly check is whoever owns the audit, and the owner needs no share of it. */

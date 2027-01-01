@@ -17,9 +17,12 @@ import app.platform.tenant.TenantContexts;
 import app.platformapi.WorkflowActionTypes;
 import java.time.Clock;
 import java.time.Duration;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.regex.Pattern;
 import org.springframework.stereotype.Component;
@@ -79,38 +82,81 @@ class SendEmailAction implements ActionExecutor {
                 .orElseThrow(() -> StepFailure.permanent("object_unavailable"));
         DataRecord record = records.find(context.objectApiName(), context.recordId())
                 .orElseThrow(() -> StepFailure.permanent("record_gone"));
-        String fieldName = context.settings().get("recipientField");
+        String several = context.settings().get("recipientFields");
+        List<Recipient> recipients = several == null
+                ? List.of(only(object, record, context.settings().get("recipientField")))
+                : all(record, several.split(","));
+        if (recipients.isEmpty()) {
+            // Every field is empty, or nobody in them is a member any more: nobody to tell, which is not a failure.
+            executions.mails(context.executionId(), context.position(), 0);
+            return;
+        }
+        int sent = executions.mailStepsSince(clock.instant().minus(Duration.ofHours(1)));
+        if (sent >= limits.mailsPerOrganizationPerHour()
+                || sent > 0 && sent + recipients.size() > limits.mailsPerOrganizationPerHour()) {
+            // Nothing is lost: the step waits for its next attempt, by which time the hour has moved on.
+            throw StepFailure.transientFailure("mail_rate_limited");
+        }
+        Map<String, String> facts = new HashMap<>(Map.of(
+                "organization_id", contexts.require().tenantId().value().toString(),
+                "object", object.apiName(), "object_label", object.label(), "workflow_label", workflowLabel(context),
+                "record_id", context.recordId().toString()));
+        if (context.settings().containsKey("body")) {
+            // Names only: the words are read and filled when the mail is sent (ADR-0334).
+            facts.put("workflow", context.workflowApiName());
+            facts.put("action", context.name());
+        }
+        recipients.forEach(one -> mail.enqueue(
+                new MailRequest(MailTemplate.RECORD_NOTICE, one.address(), one.userId(), facts)));
+        if (recipients.size() > 1) {
+            executions.mails(context.executionId(), context.position(), recipients.size());
+        }
+    }
+
+    private record Recipient(String address, UUID userId) {
+    }
+
+    /** The person of the one field: a record without them fails the step, as it always did. */
+    private Recipient only(ObjectDefinition object, DataRecord record, String fieldName) {
         FieldDefinition field = object.field(fieldName)
                 .orElseThrow(() -> StepFailure.permanent("recipient_field_gone"));
         Object value = record.fields().get(fieldName);
         if (value == null || value.toString().isBlank()) {
             throw StepFailure.permanent("recipient_missing");
         }
-        if (executions.mailStepsSince(clock.instant().minus(Duration.ofHours(1)))
-                >= limits.mailsPerOrganizationPerHour()) {
-            // Nothing is lost: the step waits for its next attempt, by which time the hour has moved on.
-            throw StepFailure.transientFailure("mail_rate_limited");
-        }
-        String address;
-        UUID userId = null;
         if (field.type() == FieldType.EMAIL || field.type() == FieldType.FORMULA) {
-            address = value.toString().strip().toLowerCase(Locale.ROOT);
-        } else {
-            userId = userOf(value);
-            User user = users.findById(userId).orElseThrow(() -> StepFailure.permanent("recipient_not_member"));
-            ReferenceDirectory members = directories.get(USER_OBJECT);
-            if (user.status() != UserStatus.ACTIVE || members == null || !members.exists(userId)) {
-                throw StepFailure.permanent("recipient_not_member");
-            }
-            address = user.email().strip().toLowerCase(Locale.ROOT);
+            return checked(value.toString(), null);
         }
+        UUID userId = userOf(value);
+        User user = member(userId).orElseThrow(() -> StepFailure.permanent("recipient_not_member"));
+        return checked(user.email(), userId);
+    }
+
+    /** The active members the fields name, each once; an empty field and a person who left are skipped. */
+    private List<Recipient> all(DataRecord record, String[] fieldNames) {
+        Map<UUID, Recipient> people = new LinkedHashMap<>();
+        for (String name : fieldNames) {
+            Object value = record.fields().get(name);
+            if (value != null && !value.toString().isBlank()) {
+                UUID userId = userOf(value);
+                member(userId).ifPresent(user -> people.put(userId, checked(user.email(), userId)));
+            }
+        }
+        return List.copyOf(people.values());
+    }
+
+    private Optional<User> member(UUID userId) {
+        ReferenceDirectory members = directories.get(USER_OBJECT);
+        return users.findById(userId).filter(user -> user.status() == UserStatus.ACTIVE && members != null
+                && members.exists(userId));
+    }
+
+    private static Recipient checked(String written, UUID userId) {
+        String address = written.strip().toLowerCase(Locale.ROOT);
         if (address.length() < 3 || address.length() > 254 || !ADDRESS.matcher(address).matches()) {
             throw StepFailure.permanent("recipient_invalid");
         }
-        mail.enqueue(new MailRequest(MailTemplate.RECORD_NOTICE, address, userId, Map.of(
-                "organization_id", contexts.require().tenantId().value().toString(),
-                "object", object.apiName(), "object_label", object.label(), "workflow_label", workflowLabel(context),
-                "record_id", context.recordId().toString())));
+        return new Recipient(address, userId);
     }
 
     /** The label of the workflow, for the words an administrator may have written (ADR-0155); never a value. */

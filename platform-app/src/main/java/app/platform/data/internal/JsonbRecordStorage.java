@@ -79,6 +79,9 @@ class JsonbRecordStorage implements StorageStrategy {
             + "and deleted_at is null returning " + COLUMNS;
 
     // The identifiers are values (the list is expanded into parameters); the object is a parameter too.
+    /** The start of the inner question of a condition on a pointed record; the object's parameter name follows. */
+    static final String LIVE_IDS_OF_OBJECT = "select id from object_record where tenant_id = :tenant "
+            + "and object_api_name = :";
     private static final String LIVE_IDS = "select id from object_record where tenant_id = :tenant "
             + "and object_api_name = :object and deleted_at is null and id in (:ids)";
 

@@ -115,6 +115,7 @@ One audit, with what is audited, by whom, when and where.
 | `planFillId` | Audit plan | LOOKUP |  |  | points to `InspectionFill`; written by the platform only |
 | `summaryFillId` | Summary report | LOOKUP |  |  | points to `InspectionFill`; written by the platform only |
 | `status` | Status | PICKLIST |  |  | values: Draft, Scheduled, InProgress, Reported, FollowUp, Closed, Cancelled; written by the platform only |
+| `cancelReason` | Reason for cancelling | TEXT |  |  | up to 255 characters; written by the platform only |
 | `application` | Application | PICKLIST |  |  | values: audit-management; written by the platform only |
 
 ## AuditProcess
@@ -134,6 +135,7 @@ One process of an audit.
 | `scope` | Scope | LONG_TEXT |  |  | up to 4000 characters |
 | `processDate` | Date | DATE |  |  |  |
 | `processTime` | Time | TIME |  |  |  |
+| `sortOrder` | Order | NUMBER |  |  |  |
 | `auditorId` | Auditor | LOOKUP |  |  | points to `User` |
 | `auditeeId` | Auditee | LOOKUP |  |  | points to `User` |
 | `checkTemplateId` | Check sheet form | LOOKUP |  |  | points to `InspectionTemplate` |

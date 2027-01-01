@@ -12,6 +12,7 @@ import type { DragPayload } from "@/lib/builder/dragPayload";
 import {
   addStripTab,
   attachmentsComponent,
+  fillComponent,
   forBuilder,
   hasPart,
   headerComponent,
@@ -287,6 +288,10 @@ export function RecordPageBuilder() {
     if (key === "std:attachments") {
       return { make: attachmentsComponent, label: "Attachments" };
     }
+    if (key.startsWith("fill:")) {
+      const label = object?.fillTabs?.find((one) => one.key === rest)?.label ?? rest;
+      return { make: (page) => fillComponent(page, rest), label };
+    }
     if (key.startsWith("related:")) {
       const relationship = children[Number(rest)];
       if (!relationship) {
@@ -542,6 +547,7 @@ export function RecordPageBuilder() {
           title: "The files of the record",
           used: hasPart(draft, "ATTACHMENTS"),
         },
+        ...(object.fillTabs ?? []).map((one) => ({ key: `fill:${one.key}`, label: one.label, title: `The form filled in under ${one.label}` })),
       ] satisfies PaletteItem[],
     },
     {

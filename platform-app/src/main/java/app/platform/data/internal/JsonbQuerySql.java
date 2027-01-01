@@ -293,7 +293,7 @@ final class JsonbQuerySql {
         return "id = any(array(select l.source_record from record_link l "
                 + "where l.tenant_id = :tenant and l.source_object = :" + child + " and l.field_api_name = :"
                 + bindValue(parent.field()) + " and l.deleted_at is null and l.target_record = any(array("
-                + "select id from object_record where tenant_id = :tenant and object_api_name = :" + pointed
+                + JsonbRecordStorage.LIVE_IDS_OF_OBJECT + pointed
                 + " and deleted_at is null and " + condition + "))))";
     }
 

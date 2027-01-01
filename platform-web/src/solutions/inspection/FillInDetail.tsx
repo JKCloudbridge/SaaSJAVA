@@ -3,6 +3,8 @@
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { api } from "@/lib/api/client";
+import { call } from "@/lib/records/call";
 import {
   ApprovalCard,
   ApprovalDialogs,
@@ -52,12 +54,20 @@ const PLANT_REVIEW_LABELS = { approve: "Submit", reject: "Return" } as const;
  * <p>It draws what the API answers and decides nothing. A person who is asked to review a fill-in but may not read its
  * header still reads the cells (the API allows exactly that one fill-in); the header facts and the approval are then not
  * drawn, and the decision is made in the inbox.
+ *
+ * <p>{@code embedded}: drawn as a tab of the record the fill-in belongs to (ADR-0333), with no title of its own and no way
+ * away from the record; which of its two parts is open is kept here, because the record's page has the address's tab.
  */
-export function FillInDetail({ id, onBack }: { id: string; onBack: () => void }) {
+export function FillInDetail({ id, onBack, embedded }: {
+  id: string;
+  onBack: () => void;
+  embedded?: { registerLeave: (leave: (next: () => void) => Promise<void>) => void };
+}) {
   const application = useApplication();
   const objects = useRecordObjects();
   const beforeLeave = useRef<(next: () => void) => Promise<void>>(async (next) => next());
-  const registerLeave = useCallback((leave: (next: () => void) => Promise<void>) => { beforeLeave.current = leave; }, []);
+  const handUp = embedded?.registerLeave;
+  const registerLeave = useCallback((leave: (next: () => void) => Promise<void>) => { beforeLeave.current = leave; handUp?.(leave); }, [handUp]);
   // A decision (approve, reject, withdraw) first saves what was typed on the sheet, through the sheet's own queue (SH5.1). The
   // sheet registers how; until it is drawn there is nothing typed, so there is nothing to save.
   const beforeDecision = useRef<BeforeDecision>(async () => ({ ok: true }));
@@ -71,7 +81,8 @@ export function FillInDetail({ id, onBack }: { id: string; onBack: () => void })
   // The open tab of the sheet is in the address too (SH7), so a link opens it and Back returns to the one before.
   const { sheet, setSheet } = useSheetParam();
   // The open tab is in the address (as the template's), so a link or a notice can open the sheet; no tab means Details.
-  const tab: TabId = TABS.find((entry) => entry.id === params?.get("tab"))?.id ?? "details";
+  const [innerTab, setInnerTab] = useState<TabId>("sheet");
+  const tab: TabId = embedded ? innerTab : (TABS.find((entry) => entry.id === params?.get("tab"))?.id ?? "details");
   // The sheet is drawn the first time its tab is opened and then kept (hidden on the other tab), so cells typed and not
   // yet saved, and the autosave queue, are never lost by looking at the details.
   const [sheetOpened, setSheetOpened] = useState(tab === "sheet");
@@ -79,6 +90,10 @@ export function FillInDetail({ id, onBack }: { id: string; onBack: () => void })
     setSheetOpened(true);
   }
   const goTo = (next: TabId) => {
+    if (embedded) {
+      setInnerTab(next);
+      return;
+    }
     const query = new URLSearchParams(params?.toString() ?? "");
     if (next === "details") {
       query.delete("tab");
@@ -162,16 +177,8 @@ export function FillInDetail({ id, onBack }: { id: string; onBack: () => void })
     );
   }
 
-  return (
-    <DetailPage
-      listLabel="Record Control"
-      onBack={() => void beforeLeave.current(onBack)}
-      noBreadcrumb
-      title={name}
-      actions={header ? <ApprovalHeaderActions approval={decisions} submitButton={false} /> : undefined}
-      notices={header ? <ApprovalDialogs approval={decisions} recordVersion={header.version} /> : undefined}
-      testId="fill-in-detail"
-    >
+  const body = (
+    <>
       {header ? (
         <div className="detail-tabs-row">
           <div role="tablist" aria-label="Parts of the fill-in" className="detail-tabs">
@@ -217,6 +224,7 @@ export function FillInDetail({ id, onBack }: { id: string; onBack: () => void })
                     {tag ? <Tag tone={TONES[tag.tone]}>{tag.text}</Tag> : "Not available"}
                   </DetailItem>
                   {templateId ? <TemplateNumber id={templateId} refresh={refresh} /> : null}
+                  {embedded ? null : <BelongsTo fillId={id} />}
                   {scoreText ? <DetailItem label="Score">{scoreText}</DetailItem> : null}
                   {text(fields.result) ? (
                     <DetailItem label="Result">
@@ -263,7 +271,7 @@ export function FillInDetail({ id, onBack }: { id: string; onBack: () => void })
             refreshToken={refresh}
             onLoaded={onLoaded}
             submit={header && sendable ? submit : undefined}
-            onCancel={sendable ? onBack : undefined}
+            onCancel={sendable && !embedded ? onBack : undefined}
             registerLeave={registerLeave}
             registerBeforeDecision={registerBeforeDecision}
             footer={footer}
@@ -271,8 +279,52 @@ export function FillInDetail({ id, onBack }: { id: string; onBack: () => void })
           />
         </div>
       ) : null}
+    </>
+  );
+
+  if (embedded) {
+    return (
+      <div className="stack" data-testid="fill-in-detail">
+        {header ? <ApprovalHeaderActions approval={decisions} submitButton={false} /> : null}
+        {header ? <ApprovalDialogs approval={decisions} recordVersion={header.version} /> : null}
+        {body}
+      </div>
+    );
+  }
+  return (
+    <DetailPage
+      listLabel="Record Control"
+      onBack={() => void beforeLeave.current(onBack)}
+      noBreadcrumb
+      title={name}
+      actions={header ? <ApprovalHeaderActions approval={decisions} submitButton={false} /> : undefined}
+      notices={header ? <ApprovalDialogs approval={decisions} recordVersion={header.version} /> : undefined}
+      testId="fill-in-detail"
+    >
+      {body}
     </DetailPage>
   );
+}
+
+/** "Belongs to audit IA-0001": the record the fill-in was started in, for a person who may read it (ADR-0333). */
+function BelongsTo({ fillId }: { fillId: string }) {
+  const [found, setFound] = useState<{ id: string; label?: string; path?: string } | null>(null);
+  useEffect(() => {
+    let live = true;
+    void call(() => api.GET("/api/v1/fill-ins/{fillId}/record", { params: { path: { fillId } } })).then((outcome) => {
+      if (live && outcome.ok) {
+        setFound({ id: fillId, label: outcome.data?.data.label ?? undefined, path: outcome.data?.data.path ?? undefined });
+      }
+    });
+    return () => {
+      live = false;
+    };
+  }, [fillId]);
+  return found?.id === fillId && found.label && found.path ? (
+    <DetailItem label="Belongs to">
+      <Link href={found.path}>{found.label}</Link>
+    </DetailItem>
+  ) : null;
 }
 
 /** The ordinary record read supplies the stored number only while the caller may read it. */

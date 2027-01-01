@@ -85,7 +85,22 @@ public enum NoticeKind {
      * An import or a bulk change assigned records to the recipient (TM1, ADR-0327): one notice for the whole job.
      * Facts: {@code object}, the API name of the object. It leads to the list of the object, never to one record.
      */
-    RECORDS_ASSIGNED(Category.ASSIGNMENTS, false, false, Set.of("object"), MailTemplate.RECORDS_ASSIGNED);
+    RECORDS_ASSIGNED(Category.ASSIGNMENTS, false, false, Set.of("object"), MailTemplate.RECORDS_ASSIGNED),
+
+    /**
+     * The recipient was named on something that is scheduled (AP2, ADR-0334). No facts: the words are the platform's
+     * own, name the object only and lead to the record. The mail may carry lines the application adds.
+     */
+    RECORD_SCHEDULED(Category.SCHEDULES, false, false, Set.of(), MailTemplate.RECORD_SCHEDULED),
+
+    /** The day or time of the recipient's part of it changed. Like {@link #RECORD_SCHEDULED}. */
+    RECORD_SCHEDULE_CHANGED(Category.SCHEDULES, false, false, Set.of(), MailTemplate.RECORD_SCHEDULE_CHANGED),
+
+    /** The recipient was taken off it. It leads to the list of the object: the record may be closed to them now. */
+    RECORD_TAKEN_OFF(Category.SCHEDULES, false, false, Set.of(), MailTemplate.RECORD_TAKEN_OFF),
+
+    /** It was cancelled. Like {@link #RECORD_SCHEDULED}. */
+    RECORD_UNSCHEDULED(Category.SCHEDULES, false, false, Set.of(), MailTemplate.RECORD_UNSCHEDULED);
 
     /** What a person switches on or off (ADR-0156). */
     public enum Category {
@@ -100,7 +115,9 @@ public enum NoticeKind {
         /** Documents a person made that were published. */
         DOCUMENTS,
         /** Records, such as tasks, assigned to a person. */
-        ASSIGNMENTS
+        ASSIGNMENTS,
+        /** Things a person is named on that are scheduled, changed or cancelled. */
+        SCHEDULES
     }
 
     private final Category category;

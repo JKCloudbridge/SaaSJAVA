@@ -129,7 +129,7 @@ export function WorkflowTriggerEditor({
       <div className="record-grid record-grid-two">
         {uses.has("days") ? (
           <div className="field">
-            <label htmlFor="trigger-days">Days after the date</label>
+            <label htmlFor="trigger-days">Number of days</label>
             <input
               id="trigger-days"
               type="number"

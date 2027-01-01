@@ -23,7 +23,7 @@ import java.util.Map;
  *        lower the number (ADR-0142)
  */
 public record WorkflowActionSpec(@NotBlank @Size(max = 40) String type, @NotBlank @Size(max = 60) String name,
-        @Size(max = 10) Map<@NotBlank @Size(max = 40) String, @Size(max = 255) String> settings,
+        @Size(max = 10) Map<@NotBlank @Size(max = 40) String, @Size(max = 1000) String> settings,
         @Size(max = 100) List<@NotNull @Valid WorkflowAssignmentSpec> assignments,
         @Min(1) @Max(100) Integer maxAttempts) {
 

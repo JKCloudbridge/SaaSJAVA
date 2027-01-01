@@ -28,7 +28,7 @@ import java.util.Optional;
 public record ObjectBehaviour(List<PlatformValue> values, List<String> creatorDefaults, List<DeclaredAction> actions,
         List<ShippedView> listViews, String assigneeField, List<FormSection> sections, List<String> offForm,
         Optional<DeletableWhile> deletableWhile, Map<String, String> borrowedValues, String ownerFrom,
-        ObjectCatalog.ParentLink parent, List<RecordType> startingTypes, String newBox) {
+        ObjectCatalog.ParentLink parent, List<RecordType> startingTypes, String newBox, RecordScreens screens) {
 
     private static final ObjectBehaviour NONE = new ObjectBehaviour(List.of(), List.of(), List.of(), List.of(),
             null);
@@ -49,7 +49,7 @@ public record ObjectBehaviour(List<PlatformValue> values, List<String> creatorDe
     public ObjectBehaviour(List<PlatformValue> values, List<String> creatorDefaults, List<DeclaredAction> actions,
             List<ShippedView> listViews, String assigneeField) {
         this(values, creatorDefaults, actions, listViews, assigneeField, List.of(), List.of(), Optional.empty(),
-                Map.of(), null, null, List.of(), null);
+                Map.of(), null, null, List.of(), null, RecordScreens.none());
     }
 
     /** An object that declares nothing. */

@@ -1,0 +1,106 @@
+package app.platform.metadata;
+
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+
+/**
+ * What a shipped object's file declares about the screens of its records (AP2, ADR-0333): the tabs that hold a fill-in,
+ * the links that offer only some records, how a list of rows is kept on the record above it, and whether a record has
+ * a print view. Every part is data for any shipped object; no module learns what the records are about.
+ *
+ * @param fillTabs the tabs of a record of this object that hold a fill-in, in the order they are shown
+ * @param offers the links of this object that offer only some records, by the field's API name
+ * @param rowEditing set on an object whose records are kept as rows on the record above them, or empty
+ * @param printView whether a record of this object has the View page with Print
+ */
+public record RecordScreens(List<FillTab> fillTabs, Map<String, LinkOffer> offers, Optional<RowEditing> rowEditing,
+        boolean printView) {
+
+    private static final RecordScreens NONE = new RecordScreens(List.of(), Map.of(), Optional.empty(), false);
+
+    public RecordScreens {
+        fillTabs = List.copyOf(fillTabs);
+        offers = Map.copyOf(offers);
+    }
+
+    public static RecordScreens none() {
+        return NONE;
+    }
+
+    /** The tab with this key. */
+    public Optional<FillTab> fillTab(String key) {
+        return fillTabs.stream().filter(tab -> tab.key().equals(key)).findFirst();
+    }
+
+    /**
+     * One tab that holds a fill-in of a document a person chose.
+     *
+     * @param key the identity of the tab, in its address
+     * @param label the words of the tab
+     * @param templateField the link to the document, chosen by a person
+     * @param fillField the link to the fill-in, written only by the platform
+     * @param filledBy the field naming the person who may start it ({@code ownerId} or a link to a user)
+     * @param readers the links to users of the record whose people may read the fill-in
+     * @param childReaders the people of the records below that may read it too
+     * @param plantField the picklist of the record that gives the fill-in its plant
+     * @param periodField the date of the record whose month the fill-in is for
+     * @param statusField the picklist that says when the record is closed
+     * @param closedIn the values of the status in which nothing more is typed
+     * @param submitByPerson whether the person who fills it in also submits it
+     */
+    public record FillTab(String key, String label, String templateField, String fillField, String filledBy,
+            List<String> readers, List<ChildReaders> childReaders, String plantField, String periodField,
+            String statusField, List<String> closedIn, boolean submitByPerson) {
+
+        public FillTab {
+            readers = List.copyOf(readers);
+            childReaders = List.copyOf(childReaders);
+            closedIn = List.copyOf(closedIn);
+        }
+    }
+
+    /**
+     * People of the records below a record.
+     *
+     * @param object the object of those records
+     * @param link its master-detail to this object
+     * @param fields its links to users
+     */
+    public record ChildReaders(String object, String link, List<String> fields) {
+
+        public ChildReaders {
+            fields = List.copyOf(fields);
+        }
+    }
+
+    /**
+     * A link that offers only the records a rule admits for the value of another field.
+     *
+     * @param field the link
+     * @param rule the rule, answered by the module that knows the records
+     * @param by the field whose value the rule is asked with
+     * @param from the link of this object to the record that holds {@code by}, or null when this record holds it
+     * @param optional whether the link offers everything while {@code by} is empty (else nothing)
+     * @param chooseWords what the picker says while {@code by} is empty
+     * @param noneWords what the picker says when nothing is admitted
+     */
+    public record LinkOffer(String field, String rule, String by, String from, boolean optional, String chooseWords,
+            String noneWords) {
+    }
+
+    /**
+     * How the records of an object are added, changed and moved on the record above them.
+     *
+     * @param link the master-detail to the record above
+     * @param orderField the number that gives the rows their order
+     * @param columns the fields a row shows
+     * @param words what the rows are for, shown above them
+     */
+    public record RowEditing(String link, String orderField, List<String> columns, String words) {
+
+        public RowEditing {
+            columns = List.copyOf(columns);
+        }
+    }
+}

@@ -1,7 +1,8 @@
 import { useOptionalApplications } from "@/lib/applications/ApplicationsProvider";
 import { findApplication } from "@/lib/applications/entries";
 import { objectRolesOf, rolesOfApplication } from "@/lib/applications/objectRoles";
-import { useApplication } from "./application";
+import { useContext } from "react";
+import { RecordScopeContext, useApplication } from "./application";
 
 /**
  * The objects that hold the templates, the fill-ins and the review records of change requests of the application the page
@@ -30,7 +31,11 @@ export function recordObjectsOf(roles: Readonly<Record<string, string>>): Record
 /** The objects of the application the address names. */
 export function useRecordObjects(): RecordObjects {
   const application = useApplication();
+  const inside = useContext(RecordScopeContext);
   const api = useOptionalApplications();
+  if (inside) {
+    return recordObjectsOf(inside.roles);
+  }
   const found = api ? findApplication(api.state.applications, application) : undefined;
   // The list the shell holds first; the copy the list was remembered in when it arrived serves a page drawn without it.
   const roles = found ? objectRolesOf(found) : rolesOfApplication(application);

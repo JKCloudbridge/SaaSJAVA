@@ -60,6 +60,11 @@ class NotifyAction implements ActionExecutor {
                 .orElseThrow(() -> StepFailure.permanent("object_unavailable"));
         DataRecord record = records.find(context.objectApiName(), context.recordId())
                 .orElseThrow(() -> StepFailure.permanent("record_gone"));
+        String several = context.settings().get("recipientFields");
+        if (several != null) {
+            tellAll(context, object, record, several.split(","));
+            return;
+        }
         UUID recipient = "OWNER".equals(context.settings().get("recipient")) ? record.ownerId()
                 : fieldRecipient(object, record, context.settings().get("recipientField"));
         if (recipient == null) {
@@ -69,6 +74,21 @@ class NotifyAction implements ActionExecutor {
         if (members == null || !members.exists(recipient)) {
             throw StepFailure.permanent("recipient_not_member");
         }
+        tell(context, recipient);
+    }
+
+    /** Empty fields and people who left are skipped; the key makes a person named twice hear it once. */
+    private void tellAll(ActionContext context, ObjectDefinition object, DataRecord record, String[] fields) {
+        ReferenceDirectory members = directories.get(USER_OBJECT);
+        for (String field : fields) {
+            UUID recipient = fieldRecipient(object, record, field);
+            if (recipient != null && members != null && members.exists(recipient)) {
+                tell(context, recipient);
+            }
+        }
+    }
+
+    private void tell(ActionContext context, UUID recipient) {
         notices.notify(new NoticeRequest(NoticeKind.WORKFLOW_NOTICE, recipient, context.objectApiName(),
                 context.recordId(), Map.of("workflow", context.workflowApiName()), "wf:" + context.idempotencyKey()));
     }

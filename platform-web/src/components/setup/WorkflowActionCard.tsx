@@ -141,7 +141,27 @@ export function WorkflowActionCard({
               {humanize(setting.key.replace(/([A-Z])/g, "_$1"))}
               {setting.required ? "" : " (optional)"}
             </label>
-            {choices.length > 0 ? (
+            {setting.refersTo === "FIELDS" ? (
+              <div className="stack" role="group" id={id} aria-describedby={`${id}-hint`}>
+                {sourceFields.map((field) => {
+                  const named = value ? value.split(",") : [];
+                  return (
+                    <label key={field.apiName}>
+                      <input
+                        type="checkbox"
+                        checked={named.includes(field.apiName)}
+                        onChange={(event) =>
+                          set((event.target.checked ? [...named, field.apiName] : named.filter((one) => one !== field.apiName)).join(","))
+                        }
+                      />{" "}
+                      {field.label}
+                    </label>
+                  );
+                })}
+              </div>
+            ) : setting.refersTo === "LINES" ? (
+              <textarea id={id} rows={6} value={value} onChange={(event) => set(event.target.value)} aria-describedby={`${id}-hint`} />
+            ) : choices.length > 0 ? (
               <select id={id} value={value} onChange={(event) => set(event.target.value)} aria-describedby={`${id}-hint`}>
                 <option value="">{setting.required ? "Choose…" : "None"}</option>
                 {choices.map((one) => (

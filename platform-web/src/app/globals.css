@@ -8050,3 +8050,35 @@ a.pb-cell:focus-visible {
   align-items: center;
   gap: var(--space-2) var(--space-5);
 }
+
+/* A record in one page, for reading and printing (ADR-0333). */
+.record-print {
+  max-width: var(--record-print-width);
+  margin: 0 auto;
+  padding: var(--space-4);
+}
+
+.record-print-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2) var(--space-4);
+}
+
+.record-print-fields dt {
+  color: var(--color-text-muted);
+}
+
+.record-print-fields dd {
+  margin: 0;
+}
+
+@media print {
+  .record-print {
+    max-width: none;
+    padding: 0;
+  }
+
+  .record-print section {
+    break-inside: avoid;
+  }
+}

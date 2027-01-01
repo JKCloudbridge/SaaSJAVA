@@ -5,7 +5,10 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Instant;
 import java.time.OffsetDateTime;
+import java.util.Collection;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
@@ -72,6 +75,18 @@ class PublicationStore {
         return jdbc.sql("select " + COLUMNS + " from inspection_publication where " + LIVE
                         + " order by created_at, id")
                 .param("tenant", tenant()).param("template", templateId).query(PublicationStore::map).list();
+    }
+
+    /** Those of the templates that are published, now, to a group of the location (ADR-0333). */
+    Set<UUID> publishedTo(String location, Collection<UUID> templateIds) {
+        if (templateIds.isEmpty()) {
+            return Set.of();
+        }
+        return new HashSet<>(jdbc.sql("select distinct template_id from inspection_publication where tenant_id = "
+                        + ":tenant and location = :location and template_id in (:templates) and revoked_at is null "
+                        + "and deleted_at is null")
+                .param("tenant", tenant()).param("location", location).param("templates", templateIds)
+                .query((rs, row) -> rs.getObject("template_id", UUID.class)).list());
     }
 
     /**

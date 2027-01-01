@@ -46,3 +46,6 @@ function ScopedPage({ application, page }: { application: string; page: Componen
   setScope(application);
   return createElement(page);
 }
+
+/** The fill-in tab of a record (ADR-0333), drawn by the record page. */
+export { RecordFillTab } from "./inspection/RecordFillTab";

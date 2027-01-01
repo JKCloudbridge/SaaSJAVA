@@ -1836,3 +1836,26 @@ A link to a user needs no indexed slot for "is me" or "is": lists, views, querie
 the table of links (ADR-0332). On a record that belongs to another, the picker of a shipped object offers the people the
 other record names first.
 
+## Screens an object's file can ask for (AP2, ADR-0333)
+
+For a shipped object. Read by `metadata/internal/ScreenReader`; the values are checked at start.
+
+| Key | What it does |
+|-----|--------------|
+| `fillTabs` | A tab of the record that holds one fill-in: `key`, `label`, `template` (link to the document), `fill` (platform-written link to the fill-in), `filledBy`, `readers`, `childReaders`, `plant`, `period`, `status`, `closedIn`, `submitByPerson` |
+| `offers` | A link that offers only some records: `field`, `rule` (`published-forms`), `by` (the field that narrows), `from` (a link to read it through), `optional`, `choose`, `none` |
+| `rowEditing` | Rows of this object are kept on the record above: `link`, `order`, `columns`, `words` |
+| `printView` | The record has the View page with Print |
+
+Buttons that do more than save values (`RecordButtons`) and buttons and warnings of the rows (`RecordListSupport`) are
+code of the module that owns the object.
+
+## A reminder before a date, and who gets it (AP2, ADR-0334)
+
+- Trigger **Days before date**: 1 or more days before the date in a field. Today or a past date is never sent. One
+  reminder for each date of a record, whatever is changed in the workflow afterwards.
+- **Send email** and **Notify** can name up to 12 user fields. Empty fields are skipped; a person named twice hears
+  once; nobody to tell is not a failure. Each mail counts in the hourly limit.
+- **Send email** can hold its own subject and text. `{organization}`, `{object}`, `{workflow}` and (in the text)
+  `{apiName}` of a short field are filled in when the mail is sent, as the recipient may read them, else a dash.
+

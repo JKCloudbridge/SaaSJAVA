@@ -286,6 +286,11 @@ export function headerComponent(page: readonly ComponentDraft[]): ComponentDraft
   return { ...emptyComponent("HEADER", 0), key: nextKey(page, "header") };
 }
 
+/** The part of one fill-in tab the object declares (ADR-0333). */
+export function fillComponent(page: readonly ComponentDraft[], tab: string): ComponentDraft {
+  return { ...emptyComponent("FILL", 0), key: nextKey(page, "fill"), fillTab: tab };
+}
+
 export function attachmentsComponent(page: readonly ComponentDraft[]): ComponentDraft {
   return { ...emptyComponent("ATTACHMENTS", 0), key: nextKey(page, "attachments") };
 }

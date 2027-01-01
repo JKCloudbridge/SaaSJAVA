@@ -173,4 +173,12 @@ public interface BackgroundWrites {
      * @throws BackgroundWriteException when the record is gone or in the recycle bin, or the pipeline refuses it
      */
     DataRecord update(Source source, String objectApiName, UUID recordId, List<Assignment> assignments);
+
+    /**
+     * Gives a record to another member, as the platform (AP2, ADR-0333): for a module that has decided it, such as
+     * handing over a draft fill-in. The new owner is the caller's to check.
+     */
+    default DataRecord reassign(Source source, String objectApiName, UUID recordId, UUID newOwner) {
+        throw new UnsupportedOperationException("Not answered here");
+    }
 }

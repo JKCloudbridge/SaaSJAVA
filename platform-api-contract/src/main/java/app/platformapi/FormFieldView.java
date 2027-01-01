@@ -48,6 +48,8 @@ import java.util.List;
  * @param relativeOperators the comparisons without a value that a list of records and its saved views also take on
  *        this field (ADR-0328): about the current user for a link to a user, about today for a day; left out for every
  *        other field. A workflow selection takes none of them
+ * @param offer for a link that offers only some records (ADR-0333): what its picker has to send and say; left out for
+ *        every other field
  */
 public record FormFieldView(@NotNull String apiName, @NotNull String label, @NotNull String description,
         @NotNull String kind, @NotNull String type, @NotNull Boolean required, @NotNull Boolean unique,
@@ -57,7 +59,7 @@ public record FormFieldView(@NotNull String apiName, @NotNull String label, @Not
         @NotNull Boolean searchable,
         @NotNull Boolean externalId, @NotNull Boolean sortable, @NotNull List<String> filterOperators,
         PicklistDependency dependency, Boolean canAddValues, Boolean codeValues, List<LookupTargetView> targets,
-        List<String> relativeOperators) {
+        List<String> relativeOperators, FormLinkOffer offer) {
 
     /** Copies the lists. */
     public FormFieldView {
