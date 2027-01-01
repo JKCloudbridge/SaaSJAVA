@@ -1,15 +1,27 @@
 "use client";
 
 import { displayType } from "@/lib/records/fieldValue";
-import { filterableFields, newFilterRow, OPERATOR_LABELS, type FilterRow, type ListQuery } from "@/lib/records/queryModel";
+import {
+  filterableFields,
+  newFilterRow,
+  OPERATOR_LABELS,
+  takesNoValue,
+  type FilterRow,
+  type ListQuery,
+} from "@/lib/records/queryModel";
 import type { FormField, ObjectForm } from "@/lib/records/types";
 import { LookupPicker } from "./LookupPicker";
 
-/** The comparisons a field offers on this screen: the server's list, without "is one of" for a link (a picker holds one). */
-function operatorsOf(field: FormField): string[] {
-  return field.type === "LOOKUP" || field.type === "MASTER_DETAIL"
-    ? field.filterOperators.filter((op) => op !== "IN")
-    : field.filterOperators;
+/**
+ * The comparisons a field offers on this screen: the server's list, without "is one of" for a link (a picker holds one),
+ * and where the screen asks on a person's behalf also the ones about that person and today.
+ */
+function operatorsOf(field: FormField, relative: boolean): string[] {
+  const offered =
+    field.type === "LOOKUP" || field.type === "MASTER_DETAIL"
+      ? field.filterOperators.filter((op) => op !== "IN")
+      : field.filterOperators;
+  return relative ? [...offered, ...(field.relativeOperators ?? [])] : offered;
 }
 
 /** The control for one value of a condition, by what the field is. */
@@ -104,6 +116,7 @@ export function FilterBuilder({
   onChange,
   onApply,
   onClear,
+  relative = false,
 }: {
   objectApiName: string;
   form: ObjectForm;
@@ -113,6 +126,8 @@ export function FilterBuilder({
   onChange: (draft: ListQuery) => void;
   onApply: () => void;
   onClear: () => void;
+  /** Whether "me" and "today" may be chosen: a list of records takes them, a workflow selection does not. */
+  relative?: boolean;
 }) {
   const fields = filterableFields(form);
   const byName = new Map(fields.map((field) => [field.apiName, field]));
@@ -144,9 +159,9 @@ export function FilterBuilder({
             if (!field) {
               return null;
             }
-            const operators = operatorsOf(field);
+            const operators = operatorsOf(field, relative);
             const prefix = `filter-${index}`;
-            const empty = row.op === "IS_EMPTY" || row.op === "IS_NOT_EMPTY";
+            const empty = takesNoValue(row.op);
             return (
               <div key={row.key} className="filter-row" role="group" aria-label={`Condition ${index + 1}`}>
                 <select
@@ -157,7 +172,7 @@ export function FilterBuilder({
                     if (next) {
                       update(row.key, {
                         field: next.apiName,
-                        op: operatorsOf(next)[0] ?? "EQ",
+                        op: operatorsOf(next, relative)[0] ?? "EQ",
                         text: "",
                         text2: "",
                       });

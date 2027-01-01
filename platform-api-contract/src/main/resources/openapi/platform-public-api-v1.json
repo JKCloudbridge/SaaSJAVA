@@ -4154,6 +4154,13 @@
             "type" : "string",
             "description" : "For a lookup or master-detail: the API name of the object it points to."
           },
+          "targetObjects" : {
+            "type" : "array",
+            "description" : "For a link that can point to several kinds of object: the API names of the kinds the caller may choose.",
+            "items" : {
+              "type" : "string"
+            }
+          },
           "type" : {
             "type" : "string",
             "description" : "The field type, for example TEXT, DECIMAL, PICKLIST, LOOKUP, FORMULA.",

@@ -89,7 +89,7 @@ class StandardMetadataBaselineTest {
     private static String detail(FieldDefinition field) {
         FieldConfiguration configuration = field.configuration();
         String more = switch (configuration) {
-            case ReferenceConfiguration reference -> " target=" + reference.targetObject();
+            case ReferenceConfiguration reference -> " target=" + String.join(",", reference.targets());
             // The organization owns the list of such a picklist once it starts to change it (ADR-0182): what is
             // released is that it is theirs, and which field it depends on, not the platform's starting list, which a
             // release may replace as data only.

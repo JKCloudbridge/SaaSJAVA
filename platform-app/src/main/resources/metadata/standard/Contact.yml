@@ -5,6 +5,10 @@ label: Contact
 pluralLabel: Contacts
 description: A person the business deals with, usually at an account.
 extensible: true
+# A link to a contact shows the whole name (ADR-0326).
+titleFields:
+  - { field: firstName }
+  - { field: lastName }
 fields:
   - apiName: firstName
     label: First name

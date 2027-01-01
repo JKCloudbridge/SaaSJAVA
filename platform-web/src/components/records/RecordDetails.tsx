@@ -37,7 +37,7 @@ export function RecordDetails({
 }) {
   const byName = useMemo(() => new Map(form.fields.map((field) => [field.apiName, field])), [form.fields]);
   const labelSource = useMemo(() => [record], [record]);
-  const labels = useLookupLabels(objectApiName, form.fields, labelSource);
+  const { labels, links } = useLookupLabels(objectApiName, form.fields, labelSource);
 
   return (
     <div className="record-form" data-testid="record-details">
@@ -69,7 +69,13 @@ export function RecordDetails({
                       ) : shown !== undefined ? (
                         shown
                       ) : (
-                        <FieldReadValue field={field} value={value} labels={labels[name]} recordHref={recordHref} />
+                        <FieldReadValue
+                          field={field}
+                          value={value}
+                          labels={labels[name]}
+                          links={links}
+                          recordHref={recordHref}
+                        />
                       )}
                     </div>
                   </div>

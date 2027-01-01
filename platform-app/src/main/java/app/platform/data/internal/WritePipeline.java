@@ -114,12 +114,14 @@ class WritePipeline {
     private final BeforeSave beforeSave;
     private final DependentValues dependentValues;
     private final RecordWriteRules writeRules;
+    private final DeclaredValues declared;
 
     WritePipeline(RecordValues shape, RecordTypeCheck recordTypes, FieldSecurity security,
             Calculations calculations, AutoNumbers autoNumbers, StorageStrategy storage, Metadata metadata,
             RecordSlots slots, RecordLinks recordLinks, List<ReferenceDirectory> directories,
             RecordVisibility visibility, BeforeSave beforeSave, DependentValues dependentValues,
-            RecordWriteRules writeRules) {
+            RecordWriteRules writeRules, DeclaredValues declared) {
+        this.declared = declared;
         this.writeRules = writeRules;
         this.dependentValues = dependentValues;
         this.beforeSave = beforeSave;
@@ -198,6 +200,9 @@ class WritePipeline {
         if (creating) {
             applyDefaults(object, type, values);
         }
+        if (creating && !passed.byPlatform()) {
+            applyCreatorDefaults(object, type, passed.userId(), values, cleared);
+        }
         emptyTextIsNoValue(values, cleared);
 
         // 4. type
@@ -267,7 +272,12 @@ class WritePipeline {
         // Trusted domain contributions use this same pipeline; member input was checked before this seam.
         var contribution = refusing("rule", refused, () -> writeRules.prepare(object, current, merged,
                 access.editableFields(), passed.byPlatform()));
-        contribution.set().forEach((field, value) -> {
+        var platformValues = declared.apply(object, current, merged, passed.byPlatform() ? null : passed.userId());
+        Map<String, Object> contributed = new LinkedHashMap<>(contribution.set());
+        contributed.putAll(platformValues.set());
+        List<String> emptied = new ArrayList<>(contribution.clear());
+        emptied.addAll(platformValues.clear());
+        contributed.forEach((field, value) -> {
             var outcome = FieldValue.check(object.field(field).orElseThrow(), value, held.get(field));
             if (!outcome.valid()) {
                 throw ApiException.validation(field, outcome.problem());
@@ -276,7 +286,7 @@ class WritePipeline {
             merged.put(field, outcome.value());
             cleared.remove(field);
         });
-        contribution.clear().forEach(field -> {
+        emptied.forEach(field -> {
             typed.remove(field);
             merged.remove(field);
             if (!cleared.contains(field)) {
@@ -379,6 +389,16 @@ class WritePipeline {
         }
     }
 
+    /** A link to a user that starts as the person creating the record, unless they chose or emptied it (ADR-0327). */
+    private static void applyCreatorDefaults(ObjectDefinition object, RecordType type, UUID creator,
+            Map<String, Object> values, List<String> cleared) {
+        for (String name : object.behaviour().creatorDefaults()) {
+            object.field(name).filter(field -> writable(field) && RecordTypeCheck.offers(type, field)
+                    && !values.containsKey(name) && !cleared.contains(name))
+                    .ifPresent(field -> values.put(name, creator.toString()));
+        }
+    }
+
     private static boolean writable(FieldDefinition field) {
         return field.kind() != DefinitionKind.SYSTEM && !field.type().calculated() && !field.retired();
     }
@@ -428,6 +448,8 @@ class WritePipeline {
     private void checkLinks(UUID membershipId, ObjectDefinition object, Map<String, Object> typed,
             Map<String, Object> held, Findings findings) {
         Map<String, Map<String, UUID>> wanted = new TreeMap<>();
+        // Values of a link to one of several objects: which object each is of is asked once, for all of them.
+        Map<FieldDefinition, UUID> ofSeveral = new LinkedHashMap<>();
         for (Map.Entry<String, Object> entry : typed.entrySet()) {
             FieldDefinition field = object.field(entry.getKey()).orElseThrow();
             if (!field.type().isReference() || Objects.equals(entry.getValue(), held.get(entry.getKey()))) {
@@ -439,7 +461,13 @@ class WritePipeline {
                 findings.add(field.apiName(), "The master of this record cannot be changed.");
                 continue;
             }
-            Optional<ObjectDefinition> target = metadata.object(reference.targetObject());
+            if (reference.several()) {
+                if (entry.getValue() != null) {
+                    ofSeveral.put(field, UUID.fromString((String) entry.getValue()));
+                }
+                continue;
+            }
+            Optional<ObjectDefinition> target = metadata.object(reference.firstTarget());
             if (target.isEmpty()) {
                 findings.add(field.apiName(), MISSING_LINK);
             } else if (target.get().managedBy() != null) {
@@ -453,6 +481,20 @@ class WritePipeline {
                 wanted.computeIfAbsent(target.get().apiName(), name -> new LinkedHashMap<>())
                         .put(field.apiName(), UUID.fromString((String) entry.getValue()));
             }
+        }
+        if (!ofSeveral.isEmpty()) {
+            // A record of an object the field does not point to, of an object the organization does not have, and no
+            // record at all are refused in the same words as one the member cannot read (ADR-0125, ADR-0326).
+            Map<UUID, String> objects = storage.objectsOf(ofSeveral.values());
+            ofSeveral.forEach((field, id) -> {
+                ReferenceConfiguration reference = (ReferenceConfiguration) field.configuration();
+                String found = objects.get(id);
+                if (found == null || !reference.pointsTo(found) || metadata.object(found).isEmpty()) {
+                    findings.add(field.apiName(), MISSING_LINK);
+                } else {
+                    wanted.computeIfAbsent(found, name -> new LinkedHashMap<>()).put(field.apiName(), id);
+                }
+            });
         }
         // One question per target object, however many fields point at it.
         wanted.forEach((targetObject, byField) -> {

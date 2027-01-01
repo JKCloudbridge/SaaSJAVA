@@ -5,7 +5,8 @@ import type { ListView } from "@/lib/records/types";
 
 /**
  * The saved list views of an object, as a rail beside the list (Sprint 19, ADR-0130). "All records" is the list with no
- * filter; the shared views (everyone who may read the object sees them) come next, then the person's own. A view is a
+ * filter; the views that come with the object come next (ADR-0328), then the shared ones (everyone who may read the
+ * object sees them), then the person's own. A view is a
  * stored question, never a permission: opening it runs it as an ordinary query for whoever opens it. The mockup shows a
  * count on each view; the query engine deliberately gives no total (ADR-0105), so none is shown.
  */
@@ -23,7 +24,8 @@ export function ViewsRail({
   modified: boolean;
   onSelect: (view: ListView | null) => void;
 }) {
-  const shared = (views ?? []).filter((view) => view.scope === "SHARED");
+  const standard = (views ?? []).filter((view) => view.shipped);
+  const shared = (views ?? []).filter((view) => view.scope === "SHARED" && !view.shipped);
   const mine = (views ?? []).filter((view) => view.scope === "PERSONAL");
   const item = (label: string, id: string | null, view: ListView | null) => (
     <li key={id ?? "all"}>
@@ -46,6 +48,12 @@ export function ViewsRail({
         <p className="hint" role="status">
           {failure}
         </p>
+      ) : null}
+      {standard.length > 0 ? (
+        <>
+          <p className="rail-label">Standard</p>
+          <ul>{standard.map((view) => item(view.label, view.id, view))}</ul>
+        </>
       ) : null}
       {shared.length > 0 ? (
         <>

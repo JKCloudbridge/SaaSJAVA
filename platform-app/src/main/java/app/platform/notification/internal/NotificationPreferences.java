@@ -40,7 +40,9 @@ class NotificationPreferences {
             Category.REQUESTS, new String[] {"Change requests",
                 "Requests for a change that you asked for, or that were made on something you own."},
             Category.DOCUMENTS, new String[] {"Documents",
-                "Documents you made that were published."});
+                "Documents you made that were published."},
+            Category.ASSIGNMENTS, new String[] {"Assignments",
+                "Tasks and other records that were assigned to you."});
 
     private final PreferenceStore store;
     private final TenantContexts contexts;
@@ -112,6 +114,6 @@ class NotificationPreferences {
             }
         }
         throw ApiException.validation(place + ".category",
-                "Choose APPROVALS, WORKFLOWS, ACCOUNT, REQUESTS or DOCUMENTS.");
+                "Choose APPROVALS, WORKFLOWS, ACCOUNT, REQUESTS, DOCUMENTS or ASSIGNMENTS.");
     }
 }

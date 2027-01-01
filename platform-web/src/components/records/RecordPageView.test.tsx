@@ -60,6 +60,8 @@ function descriptor(extra: Partial<RecordPageDescriptor> = {}): RecordPageDescri
       { action: "CLONE", label: "Clone" },
       { action: "SHARE", label: "Share" },
     ],
+    recordActions: [],
+    mayChangeFiles: true,
     ...extra,
   };
 }
@@ -140,6 +142,21 @@ describe("the record page: reading", () => {
     await screen.findByTestId("record-details");
 
     expect(urls).toEqual(["?recordId=r1&layout=Deal_layout__c"]);
+  });
+
+  it("saves a declared button's values with the version it read", async () => {
+    const calls = api(
+      { [PATCH]: () => json({ data: deal("r1", { name__c: "Acme" }, { version: 8 }) }) },
+      DEAL_FORM,
+      descriptor({ recordActions: [{ key: "complete", label: "Mark complete", set: { stage__c: "Won" } }] }),
+    );
+    renderPage();
+
+    fireEvent.click(await screen.findByTestId("page-action-complete"));
+
+    await waitFor(() =>
+      expect(calls.find((call) => call.key === PATCH)?.body).toBe('{"version":7,"fields":{"stage__c":"Won"},"clear":[]}'),
+    );
   });
 
   it("offers the actions the server says the member may use, in one group", async () => {

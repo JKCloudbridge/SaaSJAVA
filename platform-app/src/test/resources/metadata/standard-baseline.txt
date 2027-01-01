@@ -158,6 +158,17 @@ RecordType.layoutRef TEXT
 Role managedBy=security
 Role.name TEXT
 Role.parentRoleId LOOKUP target=Role
+Task managedBy=none requiresFeature=task-management
+Task.subject TEXT
+Task.status PICKLIST indexed values=NotStarted,InProgress,Waiting,Completed,Cancelled
+Task.priority PICKLIST values=Low,Medium,High
+Task.dueDate DATE indexed
+Task.assignedToId LOOKUP indexed target=User
+Task.assignedById LOOKUP indexed platformWritten target=User
+Task.relatedToId LOOKUP target=Account,Opportunity,Case,InspectionTemplate,InspectionFill,EnvironmentTemplate,EnvironmentFill
+Task.contactId LOOKUP target=Contact
+Task.taskDescription LONG_TEXT
+Task.completedOn DATE platformWritten
 User managedBy=identity
 User.firstName TEXT
 User.lastName TEXT

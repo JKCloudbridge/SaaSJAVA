@@ -348,6 +348,27 @@ A place in the role hierarchy. It decides which records a member can see, never 
 | `name` | Role name | TEXT | yes | yes | up to 80 characters |
 | `parentRoleId` | Parent role | LOOKUP |  |  | points to `Role` |
 
+## Task
+
+Something somebody has to do, with the person it is assigned to and what it is about.
+
+- Label: Task / Tasks
+- Records managed by: the organization (ordinary data)
+- Own fields: yes
+
+| API name | Label | Type | Required | Unique | Details |
+|----------|-------|------|----------|--------|---------|
+| `subject` | Subject | TEXT | yes |  | up to 255 characters |
+| `status` | Status | PICKLIST | yes |  | values: NotStarted, InProgress, Waiting, Completed, Cancelled; default `NotStarted` |
+| `priority` | Priority | PICKLIST |  |  | values: Low, Medium, High; default `Medium` |
+| `dueDate` | Due date | DATE |  |  |  |
+| `assignedToId` | Assigned to | LOOKUP |  |  | points to `User` |
+| `assignedById` | Assigned by | LOOKUP |  |  | points to `User`; written by the platform only |
+| `relatedToId` | Related to | LOOKUP |  |  | points to `Account`, `Opportunity`, `Case`, `InspectionTemplate`, `InspectionFill`, `EnvironmentTemplate`, `EnvironmentFill` |
+| `contactId` | Contact | LOOKUP |  |  | points to `Contact` |
+| `taskDescription` | Description | LONG_TEXT |  |  | up to 32000 characters |
+| `completedOn` | Completed on | DATE |  |  | written by the platform only |
+
 ## User
 
 A person who is a member of the organization and can sign in to it.

@@ -1,5 +1,6 @@
 package app.platform.inspection.internal;
 
+import app.platform.sharedkernel.solution.ApplicationObjects;
 import app.platform.sharedkernel.solution.NumberSeriesDeclaration;
 import app.platform.sharedkernel.solution.NumberSeriesDeclarations;
 import app.platform.sharedkernel.solution.ObjectRoleDeclarations;
@@ -13,6 +14,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 /**
@@ -76,7 +78,17 @@ final class RecordSets {
     private final Map<RecordSet, List<String>> applicationsOf = new LinkedHashMap<>();
     private final Map<String, RecordSet> byApplication = new LinkedHashMap<>();
 
+    private final ApplicationObjects plain;
+
+    /** The sets alone, with no application of objects only (tests). */
     RecordSets(ObjectRoleDeclarations declarations, NumberSeriesDeclarations numbers, TenantContexts contexts) {
+        this(declarations, numbers, contexts, application -> List.of());
+    }
+
+    @Autowired
+    RecordSets(ObjectRoleDeclarations declarations, NumberSeriesDeclarations numbers, TenantContexts contexts,
+            ApplicationObjects plain) {
+        this.plain = plain;
         this.declarations = declarations;
         this.contexts = contexts;
         for (ObjectRoles roles : declarations.declared()) {
@@ -176,6 +188,25 @@ final class RecordSets {
             throw ApiException.notFound(NO_APPLICATION);
         }
         return set;
+    }
+
+    /**
+     * The set for reports and dashboards: the set of an application with templates, or, for one that has objects of its
+     * own and no templates (ADR-0329), a set of those objects. Every function of templates, fill-ins and change
+     * requests asks {@link #require} instead and stays "not found" for the second kind.
+     *
+     * @throws ApiException {@code NOT_FOUND} as {@link #require}
+     */
+    RecordSet reporting(String application) {
+        contexts.current().filter(context -> context.membershipId() != null)
+                .orElseThrow(() -> ApiException.notFound(NO_APPLICATION));
+        if (application != null && !byApplication.containsKey(application)) {
+            List<String> objects = plain.available(application);
+            if (!objects.isEmpty()) {
+                return RecordSet.plain(objects);
+            }
+        }
+        return require(application);
     }
 
     /**

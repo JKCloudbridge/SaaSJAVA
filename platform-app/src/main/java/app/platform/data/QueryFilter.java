@@ -46,7 +46,26 @@ public record QueryFilter(Op op, List<QueryFilter> items, String field, List<Obj
         /** A text that starts with the value. Reads every record unless another condition narrows them. */
         STARTS_WITH,
         /** A text that contains the value. Reads every record unless another condition narrows them. */
-        CONTAINS;
+        CONTAINS,
+        /**
+         * A link to a user names the person asking (ADR-0328). Takes no value, so no typed text can be read as it.
+         * Only a query asked on a signed-in member's behalf takes it and the four below.
+         */
+        IS_CURRENT_USER,
+        /** A link to a user names somebody, and not the person asking. */
+        IS_NOT_CURRENT_USER,
+        /** A day before today, in the deployment's time zone. */
+        BEFORE_TODAY,
+        /** Today. */
+        IS_TODAY,
+        /** A day after today. */
+        AFTER_TODAY;
+
+        /** Whether the comparison takes its value from who is asking or from the day, and none from the query. */
+        public boolean isRelative() {
+            return this == IS_CURRENT_USER || this == IS_NOT_CURRENT_USER || this == BEFORE_TODAY || this == IS_TODAY
+                    || this == AFTER_TODAY;
+        }
 
         /** Whether the node is a group. */
         public boolean isGroup() {

@@ -201,6 +201,8 @@ platform:
     # Every instance may run the relay; they coordinate through the database (ADR-0016).
     enabled: ${PLATFORM_OUTBOX_ENABLED:true}
   data:
+    # Which day is today for a date the platform writes (ADR-0327).
+    time-zone: ${PLATFORM_TIME_ZONE:UTC}
     # Before-save automation runs inside every save of an object that has one, so its bounds are a safety property
     # (ADR-0160): the most automations that run for one save, the time all of them may take together, and the switch an
     # operator uses if one ever misbehaves.

@@ -22,7 +22,27 @@ export const OPERATOR_LABELS: Record<string, string> = {
   IS_NOT_EMPTY: "has a value",
   STARTS_WITH: "starts with",
   CONTAINS: "contains",
+  IS_CURRENT_USER: "is me",
+  IS_NOT_CURRENT_USER: "is not me",
+  BEFORE_TODAY: "is before today",
+  IS_TODAY: "is today",
+  AFTER_TODAY: "is after today",
 };
+
+/** The comparisons that are complete without a value: who is asking and the day are the server's to know (ADR-0328). */
+const NO_VALUE = new Set([
+  "IS_EMPTY",
+  "IS_NOT_EMPTY",
+  "IS_CURRENT_USER",
+  "IS_NOT_CURRENT_USER",
+  "BEFORE_TODAY",
+  "IS_TODAY",
+  "AFTER_TODAY",
+]);
+
+export function takesNoValue(op: string): boolean {
+  return NO_VALUE.has(op);
+}
 
 /** One condition a person is building: the field, the comparison and the text of its value(s). */
 export interface FilterRow {
@@ -132,10 +152,10 @@ function coerce(field: FormField, text: string): unknown {
 
 /** The values of a row for the API; null while the row is not complete enough to ask. */
 export function valuesOf(row: FilterRow, field: FormField): unknown[] | null {
+  if (takesNoValue(row.op)) {
+    return [];
+  }
   switch (row.op) {
-    case "IS_EMPTY":
-    case "IS_NOT_EMPTY":
-      return [];
     case "BETWEEN":
       return row.text.trim() === "" || row.text2.trim() === "" ? null : [coerce(field, row.text), coerce(field, row.text2)];
     case "IN": {
@@ -245,11 +265,22 @@ export function queryOfView(definition: ListViewDefinition, form: ObjectForm): L
 /** A sentence for what a filter row asks, for a chip: "Status is Open". */
 export function describeRow(row: FilterRow, field: FormField, label?: string): string {
   const op = OPERATOR_LABELS[row.op] ?? row.op;
-  if (row.op === "IS_EMPTY" || row.op === "IS_NOT_EMPTY") {
+  if (takesNoValue(row.op)) {
     return `${field.label} ${op}`;
   }
   if (row.op === "BETWEEN") {
     return `${field.label} ${op} ${row.text} and ${row.text2}`;
   }
-  return `${field.label} ${op} ${label ?? row.text}`;
+  return `${field.label} ${op} ${label ?? choiceLabels(field, row)}`;
+}
+
+/** The text of a row, with the stored values of an "is one of" on a picklist written as the words people choose from. */
+function choiceLabels(field: FormField, row: FilterRow): string {
+  if (row.op !== "IN" || !field.values) {
+    return row.text;
+  }
+  const words = new Map(field.values.map((choice) => [choice.value, choice.label]));
+  return splitList(row.text)
+    .map((part) => words.get(part) ?? part)
+    .join(", ");
 }

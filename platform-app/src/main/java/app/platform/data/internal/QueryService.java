@@ -49,11 +49,15 @@ class QueryService {
     private final StorageStrategy storage;
     private final LookupResolver resolver;
     private final FormulaCurrency currency;
+    private final RecordLinks links;
+    private final Today today;
     private final RecordProperties.Query limits;
 
     QueryService(QueryAnalyzer analyzer, QueryPlanner planner, QueryCursor cursors, RecordVisibility visibility,
             IndexPolicy policy, StorageStrategy storage, LookupResolver resolver, FormulaCurrency currency,
-            RecordProperties properties) {
+            RecordLinks links, Today today, RecordProperties properties) {
+        this.links = links;
+        this.today = today;
         this.analyzer = analyzer;
         this.planner = planner;
         this.cursors = cursors;
@@ -68,7 +72,7 @@ class QueryService {
     /** Runs a query for a member who passed the gate. */
     QueryResult run(RecordGate.Passed passed, ObjectAccess access, RecordQuery query) {
         QueryAnalyzer.Analyzed analyzed = analyzer.analyze(passed.object(), access, query,
-                () -> currency.isCurrent(passed.object()));
+                () -> currency.isCurrent(passed.object()), new Viewer(passed.userId(), today.date()));
         List<QueryPlan.Node> constraint = visibility.constraintFor(passed, access).stream().toList();
         After after = analyzed.cursor() == null ? null
                 : cursors.decode(analyzed.cursor(), analyzed.signature(), analyzed.keys().size());
@@ -136,7 +140,8 @@ class QueryService {
             List<QueryPlan.Node> constraint, After after) {
         Map<String, SlotColumn> complete = policy.completeSlots(object.apiName());
         QueryPlan.Node extra = constraint.isEmpty() ? null : constraint.get(0);
-        QueryPlanner.Planned planned = planner.plan(analyzed, complete, extra, after, analyzed.limit() + 1);
+        Set<String> linked = analyzed.where() == null ? Set.of() : links.answerable(object);
+        QueryPlanner.Planned planned = planner.plan(analyzed, complete, linked, extra, after, analyzed.limit() + 1);
         if (planned.scan()) {
             refuseIfTooLarge(object, planned);
         }

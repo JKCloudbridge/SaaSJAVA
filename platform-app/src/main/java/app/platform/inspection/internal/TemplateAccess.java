@@ -61,7 +61,8 @@ class TemplateAccess {
      */
     Caller visible(RecordSet set, UUID templateId) {
         Caller caller = member();
-        if (templateId == null || !records.titlesOf(set.template(), List.of(templateId)).containsKey(templateId)) {
+        if (set.plain() || templateId == null
+                || !records.titlesOf(set.template(), List.of(templateId)).containsKey(templateId)) {
             throw ApiException.notFound(NO_TEMPLATE);
         }
         if (set.narrowed() && !background.find(set.template(), templateId)

@@ -146,9 +146,11 @@ final class PublicRecordMapper {
     private static PublicField field(FormFieldView field) {
         List<PublicPicklistValue> values = field.values() == null ? null : field.values().stream()
                 .map(value -> new PublicPicklistValue(value.value(), value.label(), value.active())).toList();
+        List<String> targets = field.targets() == null ? null
+                : field.targets().stream().map(target -> target.object()).toList();
         return new PublicField(field.apiName(), field.label(), field.description(), field.kind(), field.type(),
                 field.required(), field.unique(), field.editable(), field.calculated(), field.maxLength(),
                 field.digits(), field.precision(), field.scale(), values, field.targetObject(), field.resultType(),
-                field.searchable(), field.externalId(), field.sortable(), field.filterOperators());
+                field.searchable(), field.externalId(), field.sortable(), field.filterOperators(), targets);
     }
 }

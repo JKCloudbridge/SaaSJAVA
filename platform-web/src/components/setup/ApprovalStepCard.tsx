@@ -122,7 +122,7 @@ export function ApprovalStepCard({
         </select>
       </div>
 
-      <div className="field">
+      <div className="check-row">
         <label htmlFor={`${prefix}-skip`}>
           <input
             id={`${prefix}-skip`}
@@ -132,14 +132,6 @@ export function ApprovalStepCard({
           />{" "}
           Skip this step when nobody can decide it
         </label>
-        <p className="hint" id={`${prefix}-skip-hint`}>
-          If the rules name nobody who can decide, the fallback approver is asked first. Only when nobody is left is the
-          step skipped, and the history says so. A step that is not skipped makes a first step refuse the submit and a
-          later step wait for an administrator.
-        </p>
-      </div>
-
-      <div className="field">
         <label htmlFor={`${prefix}-choice`}>
           <input
             id={`${prefix}-choice`}
@@ -149,11 +141,6 @@ export function ApprovalStepCard({
           />{" "}
           Ask the approver for a choice
         </label>
-        <p className="hint" id={`${prefix}-choice-hint`}>
-          When the record&apos;s module has a choice to ask for (for a template: where it is meant to be published), the
-          approver is asked for it when they approve this step, and cannot approve without it. It is kept as a
-          suggestion for the later steps and shares nothing. A step that is skipped asks nobody.
-        </p>
       </div>
 
       <fieldset className="field" data-testid="approvers">

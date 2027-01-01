@@ -64,7 +64,12 @@ final class ConfigCodec {
                 }
             }
             case ReferenceConfiguration reference -> {
-                out.put("targetObject", reference.targetObject());
+                // The first object stays under the old key, so that a release that knows one target still reads the
+                // field; the list is written only when there are several (ADR-0326).
+                out.put("targetObject", reference.firstTarget());
+                if (reference.several()) {
+                    out.put("targetObjects", reference.targets());
+                }
                 out.put("onDelete", reference.onDelete().name());
                 out.put("reparentable", reference.reparentable());
                 out.put("listLabel", reference.listLabel());
@@ -114,8 +119,18 @@ final class ConfigCodec {
                 : Arrays.stream(DeleteBehaviour.values())
                         .filter(behaviour -> behaviour.name().equals(in.get("onDelete")))
                         .findFirst().orElse(defaults.onDelete());
-        return new ReferenceConfiguration(defaults.targetObject(), onDelete,
+        return new ReferenceConfiguration(targets(defaults, in), onDelete,
                 Boolean.TRUE.equals(in.get("reparentable")), text(in, "listLabel", ""));
+    }
+
+    private static List<String> targets(ReferenceConfiguration defaults, Map<String, Object> in) {
+        if (in.get("targetObjects") instanceof List<?> list) {
+            List<String> names = list.stream().filter(String.class::isInstance).map(String.class::cast).toList();
+            if (!names.isEmpty()) {
+                return names;
+            }
+        }
+        return defaults.targets();
     }
 
     private static List<PicklistValue> picklist(Map<String, Object> in) {

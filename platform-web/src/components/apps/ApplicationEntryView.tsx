@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import { HomeDashboard } from "@/components/dashboards/HomeDashboard";
 import { useApplications } from "@/lib/applications/ApplicationsProvider";
 import {
   describeKind,
@@ -131,8 +132,18 @@ function EntryBody({
     // solution; whether the member may have the entry at all was the API's answer when it listed it.
     const page = platformPageElement(applicationApiName, entry.pageKey);
     if (!page) {
-      // Home is the one page every shipped application has: without a page of its own it is the generic overview.
-      return isHomeEntry(entry) ? <ApplicationOverview applicationApiName={applicationApiName} /> : <NotAvailable />;
+      // Home is the one page every shipped application has: without a page of its own it is the dashboard chosen or
+      // shipped for it (ADR-0329), and the generic overview when there is none.
+      return isHomeEntry(entry) ? (
+        <HomeDashboard
+          key={applicationApiName}
+          application={applicationApiName}
+          heading={applicationLabel}
+          fallback={<ApplicationOverview applicationApiName={applicationApiName} />}
+        />
+      ) : (
+        <NotAvailable />
+      );
     }
     // The page draws its own title band (the pages of FA3 are lists and details in the frame of every Home screen).
     return page;

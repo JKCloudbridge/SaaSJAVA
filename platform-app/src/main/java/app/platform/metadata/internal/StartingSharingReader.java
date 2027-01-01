@@ -140,7 +140,7 @@ final class StartingSharingReader {
         }
         if (CurrentUserCriterion.OP.equals(op) && !(field.type() == FieldType.LOOKUP
                 && field.configuration() instanceof ReferenceConfiguration reference
-                && "User".equals(reference.targetObject()))) {
+                && reference.pointsOnlyTo("User"))) {
             throw new IllegalStateException(node.where() + ": " + op + " needs a field that links to a user");
         }
         return new QueryFilterNode(op, null, name, values.isEmpty() ? null : values);

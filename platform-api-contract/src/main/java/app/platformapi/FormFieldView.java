@@ -43,6 +43,11 @@ import java.util.List;
  * @param canAddValues whether this member may add a value to the picklist from the form (the organization owns its
  *        list, the member holds the right to add to it and may edit the field); false otherwise
  * @param codeValues whether a value added must be a short code (letters, digits, hyphen, underscore; at most 10)
+ * @param targets for a link that can point to several kinds of object (ADR-0326): the kinds this member may choose;
+ *        left out for every other field. targetObject and targetLabel then name the first of them
+ * @param relativeOperators the comparisons without a value that a list of records and its saved views also take on
+ *        this field (ADR-0328): about the current user for a link to a user, about today for a day; left out for every
+ *        other field. A workflow selection takes none of them
  */
 public record FormFieldView(@NotNull String apiName, @NotNull String label, @NotNull String description,
         @NotNull String kind, @NotNull String type, @NotNull Boolean required, @NotNull Boolean unique,
@@ -51,12 +56,16 @@ public record FormFieldView(@NotNull String apiName, @NotNull String label, @Not
         String targetLabel, @NotNull Boolean targetOpenable, String resultType, String prefix, Integer width,
         @NotNull Boolean searchable,
         @NotNull Boolean externalId, @NotNull Boolean sortable, @NotNull List<String> filterOperators,
-        PicklistDependency dependency, Boolean canAddValues, Boolean codeValues) {
+        PicklistDependency dependency, Boolean canAddValues, Boolean codeValues, List<LookupTargetView> targets,
+        List<String> relativeOperators) {
 
     /** Copies the lists. */
     public FormFieldView {
         values = values == null ? null : List.copyOf(values);
         filterOperators = filterOperators == null ? List.of() : List.copyOf(filterOperators);
+        targets = targets == null ? null : List.copyOf(targets);
+        relativeOperators = relativeOperators == null || relativeOperators.isEmpty() ? null
+                : List.copyOf(relativeOperators);
     }
 
     @Override

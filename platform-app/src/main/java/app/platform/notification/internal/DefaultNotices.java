@@ -95,16 +95,18 @@ class DefaultNotices implements Notices {
     private void enqueueMail(NoticeRequest request) {
         request.kind().mail().ifPresent(template -> {
             Optional<User> user = users.findById(request.recipientId());
-            if (user.isEmpty() || user.get().status() != UserStatus.ACTIVE || request.objectApiName() == null
-                    || request.recordId() == null) {
+            // A notice about many records has no record of its own and names the object as a fact.
+            String object = request.objectApiName() != null ? request.objectApiName() : request.facts().get("object");
+            if (user.isEmpty() || user.get().status() != UserStatus.ACTIVE || object == null) {
                 return;
             }
             Map<String, String> variables = new HashMap<>();
             variables.put("organization_id", contexts.require().tenantId().value().toString());
-            variables.put("object", request.objectApiName());
-            variables.put("object_label", metadata.object(request.objectApiName()).map(ObjectDefinition::label)
-                    .orElse(request.objectApiName()));
-            variables.put("record_id", request.recordId().toString());
+            variables.put("object", object);
+            variables.put("object_label", metadata.object(object).map(ObjectDefinition::label).orElse(object));
+            if (request.recordId() != null) {
+                variables.put("record_id", request.recordId().toString());
+            }
             request.facts().forEach((name, value) -> {
                 if (name.equals("application") || name.equals("entry")) {
                     variables.put(name, value);

@@ -77,6 +77,8 @@ public final class NoticeText {
             case DOCUMENT_AT_PLANT -> "A document is available at your plant";
             case ACTION_PLAN_NEEDED -> "A fill-in needs an Action plan";
             case WEBHOOK_STOPPED -> "A webhook was switched off";
+            case RECORD_ASSIGNED -> "A record was assigned to you";
+            case RECORDS_ASSIGNED -> "Records were assigned to you";
         };
     }
 
@@ -96,6 +98,8 @@ public final class NoticeText {
                     + "needed.";
             case WEBHOOK_STOPPED -> "A webhook of this organization was switched off because its address kept "
                     + "failing. Nothing was deleted: open Webhooks to look at it and switch it on again.";
+            case RECORD_ASSIGNED -> "A record of {object} was assigned to you.";
+            case RECORDS_ASSIGNED -> "Records of {object} were assigned to you.";
         };
     }
 

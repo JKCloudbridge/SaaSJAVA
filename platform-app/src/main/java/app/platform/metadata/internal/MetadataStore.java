@@ -187,7 +187,8 @@ class MetadataStore {
      */
     List<String> referencesTo(String targetObject) {
         return jdbc.sql("select object_api_name || '.' || api_name from field_definition "
-                        + "where data_type in ('LOOKUP', 'MASTER_DETAIL') and config ->> 'targetObject' = :target "
+                        + "where data_type in ('LOOKUP', 'MASTER_DETAIL') and (config ->> 'targetObject' = :target "
+                        + "or config -> 'targetObjects' @> to_jsonb(cast(:target as text))) "
                         + "and object_api_name <> :target and deleted_at is null order by 1")
                 .param("target", targetObject).query(String.class).list();
     }

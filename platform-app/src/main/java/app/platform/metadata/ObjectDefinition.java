@@ -33,17 +33,40 @@ import java.util.Optional;
  *        administrator can change it (FA4, ADR-0189)
  * @param startingSharing the default and the record level policies the object starts with and an administrator may
  *        change (ADR-0324); none for an object that starts like every other one
+ * @param titleParts the fields that together name a record where a link shows it (ADR-0326); empty for an object
+ *        that is named by one field
+ * @param behaviour what the platform does with the object's records, as its file declares it (ADR-0327)
  */
 public record ObjectDefinition(String apiName, String label, String pluralLabel, String description,
         DefinitionKind kind, String managedBy, boolean extensible, long version, List<FieldDefinition> fields,
         String requiresFeature, boolean retainRecords, String sharingDefault, List<String> alsoAvailableWith,
-        StartingSharing startingSharing) {
+        StartingSharing startingSharing, List<TitlePart> titleParts, ObjectBehaviour behaviour) {
 
     /** Copies what is given. */
     public ObjectDefinition {
         fields = List.copyOf(fields);
         alsoAvailableWith = List.copyOf(alsoAvailableWith);
         startingSharing = startingSharing == null ? StartingSharing.none() : startingSharing;
+        titleParts = titleParts == null ? List.of() : List.copyOf(titleParts);
+        behaviour = behaviour == null ? ObjectBehaviour.none() : behaviour;
+    }
+
+    /** An object that declares no behaviour of its records. */
+    public ObjectDefinition(String apiName, String label, String pluralLabel, String description,
+            DefinitionKind kind, String managedBy, boolean extensible, long version, List<FieldDefinition> fields,
+            String requiresFeature, boolean retainRecords, String sharingDefault, List<String> alsoAvailableWith,
+            StartingSharing startingSharing, List<TitlePart> titleParts) {
+        this(apiName, label, pluralLabel, description, kind, managedBy, extensible, version, fields, requiresFeature,
+                retainRecords, sharingDefault, alsoAvailableWith, startingSharing, titleParts, ObjectBehaviour.none());
+    }
+
+    /** An object named by one field. */
+    public ObjectDefinition(String apiName, String label, String pluralLabel, String description,
+            DefinitionKind kind, String managedBy, boolean extensible, long version, List<FieldDefinition> fields,
+            String requiresFeature, boolean retainRecords, String sharingDefault, List<String> alsoAvailableWith,
+            StartingSharing startingSharing) {
+        this(apiName, label, pluralLabel, description, kind, managedBy, extensible, version, fields, requiresFeature,
+                retainRecords, sharingDefault, alsoAvailableWith, startingSharing, List.of());
     }
 
     /** An object with no starting settings. */
@@ -91,7 +114,8 @@ public record ObjectDefinition(String apiName, String label, String pluralLabel,
     /** The same object with other fields (the organization's own fields added to a standard object). */
     public ObjectDefinition withFields(List<FieldDefinition> other) {
         return new ObjectDefinition(apiName, label, pluralLabel, description, kind, managedBy, extensible, version,
-                other, requiresFeature, retainRecords, sharingDefault, alsoAvailableWith, startingSharing);
+                other, requiresFeature, retainRecords, sharingDefault, alsoAvailableWith, startingSharing,
+                titleParts, behaviour);
     }
 
     /** The field with the API name, if the object has it. */

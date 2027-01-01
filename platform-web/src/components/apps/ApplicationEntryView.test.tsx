@@ -40,7 +40,21 @@ vi.mock("./CustomPageFrame", () => ({
   },
 }));
 
+// Which dashboard is the Home of the application is the server's answer; drawing one is tested with the dashboards.
+let homeDashboardId: string | undefined;
+vi.mock("@/lib/dashboards/dashboardApi", () => ({
+  homeDashboard: () => Promise.resolve({ ok: true, data: { data: { dashboardId: homeDashboardId } } }),
+}));
+vi.mock("@/components/dashboards/Dashboard", () => ({
+  Dashboard: ({ application, dashboardId }: { application: string; dashboardId: string }) => (
+    <div data-testid="drawn-dashboard">
+      {application} {dashboardId}
+    </div>
+  ),
+}));
+
 beforeEach(() => {
+  homeDashboardId = undefined;
   params = { application: "Field__c", entry: "c-Inspections__c" };
   frames.length = 0;
   lists.length = 0;
@@ -146,6 +160,24 @@ describe("a page of an application", () => {
 
     expect(await screen.findByTestId("application-overview")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /Soon/ })).toHaveAttribute("href", "/apps/demo/s-soon");
+  });
+
+  it("draws the dashboard of an application's Home when the server names one", async () => {
+    homeDashboardId = "d-1";
+    params = { application: "demo", entry: "s-home" };
+    shellApi({
+      applications: [
+        {
+          apiName: "demo",
+          label: "Demo application",
+          items: [{ type: "PLATFORM", label: "Home", pageKey: "home", available: true }],
+        },
+      ],
+    });
+    renderEntry();
+
+    expect(await screen.findByTestId("drawn-dashboard")).toHaveTextContent("demo d-1");
+    expect(screen.queryByTestId("application-overview")).toBeNull();
   });
 
   it("still says not available for a key that is not Home and has no page", async () => {

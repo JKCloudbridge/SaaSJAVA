@@ -42,6 +42,29 @@ class RecordSetsTest {
                         RecordSetsFixture.ENVIRONMENT)), available, contexts);
     }
 
+    @Test
+    void anApplicationOfObjectsOnlyReportsOnThoseAndHasNoSetForTheRest() {
+        RecordSets plain = new RecordSets(new ObjectRoleDeclarations() {
+            @Override
+            public List<ObjectRoles> declared() {
+                return List.of();
+            }
+
+            @Override
+            public Optional<ObjectRoles> available(String application) {
+                return Optional.empty();
+            }
+        }, List::of, contexts, application -> "task-management".equals(application) ? List.of("Task") : List.of());
+
+        RecordSet set = asMember(() -> plain.reporting("task-management"));
+
+        assertThat(set.plain()).isTrue();
+        assertThat(set.own()).containsExactly("Task");
+        String unknown = notFoundWords(() -> plain.reporting("nothing"));
+        assertThat(notFoundWords(() -> plain.require("task-management"))).isEqualTo(unknown);
+        assertThatThrownBy(() -> plain.reporting("task-management")).isInstanceOf(ApiException.class);
+    }
+
     private <T> T asMember(Supplier<T> work) {
         AtomicReference<T> result = new AtomicReference<>();
         contexts.run(MEMBER, () -> result.set(work.get()));

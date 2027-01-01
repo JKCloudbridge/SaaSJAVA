@@ -15,7 +15,7 @@ import java.util.List;
  * never counted.
  *
  * @param filter the conditions, as for a query, or null for every record the person may read
- * @param keys one to three fields to group by
+ * @param keys up to three fields to group by; none for one group of everything that matches
  * @param totals one to eight totals worked out for each group
  * @param order the order of the groups, up to three terms; the keys not named follow in their own order, so the order
  * is

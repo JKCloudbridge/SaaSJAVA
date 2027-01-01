@@ -204,7 +204,13 @@ class ImportRows {
                         + "link.");
                 return null;
             }
-            lookupObject = ((ReferenceConfiguration) field.configuration()).targetObject();
+            ReferenceConfiguration link = (ReferenceConfiguration) field.configuration();
+            if (link.several()) {
+                problems.add("The column " + shown(name) + " is a link that can point to several kinds of object: "
+                        + "it takes the identifier of the record, not an external identifier.");
+                return null;
+            }
+            lookupObject = link.firstTarget();
             String by = lookupBy;
             boolean flagged = metadata.object(lookupObject).flatMap(target -> target.field(by))
                     .map(FieldDefinition::externalId).orElse(false);

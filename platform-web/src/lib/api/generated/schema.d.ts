@@ -4247,7 +4247,7 @@ export interface paths {
         put?: never;
         /**
          * The names of the records a link field points to
-         * @description For the identifiers a list or a form holds in a lookup or master-detail field (at most 100). Each record is named by the field that names a record of the target object for the caller (the first searchable text field, else the first required one, else the auto-number); a person is named by their display name while their membership is active. An identifier that is missing from the answer names a record the caller may not read, one that does not exist, one in the recycle bin, or a person who is no longer a member, and the answer does not say which. The target is judged by the caller's own permissions and record-level security. A POST only because the identifiers travel in the body. VALIDATION_ERROR for a value that is not an identifier. NOT_FOUND for an object that does not exist, that a platform module owns or that the caller may not read, and for a field that is not a link of the object or that the caller may not read (all answer alike).
+         * @description For the identifiers a list or a form holds in a lookup or master-detail field (at most 100). Each record is named by the field that names a record of the target object for the caller (the first searchable text field, else the first required one, else the auto-number); a person is named by their display name while their membership is active. An identifier that is missing from the answer names a record the caller may not read, one that does not exist, one in the recycle bin, or a person who is no longer a member, and the answer does not say which. For a record that can be opened, links gives its object and, for a record with a screen of its own, the address of it. A contact is named by first and last name, a fill-in also by its plant and month. The target is judged by the caller's own permissions and record-level security. A POST only because the identifiers travel in the body. VALIDATION_ERROR for a value that is not an identifier. NOT_FOUND for an object that does not exist, that a platform module owns or that the caller may not read, and for a field that is not a link of the object or that the caller may not read (all answer alike).
          */
         post: operations["getLookupLabels"];
         delete?: never;
@@ -4267,7 +4267,7 @@ export interface paths {
         put?: never;
         /**
          * The records a link field could point to, for a picker
-         * @description Records of the target object the caller may read whose name contains the text, a few at a time (at most 25, 10 by default): a search over the searchable fields when the target has some, otherwise a match on the name field. Without text the first records in name order. People are offered while their membership is active. Nothing here lists a directory: the text must match. A POST only because the text travels in the body, never in the address, where every proxy on the way would log it. The write that follows is judged again (a link is accepted only to a record the caller can read). NOT_FOUND for an object that does not exist, that a platform module owns or that the caller may not read, and for a field that is not a link of the object or that the caller may not read (all answer alike).
+         * @description Records of the target object the caller may read whose name contains the text, a few at a time (at most 25, 10 by default): a search over the searchable fields when the target has some, otherwise a match on the name field. Without text the first records in name order. A link that can point to several kinds of object is searched one kind at a time (targetObject). People are offered while their membership is active. Nothing here lists a directory: the text must match. A POST only because the text travels in the body, never in the address, where every proxy on the way would log it. The write that follows is judged again (a link is accepted only to a record the caller can read). NOT_FOUND for an object that does not exist, that a platform module owns or that the caller may not read, and for a field that is not a link of the object or that the caller may not read (all answer alike).
          */
         post: operations["getLookupOptions"];
         delete?: never;
@@ -9675,6 +9675,7 @@ export interface components {
             /** Format: int64 */
             startAt?: number;
             targetObject?: string;
+            targetObjects?: string[];
             values?: components["schemas"]["PicklistOption"][];
             /** Format: int32 */
             width?: number;
@@ -9710,6 +9711,7 @@ export interface components {
             indexed?: boolean;
             kind: string;
             label: string;
+            organizationTargets?: boolean;
             organizationValues?: boolean;
             platformWritten?: boolean;
             problem?: string;
@@ -9887,6 +9889,7 @@ export interface components {
             /** Format: int32 */
             precision?: number;
             prefix?: string;
+            relativeOperators?: string[];
             required: boolean;
             resultType?: string;
             /** Format: int32 */
@@ -9896,6 +9899,7 @@ export interface components {
             targetLabel?: string;
             targetObject?: string;
             targetOpenable: boolean;
+            targets?: components["schemas"]["LookupTargetView"][];
             type: string;
             unique: boolean;
             values?: components["schemas"]["PicklistOption"][];
@@ -10231,7 +10235,9 @@ export interface components {
             label: string;
             mine: boolean;
             objectApiName: string;
+            opensFirst?: boolean;
             scope: string;
+            shipped?: boolean;
             /** Format: date-time */
             updatedAt: string;
             /** Format: int64 */
@@ -10244,6 +10250,13 @@ export interface components {
             labels: {
                 [key: string]: string;
             };
+            links: {
+                [key: string]: components["schemas"]["LookupLinkView"];
+            };
+        };
+        LookupLinkView: {
+            object: string;
+            path?: string;
         };
         LookupOptionView: {
             id: string;
@@ -10252,7 +10265,12 @@ export interface components {
         LookupOptionsRequest: {
             /** Format: int32 */
             limit?: number;
+            targetObject?: string;
             text?: string;
+        };
+        LookupTargetView: {
+            label: string;
+            object: string;
         };
         MappingCatalogueView: {
             conflicts: components["schemas"]["MappingChoice"][];
@@ -11166,6 +11184,8 @@ export interface components {
             below: components["schemas"]["RecordPageBlockView"][];
             header: components["schemas"]["RecordPageHeaderView"];
             layout?: string;
+            mayChangeFiles?: boolean;
+            recordActions: components["schemas"]["RecordQuickActionView"][];
             sidebar: components["schemas"]["RecordPageBlockView"][];
             tabs: components["schemas"]["RecordPageTabView"][];
         };
@@ -11189,6 +11209,13 @@ export interface components {
             objectApiName: string;
             /** Format: int64 */
             version: number;
+        };
+        RecordQuickActionView: {
+            key: string;
+            label: string;
+            set: {
+                [key: string]: unknown;
+            };
         };
         RecordShareView: {
             accessLevel: string;

@@ -26,6 +26,7 @@ import app.platformapi.FormFieldView;
 import app.platformapi.FormLayoutView;
 import app.platformapi.FormRecordTypeView;
 import app.platformapi.FormSectionView;
+import app.platformapi.LookupTargetView;
 import app.platformapi.ObjectFormView;
 import app.platformapi.PicklistDependency;
 import app.platformapi.PicklistOption;
@@ -38,6 +39,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -158,7 +160,7 @@ class ObjectForms {
                     && RecordTypeCheck.offers(selected, field)) {
                 fields.add(describe(object, field, access,
                         locked.contains(field.apiName()) ? READ_ONLY : behaviours.get(field.apiName()), selected,
-                        mayAddValues));
+                        mayAddValues, passed.membershipId()));
             }
         }
 
@@ -223,7 +225,7 @@ class ObjectForms {
     }
 
     private FormFieldView describe(ObjectDefinition object, FieldDefinition field, ObjectAccess access,
-            String behaviour, RecordType selected, boolean mayAddValues) {
+            String behaviour, RecordType selected, boolean mayAddValues, UUID membershipId) {
         boolean calculated = field.type().calculated();
         boolean editable = access.editableFields().contains(field.apiName()) && field.kind() != DefinitionKind.SYSTEM
                 && !calculated && !field.platformWritten() && !READ_ONLY.equals(behaviour)
@@ -241,6 +243,7 @@ class ObjectForms {
         boolean targetOpenable = false;
         String resultType = null;
         String prefix = null;
+        List<LookupTargetView> targets = null;
         switch (field.configuration()) {
             case TextConfiguration text -> maxLength = text.maxLength();
             case NumberConfiguration number -> digits = number.digits();
@@ -250,7 +253,10 @@ class ObjectForms {
             }
             case PicklistConfiguration picklist -> values = choices(field, picklist, selected);
             case ReferenceConfiguration reference -> {
-                target = reference.targetObject();
+                if (reference.several()) {
+                    targets = offered(reference, membershipId);
+                }
+                target = targets == null || targets.isEmpty() ? reference.firstTarget() : targets.get(0).object();
                 Optional<ObjectDefinition> pointedAt = metadata.object(target);
                 targetLabel = pointedAt.map(ObjectDefinition::label).orElse(target);
                 // An object a platform module owns (a user) has no screen of its own among the records.
@@ -272,7 +278,18 @@ class ObjectForms {
                 field.type().name(), required, field.unique(), editable, calculated, field.defaultValue(), maxLength,
                 digits, precision, scale, values, target, targetLabel, targetOpenable, resultType, prefix, width,
                 field.searchable(), field.externalId(), querying.sortable(), querying.operators(),
-                dependencyOf(object, field, access, selected), canAdd, field.codeValues() ? Boolean.TRUE : null);
+                dependencyOf(object, field, access, selected), canAdd, field.codeValues() ? Boolean.TRUE : null,
+                targets, querying.operators().isEmpty() ? null : Viewer.offered(field));
+    }
+
+    /**
+     * The kinds of record a link to several may be set to by this member: those the organization has and the member may
+     * read (ADR-0326). Another kind is not offered; the write pipeline refuses it too.
+     */
+    private List<LookupTargetView> offered(ReferenceConfiguration reference, UUID membershipId) {
+        return reference.targets().stream().map(metadata::object).flatMap(Optional::stream)
+                .filter(found -> security.accessOf(membershipId, found.apiName()).can(ObjectAction.READ))
+                .map(found -> new LookupTargetView(found.apiName(), found.label())).toList();
     }
 
     /**
@@ -350,7 +367,11 @@ class ObjectForms {
         List<FormSectionView> sections = new ArrayList<>();
         List<String> details = fields.stream().filter(field -> !SYSTEM.equals(field.kind()))
                 .map(FormFieldView::apiName).toList();
-        List<String> system = fields.stream().filter(field -> SYSTEM.equals(field.kind()))
+        // A built-in field whose label an object's own field carries would stand there twice, and stay empty.
+        Set<String> ownLabels = fields.stream().filter(field -> !SYSTEM.equals(field.kind()))
+                .map(FormFieldView::label).collect(Collectors.toSet());
+        List<String> system = fields.stream()
+                .filter(field -> SYSTEM.equals(field.kind()) && !ownLabels.contains(field.label()))
                 .map(FormFieldView::apiName).toList();
         if (!details.isEmpty()) {
             sections.add(new FormSectionView("Details", 2, details));

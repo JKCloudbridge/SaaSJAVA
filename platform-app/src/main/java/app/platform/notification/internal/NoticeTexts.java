@@ -123,8 +123,9 @@ class NoticeTexts {
         private Map<String, String> values(NoticeKind kind, NoticeStore.Row row) {
             Map<String, String> values = new LinkedHashMap<>();
             values.put("organization", organization);
-            String object = row.objectApiName() == null ? null : objectLabel(row.objectApiName());
-            values.put("object", object == null ? "" : object);
+            // A notice about one record names its object; one about many names it as a fact.
+            String about = row.objectApiName() != null ? row.objectApiName() : row.facts().get("object");
+            values.put("object", about == null ? "" : objectLabel(about));
             String process = row.facts().get("process");
             if (process != null && row.objectApiName() != null) {
                 ApprovalProcessDefinition definition = process(row.objectApiName(), process);
@@ -182,6 +183,10 @@ class NoticeTexts {
             }
             if (kind == NoticeKind.WEBHOOK_STOPPED) {
                 return "/setup/webhooks";
+            }
+            if (kind == NoticeKind.RECORDS_ASSIGNED) {
+                String object = row.facts().get("object");
+                return object == null ? null : "/records/" + object;
             }
             if ((kind == NoticeKind.CHANGE_REQUEST || kind == NoticeKind.DOCUMENT_PUBLISHED
                     || kind == NoticeKind.DOCUMENT_AT_PLANT || kind == NoticeKind.ACTION_PLAN_NEEDED)

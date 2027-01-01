@@ -1,6 +1,7 @@
 package app.platform.data.internal;
 
 import app.platform.data.DataRecord;
+import app.platform.data.StorageStrategy;
 import app.platform.metadata.DeleteBehaviour;
 import app.platform.metadata.FieldConfiguration.ReferenceConfiguration;
 import app.platform.metadata.FieldDefinition;
@@ -11,7 +12,9 @@ import java.util.Collection;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.springframework.stereotype.Component;
 
 /**
@@ -31,16 +34,36 @@ class RecordLinks {
 
     private final RecordLinkStore store;
     private final Metadata metadata;
+    private final StorageStrategy storage;
 
-    RecordLinks(RecordLinkStore store, Metadata metadata) {
+    RecordLinks(RecordLinkStore store, Metadata metadata, StorageStrategy storage) {
         this.store = store;
         this.metadata = metadata;
+        this.storage = storage;
     }
 
     /** The lookup and master-detail fields of an object. */
     static List<FieldDefinition> referenceFields(ObjectDefinition object) {
         return object.fields().stream().filter(field -> field.configuration() instanceof ReferenceConfiguration)
                 .toList();
+    }
+
+    /**
+     * The links of an object that can point to several kinds of record and whose pointers are all known, so that a
+     * filter on them may read the table of pointers instead of every record (ADR-0326).
+     */
+    Set<String> answerable(ObjectDefinition object) {
+        List<String> several = referenceFields(object).stream()
+                .filter(field -> ((ReferenceConfiguration) field.configuration()).several()
+                        || field.organizationTargets())
+                .map(FieldDefinition::apiName).toList();
+        if (several.isEmpty()) {
+            return Set.of();
+        }
+        return store.indexes().stream()
+                .filter(index -> index.objectApiName().equals(object.apiName())
+                        && index.state() == RecordLinkStore.State.FILLED && several.contains(index.fieldApiName()))
+                .map(RecordLinkStore.Index::fieldApiName).collect(Collectors.toSet());
     }
 
     /**
@@ -107,7 +130,25 @@ class RecordLinks {
             return;
         }
         ReferenceConfiguration reference = (ReferenceConfiguration) field.configuration();
-        store.upsert(object.apiName(), recordId, field.apiName(), reference.targetObject(), target, actor);
+        String targetObject = objectOfTarget(reference, target);
+        if (targetObject == null) {
+            // The value of a link to one of several objects that is no record of any of them points at nothing.
+            store.remove(recordId, field.apiName());
+            return;
+        }
+        store.upsert(object.apiName(), recordId, field.apiName(), targetObject, target, actor);
+    }
+
+    /**
+     * The object the linked record belongs to, or null. A field with one object needs no question; for one of several
+     * the record store says which (ADR-0326), never the request.
+     */
+    private String objectOfTarget(ReferenceConfiguration reference, UUID target) {
+        if (!reference.several()) {
+            return reference.firstTarget();
+        }
+        String found = storage.objectsOf(List.of(target)).get(target);
+        return found != null && reference.pointsTo(found) ? found : null;
     }
 
     /**
@@ -123,7 +164,7 @@ class RecordLinks {
             }
             for (FieldDefinition field : referenceFields(object)) {
                 ReferenceConfiguration reference = (ReferenceConfiguration) field.configuration();
-                if (!reference.targetObject().equals(targetObject)) {
+                if (!reference.pointsTo(targetObject)) {
                     continue;
                 }
                 boolean complete = indexes.stream().anyMatch(index -> index.objectApiName().equals(object.apiName())

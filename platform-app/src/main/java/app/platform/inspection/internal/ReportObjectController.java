@@ -51,7 +51,7 @@ class ReportObjectController {
                     + "organization does not have. Needs no ability.")
     ApiResponse<ObjectReportDatasetView> dataset(@PathVariable String object,
             @RequestParam @Parameter(description = APPLICATION) String application) {
-        return ApiResponse.of(objects.describe(sets.require(application), object));
+        return ApiResponse.of(objects.describe(sets.reporting(application), object));
     }
 
     @PostMapping(ApiPaths.V1 + "/reports/objects/{object}/query")
@@ -73,6 +73,6 @@ class ReportObjectController {
     ApiResponse<ObjectReportResultView> query(@PathVariable String object,
             @RequestParam @Parameter(description = APPLICATION) String application,
             @RequestBody(required = false) ObjectReportRequest request) {
-        return ApiResponse.of(objects.run(sets.require(application), object, request));
+        return ApiResponse.of(objects.run(sets.reporting(application), object, request));
     }
 }

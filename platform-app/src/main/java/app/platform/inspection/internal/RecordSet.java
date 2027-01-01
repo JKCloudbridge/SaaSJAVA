@@ -26,9 +26,27 @@ import java.util.Objects;
  *        {@link RecordSets#FOOTER_DATE}, {@link RecordSets#PUBLISH_TO} and {@link RecordSets#PUBLISH_DEPARTMENT}
  * @param application the name an application of this set writes on its records, or null for a set that shows every
  *        record of its objects (never a text an organization typed: a name the solution file declares)
+ * @param own the objects of an application without templates (ADR-0329), which has reports and dashboards over
+ *        these alone; its other parts are empty and name no object. Empty for every set of templates
  */
 record RecordSet(String template, String fill, String request, String series, Map<String, String> options,
-        String application) {
+        String application, List<String> own) {
+
+    /** A set of templates, narrowed or not. */
+    RecordSet(String template, String fill, String request, String series, Map<String, String> options,
+            String application) {
+        this(template, fill, request, series, options, application, List.of());
+    }
+
+    /** The set of an application that has objects of its own and no templates. */
+    static RecordSet plain(List<String> objects) {
+        return new RecordSet("", "", "", "", Map.of(), null, objects);
+    }
+
+    /** Whether the application has no templates, fill-ins or change requests. */
+    boolean plain() {
+        return !own.isEmpty();
+    }
 
     /** A set that states no options and is not narrowed. */
     RecordSet(String template, String fill, String request, String series) {
@@ -106,6 +124,7 @@ record RecordSet(String template, String fill, String request, String series, Ma
         Objects.requireNonNull(request, "request");
         Objects.requireNonNull(series, "series");
         options = Map.copyOf(options);
+        own = List.copyOf(own);
     }
 
     /** Prints the objects only: they are API names the platform chose, never text an organization typed. */

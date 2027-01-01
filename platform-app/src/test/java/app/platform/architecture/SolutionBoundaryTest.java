@@ -50,6 +50,8 @@ class SolutionBoundaryTest {
             "platform-app/src/main/resources/solutions/document-management/",
             "platform-app/src/main/resources/solutions/environment-management/",
             "platform-app/src/main/resources/solutions/management-core/",
+            // A task may be about a template or a fill-in: the file names them as choices of a link (ADR-0327).
+            "platform-app/src/main/resources/solutions/task-management/objects/Task.yml",
             "platform-app/src/main/resources/db/migration/V058__add_inspection_feature.sql",
             "platform-app/src/main/resources/db/migration/V066__create_inspection_publication.sql",
             "platform-app/src/main/resources/db/migration/V067__create_inspection_change_requests.sql",

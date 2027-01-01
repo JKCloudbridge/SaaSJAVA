@@ -10947,7 +10947,7 @@
     },
     "/api/v1/objects/{objectApiName}/lookups/{fieldApiName}/labels" : {
       "post" : {
-        "description" : "For the identifiers a list or a form holds in a lookup or master-detail field (at most 100). Each record is named by the field that names a record of the target object for the caller (the first searchable text field, else the first required one, else the auto-number); a person is named by their display name while their membership is active. An identifier that is missing from the answer names a record the caller may not read, one that does not exist, one in the recycle bin, or a person who is no longer a member, and the answer does not say which. The target is judged by the caller's own permissions and record-level security. A POST only because the identifiers travel in the body. VALIDATION_ERROR for a value that is not an identifier. NOT_FOUND for an object that does not exist, that a platform module owns or that the caller may not read, and for a field that is not a link of the object or that the caller may not read (all answer alike). ",
+        "description" : "For the identifiers a list or a form holds in a lookup or master-detail field (at most 100). Each record is named by the field that names a record of the target object for the caller (the first searchable text field, else the first required one, else the auto-number); a person is named by their display name while their membership is active. An identifier that is missing from the answer names a record the caller may not read, one that does not exist, one in the recycle bin, or a person who is no longer a member, and the answer does not say which. For a record that can be opened, links gives its object and, for a record with a screen of its own, the address of it. A contact is named by first and last name, a fill-in also by its plant and month. The target is judged by the caller's own permissions and record-level security. A POST only because the identifiers travel in the body. VALIDATION_ERROR for a value that is not an identifier. NOT_FOUND for an object that does not exist, that a platform module owns or that the caller may not read, and for a field that is not a link of the object or that the caller may not read (all answer alike). ",
         "operationId" : "getLookupLabels",
         "parameters" : [ {
           "in" : "path",
@@ -11002,7 +11002,7 @@
     },
     "/api/v1/objects/{objectApiName}/lookups/{fieldApiName}/options" : {
       "post" : {
-        "description" : "Records of the target object the caller may read whose name contains the text, a few at a time (at most 25, 10 by default): a search over the searchable fields when the target has some, otherwise a match on the name field. Without text the first records in name order. People are offered while their membership is active. Nothing here lists a directory: the text must match. A POST only because the text travels in the body, never in the address, where every proxy on the way would log it. The write that follows is judged again (a link is accepted only to a record the caller can read). NOT_FOUND for an object that does not exist, that a platform module owns or that the caller may not read, and for a field that is not a link of the object or that the caller may not read (all answer alike). ",
+        "description" : "Records of the target object the caller may read whose name contains the text, a few at a time (at most 25, 10 by default): a search over the searchable fields when the target has some, otherwise a match on the name field. Without text the first records in name order. A link that can point to several kinds of object is searched one kind at a time (targetObject). People are offered while their membership is active. Nothing here lists a directory: the text must match. A POST only because the text travels in the body, never in the address, where every proxy on the way would log it. The write that follows is judged again (a link is accepted only to a record the caller can read). NOT_FOUND for an object that does not exist, that a platform module owns or that the caller may not read, and for a field that is not a link of the object or that the caller may not read (all answer alike). ",
         "operationId" : "getLookupOptions",
         "parameters" : [ {
           "in" : "path",
@@ -26831,6 +26831,16 @@
             "maxLength" : 60,
             "minLength" : 0
           },
+          "targetObjects" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string",
+              "maxLength" : 60,
+              "minLength" : 0
+            },
+            "maxItems" : 20,
+            "minItems" : 0
+          },
           "values" : {
             "type" : "array",
             "items" : {
@@ -26936,6 +26946,9 @@
           },
           "label" : {
             "type" : "string"
+          },
+          "organizationTargets" : {
+            "type" : "boolean"
           },
           "organizationValues" : {
             "type" : "boolean"
@@ -27425,6 +27438,12 @@
           "prefix" : {
             "type" : "string"
           },
+          "relativeOperators" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
           "required" : {
             "type" : "boolean"
           },
@@ -27449,6 +27468,12 @@
           },
           "targetOpenable" : {
             "type" : "boolean"
+          },
+          "targets" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/LookupTargetView"
+            }
           },
           "type" : {
             "type" : "string"
@@ -28375,8 +28400,14 @@
           "objectApiName" : {
             "type" : "string"
           },
+          "opensFirst" : {
+            "type" : "boolean"
+          },
           "scope" : {
             "type" : "string"
+          },
+          "shipped" : {
+            "type" : "boolean"
           },
           "updatedAt" : {
             "type" : "string",
@@ -28413,9 +28444,27 @@
             "additionalProperties" : {
               "type" : "string"
             }
+          },
+          "links" : {
+            "type" : "object",
+            "additionalProperties" : {
+              "$ref" : "#/components/schemas/LookupLinkView"
+            }
           }
         },
-        "required" : [ "labels" ]
+        "required" : [ "labels", "links" ]
+      },
+      "LookupLinkView" : {
+        "type" : "object",
+        "properties" : {
+          "object" : {
+            "type" : "string"
+          },
+          "path" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "object" ]
       },
       "LookupOptionView" : {
         "type" : "object",
@@ -28438,12 +28487,29 @@
             "maximum" : 100,
             "minimum" : 0
           },
+          "targetObject" : {
+            "type" : "string",
+            "maxLength" : 60,
+            "minLength" : 0
+          },
           "text" : {
             "type" : "string",
             "maxLength" : 200,
             "minLength" : 0
           }
         }
+      },
+      "LookupTargetView" : {
+        "type" : "object",
+        "properties" : {
+          "label" : {
+            "type" : "string"
+          },
+          "object" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "label", "object" ]
       },
       "MappingCatalogueView" : {
         "type" : "object",
@@ -31474,6 +31540,15 @@
           "layout" : {
             "type" : "string"
           },
+          "mayChangeFiles" : {
+            "type" : "boolean"
+          },
+          "recordActions" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/RecordQuickActionView"
+            }
+          },
           "sidebar" : {
             "type" : "array",
             "items" : {
@@ -31487,7 +31562,7 @@
             }
           }
         },
-        "required" : [ "above", "actions", "below", "header", "sidebar", "tabs" ]
+        "required" : [ "above", "actions", "below", "header", "recordActions", "sidebar", "tabs" ]
       },
       "RecordPageHeaderView" : {
         "type" : "object",
@@ -31555,6 +31630,22 @@
           }
         },
         "required" : [ "apiName", "definition", "description", "label", "objectApiName", "version" ]
+      },
+      "RecordQuickActionView" : {
+        "type" : "object",
+        "properties" : {
+          "key" : {
+            "type" : "string"
+          },
+          "label" : {
+            "type" : "string"
+          },
+          "set" : {
+            "type" : "object",
+            "additionalProperties" : { }
+          }
+        },
+        "required" : [ "key", "label", "set" ]
       },
       "RecordShareView" : {
         "type" : "object",

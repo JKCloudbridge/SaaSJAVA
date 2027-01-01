@@ -149,6 +149,8 @@ describe("design tokens", () => {
           ["accent on the page", accent, background],
           ["accent on the soft surface", accent, soft],
           ["hover colour on a panel", hover, surface],
+          ["a link on a panel", role(block, "--color-link"), surface],
+          ["a link on the page", role(block, "--color-link"), background],
         ] as const) {
           expect(contrast(a, b), `${name}: ${what}`).toBeGreaterThanOrEqual(4.5);
         }

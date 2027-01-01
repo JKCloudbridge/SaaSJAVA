@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { api } from "@/lib/api/client";
+import { targetNames } from "@/lib/records/linkTargets";
 import { call } from "@/lib/records/call";
 import type { FormField } from "@/lib/records/types";
 
@@ -16,6 +17,9 @@ interface Option {
  * a few at a time, found by the same search a list uses. Nothing is listed without typing something that matches more
  * than the first few, and the write that follows is judged again by the server (a link is accepted only to a record the
  * caller can read), so this offers, it never permits.
+ *
+ * <p>A link that can point to several kinds of record (ADR-0326) asks for the kind first. The kinds are the server's:
+ * those the organization has and this person may read.
  */
 export function LookupPicker({
   objectApiName,
@@ -43,6 +47,10 @@ export function LookupPicker({
   const [text, setText] = useState("");
   const [options, setOptions] = useState<Option[] | undefined>();
   const [message, setMessage] = useState<string | undefined>();
+  const [chosenTarget, setChosenTarget] = useState<string | undefined>();
+  const targets = field.targets ?? undefined;
+  const target = targets ? (chosenTarget ?? targets[0]?.object) : undefined;
+  const targetLabel = targets?.find((entry) => entry.object === target)?.label ?? field.targetLabel;
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const latest = useRef(0);
   const mounted = useRef(true);
@@ -62,7 +70,7 @@ export function LookupPicker({
       api.POST("/api/v1/objects/{objectApiName}/lookups/{fieldApiName}/options", {
         params: { path: { objectApiName, fieldApiName: field.apiName } },
         // The text is part of a name: it goes in the body, never in the address.
-        body: { text: typed, limit: 10 },
+        body: { text: typed, limit: 10, targetObject: target },
       }),
     ).then((outcome) => {
       // Only the newest question counts: an older, slower answer must not replace a newer one.
@@ -77,6 +85,16 @@ export function LookupPicker({
         setMessage(outcome.failure.message);
       }
     });
+  }
+
+  function chooseKind(next: string) {
+    // An answer still on its way is for the other kind: it must not fill this list.
+    latest.current += 1;
+    clearTimeout(timer.current);
+    setChosenTarget(next);
+    setText("");
+    setOptions(undefined);
+    setMessage(undefined);
   }
 
   function type(next: string) {
@@ -106,8 +124,30 @@ export function LookupPicker({
     );
   }
 
+  if (targets && targets.length === 0) {
+    return (
+      <p className="hint" id={id} data-testid={`lookup-${field.apiName}`}>
+        There is nothing here you can link to.
+      </p>
+    );
+  }
+
   return (
     <div className="lookup" data-testid={`lookup-${field.apiName}`}>
+      {targets ? (
+        <select
+          aria-label={`Kind of record for ${field.label}`}
+          value={target}
+          disabled={disabled}
+          onChange={(event) => chooseKind(event.target.value)}
+        >
+          {targetNames(targets).map((entry) => (
+            <option key={entry.object} value={entry.object}>
+              {entry.name}
+            </option>
+          ))}
+        </select>
+      ) : null}
       <input
         id={id}
         type="text"
@@ -116,7 +156,7 @@ export function LookupPicker({
         disabled={disabled}
         aria-invalid={invalid ? true : undefined}
         aria-describedby={describedBy}
-        placeholder={`Search ${field.targetLabel ?? "records"}`}
+        placeholder={`Search ${targetLabel ?? "records"}`}
         onFocus={() => (options === undefined ? search(text) : undefined)}
         onChange={(event) => type(event.target.value)}
       />
@@ -127,7 +167,7 @@ export function LookupPicker({
       ) : null}
       {options && options.length === 0 ? <p className="hint">Nothing matches.</p> : null}
       {options && options.length > 0 ? (
-        <ul className="lookup-options" aria-label={`Matching ${field.targetLabel ?? "records"}`}>
+        <ul className="lookup-options" aria-label={`Matching ${targetLabel ?? "records"}`}>
           {options.map((option) => (
             <li key={option.id}>
               <button

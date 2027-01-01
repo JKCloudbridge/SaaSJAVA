@@ -82,6 +82,9 @@ class JsonbRecordStorage implements StorageStrategy {
     private static final String LIVE_IDS = "select id from object_record where tenant_id = :tenant "
             + "and object_api_name = :object and deleted_at is null and id in (:ids)";
 
+    private static final String OBJECTS_OF = "select id, object_api_name from object_record "
+            + "where tenant_id = :tenant and id in (:ids)";
+
     // The row lock of the record lock guard (ADR-0148): live or binned, in identifier order so that two of them cannot
     // wait on each other.
     private static final String LOCK_ROWS = "select id from object_record where tenant_id = :tenant "
@@ -347,6 +350,19 @@ class JsonbRecordStorage implements StorageStrategy {
     }
 
     @Override
+    public Map<UUID, String> objectsOf(Collection<UUID> ids) {
+        if (ids.isEmpty()) {
+            return Map.of();
+        }
+        Map<UUID, String> objects = new HashMap<>();
+        jdbc.sql(OBJECTS_OF).param("tenant", tenant()).param("ids", List.copyOf(ids))
+                .query(rs -> {
+                    objects.put(rs.getObject("id", UUID.class), rs.getString("object_api_name"));
+                });
+        return Map.copyOf(objects);
+    }
+
+    @Override
     public List<UUID> lockRows(String objectApiName, Collection<UUID> ids) {
         if (ids.isEmpty()) {
             return List.of();
@@ -458,10 +474,11 @@ class JsonbRecordStorage implements StorageStrategy {
     @Override
     public List<StoredGroup> group(GroupPlan plan) {
         JsonbQuerySql.GroupBuilt built = JsonbQuerySql.buildGroup(plan);
+        // With no key there is one group of everything that matches, also when nothing does (a count of 0).
         String statement = "select * from (select " + built.select() + " from object_record "
                 + "where tenant_id = :tenant and object_api_name = :object and deleted_at is null and ("
-                + built.filter() + ") group by " + built.groupBy() + ") g " + built.after() + " order by "
-                + built.order() + " limit :limit";
+                + built.filter() + ")" + (built.groupBy().isEmpty() ? "" : " group by " + built.groupBy()) + ") g "
+                + built.after() + (built.order().isEmpty() ? "" : " order by " + built.order()) + " limit :limit";
         JdbcClient.StatementSpec spec = jdbc.sql(statement).param("tenant", tenant())
                 .param("object", plan.objectApiName()).param("limit", plan.limit());
         for (Map.Entry<String, Object> parameter : built.params().entrySet()) {

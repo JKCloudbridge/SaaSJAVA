@@ -51,8 +51,11 @@ class GroupingService {
     private final FormulaCurrency currency;
     private final RecordProperties.Query limits;
 
+    private final Today today;
+
     GroupingService(GroupAnalyzer analyzer, QueryPlanner planner, RecordVisibility visibility, IndexPolicy policy,
-            StorageStrategy storage, FormulaCurrency currency, RecordProperties properties) {
+            StorageStrategy storage, FormulaCurrency currency, RecordProperties properties, Today today) {
+        this.today = today;
         this.analyzer = analyzer;
         this.planner = planner;
         this.visibility = visibility;
@@ -65,7 +68,7 @@ class GroupingService {
     /** Runs a question for a member who passed the gate. */
     GroupResult run(RecordGate.Passed passed, ObjectAccess access, RecordGrouping grouping) {
         GroupAnalyzer.Analyzed analyzed = analyzer.analyze(passed.object(), access, grouping,
-                () -> currency.isCurrent(passed.object()));
+                () -> currency.isCurrent(passed.object()), new Viewer(passed.userId(), today.date()));
         int maxGroups = limits.maxGroups();
         GroupCursor cursor = cursor(analyzed, maxGroups);
         List<QueryPlan.Node> constraint = visibility.constraintFor(passed, access).stream().toList();

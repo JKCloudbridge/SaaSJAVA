@@ -5,7 +5,11 @@ import { fakeApi, json, refusal } from "@/test/fakeApi";
 import { ApprovalProcessesPanel } from "./ApprovalProcessesPanel";
 
 const push = vi.hoisted(() => vi.fn());
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push, replace: vi.fn() }) }));
+const address = vi.hoisted(() => ({ query: "view=all" }));
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push, replace: vi.fn() }),
+  useSearchParams: () => new URLSearchParams(address.query),
+}));
 vi.mock("next/link", () => ({
   default: ({ href, children, ...rest }: { href: string; children: React.ReactNode }) => (
     <a href={href} {...rest}>
@@ -18,6 +22,7 @@ beforeEach(() => {
   document.cookie = "XSRF-TOKEN=test-token; path=/";
   window.sessionStorage.clear();
   push.mockReset();
+  address.query = "view=all";
 });
 
 afterEach(() => {
@@ -53,7 +58,48 @@ describe("ApprovalProcessesPanel", () => {
     expect(rows[1]).toHaveTextContent("Off");
   });
 
-  it("links to the builder and to the requests of a process, and starts a new one on the chosen object", async () => {
+  it("asks only for the object first, with the way to every process", async () => {
+    address.query = "";
+    const calls = fakeApi(answers());
+    render(<ApprovalProcessesPanel />);
+    const next = await screen.findByRole("button", { name: "Next" });
+
+    expect(next).toBeDisabled();
+    expect(screen.queryByTestId("approval-process-row")).toBeNull();
+    expect(screen.queryByRole("searchbox")).toBeNull();
+    expect(screen.getByRole("link", { name: "All approval processes" })).toHaveAttribute(
+      "href",
+      "/setup/approvals?view=all",
+    );
+    fireEvent.change(screen.getByLabelText("Object"), { target: { value: "Trip__c" } });
+    fireEvent.click(next);
+    expect(push).toHaveBeenCalledWith("/setup/approvals?object=Trip__c");
+    expect(calls.some((call) => call.key === "GET /api/v1/metadata/approvals")).toBe(false);
+  });
+
+  it("lists only the processes of the chosen object, and starts a new one on it", async () => {
+    address.query = "object=Expense__c";
+    fakeApi(answers([PROCESS, { ...PROCESS, objectApiName: "Trip__c", apiName: "Far__c", label: "Far trip" }]));
+    render(<ApprovalProcessesPanel />);
+
+    expect(await screen.findAllByTestId("approval-process-row")).toHaveLength(1);
+    expect(screen.queryByText("Far trip")).toBeNull();
+    expect(screen.queryByRole("columnheader", { name: "Object" })).toBeNull();
+    expect(await screen.findByRole("link", { name: "New approval process" })).toHaveAttribute(
+      "href",
+      "/setup/approvals/Expense__c/new",
+    );
+  });
+
+  it("says so when the chosen object has no process yet", async () => {
+    address.query = "object=Trip__c";
+    fakeApi(answers());
+    render(<ApprovalProcessesPanel />);
+
+    expect(await screen.findByText("No approval processes on Trip yet.")).toBeInTheDocument();
+  });
+
+  it("links to the builder and to the requests of a process, and offers no new one in the list of all", async () => {
     fakeApi(answers());
     render(<ApprovalProcessesPanel />);
     const row = await screen.findByTestId("approval-process-row");
@@ -66,10 +112,7 @@ describe("ApprovalProcessesPanel", () => {
       "href",
       "/approvals?object=Expense__c&process=Large__c",
     );
-    expect(screen.getByRole("button", { name: "New approval process" })).toBeDisabled();
-    fireEvent.change(screen.getByLabelText("Object"), { target: { value: "Trip__c" } });
-    fireEvent.click(screen.getByRole("button", { name: "New approval process" }));
-    expect(push).toHaveBeenCalledWith("/setup/approvals/Trip__c/new");
+    expect(screen.queryByRole("link", { name: "New approval process" })).toBeNull();
   });
 
   it("filters the loaded processes with the search box", async () => {

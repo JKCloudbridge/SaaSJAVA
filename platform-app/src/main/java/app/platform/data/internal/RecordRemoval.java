@@ -335,14 +335,21 @@ class RecordRemoval {
 
     private boolean targetIsAlive(FieldDefinition field, UUID target) {
         ReferenceConfiguration reference = (ReferenceConfiguration) field.configuration();
-        ObjectDefinition targetObject = metadata.object(reference.targetObject()).orElse(null);
+        String name = reference.firstTarget();
+        if (reference.several()) {
+            name = storage.objectsOf(List.of(target)).get(target);
+            if (name == null || !reference.pointsTo(name)) {
+                return false;
+            }
+        }
+        ObjectDefinition targetObject = metadata.object(name).orElse(null);
         if (targetObject == null) {
             return false;
         }
         if (targetObject.managedBy() != null) {
             return true;
         }
-        return storage.liveIds(reference.targetObject(), List.of(target)).contains(target);
+        return storage.liveIds(name, List.of(target)).contains(target);
     }
 
 }

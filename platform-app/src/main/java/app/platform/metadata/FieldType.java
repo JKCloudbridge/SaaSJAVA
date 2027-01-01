@@ -65,7 +65,7 @@ public enum FieldType {
      * happens when the other record is removed is a setting (ADR-0063).
      */
     LOOKUP("Lookup", "A link to a record of another object. The record can exist without it.",
-            List.of("targetObject", "onDelete", "listLabel"), true, true, false, false),
+            List.of("targetObject", "targetObjects", "onDelete", "listLabel"), true, true, false, false),
 
     /**
      * A reference to a record of another object that owns this one: the detail is removed with its master. Unique

@@ -84,6 +84,7 @@ class ImportRunner implements SmartLifecycle {
     private final Decisions decisions;
     private final Map<String, ReferenceDirectory> directories = new HashMap<>();
     private final RecordChanges changes;
+    private final AssignmentNotices assignments;
     private final TransactionTemplate transaction;
     private final ImportProperties settings;
     private final JsonMapper json = JsonMapper.builder().build();
@@ -92,7 +93,8 @@ class ImportRunner implements SmartLifecycle {
 
     ImportRunner(Tenants tenants, TenantContexts contexts, ImportStore store, ObjectStore objects, ImportRows rows,
             Metadata metadata, Decisions decisions, List<ReferenceDirectory> directories, RecordChanges changes,
-            TransactionTemplate transaction, ImportProperties settings) {
+            TransactionTemplate transaction, ImportProperties settings, AssignmentNotices assignments) {
+        this.assignments = assignments;
         this.tenants = tenants;
         this.contexts = contexts;
         this.store = store;
@@ -272,29 +274,32 @@ class ImportRunner implements SmartLifecycle {
             List<String> header) throws IOException {
         long cursor = Math.max(job.cursorOffset(), headerEnd);
         int rowBase = job.processedRows();
-        while (true) {
-            long from = cursor;
-            int base = rowBase;
-            Batch batch = transaction.execute(status -> batch(job, plan, delimiter, from, base));
-            if (batch == null) {
-                return;
-            }
-            switch (batch.end()) {
-                case CANCELLED -> {
-                    finish(job, "CANCELLED", null, header);
+        // One notice for each person for the whole import, not one for each row (ADR-0327).
+        try (var told = assignments.gather("import:" + job.id())) {
+            while (true) {
+                long from = cursor;
+                int base = rowBase;
+                Batch batch = transaction.execute(status -> batch(job, plan, delimiter, from, base, told));
+                if (batch == null) {
                     return;
                 }
-                case MEMBER_GONE -> {
-                    fail(job, "The person who started the import is no longer a member of the organization.");
-                    return;
-                }
-                case FINISHED -> {
-                    finish(job, "COMPLETED", null, header);
-                    return;
-                }
-                default -> {
-                    cursor = batch.endOffset();
-                    rowBase += batch.rows();
+                switch (batch.end()) {
+                    case CANCELLED -> {
+                        finish(job, "CANCELLED", null, header);
+                        return;
+                    }
+                    case MEMBER_GONE -> {
+                        fail(job, "The person who started the import is no longer a member of the organization.");
+                        return;
+                    }
+                    case FINISHED -> {
+                        finish(job, "COMPLETED", null, header);
+                        return;
+                    }
+                    default -> {
+                        cursor = batch.endOffset();
+                        rowBase += batch.rows();
+                    }
                 }
             }
         }
@@ -307,7 +312,8 @@ class ImportRunner implements SmartLifecycle {
     }
 
     /** Runs inside a transaction, as the member. */
-    private Batch batch(ImportStore.JobRow job, ImportRows.Plan plan, char delimiter, long from, int rowBase) {
+    private Batch batch(ImportStore.JobRow job, ImportRows.Plan plan, char delimiter, long from, int rowBase,
+            AssignmentNotices.Gathering told) {
         ImportStore.JobRow fresh = store.job(job.id()).orElseThrow();
         if (fresh.cancelRequested()) {
             return new Batch(End.CANCELLED, 0, from);
@@ -347,6 +353,7 @@ class ImportRunner implements SmartLifecycle {
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
+        told.send();
         store.progress(job.id(), counts[0], counts[1], counts[2], counts[3], end, settings.lease(), SYSTEM.value());
         return new Batch(eof ? End.FINISHED : End.MORE, counts[0], end);
     }
@@ -356,7 +363,9 @@ class ImportRunner implements SmartLifecycle {
         int[] counts = new int[4];
         List<ImportStore.ErrorRow> errors = new ArrayList<>();
         transaction.executeWithoutResult(status -> {
-            try (ObjectStore.Stored stored = open(job, headerEnd)) {
+            // A dry run tells nobody: what it gathers is never sent.
+            try (var _ = assignments.gather("dry:" + job.id());
+                    ObjectStore.Stored stored = open(job, headerEnd)) {
                 CsvReader reader = new CsvReader(stored.bytes(), headerEnd, delimiter);
                 CsvReader.Row row;
                 while ((row = reader.next()) != null) {

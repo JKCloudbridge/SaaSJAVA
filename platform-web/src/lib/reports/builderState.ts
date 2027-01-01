@@ -1,3 +1,4 @@
+import { takesNoValue } from "@/lib/records/queryModel";
 import { move, removeAt } from "@/lib/builder/reorder";
 import { DecimalText } from "@/lib/records/json";
 import type {
@@ -338,10 +339,10 @@ function coerce(row: ConditionRow, text: string): unknown {
 }
 
 function valuesOf(row: ConditionRow): unknown[] | null {
+  if (takesNoValue(row.op)) {
+    return [];
+  }
   switch (row.op) {
-    case "IS_EMPTY":
-    case "IS_NOT_EMPTY":
-      return [];
     case "BETWEEN":
       return row.text.trim() === "" || row.text2.trim() === "" ? null : [coerce(row, row.text), coerce(row, row.text2)];
     case "IN": {

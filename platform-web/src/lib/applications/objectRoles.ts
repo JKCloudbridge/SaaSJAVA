@@ -42,6 +42,11 @@ export function roleOfObject(object: string): string | undefined {
   return undefined;
 }
 
+/** What people call the first application of the member that has the object as one of its parts, or undefined. */
+export function applicationLabelOfObject(object: string): string | undefined {
+  return known.find((application) => Object.values(application.objectRoles ?? {}).includes(object))?.label;
+}
+
 /** The first application of the member that has the object as one of its parts, or undefined. */
 export function applicationOfObject(object: string): string | undefined {
   return known.find((application) => Object.values(application.objectRoles ?? {}).includes(object))?.apiName;

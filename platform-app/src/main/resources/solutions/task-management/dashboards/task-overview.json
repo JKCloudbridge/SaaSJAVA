@@ -1,0 +1,237 @@
+{
+  "application": "task-management",
+  "key": "task-overview",
+  "name": "Task overview",
+  "home": true,
+  "filters": [],
+  "reports": [
+    {
+      "key": "open-tasks",
+      "name": "Open tasks",
+      "definition": {
+        "formatVersion": 1,
+        "dataset": {
+          "kind": "OBJECT",
+          "object": "Task"
+        },
+        "objectQuestion": {
+          "filter": {
+            "op": "IN",
+            "field": "status",
+            "values": [
+              "NotStarted",
+              "InProgress",
+              "Waiting"
+            ]
+          },
+          "keys": [],
+          "totals": [
+            {
+              "aggregate": "COUNT"
+            }
+          ]
+        },
+        "chart": {
+          "kind": "NUMBER_TILE",
+          "value": "t0"
+        }
+      }
+    },
+    {
+      "key": "overdue-tasks",
+      "name": "Overdue tasks",
+      "definition": {
+        "formatVersion": 1,
+        "dataset": {
+          "kind": "OBJECT",
+          "object": "Task"
+        },
+        "objectQuestion": {
+          "filter": {
+            "op": "AND",
+            "items": [
+              {
+                "op": "BEFORE_TODAY",
+                "field": "dueDate"
+              },
+              {
+                "op": "IN",
+                "field": "status",
+                "values": [
+                  "NotStarted",
+                  "InProgress",
+                  "Waiting"
+                ]
+              }
+            ]
+          },
+          "keys": [],
+          "totals": [
+            {
+              "aggregate": "COUNT"
+            }
+          ]
+        },
+        "chart": {
+          "kind": "NUMBER_TILE",
+          "value": "t0"
+        }
+      }
+    },
+    {
+      "key": "my-open-tasks",
+      "name": "My open tasks",
+      "definition": {
+        "formatVersion": 1,
+        "dataset": {
+          "kind": "OBJECT",
+          "object": "Task"
+        },
+        "objectQuestion": {
+          "filter": {
+            "op": "AND",
+            "items": [
+              {
+                "op": "IS_CURRENT_USER",
+                "field": "assignedToId"
+              },
+              {
+                "op": "IN",
+                "field": "status",
+                "values": [
+                  "NotStarted",
+                  "InProgress",
+                  "Waiting"
+                ]
+              }
+            ]
+          },
+          "keys": [],
+          "totals": [
+            {
+              "aggregate": "COUNT"
+            }
+          ]
+        },
+        "chart": {
+          "kind": "NUMBER_TILE",
+          "value": "t0"
+        }
+      }
+    },
+    {
+      "key": "tasks-by-status",
+      "name": "Tasks by status",
+      "definition": {
+        "formatVersion": 1,
+        "dataset": {
+          "kind": "OBJECT",
+          "object": "Task"
+        },
+        "objectQuestion": {
+          "keys": [
+            {
+              "field": "status"
+            }
+          ],
+          "totals": [
+            {
+              "aggregate": "COUNT"
+            }
+          ]
+        },
+        "chart": {
+          "kind": "BAR",
+          "axis": "k0",
+          "bars": [
+            "t0"
+          ]
+        }
+      }
+    },
+    {
+      "key": "tasks-by-person",
+      "name": "Tasks by person",
+      "definition": {
+        "formatVersion": 1,
+        "dataset": {
+          "kind": "OBJECT",
+          "object": "Task"
+        },
+        "objectQuestion": {
+          "keys": [
+            {
+              "field": "assignedToId"
+            }
+          ],
+          "totals": [
+            {
+              "aggregate": "COUNT"
+            }
+          ],
+          "order": [
+            {
+              "total": true,
+              "index": 0,
+              "descending": true
+            }
+          ]
+        },
+        "chart": {
+          "kind": "BAR",
+          "axis": "k0",
+          "bars": [
+            "t0"
+          ]
+        }
+      }
+    }
+  ],
+  "tiles": [
+    {
+      "key": "t1",
+      "kind": "REPORT",
+      "report": "open-tasks",
+      "x": 0,
+      "y": 0,
+      "w": 4,
+      "h": 2
+    },
+    {
+      "key": "t2",
+      "kind": "REPORT",
+      "report": "overdue-tasks",
+      "x": 4,
+      "y": 0,
+      "w": 4,
+      "h": 2
+    },
+    {
+      "key": "t3",
+      "kind": "REPORT",
+      "report": "my-open-tasks",
+      "x": 8,
+      "y": 0,
+      "w": 4,
+      "h": 2
+    },
+    {
+      "key": "t4",
+      "kind": "REPORT",
+      "report": "tasks-by-status",
+      "x": 0,
+      "y": 2,
+      "w": 6,
+      "h": 4
+    },
+    {
+      "key": "t5",
+      "kind": "REPORT",
+      "report": "tasks-by-person",
+      "x": 6,
+      "y": 2,
+      "w": 6,
+      "h": 4
+    }
+  ]
+}

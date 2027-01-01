@@ -31,7 +31,7 @@ function settingRows(field: FieldView): Array<{ label: string; value: string }> 
     add("Digits in all", s.precision);
     add("Digits after the point", s.scale ?? 0);
   }
-  add("Points to", s.targetObject);
+  add("Points to", s.targetObjects?.join(", ") ?? s.targetObject);
   if (s.onDelete) {
     add("When the other record is removed", ON_DELETE_TEXT[s.onDelete] ?? s.onDelete);
   }
@@ -140,6 +140,7 @@ export function FieldsPanel({ object, types, objects, reload, authorship }: Obje
       field.searchable ? "Searchable" : "",
       field.externalId ? "External identifier" : "",
       field.organizationValues ? "Values are yours" : "",
+      field.organizationTargets ? "You can add objects" : "",
       field.platformWritten ? "Written by the platform" : "",
     ].filter(Boolean);
     const rows = settingRows(field);
@@ -190,6 +191,11 @@ export function FieldsPanel({ object, types, objects, reload, authorship }: Obje
       // The platform owns the field; the organization owns its list of values and its pairs (FA2A, ADR-0182).
       <button type="button" className="button" disabled={busy} onClick={() => setEditing(true)}>
         Edit the values
+      </button>
+    ) : field.organizationTargets && offersManage ? (
+      // The platform owns the field; the organization may add objects it can point to (ADR-0327).
+      <button type="button" className="button" disabled={busy} onClick={() => setEditing(true)}>
+        Add objects
       </button>
     ) : null;
 

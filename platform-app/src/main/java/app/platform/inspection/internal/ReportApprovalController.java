@@ -52,7 +52,7 @@ class ReportApprovalController {
                     + "the organization does not have. Needs no ability.")
     ApiResponse<List<ReportDatasetEntryView>> list(@RequestParam @Parameter(description = APPLICATION)
             String application) {
-        return ApiResponse.of(datasets.describe(sets.require(application)));
+        return ApiResponse.of(datasets.describe(sets.reporting(application)));
     }
 
     @GetMapping(ApiPaths.V1 + "/reports/system/{dataset}/dataset")

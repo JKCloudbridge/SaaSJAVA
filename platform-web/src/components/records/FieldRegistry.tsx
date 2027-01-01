@@ -3,6 +3,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { controlOf, formatValue, hrefOfValue, type Control } from "@/lib/records/fieldValue";
+import type { LinkMap } from "@/lib/records/hooks";
 import type { FieldInput, FormField } from "@/lib/records/types";
 import { LookupPicker } from "./LookupPicker";
 
@@ -61,16 +62,20 @@ export const FIELD_TYPES = [
  * a record that can be opened; everything else is text. An empty value reads as nothing.
  *
  * @param recordHref where a linked record of an object that can be opened is, by object and identifier
+ * @param links where each named record opens, when the server says so: its object (a link may point to several kinds)
+ *        and the address of its own screen if it has one
  */
 export function FieldReadValue({
   field,
   value,
   labels = {},
+  links = {},
   recordHref,
 }: {
   field: FormField;
   value: unknown;
   labels?: Record<string, string>;
+  links?: LinkMap;
   recordHref?: (objectApiName: string, id: string) => string;
 }): ReactNode {
   const text = formatValue(field, value, labels);
@@ -86,11 +91,33 @@ export function FieldReadValue({
       </a>
     );
   }
-  if ((field.type === "LOOKUP" || field.type === "MASTER_DETAIL") && field.targetOpenable && field.targetObject && recordHref) {
-    const label = labels[String(value)];
-    return label !== undefined ? <Link href={recordHref(field.targetObject, String(value))}>{text}</Link> : text;
+  if (field.type === "LOOKUP" || field.type === "MASTER_DETAIL") {
+    const address = linkAddress(field, String(value), links, recordHref);
+    return address !== undefined && labels[String(value)] !== undefined ? (
+      <Link href={address} className="record-ref">
+        {text}
+      </Link>
+    ) : (
+      text
+    );
   }
   return text;
+}
+
+/** Where a linked record opens: its own screen, else its ordinary page; nothing for a person or an unknown record. */
+function linkAddress(
+  field: FormField,
+  id: string,
+  links: LinkMap,
+  recordHref: ((objectApiName: string, id: string) => string) | undefined,
+): string | undefined {
+  const link = links[id];
+  if (link?.path) {
+    return link.path;
+  }
+  // A field with one target says its object itself; one with several only the server can tell.
+  const object = link?.object ?? (field.targetOpenable && !field.targets ? field.targetObject : undefined);
+  return object && recordHref ? recordHref(object, id) : undefined;
 }
 
 // ---- editing ----

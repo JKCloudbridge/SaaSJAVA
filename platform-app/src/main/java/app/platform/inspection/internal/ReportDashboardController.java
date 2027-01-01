@@ -64,7 +64,7 @@ class ReportDashboardController {
                     + "have.")
     ApiResponse<ReportDashboardFiltersView> filters(@RequestParam @Parameter(description = APPLICATION)
             String application) {
-        return ApiResponse.of(dashboards.filters(sets.require(application)));
+        return ApiResponse.of(dashboards.filters(sets.reporting(application)));
     }
 
     @GetMapping(PATH)
@@ -76,7 +76,7 @@ class ReportDashboardController {
                     + "ability. " + UNKNOWN)
     ApiPageResponse<ReportDashboardListView> list(
             @RequestParam @Parameter(description = APPLICATION) String application, PageRequest page) {
-        sets.require(application);
+        sets.reporting(application);
         return dashboards.list(application, page);
     }
 
@@ -92,7 +92,7 @@ class ReportDashboardController {
                     + "host and an application the organization does not have.")
     ApiResponse<ReportDashboardHomeView> home(@RequestParam @Parameter(description = APPLICATION)
             String application) {
-        sets.require(application);
+        sets.reporting(application);
         return ApiResponse.of(homes.current(application));
     }
 
@@ -107,7 +107,7 @@ class ReportDashboardController {
                     + "application and dashboard identifier.")
     ApiResponse<ReportDashboardHomeView> chooseHome(@RequestParam @Parameter(description = APPLICATION)
             String application, @RequestBody(required = false) ReportDashboardHomeRequest body) {
-        sets.require(application);
+        sets.reporting(application);
         return ApiResponse.of(homes.choose(application, body));
     }
 
@@ -124,7 +124,7 @@ class ReportDashboardController {
                     + "endpoint, with the dashboard's filters in its body. Needs no ability. " + UNKNOWN)
     ApiResponse<ReportDashboardOpenView> read(@PathVariable UUID dashboardId,
             @RequestParam @Parameter(description = APPLICATION) String application) {
-        return ApiResponse.of(dashboards.read(sets.require(application), application, dashboardId));
+        return ApiResponse.of(dashboards.read(sets.reporting(application), application, dashboardId));
     }
 
     @PostMapping(PATH)
@@ -144,7 +144,7 @@ class ReportDashboardController {
             @RequestParam @Parameter(description = APPLICATION) String application,
             @RequestBody ReportDashboardRequest body) {
         return ResponseEntity.status(HttpStatus.CREATED).header(HttpHeaders.CACHE_CONTROL, "no-store")
-                .body(ApiResponse.of(dashboards.create(sets.require(application), application, body)));
+                .body(ApiResponse.of(dashboards.create(sets.reporting(application), application, body)));
     }
 
     @PutMapping(PATH + "/{dashboardId}")
@@ -160,7 +160,7 @@ class ReportDashboardController {
     ApiResponse<ReportDashboardOpenView> update(@PathVariable UUID dashboardId,
             @RequestParam @Parameter(description = APPLICATION) String application,
             @RequestBody ReportDashboardRequest body) {
-        return ApiResponse.of(dashboards.update(sets.require(application), application, dashboardId, body));
+        return ApiResponse.of(dashboards.update(sets.reporting(application), application, dashboardId, body));
     }
 
     @DeleteMapping(PATH + "/{dashboardId}")
@@ -172,7 +172,7 @@ class ReportDashboardController {
                     + UNKNOWN)
     ResponseEntity<Void> delete(@PathVariable UUID dashboardId,
             @RequestParam @Parameter(description = APPLICATION) String application, @RequestParam long version) {
-        sets.require(application);
+        sets.reporting(application);
         dashboards.delete(application, dashboardId, version);
         return ResponseEntity.noContent().header(HttpHeaders.CACHE_CONTROL, "no-store").build();
     }

@@ -51,11 +51,14 @@ class DefaultRecords implements Records {
     private final SearchEngine search;
     private final RecordPermission permission;
     private final RecordLockGuard lockGuard;
+    private final AssignmentNotices assignments;
 
     DefaultRecords(RecordGate gate, WritePipeline pipeline, FieldSecurity security, StorageStrategy storage,
             RecordChanges changes, QueryService queries, RecordVisibility visibility,
             RecordLinks links, RecordRemoval removal, SearchIndexer searchIndex, SearchEngine search,
-            RecordPermission permission, RecordLockGuard lockGuard, GroupingService groups) {
+            RecordPermission permission, RecordLockGuard lockGuard, GroupingService groups,
+            AssignmentNotices assignments) {
+        this.assignments = assignments;
         this.groups = groups;
         this.lockGuard = lockGuard;
         this.permission = permission;
@@ -88,6 +91,7 @@ class DefaultRecords implements Records {
         links.sync(passed.object(), created.id(), plan.set(), plan.clear(), passed.userId());
         searchIndex.index(passed.object(), created, null, passed.userId());
         changes.created(passed.userId(), created.objectApiName(), created.id(), created.version(), plan.names());
+        assignments.saved(passed.object(), null, created, passed.userId());
         return FieldSecurity.visible(created, access);
     }
 
@@ -136,6 +140,7 @@ class DefaultRecords implements Records {
         links.sync(passed.object(), updated.id(), plan.set(), plan.clear(), passed.userId());
         searchIndex.index(passed.object(), updated, plan.names(), passed.userId());
         changes.updated(passed.userId(), updated.objectApiName(), updated.id(), updated.version(), plan.names());
+        assignments.saved(passed.object(), current, updated, passed.userId());
         return FieldSecurity.visible(updated, access);
     }
 

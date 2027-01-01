@@ -224,6 +224,11 @@ class ReportDashboards {
     @Transactional(readOnly = true)
     ReportDashboardFiltersView filters(RecordSet set) {
         open();
+        // Every filter is about templates and fill-ins: an application without them offers none (ADR-0329).
+        if (set.plain()) {
+            return new ReportDashboardFiltersView(List.of(), limits.maxMonthSpan(), limits.maxTiles(),
+                    DashboardStages.COLUMNS, DashboardStages.MAX_TILE_ROWS);
+        }
         List<ReportDashboardOption> plants = new ArrayList<>();
         // Asked only when the person can read the plants of fill-ins here: an ApiException thrown through the record
         // store would mark this transaction rollback-only, so it is never used as control flow.

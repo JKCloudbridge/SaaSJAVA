@@ -179,12 +179,15 @@ class ReportDefinitions {
             } else if (OBJECT.equals(row.datasetKind())) {
                 if (objects == null) {
                     objects = readableObjects();
+                    if (set.plain()) {
+                        objects.retainAll(set.own());
+                    }
                 }
                 reachable = objects.contains(row.datasetKey());
             } else if (SYSTEM.equals(row.datasetKind())) {
                 reachable = runs.applies(set, row.datasetKey());
             } else {
-                reachable = true;
+                reachable = !set.plain();
             }
             if (reachable) {
                 kept.add(row);

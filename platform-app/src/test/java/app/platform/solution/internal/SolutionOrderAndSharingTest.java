@@ -92,11 +92,11 @@ class SolutionOrderAndSharingTest {
 
         assertThat(keys.subList(0, 5)).containsExactly("document-management", "capa", "audit-management",
                 "supplier-management", "management-core");
-        // Place 6 is Environment Management (FA13B); the bundles that never asked stand after, by key.
-        assertThat(keys.get(5)).isEqualTo("environment-management");
-        assertThat(keys.subList(6, keys.size())).containsExactly("inspection", "processes");
+        // Place 6 is Environment Management (FA13B) and 7 Task Management; those that never asked stand after, by key.
+        assertThat(keys.subList(5, 7)).containsExactly("environment-management", "task-management");
+        assertThat(keys.subList(7, keys.size())).containsExactly("inspection", "processes");
         assertThat(SolutionLoader.load()).filteredOn(bundle -> bundle.order() > 0)
-                .extracting(SolutionBundle::order).containsExactly(1, 2, 3, 4, 5, 6);
+                .extracting(SolutionBundle::order).containsExactly(1, 2, 3, 4, 5, 6, 7);
     }
 
     @Test

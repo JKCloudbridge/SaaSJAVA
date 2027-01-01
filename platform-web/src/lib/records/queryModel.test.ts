@@ -174,6 +174,25 @@ describe("a saved view", () => {
   });
 });
 
+describe("comparisons about the person asking and today", () => {
+  it("are complete without a value, and are sent with none", () => {
+    const owner = byName.get("ownerId")!;
+
+    for (const op of ["IS_CURRENT_USER", "IS_NOT_CURRENT_USER"]) {
+      expect(valuesOf(row("ownerId", op), owner)).toEqual([]);
+    }
+    for (const op of ["BEFORE_TODAY", "IS_TODAY", "AFTER_TODAY"]) {
+      expect(valuesOf(row("closes__c", op), byName.get("closes__c")!)).toEqual([]);
+    }
+  });
+
+  it("read as words, and the values of 'is one of' read as the choices people see", () => {
+    expect(describeRow(row("ownerId", "IS_CURRENT_USER"), byName.get("ownerId")!)).toBe("Owner is me");
+    expect(describeRow(row("closes__c", "BEFORE_TODAY"), byName.get("closes__c")!)).toBe("Closes is before today");
+    expect(describeRow(row("stage__c", "IN", "OPEN, WON"), byName.get("stage__c")!)).toBe("Stage is one of Open, Won");
+  });
+});
+
 describe("the words for a condition", () => {
   it("say what it asks", () => {
     const stage = byName.get("stage__c")!;

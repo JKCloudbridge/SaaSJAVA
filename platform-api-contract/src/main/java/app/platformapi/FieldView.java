@@ -36,14 +36,15 @@ public record FieldView(@NotNull String apiName, @NotNull String label, @NotNull
         @NotNull String kind, @NotNull String type, @NotNull Boolean required, @NotNull Boolean unique,
         Boolean indexed, Boolean externalId, Boolean searchable, String defaultValue,
         @NotNull FieldSettings settings, @NotNull Boolean retired, @NotNull Boolean editable, @NotNull Long version,
-        String problem, Boolean organizationValues, Boolean codeValues, Boolean platformWritten) {
+        String problem, Boolean organizationValues, Boolean codeValues, Boolean platformWritten,
+        Boolean organizationTargets) {
 
     /** A field without the three flags of the Functional track. */
     public FieldView(String apiName, String label, String description, String kind, String type, Boolean required,
             Boolean unique, Boolean indexed, Boolean externalId, Boolean searchable, String defaultValue,
             FieldSettings settings, Boolean retired, Boolean editable, Long version, String problem) {
         this(apiName, label, description, kind, type, required, unique, indexed, externalId, searchable,
-                defaultValue, settings, retired, editable, version, problem, null, null, null);
+                defaultValue, settings, retired, editable, version, problem, null, null, null, null);
     }
 
     @Override

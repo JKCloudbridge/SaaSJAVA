@@ -23,11 +23,14 @@ import java.util.List;
  * @param below blocks of the main region written after the tabs
  * @param sidebar blocks of the side region
  * @param actions the actions to offer, already decided for the caller (and the record, when one is open)
+ * @param recordActions the declared buttons that change the open record, for a caller who may (ADR-0327)
+ * @param mayChangeFiles whether the caller may add and remove files of the open record (ADR-0327)
  */
 public record RecordPageDescriptorView(String apiName, String layout, @NotNull RecordPageHeaderView header,
         @NotNull List<RecordPageBlockView> above, @NotNull List<RecordPageTabView> tabs,
         @NotNull List<RecordPageBlockView> below, @NotNull List<RecordPageBlockView> sidebar,
-        @NotNull List<RecordPageActionView> actions) {
+        @NotNull List<RecordPageActionView> actions, @NotNull List<RecordQuickActionView> recordActions,
+        boolean mayChangeFiles) {
 
     public RecordPageDescriptorView {
         above = List.copyOf(above);
@@ -35,5 +38,6 @@ public record RecordPageDescriptorView(String apiName, String layout, @NotNull R
         below = List.copyOf(below);
         sidebar = List.copyOf(sidebar);
         actions = List.copyOf(actions);
+        recordActions = List.copyOf(recordActions);
     }
 }

@@ -7,6 +7,7 @@ import app.platform.sharedkernel.ActorId;
 import app.platform.sharedkernel.events.EventEnvelope;
 import app.platform.sharedkernel.events.EventHandler;
 import app.platform.testsupport.PlatformIntegrationTest;
+import app.platform.testsupport.TestOutbox;
 import app.platform.tenant.Tenant;
 import app.platform.tenant.TenantContext;
 import app.platform.tenant.TenantContexts;
@@ -18,6 +19,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.TestConfiguration;
@@ -85,6 +87,12 @@ class OutboxPollingIT {
     private Tenants tenants;
     @Autowired
     private OutboxRelay relay;
+
+    /** The relay takes the oldest events first: those of earlier test classes would all go before ours. */
+    @BeforeEach
+    void startFromAnEmptyQueue() {
+        TestOutbox.discardWaiting();
+    }
 
     @Test
     void theRelayStartsWithTheApplicationAndDeliversTheLifecycleEventsOfARealTenantInOrderWithItsContext() {

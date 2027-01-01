@@ -113,6 +113,8 @@ class MailComposer {
             case DOCUMENT_AT_PLANT -> documentAtPlant(mail);
             case ACTION_PLAN_NEEDED -> documentMail(mail, NoticeKind.ACTION_PLAN_NEEDED,
                     MailTexts.Kind.ACTION_PLAN_NEEDED, "action_plan_needed_sent");
+            case RECORD_ASSIGNED -> recordAssigned(mail);
+            case RECORDS_ASSIGNED -> recordsAssigned(mail);
             case PASSWORD_CHANGED -> notice(mail, MailTexts.Kind.PASSWORD_CHANGED, "notice_sent");
             case ACCOUNT_LOCKED -> notice(mail, MailTexts.Kind.ACCOUNT_LOCKED, "notice_sent");
         };
@@ -188,6 +190,29 @@ class MailComposer {
         }
         return organizationMail(mail, tenantId, NoticeKind.WORKFLOW_NOTICE, MailTexts.Kind.RECORD_NOTICE,
                 "notice_sent", tenant -> links.record(tenant.slug().value(), object, recordId));
+    }
+
+    /** A record was assigned to the recipient (TM1, ADR-0327): the object's name and the link to the record. */
+    private Decision recordAssigned(ClaimedMail mail) {
+        UUID tenantId = uuid(mail.variables().get("organization_id"));
+        UUID recordId = uuid(mail.variables().get("record_id"));
+        String object = mail.variables().get("object");
+        if (tenantId == null || recordId == null || object == null || !OBJECT_NAME.matcher(object).matches()) {
+            return new Decision.Suppress("notice_unknown");
+        }
+        return organizationMail(mail, tenantId, NoticeKind.RECORD_ASSIGNED, MailTexts.Kind.RECORD_ASSIGNED,
+                "record_assigned_sent", tenant -> links.record(tenant.slug().value(), object, recordId));
+    }
+
+    /** An import or a bulk change assigned records to the recipient: one mail, with the link to the list. */
+    private Decision recordsAssigned(ClaimedMail mail) {
+        UUID tenantId = uuid(mail.variables().get("organization_id"));
+        String object = mail.variables().get("object");
+        if (tenantId == null || object == null || !OBJECT_NAME.matcher(object).matches()) {
+            return new Decision.Suppress("notice_unknown");
+        }
+        return organizationMail(mail, tenantId, NoticeKind.RECORDS_ASSIGNED, MailTexts.Kind.RECORDS_ASSIGNED,
+                "records_assigned_sent", tenant -> links.records(tenant.slug().value(), object));
     }
 
     /**

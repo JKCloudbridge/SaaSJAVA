@@ -80,5 +80,18 @@ public enum MailTemplate {
      * the in-app notice of the same kind and following the same category switch. No score, no limit and no plant: the
      * words say only that the fill-in is below the limit.
      */
-    ACTION_PLAN_NEEDED
+    ACTION_PLAN_NEEDED,
+
+    /**
+     * A record was assigned to the recipient (TM1, ADR-0327). The request names the organization, the object and the
+     * record: facts only, no title and no value. The link is built at send time on the organization's own host. It is
+     * queued together with the in-app notice of the same kind and follows the same category switch.
+     */
+    RECORD_ASSIGNED,
+
+    /**
+     * An import or a bulk change assigned records to the recipient (TM1, ADR-0327). Like {@link #RECORD_ASSIGNED},
+     * but it names no record and leads to the list of the object.
+     */
+    RECORDS_ASSIGNED
 }

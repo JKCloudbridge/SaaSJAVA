@@ -59,14 +59,18 @@ class ReportDatasets {
         }
         List<ReportDatasetEntryView> entries = new ArrayList<>();
         for (Kind kind : Kind.values()) {
+            if (set.plain() && kind != Kind.OBJECT) {
+                continue;
+            }
             switch (kind) {
                 case TEMPLATE -> entries.add(new ReportDatasetEntryView("TEMPLATE", null,
                         "The values the labels of one template keep", BASE + "/templates/{templateId}/dataset",
                         BASE + "/templates/{templateId}/query"));
-                case OBJECT -> descriptions.readable().forEach(object -> entries.add(new ReportDatasetEntryView(
-                        "OBJECT", object.apiName(), object.pluralLabel(),
-                        BASE + "/objects/" + object.apiName() + "/dataset",
-                        BASE + "/objects/" + object.apiName() + "/query")));
+                case OBJECT -> descriptions.readable().stream()
+                        .filter(object -> !set.plain() || set.own().contains(object.apiName()))
+                        .forEach(object -> entries.add(new ReportDatasetEntryView("OBJECT", object.apiName(),
+                                object.pluralLabel(), BASE + "/objects/" + object.apiName() + "/dataset",
+                                BASE + "/objects/" + object.apiName() + "/query")));
                 case APPROVAL -> entries.add(new ReportDatasetEntryView("APPROVAL", null,
                         "The approval requests of an object", BASE + "/approvals/dataset",
                         BASE + "/approvals/{object}/query"));

@@ -223,6 +223,34 @@ final class MailTexts {
                 changes.
                 """),
 
+        RECORD_ASSIGNED(
+                "A record was assigned to you",
+                """
+                Hello,
+
+                A record of {{objectLabel}} was assigned to you in the organization "{{organization}}". Open it here:
+
+                {{link}}
+
+                You need to sign in, and what you see is what your access allows. Nothing is decided by opening the \
+                link. If you do not know this organization or did not expect this message, ignore it: nothing \
+                changes.
+                """),
+
+        RECORDS_ASSIGNED(
+                "Records were assigned to you",
+                """
+                Hello,
+
+                Records of {{objectLabel}} were assigned to you in the organization "{{organization}}". See them here:
+
+                {{link}}
+
+                You need to sign in, and what you see is what your access allows. Nothing is decided by opening the \
+                link. If you do not know this organization or did not expect this message, ignore it: nothing \
+                changes.
+                """),
+
         TRIAL_ENDING(
                 "The trial of your organization is ending",
                 """

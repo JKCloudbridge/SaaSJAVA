@@ -100,7 +100,7 @@ class DefaultSharingCriterionChecker implements SharingCriterionChecker {
             boolean linksToUser = node.field() != null && object.field(node.field())
                     .filter(field -> field.kind() != DefinitionKind.SYSTEM && field.type() == FieldType.LOOKUP
                             && field.configuration() instanceof ReferenceConfiguration reference
-                            && USER_OBJECT.equals(reference.targetObject()))
+                            && reference.pointsOnlyTo(USER_OBJECT))
                     .isPresent();
             if (!linksToUser) {
                 problems.add(new Problem(place + ".field",

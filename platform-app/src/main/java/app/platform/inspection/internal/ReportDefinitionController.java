@@ -63,7 +63,7 @@ class ReportDefinitionController {
                     + "application the organization does not have. Needs no ability.")
     ApiResponse<ReportChartKindsView> chartKinds(@RequestParam @Parameter(description = APPLICATION)
             String application) {
-        sets.require(application);
+        sets.reporting(application);
         return ApiResponse.of(ReportChartKinds.view());
     }
 
@@ -84,7 +84,7 @@ class ReportDefinitionController {
                     + "ability. " + UNKNOWN)
     ApiPageResponse<ReportDefinitionView> list(@RequestParam(required = false) UUID templateId,
             @RequestParam @Parameter(description = APPLICATION) String application, PageRequest page) {
-        return definitions.list(sets.require(application), application, templateId, page);
+        return definitions.list(sets.reporting(application), application, templateId, page);
     }
 
     @PostMapping(PATH + "/preview")
@@ -100,7 +100,7 @@ class ReportDefinitionController {
     ApiResponse<ReportDefinitionRunView> preview(
             @RequestParam @Parameter(description = APPLICATION) String application,
             @RequestBody ReportDefinitionPreviewRequest body) {
-        return ApiResponse.of(definitions.preview(sets.require(application), body));
+        return ApiResponse.of(definitions.preview(sets.reporting(application), body));
     }
 
     @GetMapping(PATH + "/{definitionId}")
@@ -111,7 +111,7 @@ class ReportDefinitionController {
                     + "whose label the Revision in use no longer has. Needs no ability. " + UNKNOWN)
     ApiResponse<ReportDefinitionView> read(@PathVariable UUID definitionId,
             @RequestParam @Parameter(description = APPLICATION) String application) {
-        return ApiResponse.of(definitions.read(sets.require(application), application, definitionId));
+        return ApiResponse.of(definitions.read(sets.reporting(application), application, definitionId));
     }
 
     @PostMapping(PATH)
@@ -132,7 +132,7 @@ class ReportDefinitionController {
             @RequestParam @Parameter(description = APPLICATION) String application,
             @RequestBody ReportDefinitionRequest body) {
         return ResponseEntity.status(HttpStatus.CREATED).header(HttpHeaders.CACHE_CONTROL, "no-store")
-                .body(ApiResponse.of(definitions.create(sets.require(application), application, templateId, body)));
+                .body(ApiResponse.of(definitions.create(sets.reporting(application), application, templateId, body)));
     }
 
     @PutMapping(PATH + "/{definitionId}")
@@ -146,7 +146,7 @@ class ReportDefinitionController {
     ApiResponse<ReportDefinitionView> update(@PathVariable UUID definitionId,
             @RequestParam @Parameter(description = APPLICATION) String application,
             @RequestBody ReportDefinitionRequest body) {
-        return ApiResponse.of(definitions.update(sets.require(application), application, definitionId, body));
+        return ApiResponse.of(definitions.update(sets.reporting(application), application, definitionId, body));
     }
 
     @DeleteMapping(PATH + "/{definitionId}")
@@ -157,7 +157,7 @@ class ReportDefinitionController {
                     + "has changed since. The same rights as changing it. " + UNKNOWN)
     ResponseEntity<Void> delete(@PathVariable UUID definitionId,
             @RequestParam @Parameter(description = APPLICATION) String application, @RequestParam long version) {
-        definitions.delete(sets.require(application), application, definitionId, version);
+        definitions.delete(sets.reporting(application), application, definitionId, version);
         return ResponseEntity.noContent().header(HttpHeaders.CACHE_CONTROL, "no-store").build();
     }
 
@@ -176,6 +176,6 @@ class ReportDefinitionController {
     ApiResponse<ReportDefinitionRunView> run(@PathVariable UUID definitionId,
             @RequestParam @Parameter(description = APPLICATION) String application,
             @RequestBody(required = false) ReportDefinitionRun body) {
-        return ApiResponse.of(definitions.run(sets.require(application), application, definitionId, body));
+        return ApiResponse.of(definitions.run(sets.reporting(application), application, definitionId, body));
     }
 }

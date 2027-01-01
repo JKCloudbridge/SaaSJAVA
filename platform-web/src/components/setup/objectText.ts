@@ -21,6 +21,7 @@ const FIELD_NAMES: Record<string, string> = {
   "settings.scale": "Digits after the point",
   "settings.values": "Values",
   "settings.targetObject": "Points to",
+  "settings.targetObjects": "Points to",
   "settings.expression": "Formula",
   "settings.resultType": "Result",
   "settings.prefix": "Prefix",
@@ -153,7 +154,7 @@ export function settingsSummary(field: FieldView): string {
     parts.push(`${s.values.length} value${s.values.length === 1 ? "" : "s"}`);
   }
   if (s.targetObject) {
-    parts.push(`points to ${s.targetObject}`);
+    parts.push(`points to ${s.targetObjects?.join(", ") ?? s.targetObject}`);
   }
   if (s.onDelete) {
     parts.push(`when it is removed: ${ON_DELETE_TEXT[s.onDelete] ?? s.onDelete}`);
