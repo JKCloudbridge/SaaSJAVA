@@ -1,0 +1,56 @@
+# Shipped object: AuditProcessEntry ("Process list"), the processes an organization audits, kept once so that an
+# audit's rows can be chosen from them (ADR-0331). Everyone who uses the application reads it.
+apiName: AuditProcessEntry
+label: Process list
+pluralLabel: Process list
+description: The processes an organization audits.
+extensible: true
+requiresFeature: audit-management
+titleFields:
+  - { field: process }
+startingSharing:
+  default: PUBLIC_READ
+offForm: [checkTemplateId]
+fields:
+  - apiName: standard
+    label: Standard
+    type: PICKLIST
+    valuesFrom: Audit.standard
+    required: true
+
+  - apiName: process
+    label: Process
+    type: TEXT
+    required: true
+    searchable: true
+    settings: { maxLength: 200 }
+
+  - apiName: department
+    label: Department
+    type: PICKLIST
+    valuesFrom: DepartmentGroup.department
+
+  - apiName: scope
+    label: Scope
+    type: LONG_TEXT
+    settings: { maxLength: 4000 }
+
+  - apiName: checkTemplateId
+    label: Check sheet form
+    type: LOOKUP
+    settings: { targetObject: InspectionTemplate }
+
+  - apiName: plant
+    label: Plant
+    type: PICKLIST
+    valuesFrom: DepartmentGroup.location
+
+  - apiName: sortOrder
+    label: Order
+    type: NUMBER
+    settings: { digits: 6 }
+
+  - apiName: active
+    label: Active
+    type: BOOLEAN
+    default: "true"

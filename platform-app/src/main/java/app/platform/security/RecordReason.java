@@ -27,6 +27,8 @@ public record RecordReason(Because because, UUID rule, Map<RecordAction, Admissi
         OWNER,
         /** The owner of the record is below the member in the role tree. */
         HIERARCHY,
+        /** The member reads the parent record (ADR-0330). */
+        PARENT,
         /** A record level policy. */
         POLICY,
         /** A share of the record itself. */

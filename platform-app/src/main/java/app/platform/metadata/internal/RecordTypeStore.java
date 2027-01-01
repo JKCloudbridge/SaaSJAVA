@@ -2,8 +2,12 @@ package app.platform.metadata.internal;
 
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
@@ -58,17 +62,29 @@ class RecordTypeStore {
     }
 
     Row insert(String objectApiName, String apiName, String label, String description, boolean active,
-            boolean defaultType, String layoutRef, String availableFields, String picklistValues, UUID actor) {
+            boolean defaultType, String layoutRef, String availableFields, String picklistValues,
+            String startingKey, UUID actor) {
         return jdbc.sql("insert into record_type (object_api_name, api_name, label, description, active, "
-                        + "is_default, layout_ref, available_fields, picklist_values, created_by, updated_by) "
-                        + "values (:object, :name, :label, :description, :active, :default, "
-                        + "cast(:layout as text), cast(:fields as jsonb), cast(:picklists as jsonb), :actor, :actor) "
-                        + "returning " + COLUMNS)
+                        + "is_default, layout_ref, available_fields, picklist_values, starting_key, created_by, "
+                        + "updated_by) values (:object, :name, :label, :description, :active, :default, "
+                        + "cast(:layout as text), cast(:fields as jsonb), cast(:picklists as jsonb), "
+                        + "cast(:starting as text), :actor, :actor) returning " + COLUMNS)
                 .param("object", objectApiName).param("name", apiName).param("label", label)
                 .param("description", description).param("active", active).param("default", defaultType)
                 .param("layout", layoutRef).param("fields", availableFields).param("picklists", picklistValues)
-                .param("actor", actor)
+                .param("starting", startingKey).param("actor", actor)
                 .query(RecordTypeStore::row).single();
+    }
+
+    /** The starting record types that have a row already, removed ones included, by object. */
+    Map<String, Set<String>> startingKeys() {
+        Map<String, Set<String>> keys = new HashMap<>();
+        jdbc.sql("select object_api_name, starting_key from record_type where starting_key is not null")
+                .query(rs -> {
+                    keys.computeIfAbsent(rs.getString("object_api_name"), object -> new HashSet<>())
+                            .add(rs.getString("starting_key"));
+                });
+        return keys;
     }
 
     /** Changes the record type when it still has the version the caller read; false when it does not. */

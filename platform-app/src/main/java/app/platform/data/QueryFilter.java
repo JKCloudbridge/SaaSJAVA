@@ -59,12 +59,14 @@ public record QueryFilter(Op op, List<QueryFilter> items, String field, List<Obj
         /** Today. */
         IS_TODAY,
         /** A day after today. */
-        AFTER_TODAY;
+        AFTER_TODAY,
+        /** A day of the month today is in. */
+        IS_THIS_MONTH;
 
         /** Whether the comparison takes its value from who is asking or from the day, and none from the query. */
         public boolean isRelative() {
             return this == IS_CURRENT_USER || this == IS_NOT_CURRENT_USER || this == BEFORE_TODAY || this == IS_TODAY
-                    || this == AFTER_TODAY;
+                    || this == AFTER_TODAY || this == IS_THIS_MONTH;
         }
 
         /** Whether the node is a group. */

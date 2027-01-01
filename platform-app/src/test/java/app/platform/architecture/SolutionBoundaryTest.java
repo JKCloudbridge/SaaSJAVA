@@ -50,6 +50,8 @@ class SolutionBoundaryTest {
             "platform-app/src/main/resources/solutions/document-management/",
             "platform-app/src/main/resources/solutions/environment-management/",
             "platform-app/src/main/resources/solutions/management-core/",
+            // The forms of an audit are documents and fill-ins: its files name them (ADR-0330).
+            "platform-app/src/main/resources/solutions/audit-management/",
             // A task may be about a template or a fill-in: the file names them as choices of a link (ADR-0327).
             "platform-app/src/main/resources/solutions/task-management/objects/Task.yml",
             "platform-app/src/main/resources/db/migration/V058__add_inspection_feature.sql",

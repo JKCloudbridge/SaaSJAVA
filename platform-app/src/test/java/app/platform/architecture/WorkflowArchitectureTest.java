@@ -76,8 +76,10 @@ class WorkflowArchitectureTest {
     private static ArchRule outsidersMayNotUseTheBackgroundDoor() {
         // The module of a shipped solution is the third (FA4, ADR-0188): it sets the one field only the platform writes
         // when it retires what it keeps. The lock still refuses it, and its fields are a short fixed list.
+        // The Audit plan module is another (ADR-0331): it copies a record's plant and people down to those below it.
         return noClasses().that().resideOutsideOfPackages("app.platform.workflow..", "app.platform.approval..",
-                "app.platform.data..", "app.platform.inspection..", "app.platform.integration..")
+                "app.platform.data..", "app.platform.inspection..", "app.platform.integration..",
+                "app.platform.auditplan..")
                 .should().dependOnClassesThat().haveFullyQualifiedName("app.platform.data.BackgroundWrites")
                 .because("background writes are for workflows, the outcome of an approval and a solution's own act "
                         + "only")

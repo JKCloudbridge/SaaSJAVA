@@ -38,24 +38,57 @@ final class RecordWriteRules {
         return new RecordWriteRule.Changes(set, clear);
     }
 
+    Map<String, Object> startingValues(ObjectDefinition object, Map<String, Object> values,
+            java.time.LocalDate today) {
+        var starting = new java.util.LinkedHashMap<String, Object>();
+        rules.orderedStream().filter(rule -> rule.serves(object.apiName())).forEach(rule -> starting.putAll(
+                rule.startingValues(object.apiName(), java.util.Collections.unmodifiableMap(values), today)));
+        return starting;
+    }
+
+    Set<String> requiredFields(ObjectDefinition object, String recordType) {
+        return rules.orderedStream().filter(rule -> rule.serves(object.apiName()))
+                .flatMap(rule -> rule.requiredFields(object.apiName(), recordType).stream())
+                .collect(java.util.stream.Collectors.toSet());
+    }
+
+    void removedOrRestored(DataRecord record) {
+        rules.orderedStream().filter(rule -> rule.serves(record.objectApiName()))
+                .forEach(rule -> rule.removedOrRestored(record));
+    }
+
+    void ownerChanged(DataRecord before, DataRecord after) {
+        rules.orderedStream().filter(rule -> rule.serves(after.objectApiName()))
+                .forEach(rule -> rule.ownerChanged(before, after));
+    }
+
     void stored(DataRecord before, DataRecord after) {
         rules.orderedStream().filter(rule -> rule.serves(after.objectApiName()))
                 .forEach(rule -> rule.stored(before, after));
     }
 
-    void checkLocked(ObjectDefinition object, DataRecord current, Map<String, Object> set,
+    /**
+     * @param recordType the record type the write asks for, or null for no change
+     */
+    void checkLocked(ObjectDefinition object, DataRecord current, String recordType, Map<String, Object> set,
             java.util.List<String> clear) {
         if (current == null) {
             return;
         }
+        boolean otherType = recordType != null && !recordType.equals(current.recordType());
         rules.orderedStream().filter(rule -> rule.serves(object.apiName())).forEach(rule -> {
             boolean changed = rule.lockedFields(current).stream().anyMatch(field ->
                     set.containsKey(field) && !WritePipeline.sameValue(current.fields().get(field), set.get(field))
                             || clear.contains(field) && current.fields().containsKey(field));
-            if (changed) {
+            if (changed || otherType && rule.typeLocked(current)) {
                 throw app.platformapi.ApiException.validation("fields", rule.lockedWords());
             }
         });
+    }
+
+    boolean typeLocked(DataRecord current) {
+        return current != null && rules.orderedStream().filter(rule -> rule.serves(current.objectApiName()))
+                .anyMatch(rule -> rule.typeLocked(current));
     }
 
     Set<String> locked(DataRecord current) {

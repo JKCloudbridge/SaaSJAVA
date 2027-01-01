@@ -19,7 +19,7 @@ extensible: false
 requiresFeature: inspection
 # The Document Management, Environment Management and Management Core applications use the same department setup (FA13A, ADR-0225;
 # FA13B, ADR-0226): the object exists when any of their plan features is on, and nothing is stored twice.
-alsoAvailableWith: [document-management, environment-management, management-core]
+alsoAvailableWith: [document-management, environment-management, management-core, audit-management]
 fields:
   - apiName: name
     label: Name

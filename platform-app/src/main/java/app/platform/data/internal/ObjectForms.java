@@ -154,13 +154,15 @@ class ObjectForms {
                 placed.behaviour())));
 
         boolean mayAddValues = permissions.has(passed.membershipId(), Ability.FIELD_VALUES_ADD);
+        Set<String> alsoRequired = writeRules.requiredFields(object, selectedName);
         List<FormFieldView> fields = new ArrayList<>();
         for (FieldDefinition field : object.fields()) {
             if (access.readableFields().contains(field.apiName()) && !field.retired() && shown(field)
                     && RecordTypeCheck.offers(selected, field)) {
                 fields.add(describe(object, field, access,
-                        locked.contains(field.apiName()) ? READ_ONLY : behaviours.get(field.apiName()), selected,
-                        mayAddValues, passed.membershipId()));
+                        locked.contains(field.apiName()) ? READ_ONLY
+                                : alsoRequired.contains(field.apiName()) ? REQUIRED : behaviours.get(field.apiName()),
+                        selected, mayAddValues, passed.membershipId()));
             }
         }
 
@@ -169,9 +171,13 @@ class ObjectForms {
         String title = TitleFields.of(object, access.readableFields()).map(FieldDefinition::apiName).orElse(null);
         FormActionsView actions = new FormActionsView(access.can(ObjectAction.CREATE), access.can(ObjectAction.UPDATE),
                 access.can(ObjectAction.DELETE));
+        // A record that keeps its type is offered no other one.
+        List<RecordType> offered = writeRules.typeLocked(current) ? List.of() : usable;
+        String newBox = object.behaviour().newBox();
         return new ObjectFormView(object.apiName(), object.label(), object.pluralLabel(), title, actions,
-                typeViews(all, usable, selected, profile, object.apiName()), selectedName, searchEnabled, fields,
-                layout(page, blocks, fields));
+                typeViews(all, offered, selected, profile, object.apiName()), selectedName, searchEnabled, fields,
+                layout(object, page, blocks, fields),
+                newBox != null && access.editableFields().contains(newBox) ? newBox : null);
     }
 
     private Optional<PageLayout> layoutNamed(String objectApiName, String name) {
@@ -344,7 +350,8 @@ class ObjectForms {
         return blocks;
     }
 
-    private static FormLayoutView layout(PageLayout page, List<Block> blocks, List<FormFieldView> fields) {
+    private static FormLayoutView layout(ObjectDefinition object, PageLayout page, List<Block> blocks,
+            List<FormFieldView> fields) {
         Set<String> known = new HashSet<>();
         fields.forEach(field -> known.add(field.apiName()));
         if (page != null) {
@@ -365,8 +372,19 @@ class ObjectForms {
             // platform's own.
         }
         List<FormSectionView> sections = new ArrayList<>();
+        // The sections the object's file names (ADR-0331), then whatever they do not place, such as the fields an
+        // organization added.
+        Set<String> left = new HashSet<>(object.behaviour().offForm());
+        object.behaviour().sections().forEach(section -> {
+            List<String> names = section.fields().stream().filter(name -> known.contains(name) && !left.contains(name))
+                    .toList();
+            left.addAll(names);
+            if (!names.isEmpty()) {
+                sections.add(new FormSectionView(section.label(), section.columns(), names));
+            }
+        });
         List<String> details = fields.stream().filter(field -> !SYSTEM.equals(field.kind()))
-                .map(FormFieldView::apiName).toList();
+                .map(FormFieldView::apiName).filter(name -> !left.contains(name)).toList();
         // A built-in field whose label an object's own field carries would stand there twice, and stay empty.
         Set<String> ownLabels = fields.stream().filter(field -> !SYSTEM.equals(field.kind()))
                 .map(FormFieldView::label).collect(Collectors.toSet());
@@ -374,7 +392,7 @@ class ObjectForms {
                 .filter(field -> SYSTEM.equals(field.kind()) && !ownLabels.contains(field.label()))
                 .map(FormFieldView::apiName).toList();
         if (!details.isEmpty()) {
-            sections.add(new FormSectionView("Details", 2, details));
+            sections.add(new FormSectionView(sections.isEmpty() ? "Details" : "Other details", 2, details));
         }
         if (!system.isEmpty()) {
             sections.add(new FormSectionView("System information", 2, system));

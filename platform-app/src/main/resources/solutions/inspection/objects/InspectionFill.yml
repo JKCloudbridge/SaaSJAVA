@@ -23,7 +23,7 @@ extensible: false
 requiresFeature: inspection
 # The Document Management application shows the same records (FA13A, ADR-0225): the object exists when either
 # application's plan feature is on, and nothing is stored twice.
-alsoAvailableWith: [document-management, management-core]
+alsoAvailableWith: [document-management, management-core, audit-management]
 retainRecords: true
 sharingDefault: PRIVATE
 # A link to a fill-in shows its plant and month beside its name (ADR-0326).

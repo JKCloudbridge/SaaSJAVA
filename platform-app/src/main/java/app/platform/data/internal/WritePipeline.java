@@ -115,12 +115,14 @@ class WritePipeline {
     private final DependentValues dependentValues;
     private final RecordWriteRules writeRules;
     private final DeclaredValues declared;
+    private final Today today;
 
     WritePipeline(RecordValues shape, RecordTypeCheck recordTypes, FieldSecurity security,
             Calculations calculations, AutoNumbers autoNumbers, StorageStrategy storage, Metadata metadata,
             RecordSlots slots, RecordLinks recordLinks, List<ReferenceDirectory> directories,
             RecordVisibility visibility, BeforeSave beforeSave, DependentValues dependentValues,
-            RecordWriteRules writeRules, DeclaredValues declared) {
+            RecordWriteRules writeRules, DeclaredValues declared, Today today) {
+        this.today = today;
         this.declared = declared;
         this.writeRules = writeRules;
         this.dependentValues = dependentValues;
@@ -191,7 +193,7 @@ class WritePipeline {
                 permission);
         throwIfAny("field permission", permission, refused);
         refusing("field permission", refused, () -> {
-            writeRules.checkLocked(object, current, checked.set(), checked.clear());
+            writeRules.checkLocked(object, current, requestedType, checked.set(), checked.clear());
             return Boolean.TRUE;
         });
 
@@ -202,6 +204,9 @@ class WritePipeline {
         }
         if (creating && !passed.byPlatform()) {
             applyCreatorDefaults(object, type, passed.userId(), values, cleared);
+        }
+        if (creating) {
+            applyStartingValues(object, type, values, cleared);
         }
         emptyTextIsNoValue(values, cleared);
 
@@ -246,8 +251,8 @@ class WritePipeline {
 
         // 5. required
         Findings required = new Findings();
-        checkRequired(object, type, access, merged, Set.copyOf(typed.keySet()), Set.copyOf(cleared), creating,
-                required);
+        checkRequired(object, type, writeRules.requiredFields(object, typeName), access, merged,
+                Set.copyOf(typed.keySet()), Set.copyOf(cleared), creating, required);
         throwIfAny("required", required, refused);
 
         // The shared lock of the object and the constraints that are enforced, read together (ADR-0101, ADR-0111).
@@ -278,7 +283,9 @@ class WritePipeline {
         List<String> emptied = new ArrayList<>(contribution.clear());
         emptied.addAll(platformValues.clear());
         contributed.forEach((field, value) -> {
-            var outcome = FieldValue.check(object.field(field).orElseThrow(), value, held.get(field));
+            // Code of the platform chose the value, often copying it from another record: a picklist value that has
+            // been switched off since is still a value of the field.
+            var outcome = FieldValue.check(object.field(field).orElseThrow(), value, value);
             if (!outcome.valid()) {
                 throw ApiException.validation(field, outcome.problem());
             }
@@ -399,6 +406,16 @@ class WritePipeline {
         }
     }
 
+    /** What a write rule says a new record starts with, where the caller gave no value and emptied none (ADR-0331). */
+    private void applyStartingValues(ObjectDefinition object, RecordType type, Map<String, Object> values,
+            List<String> cleared) {
+        writeRules.startingValues(object, values, today.date()).forEach((name, value) -> object.field(name)
+                .filter(field -> value != null && writable(field) && !field.platformWritten()
+                        && RecordTypeCheck.offers(type, field) && !values.containsKey(name)
+                        && !cleared.contains(name))
+                .ifPresent(field -> values.put(name, value)));
+    }
+
     private static boolean writable(FieldDefinition field) {
         return field.kind() != DefinitionKind.SYSTEM && !field.type().calculated() && !field.retired();
     }
@@ -416,11 +433,12 @@ class WritePipeline {
 
     // ---- required ----
 
-    private void checkRequired(ObjectDefinition object, RecordType type, ObjectAccess access,
+    private void checkRequired(ObjectDefinition object, RecordType type, Set<String> alsoRequired, ObjectAccess access,
             Map<String, Object> merged, Set<String> written, Set<String> cleared, boolean creating,
             Findings findings) {
         for (FieldDefinition field : object.fields()) {
-            boolean mustHave = field.required() || field.type() == FieldType.MASTER_DETAIL;
+            boolean mustHave = field.required() || field.type() == FieldType.MASTER_DETAIL
+                    || alsoRequired.contains(field.apiName());
             if (!mustHave || !writable(field) || !RecordTypeCheck.offers(type, field)
                     || merged.containsKey(field.apiName())) {
                 continue;

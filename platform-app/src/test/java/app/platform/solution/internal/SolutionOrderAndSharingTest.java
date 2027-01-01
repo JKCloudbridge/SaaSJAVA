@@ -110,7 +110,7 @@ class SolutionOrderAndSharingTest {
         SolutionBundle supplier = real("supplier-management");
         SolutionBundle core = real("management-core");
         assertThat(capa.application().entries()).extracting(SolutionBundle.Entry::label).containsExactly("Home");
-        assertThat(real("audit-management").application().entries()).hasSize(1);
+        assertThat(real("audit-management").application().entries()).hasSize(5);
         assertThat(supplier.application().entries()).extracting(SolutionBundle.Entry::label)
                 .containsExactly("Home", "Supplier Performance Monitoring", "Supplier Portal");
         // Management Core is a real application since MC1 (ADR-0257): five working tabs, two announced ones
@@ -131,7 +131,7 @@ class SolutionOrderAndSharingTest {
                 "DepartmentGroup");
         assertThat(core.roles()).isEqualTo(real("document-management").roles());
         assertThat(core.options()).containsEntry("routedByNumber", "true");
-        for (SolutionBundle bundle : List.of(capa, supplier, real("audit-management"))) {
+        for (SolutionBundle bundle : List.of(capa, supplier)) {
             assertThat(bundle.objects()).isEmpty();
             assertThat(bundle.policies()).isEmpty();
             assertThat(bundle.application().entries().stream().skip(1))

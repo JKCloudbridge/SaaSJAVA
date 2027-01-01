@@ -3,12 +3,14 @@ package app.platform.data.internal;
 import app.platform.data.QueryFilter;
 import app.platform.data.QueryPlan;
 import app.platform.data.QueryPlan.Group;
+import app.platform.data.QueryPlan.LinkedWhere;
 import app.platform.data.QueryPlan.NoRecords;
 import app.platform.data.QueryPlan.OwnedByAny;
 import app.platform.data.QueryPlan.ShareGrantee;
 import app.platform.data.QueryPlan.SharedWithAny;
 import app.platform.data.RecordQuery;
 import app.platform.metadata.FieldDefinition;
+import app.platform.metadata.Metadata;
 import app.platform.metadata.ObjectDefinition;
 import app.platform.security.Admission;
 import app.platform.security.Grantee;
@@ -48,7 +50,13 @@ class AdmissionPlans {
     private final QueryPlanner planner;
     private final IndexPolicy policy;
 
-    AdmissionPlans(QueryAnalyzer analyzer, QueryPlanner planner, IndexPolicy policy) {
+    private final RecordLinks links;
+    private final Metadata metadata;
+
+    AdmissionPlans(QueryAnalyzer analyzer, QueryPlanner planner, IndexPolicy policy, RecordLinks links,
+            Metadata metadata) {
+        this.metadata = metadata;
+        this.links = links;
         this.analyzer = analyzer;
         this.planner = planner;
         this.policy = policy;
@@ -72,7 +80,17 @@ class AdmissionPlans {
                     new SharedWithAny(grantees(shared.grantees()), shared.atLeast().value());
             case Admission.Meets meets -> criterion(object, meets);
             case Admission.AnyOf anyOf -> anyOf(object, anyOf);
+            case Admission.Through through -> through(object, through);
         };
+    }
+
+    /** The condition that admits the parent, reached by the pointer, and the condition on the child itself. */
+    private QueryPlan.Node through(ObjectDefinition object, Admission.Through through) {
+        ObjectDefinition parent = metadata.object(through.parent()).orElse(null);
+        QueryPlan.Node reached = parent == null ? new NoRecords() : node(parent, through.reached());
+        QueryPlan.Node pointer = new LinkedWhere(through.field(), through.parent(), reached);
+        return through.when() == null ? pointer : new Group(true,
+                List.of(criterion(object, new Admission.Meets(new UUID(0L, 0L), through.when())), pointer));
     }
 
     private QueryPlan.Node anyOf(ObjectDefinition object, Admission.AnyOf anyOf) {
@@ -93,7 +111,8 @@ class AdmissionPlans {
             QueryFilter filter = FilterNodes.toFilter(meets.criterion(), "criterion");
             QueryAnalyzer.Analyzed analyzed = analyzer.analyze(object, readableEverything(object),
                     new RecordQuery(filter, List.of(), null, List.of(), 0, null));
-            return planner.plan(analyzed, policy.completeSlots(object.apiName()), null, null, 1).plan().where();
+            return planner.plan(analyzed, policy.completeSlots(object.apiName()), links.answerable(object), null, null,
+                    1).plan().where();
         } catch (ApiException e) {
             LOG.warn("The condition of a sharing rule no longer passes the stages of a query and gives no access "
                     + "(rule {})", meets.rule());

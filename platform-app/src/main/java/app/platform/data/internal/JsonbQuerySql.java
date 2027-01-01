@@ -7,6 +7,7 @@ import app.platform.data.QueryPlan.Column;
 import app.platform.data.QueryPlan.Compare;
 import app.platform.data.QueryPlan.Group;
 import app.platform.data.QueryPlan.LinkedTo;
+import app.platform.data.QueryPlan.LinkedWhere;
 import app.platform.data.QueryPlan.NoRecords;
 import app.platform.data.QueryPlan.Node;
 import app.platform.data.QueryPlan.OwnedByAny;
@@ -63,6 +64,8 @@ final class JsonbQuerySql {
     private final Map<String, Object> params = new LinkedHashMap<>();
     private final Map<String, String> fieldParams = new LinkedHashMap<>();
     private int counter;
+    /** The parameter that names the object asked about: the parent's inside a condition on a parent. */
+    private String objectParameter = "object";
 
     private JsonbQuerySql() {
     }
@@ -235,6 +238,7 @@ final class JsonbQuerySql {
             case OwnedByAny owned -> "owner_id = any(" + identifiers(owned.owners()) + ")";
             case SharedWithAny shared -> shared(shared);
             case LinkedTo linked -> linked(linked);
+            case LinkedWhere parent -> linkedWhere(parent);
             case NoRecords none -> "false";
         };
     }
@@ -261,7 +265,8 @@ final class JsonbQuerySql {
                     .append(identifiers(ids)).append("))");
         });
         return "id = any(array(select s.record_id from record_share s "
-                + "where s.tenant_id = :tenant and s.object_api_name = :object and s.deleted_at is null "
+                + "where s.tenant_id = :tenant and s.object_api_name = :" + objectParameter
+                + " and s.deleted_at is null "
                 + "and s.grantee_id = any(" + identifiers(everyone) + ") and (" + branches + ") "
                 + "and s.access_level >= :" + bindValue(shared.level()) + "))";
     }
@@ -270,8 +275,26 @@ final class JsonbQuerySql {
     private String linked(LinkedTo linked) {
         return "id = any(array(select l.source_record from record_link l "
                 + "where l.tenant_id = :tenant and l.target_record = any(" + identifiers(linked.targets()) + ") "
-                + "and l.source_object = :object and l.field_api_name = :" + bindValue(linked.field())
+                + "and l.source_object = :" + objectParameter + " and l.field_api_name = :" + bindValue(linked.field())
                 + " and l.deleted_at is null))";
+    }
+
+    /**
+     * The records whose link points at a record that meets a condition: the pointed records are read once by their own
+     * condition, then the pointers at them by the index on the target. Inside the inner question an unqualified column
+     * is the pointed record's.
+     */
+    private String linkedWhere(LinkedWhere parent) {
+        String child = objectParameter;
+        String pointed = bindValue(parent.objectApiName());
+        objectParameter = pointed;
+        String condition = node(parent.where());
+        objectParameter = child;
+        return "id = any(array(select l.source_record from record_link l "
+                + "where l.tenant_id = :tenant and l.source_object = :" + child + " and l.field_api_name = :"
+                + bindValue(parent.field()) + " and l.deleted_at is null and l.target_record = any(array("
+                + "select id from object_record where tenant_id = :tenant and object_api_name = :" + pointed
+                + " and deleted_at is null and " + condition + "))))";
     }
 
     private String test(Test test) {

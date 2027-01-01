@@ -52,9 +52,12 @@ class GroupingService {
     private final RecordProperties.Query limits;
 
     private final Today today;
+    private final RecordLinks links;
 
     GroupingService(GroupAnalyzer analyzer, QueryPlanner planner, RecordVisibility visibility, IndexPolicy policy,
-            StorageStrategy storage, FormulaCurrency currency, RecordProperties properties, Today today) {
+            StorageStrategy storage, FormulaCurrency currency, RecordProperties properties, Today today,
+            RecordLinks links) {
+        this.links = links;
         this.today = today;
         this.analyzer = analyzer;
         this.planner = planner;
@@ -73,7 +76,7 @@ class GroupingService {
         GroupCursor cursor = cursor(analyzed, maxGroups);
         List<QueryPlan.Node> constraint = visibility.constraintFor(passed, access).stream().toList();
         Map<String, SlotColumn> complete = policy.completeSlots(passed.object().apiName());
-        QueryPlanner.Planned filter = planner.plan(analyzed.filter(), complete,
+        QueryPlanner.Planned filter = planner.plan(analyzed.filter(), complete, links.answerable(passed.object()),
                 constraint.isEmpty() ? null : constraint.get(0), null, 1);
 
         List<PlanKey> keys = new ArrayList<>();

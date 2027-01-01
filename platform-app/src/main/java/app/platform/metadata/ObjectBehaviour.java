@@ -1,8 +1,10 @@
 package app.platform.metadata;
 
+import app.platform.security.ObjectCatalog;
 import app.platformapi.ListViewDefinition;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 /**
  * What a shipped object's file declares the platform does with its records (ADR-0327). The data module carries it out
@@ -13,9 +15,20 @@ import java.util.Map;
  * @param actions the buttons of a record's page that set values through the ordinary save
  * @param listViews the list views that come with the object: everyone who may read it has them, nobody changes them
  * @param assigneeField the link to a user whose change tells that person the record is theirs, or null
+ * @param sections the named sections of the form the platform lays out itself (ADR-0331); a page layout wins
+ * @param offForm fields the form the platform lays out itself leaves out
+ * @param deletableWhile the only values of a field with which a record may be removed, or empty
+ * @param borrowedValues for a picklist that shows another picklist's values: the field and {@code Object.field}
+ * @param ownerFrom the master-detail whose master's owner owns the record, or null
+ * @param parent the master-detail through which whoever reads the parent reads the record (ADR-0330), or null
+ * @param startingTypes the record types every organization starts with (ADR-0331): each applies until the
+ *        organization has a row of its own for it, which it may then change, switch off or remove
+ * @param newBox the picklist New asks for, after the record type, before it shows the form; or null
  */
 public record ObjectBehaviour(List<PlatformValue> values, List<String> creatorDefaults, List<DeclaredAction> actions,
-        List<ShippedView> listViews, String assigneeField) {
+        List<ShippedView> listViews, String assigneeField, List<FormSection> sections, List<String> offForm,
+        Optional<DeletableWhile> deletableWhile, Map<String, String> borrowedValues, String ownerFrom,
+        ObjectCatalog.ParentLink parent, List<RecordType> startingTypes, String newBox) {
 
     private static final ObjectBehaviour NONE = new ObjectBehaviour(List.of(), List.of(), List.of(), List.of(),
             null);
@@ -26,6 +39,17 @@ public record ObjectBehaviour(List<PlatformValue> values, List<String> creatorDe
         creatorDefaults = List.copyOf(creatorDefaults);
         actions = List.copyOf(actions);
         listViews = List.copyOf(listViews);
+        sections = List.copyOf(sections);
+        offForm = List.copyOf(offForm);
+        borrowedValues = Map.copyOf(borrowedValues);
+        startingTypes = List.copyOf(startingTypes);
+    }
+
+    /** What an object declares about its records' values, buttons and lists alone. */
+    public ObjectBehaviour(List<PlatformValue> values, List<String> creatorDefaults, List<DeclaredAction> actions,
+            List<ShippedView> listViews, String assigneeField) {
+        this(values, creatorDefaults, actions, listViews, assigneeField, List.of(), List.of(), Optional.empty(),
+                Map.of(), null, null, List.of(), null);
     }
 
     /** An object that declares nothing. */
@@ -38,7 +62,9 @@ public record ObjectBehaviour(List<PlatformValue> values, List<String> creatorDe
         /** The member who saves, when the watched field changes; emptied when the watched field is emptied. */
         SAVER,
         /** Today, when the watched field becomes the value; emptied when it leaves it. */
-        TODAY
+        TODAY,
+        /** A fixed value, when the record is made (ADR-0331). */
+        VALUE
     }
 
     /**
@@ -46,8 +72,9 @@ public record ObjectBehaviour(List<PlatformValue> values, List<String> creatorDe
      *
      * @param field the field it writes, flagged as written by the platform only
      * @param writes what it writes
-     * @param when the field whose change writes it
-     * @param is the value the watched field becomes, for {@code TODAY}; null for {@code SAVER}
+     * @param when the field whose change writes it; null for {@code VALUE}
+     * @param is the value the watched field becomes, for {@code TODAY}; the value written, for {@code VALUE}; null for
+     *        {@code SAVER}
      */
     public record PlatformValue(String field, Writes writes, String when, String is) {
     }
@@ -80,6 +107,36 @@ public record ObjectBehaviour(List<PlatformValue> values, List<String> creatorDe
         public DeclaredAction {
             set = Map.copyOf(set);
             unlessIn = List.copyOf(unlessIn);
+        }
+    }
+
+    /**
+     * One section of the form the platform lays out itself.
+     *
+     * @param label the words above it
+     * @param columns one or two
+     * @param fields the fields in it, in order
+     */
+    public record FormSection(String label, int columns, List<String> fields) {
+
+        /** Copies what is given. */
+        public FormSection {
+            fields = List.copyOf(fields);
+        }
+    }
+
+    /**
+     * When a record may be removed.
+     *
+     * @param field the field that decides
+     * @param values the values with which the record may be removed
+     * @param words what a person is told otherwise
+     */
+    public record DeletableWhile(String field, List<String> values, String words) {
+
+        /** Copies what is given. */
+        public DeletableWhile {
+            values = List.copyOf(values);
         }
     }
 }

@@ -83,6 +83,20 @@ class RecordAccessResolverTest {
     }
 
     @Test
+    void whatReadingTheParentGivesDependsOnHowMuchOfTheParentIsReached() {
+        Admission some = new Admission.OwnedBy(Set.of(ME));
+
+        assertThat(Admission.through("p__c", "P__c", Admission.nothing(), CONDITION))
+                .isEqualTo(Admission.nothing());
+        assertThat(Admission.through("p__c", "P__c", Admission.everything(), null))
+                .isEqualTo(Admission.everything());
+        assertThat(Admission.through("p__c", "P__c", Admission.everything(), CONDITION))
+                .isInstanceOf(Admission.Meets.class);
+        assertThat(Admission.through("p__c", "P__c", some, CONDITION))
+                .isEqualTo(new Admission.Through("p__c", "P__c", some, CONDITION));
+    }
+
+    @Test
     void theHierarchyGivesTheRightToReadAndNeverToChangeOrDelete() {
         RecordAccess access = RecordAccessResolver.resolve(facts(SharingDefault.PRIVATE, true, Set.of(id(2)),
                 List.of()));
@@ -318,6 +332,7 @@ class RecordAccessResolverTest {
             case Admission.Nothing nothing -> Set.of();
             case Admission.SharedWith shared -> Set.of();
             case Admission.Meets meets -> Set.of();
+            case Admission.Through through -> Set.of();
         };
     }
 }

@@ -35,6 +35,62 @@ Account.shippingCity TEXT
 Account.shippingState TEXT
 Account.shippingPostalCode TEXT
 Account.shippingCountry TEXT
+Audit managedBy=none requiresFeature=audit-management
+Audit.auditNumber AUTO_NUMBER prefix=IA- width=4
+Audit.title TEXT
+Audit.kind PICKLIST organizationValues
+Audit.standard PICKLIST organizationValues
+Audit.plant PICKLIST values=PLANT1,PLANT2,HEAD
+Audit.auditor1Id LOOKUP target=User
+Audit.auditee1Id LOOKUP target=User
+Audit.auditor2Id LOOKUP target=User
+Audit.auditor3Id LOOKUP target=User
+Audit.auditor4Id LOOKUP target=User
+Audit.auditee2Id LOOKUP target=User
+Audit.auditee3Id LOOKUP target=User
+Audit.auditee4Id LOOKUP target=User
+Audit.observer1Id LOOKUP target=User
+Audit.observer2Id LOOKUP target=User
+Audit.startDate DATE indexed
+Audit.endDate DATE
+Audit.circulationDate DATE
+Audit.openingVenue TEXT
+Audit.openingDate DATE
+Audit.openingTime TIME
+Audit.closingVenue TEXT
+Audit.closingDate DATE
+Audit.closingTime TIME
+Audit.approvedById LOOKUP target=User
+Audit.planTemplateId LOOKUP target=InspectionTemplate
+Audit.summaryTemplateId LOOKUP target=InspectionTemplate
+Audit.planFillId LOOKUP platformWritten target=InspectionFill
+Audit.summaryFillId LOOKUP platformWritten target=InspectionFill
+Audit.status PICKLIST indexed platformWritten values=Draft,Scheduled,InProgress,Reported,FollowUp,Closed,Cancelled
+Audit.application PICKLIST platformWritten values=audit-management
+AuditProcess managedBy=none requiresFeature=audit-management
+AuditProcess.auditId MASTER_DETAIL indexed target=Audit
+AuditProcess.serialNumber TEXT
+AuditProcess.process TEXT
+AuditProcess.department PICKLIST values=PRD,QLT,MNT,STR,HR,FIN,PLANTHEAD
+AuditProcess.scope LONG_TEXT
+AuditProcess.processDate DATE indexed
+AuditProcess.processTime TIME
+AuditProcess.auditorId LOOKUP indexed target=User
+AuditProcess.auditeeId LOOKUP indexed target=User
+AuditProcess.checkTemplateId LOOKUP target=InspectionTemplate
+AuditProcess.checkFillId LOOKUP platformWritten target=InspectionFill
+AuditProcess.status PICKLIST platformWritten values=Planned,Scheduled,InProgress,Done,Cancelled
+AuditProcess.plant PICKLIST platformWritten values=PLANT1,PLANT2,HEAD
+AuditProcess.application PICKLIST platformWritten values=audit-management
+AuditProcessEntry managedBy=none requiresFeature=audit-management
+AuditProcessEntry.standard PICKLIST values=Quality,EnvironmentSafety
+AuditProcessEntry.process TEXT
+AuditProcessEntry.department PICKLIST values=PRD,QLT,MNT,STR,HR,FIN,PLANTHEAD
+AuditProcessEntry.scope LONG_TEXT
+AuditProcessEntry.checkTemplateId LOOKUP target=InspectionTemplate
+AuditProcessEntry.plant PICKLIST values=PLANT1,PLANT2,HEAD
+AuditProcessEntry.sortOrder NUMBER
+AuditProcessEntry.active BOOLEAN
 Case managedBy=none
 Case.caseNumber AUTO_NUMBER prefix=CASE- width=6
 Case.subject TEXT
@@ -133,6 +189,40 @@ LicenceType managedBy=licensing
 LicenceType.key TEXT
 LicenceType.name TEXT
 LicenceType.kind PICKLIST values=Seat,AddOn
+MonthlyCheck managedBy=none requiresFeature=audit-management
+MonthlyCheck.nonConformityId MASTER_DETAIL indexed target=NonConformity
+MonthlyCheck.month TEXT platformWritten
+MonthlyCheck.dueDate DATE indexed platformWritten
+MonthlyCheck.result PICKLIST values=Holds,DoesNotHold
+MonthlyCheck.remarks LONG_TEXT
+MonthlyCheck.auditeeId LOOKUP indexed platformWritten target=User
+MonthlyCheck.planCreatorId LOOKUP indexed platformWritten target=User
+MonthlyCheck.status PICKLIST indexed platformWritten values=Due,Submitted,SentBack,Accepted
+MonthlyCheck.plant PICKLIST platformWritten values=PLANT1,PLANT2,HEAD
+MonthlyCheck.application PICKLIST platformWritten values=audit-management
+NonConformity managedBy=none requiresFeature=audit-management
+NonConformity.ncrNumber AUTO_NUMBER prefix=NCR- width=4
+NonConformity.auditId MASTER_DETAIL indexed target=Audit
+NonConformity.auditProcessId LOOKUP target=AuditProcess
+NonConformity.department PICKLIST platformWritten values=PRD,QLT,MNT,STR,HR,FIN,PLANTHEAD
+NonConformity.plant PICKLIST platformWritten values=PLANT1,PLANT2,HEAD
+NonConformity.application PICKLIST platformWritten values=audit-management
+NonConformity.auditorId LOOKUP target=User
+NonConformity.auditeeId LOOKUP indexed target=User
+NonConformity.ncrDate DATE
+NonConformity.statement LONG_TEXT
+NonConformity.objectiveEvidence LONG_TEXT
+NonConformity.standard PICKLIST values=Quality,EnvironmentSafety
+NonConformity.clause TEXT
+NonConformity.targetDate DATE indexed
+NonConformity.rootCause LONG_TEXT
+NonConformity.disposition LONG_TEXT
+NonConformity.correctiveAction LONG_TEXT
+NonConformity.verification LONG_TEXT
+NonConformity.effective PICKLIST values=Effective,NotEffective
+NonConformity.reasonForOpen LONG_TEXT
+NonConformity.closedOn DATE platformWritten
+NonConformity.status PICKLIST indexed platformWritten values=Draft,Sent,Answered,SentBack,Closed
 Opportunity managedBy=none
 Opportunity.name TEXT
 Opportunity.accountId LOOKUP target=Account

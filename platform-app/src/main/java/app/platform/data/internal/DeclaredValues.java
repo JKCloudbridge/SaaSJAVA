@@ -42,6 +42,13 @@ final class DeclaredValues {
         Map<String, Object> set = new LinkedHashMap<>();
         List<String> clear = new ArrayList<>();
         for (ObjectBehaviour.PlatformValue value : values) {
+            if (value.writes() == ObjectBehaviour.Writes.VALUE) {
+                // Written when the record is made, unless the platform itself gave one (a member never can).
+                if (current == null && merged.get(value.field()) == null) {
+                    set.put(value.field(), value.is());
+                }
+                continue;
+            }
             Object before = held.get(value.when());
             Object after = merged.get(value.when());
             if (WritePipeline.sameValue(before, after)) {
@@ -50,6 +57,7 @@ final class DeclaredValues {
             Object written = switch (value.writes()) {
                 case SAVER -> after == null || saver == null ? null : saver.toString();
                 case TODAY -> value.is().equals(after) ? today.date().toString() : null;
+                case VALUE -> throw new IllegalStateException("a fixed value watches no field");
             };
             boolean leaves = value.writes() == ObjectBehaviour.Writes.SAVER || value.is().equals(before);
             if (written != null) {

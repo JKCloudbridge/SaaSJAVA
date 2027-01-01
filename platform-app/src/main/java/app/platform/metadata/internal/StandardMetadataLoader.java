@@ -11,6 +11,7 @@ import app.platform.metadata.FieldType;
 import app.platform.metadata.ObjectBehaviour;
 import app.platform.metadata.ObjectDefinition;
 import app.platform.metadata.TitlePart;
+import app.platform.security.ObjectCatalog;
 import app.platformapi.ApiException;
 import app.platformapi.FieldSettings;
 import app.platformapi.PicklistDependency;
@@ -72,13 +73,19 @@ final class StandardMetadataLoader {
     private static final Set<String> OBJECT_KEYS = Set.of("apiName", "label", "pluralLabel", "description",
             "managedBy", "extensible", "requiresFeature", "alsoAvailableWith", "retainRecords", "sharingDefault",
             "startingSharing", "titleFields", "fields",
-            "platformValues", "creatorDefaults", "recordActions", "listViews", "notifyOnAssign");
+            "platformValues", "creatorDefaults", "recordActions", "listViews", "notifyOnAssign", "sections",
+            "offForm", "deleteOnlyWhile", "recordTypes", "newBox");
     private static final Set<String> TITLE_KEYS = Set.of("field", "labelsFrom", "format");
-    private static final Set<FieldType> TITLE_TYPES = Set.of(FieldType.TEXT, FieldType.EMAIL, FieldType.PHONE);
+    private static final Set<FieldType> TITLE_TYPES = Set.of(FieldType.TEXT, FieldType.EMAIL, FieldType.PHONE,
+            FieldType.AUTO_NUMBER);
     private static final Set<String> FILE_KEYS = Set.of("fields");
     private static final Set<String> FIELD_KEYS = Set.of("apiName", "label", "description", "type", "required",
             "unique", "indexed", "default", "settings", "retired", "organizationValues", "codeValues",
-            "platformWritten", "searchable", "organizationTargets");
+            "platformWritten", "searchable", "organizationTargets", "valuesFrom", "ownerFollowsParent",
+            "readFollowsParent");
+    private static final Set<String> FOLLOW_KEYS = Set.of("when");
+    /** Child, parent and grandparent: a third level is refused, and with it every circle. */
+    private static final int MAX_PARENT_LEVELS = 2;
     private static final Set<String> SETTING_KEYS = Set.of("maxLength", "digits", "precision", "scale", "values",
             "targetObject", "targetObjects", "expression", "resultType", "prefix", "startAt", "width", "onDelete",
             "reparentable", "listLabel", "dependency");
@@ -129,11 +136,50 @@ final class StandardMetadataLoader {
                 objects.add(reading.object(entry.getKey(), read(entry.getValue()), system));
             }
             objects.sort(Comparator.comparing(ObjectDefinition::apiName));
+            objects = borrowValues(objects);
             checkAcrossObjects(objects);
             return new StandardMetadata(objects, system);
         } catch (IOException e) {
             throw new IllegalStateException("The standard definition files could not be read", e);
         }
+    }
+
+    /**
+     * Gives each picklist that says {@code valuesFrom} the platform's starting list of the picklist it names
+     * (ADR-0331). The organization's own list of that picklist is laid over it when the metadata is read.
+     */
+    private static List<ObjectDefinition> borrowValues(List<ObjectDefinition> objects) {
+        Map<String, ObjectDefinition> byName = new HashMap<>();
+        objects.forEach(object -> byName.put(object.apiName(), object));
+        List<ObjectDefinition> done = new ArrayList<>();
+        for (ObjectDefinition object : objects) {
+            Map<String, String> borrowed = object.behaviour().borrowedValues();
+            if (borrowed.isEmpty()) {
+                done.add(object);
+                continue;
+            }
+            List<FieldDefinition> fields = new ArrayList<>();
+            for (FieldDefinition field : object.fields()) {
+                String from = borrowed.get(field.apiName());
+                if (from == null) {
+                    fields.add(field);
+                    continue;
+                }
+                String[] parts = from.split("\\.", 2);
+                ObjectDefinition source = parts.length == 2 ? byName.get(parts[0]) : null;
+                FieldDefinition lent = source == null || source.behaviour().borrowedValues().containsKey(parts[1])
+                        ? null : source.field(parts[1]).filter(found -> found.type() == FieldType.PICKLIST)
+                                .orElse(null);
+                if (lent == null) {
+                    throw new IllegalStateException(object.apiName() + ".yml (" + field.apiName() + "): "
+                            + "'valuesFrom' is Object.field of a picklist that has values of its own");
+                }
+                PicklistConfiguration list = (PicklistConfiguration) lent.configuration();
+                fields.add(field.withValues(new PicklistConfiguration(list.values()), field.version()));
+            }
+            done.add(object.withFields(fields));
+        }
+        return done;
     }
 
     /**
@@ -145,6 +191,15 @@ final class StandardMetadataLoader {
         Map<String, ObjectDefinition> byName = new HashMap<>();
         objects.forEach(object -> byName.put(object.apiName(), object));
         for (ObjectDefinition object : objects) {
+            ObjectCatalog.ParentLink up = object.behaviour().parent();
+            for (int level = 1; up != null; level++) {
+                if (level > MAX_PARENT_LEVELS) {
+                    throw new IllegalStateException(object.apiName() + ".yml (" + object.behaviour().parent().field()
+                            + "): 'readFollowsParent' goes at most " + MAX_PARENT_LEVELS
+                            + " levels up and in no circle");
+                }
+                up = byName.get(up.object()).behaviour().parent();
+            }
             for (FieldDefinition field : object.fields()) {
                 if (field.configuration() instanceof ReferenceConfiguration link
                         && (link.several() || field.organizationTargets())
@@ -263,7 +318,38 @@ final class StandardMetadataLoader {
             if (all.size() > MAX_FIELDS) {
                 throw new IllegalStateException(where + ": more than " + MAX_FIELDS + " fields");
             }
-            ObjectBehaviour behaviour = BehaviourReader.read(where, node, all);
+            Map<String, String> borrowed = new LinkedHashMap<>();
+            String ownerFrom = null;
+            ObjectCatalog.ParentLink parent = null;
+            for (YamlNode written : node.nodes("fields", FIELD_KEYS)) {
+                String name = written.text("apiName");
+                String from = written.optionalText("valuesFrom");
+                if (from != null) {
+                    borrowed.put(name, from);
+                }
+                if (written.flag("ownerFollowsParent", false)) {
+                    boolean master = own.stream().anyMatch(field -> field.apiName().equals(name)
+                            && field.type() == FieldType.MASTER_DETAIL);
+                    if (!master || ownerFrom != null) {
+                        throw new IllegalStateException(where + " (" + name + "): 'ownerFollowsParent' belongs to "
+                                + "one master-detail of the object");
+                    }
+                    ownerFrom = name;
+                }
+                YamlNode follows = written.node("readFollowsParent", FOLLOW_KEYS);
+                if (follows != null) {
+                    FieldDefinition master = own.stream().filter(field -> field.apiName().equals(name)
+                            && field.type() == FieldType.MASTER_DETAIL).findFirst().orElse(null);
+                    if (master == null || parent != null) {
+                        throw new IllegalStateException(where + " (" + name + "): 'readFollowsParent' belongs to "
+                                + "one master-detail of the object");
+                    }
+                    parent = new ObjectCatalog.ParentLink(name,
+                            ((ReferenceConfiguration) master.configuration()).firstTarget(),
+                            StartingSharingReader.childCondition(follows, all));
+                }
+            }
+            ObjectBehaviour behaviour = BehaviourReader.read(where, node, all, borrowed, ownerFrom, parent);
             ObjectDefinition made = new ObjectDefinition(apiName, label, plural, description, DefinitionKind.STANDARD,
                     managedBy, extensible, 0, all, requiresFeature, retainRecords, sharingDefault,
                     alsoAvailableWith, StartingSharingReader.read(where, node, all, retainRecords,
@@ -280,8 +366,8 @@ final class StandardMetadataLoader {
                 FieldDefinition field = fields.stream().filter(candidate -> candidate.apiName().equals(name))
                         .findFirst().orElse(null);
                 if (field == null || !TITLE_TYPES.contains(field.type())) {
-                    throw new IllegalStateException(node.where() + ": 'field' is a text, e-mail or phone field of "
-                            + "the object");
+                    throw new IllegalStateException(node.where() + ": 'field' is a text, e-mail, phone or "
+                            + "auto-number field of the object");
                 }
                 String format = node.optionalText("format");
                 if (format != null && !"MONTH".equals(format)) {
@@ -347,6 +433,14 @@ final class StandardMetadataLoader {
             FieldType type = FieldType.fromCode(node.text("type"))
                     .orElseThrow(() -> new IllegalStateException(where + ": 'type' is not a field type"));
             FieldSettings settings = settings(node);
+            if (node.optionalText("valuesFrom") != null) {
+                if (type != FieldType.PICKLIST || node.has("settings") || node.flag("organizationValues", false)
+                        || node.flag("codeValues", false) || node.optionalScalar("default") != null) {
+                    throw new IllegalStateException(where + ": a picklist with 'valuesFrom' has no values, no "
+                            + "default and no list of its own");
+                }
+                settings = placeholderList();
+            }
             FieldRules.Context context = new FieldRules.Context(objectNames::contains, objectApiName, true, 0,
                     MAX_PICKLIST_VALUES, SYNTAX);
             boolean indexed;
@@ -393,15 +487,20 @@ final class StandardMetadataLoader {
                 throw new IllegalStateException(where + ": every value of a picklist with 'codeValues' is a code of "
                         + "1 to 10 letters, digits, hyphens or underscores");
             }
-            boolean userLink = type == FieldType.LOOKUP && checked.configuration()
-                    instanceof ReferenceConfiguration link && link.pointsOnlyTo("User");
             if (platformWritten && (type != FieldType.TEXT && type != FieldType.BOOLEAN && type != FieldType.DECIMAL
-                    && type != FieldType.DATE && !userLink
+                    && type != FieldType.DATE && type != FieldType.PICKLIST && type != FieldType.LOOKUP
                     || checked.required()
                     || checked.defaultValue() != null)) {
                 throw new IllegalStateException(where + ": a field only the platform writes is a text, decimal, date, "
-                        + "yes/no or user field, is not required and has no default (a member could never fill it in)");
+                        + "yes/no, picklist or lookup field, is not required and has no default (a member could never "
+                        + "fill it in)");
             }
+        }
+
+        /** Stands in for a borrowed list until every object is read ({@link #borrowValues}). */
+        private static FieldSettings placeholderList() {
+            return new FieldSettings(null, null, null, null, List.of(new PicklistOption("-", "-", true)), null, null,
+                    null, null, null, null, null, null, null, null, null);
         }
 
         private FieldSettings settings(YamlNode field) {

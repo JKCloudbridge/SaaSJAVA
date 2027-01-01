@@ -1,0 +1,273 @@
+# Shipped object: Audit, one audit of the Audit plan application (ADR-0330, ADR-0331). Administrators may add fields.
+#
+# platformValues:  what only the platform writes when an audit is made.
+# deleteOnlyWhile: an audit is removed only while it is a draft, with its processes; after that it is cancelled.
+# sections:        the form the platform lays out itself; an organization's own page layout wins.
+# offForm:         fields that exist but are not offered until the planning phase can offer the right documents.
+# startingSharing: private, and one policy for the ten people named on the audit. The people named only on a process
+#                  row get a share of their own from the module auditplan.
+apiName: Audit
+label: Audit
+pluralLabel: Audits
+description: One audit, with what is audited, by whom, when and where.
+extensible: true
+requiresFeature: audit-management
+startingSharing:
+  default: PRIVATE
+  policies:
+    - key: named-in-the-audit
+      name: Named in the audit
+      access: READ
+      criterion:
+        op: OR
+        items:
+          - { field: auditor1Id, op: IS_CURRENT_USER }
+          - { field: auditor2Id, op: IS_CURRENT_USER }
+          - { field: auditor3Id, op: IS_CURRENT_USER }
+          - { field: auditor4Id, op: IS_CURRENT_USER }
+          - { field: auditee1Id, op: IS_CURRENT_USER }
+          - { field: auditee2Id, op: IS_CURRENT_USER }
+          - { field: auditee3Id, op: IS_CURRENT_USER }
+          - { field: auditee4Id, op: IS_CURRENT_USER }
+          - { field: observer1Id, op: IS_CURRENT_USER }
+          - { field: observer2Id, op: IS_CURRENT_USER }
+platformValues:
+  - { field: status, writes: VALUE, is: Draft }
+  - { field: application, writes: VALUE, is: audit-management }
+deleteOnlyWhile:
+  field: status
+  values: [Draft]
+  words: Only a draft audit can be deleted. An audit that has been scheduled is cancelled instead.
+sections:
+  - label: Audit
+    fields: [auditNumber, title, kind, standard, plant, startDate, endDate, status, application]
+  - label: Meetings
+    fields: [circulationDate, openingVenue, openingDate, openingTime, closingVenue, closingDate, closingTime,
+             approvedById]
+  - label: Forms
+    fields: [planTemplateId, summaryTemplateId, planFillId, summaryFillId]
+  - label: People
+    fields: [auditor1Id, auditee1Id, auditor2Id, auditee2Id, auditor3Id, auditee3Id, auditor4Id, auditee4Id,
+             observer1Id, observer2Id]
+offForm: [planTemplateId, summaryTemplateId, planFillId, summaryFillId]
+recordTypes:
+  - { key: FirstParty, label: First party, default: true, values: { kind: [Internal, Process, Product, Other] } }
+  - { key: SecondParty, label: Second party, active: false, values: { kind: [Customer, Supplier, Other] } }
+  - { key: ThirdParty, label: Third party, active: false, values: { kind: [Other] } }
+newBox: kind
+listViews:
+  - key: mine
+    name: My audits
+    opensFirst: true
+    columns: [auditNumber, title, kind, plant, startDate, status, auditor1Id]
+    sort: [{ field: startDate }]
+    filter:
+      op: OR
+      items:
+        - { field: ownerId, op: IS_CURRENT_USER }
+        - { field: auditor1Id, op: IS_CURRENT_USER }
+        - { field: auditor2Id, op: IS_CURRENT_USER }
+        - { field: auditor3Id, op: IS_CURRENT_USER }
+        - { field: auditor4Id, op: IS_CURRENT_USER }
+        - { field: auditee1Id, op: IS_CURRENT_USER }
+        - { field: auditee2Id, op: IS_CURRENT_USER }
+        - { field: auditee3Id, op: IS_CURRENT_USER }
+        - { field: auditee4Id, op: IS_CURRENT_USER }
+        - { field: observer1Id, op: IS_CURRENT_USER }
+        - { field: observer2Id, op: IS_CURRENT_USER }
+  - key: this-month
+    name: This month
+    columns: [auditNumber, title, kind, plant, startDate, status, auditor1Id]
+    sort: [{ field: startDate }]
+    filter: { field: startDate, op: IS_THIS_MONTH }
+  - key: open
+    name: Open
+    columns: [auditNumber, title, kind, plant, startDate, status, auditor1Id]
+    sort: [{ field: startDate }]
+    filter: { field: status, op: IN, values: [Draft, Scheduled, InProgress, Reported, FollowUp] }
+  - key: closed
+    name: Closed
+    columns: [auditNumber, title, kind, plant, startDate, status, auditor1Id]
+    sort: [{ field: startDate, descending: true }]
+    filter: { field: status, op: EQ, values: [Closed] }
+fields:
+  - apiName: auditNumber
+    label: IA No.
+    type: AUTO_NUMBER
+    settings: { prefix: IA-, startAt: 1, width: 4 }
+
+  - apiName: title
+    label: Title
+    type: TEXT
+    required: true
+    searchable: true
+    settings: { maxLength: 200 }
+
+  - apiName: kind
+    label: Kind
+    type: PICKLIST
+    required: true
+    organizationValues: true
+    settings:
+      values:
+        - { value: Internal, label: Internal audit }
+        - { value: Process, label: Process audit }
+        - { value: Product, label: Product audit }
+        - { value: Customer, label: Customer audit }
+        - { value: Supplier, label: Supplier audit }
+        - { value: Other, label: Other }
+
+  - apiName: standard
+    label: Standard
+    type: PICKLIST
+    organizationValues: true
+    settings:
+      values:
+        - { value: Quality, label: Quality }
+        - { value: EnvironmentSafety, label: Environment and safety }
+
+  - apiName: plant
+    label: Plant
+    type: PICKLIST
+    valuesFrom: DepartmentGroup.location
+    required: true
+
+  - apiName: auditor1Id
+    label: Auditor 1 (lead auditor)
+    type: LOOKUP
+    settings: { targetObject: User }
+
+  - apiName: auditee1Id
+    label: Auditee 1
+    type: LOOKUP
+    settings: { targetObject: User }
+
+  - apiName: auditor2Id
+    label: Auditor 2
+    type: LOOKUP
+    settings: { targetObject: User }
+
+  - apiName: auditor3Id
+    label: Auditor 3
+    type: LOOKUP
+    settings: { targetObject: User }
+
+  - apiName: auditor4Id
+    label: Auditor 4
+    type: LOOKUP
+    settings: { targetObject: User }
+
+  - apiName: auditee2Id
+    label: Auditee 2
+    type: LOOKUP
+    settings: { targetObject: User }
+
+  - apiName: auditee3Id
+    label: Auditee 3
+    type: LOOKUP
+    settings: { targetObject: User }
+
+  - apiName: auditee4Id
+    label: Auditee 4
+    type: LOOKUP
+    settings: { targetObject: User }
+
+  - apiName: observer1Id
+    label: Observer 1
+    type: LOOKUP
+    settings: { targetObject: User }
+
+  - apiName: observer2Id
+    label: Observer 2
+    type: LOOKUP
+    settings: { targetObject: User }
+
+  - apiName: startDate
+    label: Start date
+    type: DATE
+    indexed: true
+
+  - apiName: endDate
+    label: End date
+    type: DATE
+
+  - apiName: circulationDate
+    label: Circulation date
+    type: DATE
+
+  - apiName: openingVenue
+    label: Opening meeting venue
+    type: TEXT
+    settings: { maxLength: 200 }
+
+  - apiName: openingDate
+    label: Opening meeting date
+    type: DATE
+
+  - apiName: openingTime
+    label: Opening meeting time
+    type: TIME
+
+  - apiName: closingVenue
+    label: Closing meeting venue
+    type: TEXT
+    settings: { maxLength: 200 }
+
+  - apiName: closingDate
+    label: Closing meeting date
+    type: DATE
+
+  - apiName: closingTime
+    label: Closing meeting time
+    type: TIME
+
+  - apiName: approvedById
+    label: Approved by
+    type: LOOKUP
+    settings: { targetObject: User }
+
+  - apiName: planTemplateId
+    label: Audit plan form
+    type: LOOKUP
+    settings: { targetObject: InspectionTemplate }
+
+  - apiName: summaryTemplateId
+    label: Summary report form
+    type: LOOKUP
+    settings: { targetObject: InspectionTemplate }
+
+  - apiName: planFillId
+    label: Audit plan
+    type: LOOKUP
+    platformWritten: true
+    settings: { targetObject: InspectionFill }
+
+  - apiName: summaryFillId
+    label: Summary report
+    type: LOOKUP
+    platformWritten: true
+    settings: { targetObject: InspectionFill }
+
+  - apiName: status
+    label: Status
+    type: PICKLIST
+    indexed: true
+    platformWritten: true
+    settings:
+      values:
+        - { value: Draft, label: Draft }
+        - { value: Scheduled, label: Scheduled }
+        - { value: InProgress, label: In progress }
+        - { value: Reported, label: Reported }
+        - { value: FollowUp, label: Follow-up }
+        - { value: Closed, label: Closed }
+        - { value: Cancelled, label: Cancelled }
+
+  - apiName: application
+    label: Application
+    type: PICKLIST
+    description: The application the record belongs to. The platform writes it.
+    platformWritten: true
+    settings:
+      values:
+        - { value: audit-management, label: Audit plan }

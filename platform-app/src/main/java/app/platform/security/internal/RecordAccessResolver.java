@@ -37,6 +37,7 @@ import java.util.stream.Collectors;
  *   <li>A <strong>record level policy</strong> gives read; change at its second level; delete at its third. It never
  *       gives removal for good.</li>
  *   <li>A <strong>share</strong> gives read, or change. It never gives delete.</li>
+ *   <li>Reading the <strong>parent</strong> record gives read, for an object that says so (ADR-0330).</li>
  * </ul>
  *
  * <p><strong>Manage</strong> (give the record to another owner, share it by hand) is what a member may change for a
@@ -88,10 +89,19 @@ final class RecordAccessResolver {
      * @param subordinates the users below the member in the role tree
      * @param rules the active policies that reach the member
      * @param maxOwners the bound on one set of owners
+     * @param parent what reading the parent records gives ({@code Nothing} for an object that follows no parent)
      */
     record Facts(String object, boolean canRead, boolean viewAll, boolean modifyAll, SharingDefault defaultAccess,
             boolean hierarchy, boolean hierarchyChanges, UUID user, Set<UUID> groups, UUID role, Set<UUID> roleChain,
-            Set<UUID> subordinates, List<Rule> rules, int maxOwners) {
+            Set<UUID> subordinates, List<Rule> rules, int maxOwners, Admission parent) {
+
+        /** An object that follows no parent. */
+        Facts(String object, boolean canRead, boolean viewAll, boolean modifyAll, SharingDefault defaultAccess,
+                boolean hierarchy, boolean hierarchyChanges, UUID user, Set<UUID> groups, UUID role,
+                Set<UUID> roleChain, Set<UUID> subordinates, List<Rule> rules, int maxOwners) {
+            this(object, canRead, viewAll, modifyAll, defaultAccess, hierarchy, hierarchyChanges, user, groups, role,
+                    roleChain, subordinates, rules, maxOwners, Admission.nothing());
+        }
 
         /** Copies what is given. */
         Facts {
@@ -157,6 +167,9 @@ final class RecordAccessResolver {
                     ? reason(Because.HIERARCHY, null, theirs, RecordAction.READ, RecordAction.EDIT,
                             RecordAction.MANAGE)
                     : reason(Because.HIERARCHY, null, theirs, RecordAction.READ));
+        }
+        if (!(facts.parent() instanceof Admission.Nothing)) {
+            reasons.add(reason(Because.PARENT, null, facts.parent(), RecordAction.READ));
         }
         facts.rules().forEach(rule -> reasons.add(policy(facts, rule)));
         reasons.add(shares(facts));

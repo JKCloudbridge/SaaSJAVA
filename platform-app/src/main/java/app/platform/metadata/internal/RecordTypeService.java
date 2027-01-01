@@ -12,6 +12,7 @@ import app.platformapi.UpdateRecordTypeRequest;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
@@ -59,6 +60,7 @@ class RecordTypeService {
 
     RecordTypeView create(Caller caller, String objectApiName, CreateRecordTypeRequest request) {
         ObjectDefinition object = eligible(objectApiName);
+        writeStarting(object, caller);
         Problems problems = new Problems();
         String apiName = problems.check(() -> NameRules.objectApiName(request.name()));
         String label = problems.check(() -> NameRules.label("label", request.label()));
@@ -81,7 +83,7 @@ class RecordTypeService {
         try {
             store.insert(objectApiName, apiName, label, description, checked.active(), checked.defaultType(), layout,
                     codec.writeFields(checked.allFields(), checked.fields()), codec.writePicklists(checked.picklists()),
-                    caller.userId());
+                    null, caller.userId());
         } catch (DuplicateKeyException e) {
             throw ApiException.validation("name", "A record type with this name exists already on this object.");
         }
@@ -91,6 +93,7 @@ class RecordTypeService {
 
     RecordTypeView update(Caller caller, String objectApiName, String apiName, UpdateRecordTypeRequest request) {
         ObjectDefinition object = eligible(objectApiName);
+        writeStarting(object, caller);
         RecordType before = catalogue.snapshot().recordType(objectApiName, apiName)
                 .orElseThrow(RecordTypeService::missing);
         RecordTypeStore.Row row = store.find(objectApiName, apiName).orElseThrow(RecordTypeService::missing);
@@ -132,7 +135,7 @@ class RecordTypeService {
     }
 
     void delete(Caller caller, String objectApiName, String apiName) {
-        definition(objectApiName);
+        writeStarting(definition(objectApiName), caller);
         RecordTypeStore.Row row = store.find(objectApiName, apiName).orElseThrow(RecordTypeService::missing);
         versions.wrote();
         store.delete(row.id(), caller.userId());
@@ -146,6 +149,28 @@ class RecordTypeService {
     }
 
     // ---- helpers ----
+
+    /**
+     * Before the first change of a record type of an object, writes the rows of the starting types it comes with
+     * (ADR-0331), so that what the administrator sees is theirs to change and a removed one stays removed.
+     */
+    private void writeStarting(ObjectDefinition object, Caller caller) {
+        String name = object.apiName();
+        if (object.behaviour().startingTypes().isEmpty()) {
+            return;
+        }
+        List<RecordType> rows = store.all().stream().filter(row -> row.objectApiName().equals(name))
+                .map(codec::read).toList();
+        List<RecordType> unwritten = RecordTypeRules.unwritten(object.behaviour().startingTypes(),
+                store.startingKeys().getOrDefault(name, Set.of()), rows);
+        for (RecordType type : unwritten) {
+            versions.wrote();
+            store.insert(name, type.apiName(), type.label(), type.description(), type.active(), type.defaultType(),
+                    null, codec.writeFields(type.allFields(), type.availableFields()),
+                    codec.writePicklists(type.picklistValues()), type.apiName(), caller.userId());
+            audit.recordTypeCreated(caller.userId(), name, type.apiName(), type.active(), type.defaultType());
+        }
+    }
 
     private ObjectDefinition definition(String objectApiName) {
         return catalogue.object(objectApiName).orElseThrow(() -> ApiException.notFound("This object does not exist."));

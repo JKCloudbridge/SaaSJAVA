@@ -5,6 +5,7 @@ import app.platform.metadata.FieldConfiguration.PicklistConfiguration;
 import app.platform.metadata.FieldDefinition;
 import app.platform.metadata.ObjectDefinition;
 import app.platform.metadata.PicklistValue;
+import app.platform.metadata.RecordType;
 import app.platformapi.ApiException;
 import app.platformapi.PicklistSubset;
 import java.util.ArrayList;
@@ -35,6 +36,26 @@ final class RecordTypeRules {
      */
     record Checked(boolean active, boolean defaultType, boolean allFields, List<String> fields,
             Map<String, List<String>> picklists) {
+    }
+
+    /**
+     * The starting record types of an object that no row stands for yet (ADR-0331). A type is known by its API name,
+     * which is also its starting key. One whose name the organization has taken is left out, and none is the default
+     * while a row of the organization is.
+     *
+     * @param declared the types of the object's file
+     * @param written the starting keys that have a row, removed ones included
+     * @param rows the live record types of the object
+     */
+    static List<RecordType> unwritten(List<RecordType> declared, Set<String> written, List<RecordType> rows) {
+        boolean chosen = rows.stream().anyMatch(RecordType::defaultType);
+        return declared.stream()
+                .filter(type -> !written.contains(type.apiName())
+                        && rows.stream().noneMatch(row -> row.apiName().equalsIgnoreCase(type.apiName())))
+                .map(type -> !chosen || !type.defaultType() ? type : new RecordType(type.objectApiName(),
+                        type.apiName(), type.label(), type.description(), type.active(), false, type.layout(),
+                        type.allFields(), type.availableFields(), type.picklistValues(), type.version()))
+                .toList();
     }
 
     /** Whether the object may have record types: the platform's managed objects keep their records to themselves. */

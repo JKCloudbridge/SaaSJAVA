@@ -22,11 +22,11 @@ class ShareStore {
 
     /** A share as stored. */
     record ShareRow(UUID id, UUID recordId, String granteeType, UUID granteeId, int level, java.time.Instant sharedAt,
-            UUID sharedBy) {
+            UUID sharedBy, boolean byRule) {
     }
 
     private static final String COLUMNS = "id, record_id, grantee_type, grantee_id, access_level, updated_at, "
-            + "updated_by";
+            + "updated_by, made_by_rule";
 
     // The second share of a record with the same grantee changes the level of the first (one row per record and
     // grantee), and for a role also the kind (alone, or with the roles below); the row guard asks for the version to
@@ -35,14 +35,14 @@ class ShareStore {
             + "grantee_type, grantee_id, access_level, created_by, updated_by) values (:tenant, :object, :record, "
             + ":type, :grantee, :level, :actor, :actor) on conflict (tenant_id, record_id, grantee_id) "
             + "where deleted_at is null do update set access_level = excluded.access_level, "
-            + "grantee_type = excluded.grantee_type, version = record_share.version + 1, "
+            + "grantee_type = excluded.grantee_type, made_by_rule = false, version = record_share.version + 1, "
             + "updated_by = excluded.updated_by returning " + COLUMNS;
 
     // A share made for the platform's own act never changes one that exists: the row that is there stays as it is, so
     // the level someone chose by hand is never lowered between the caller's check and its insert (FA4, ADR-0188).
     private static final String INSERT_ABSENT = "insert into record_share (tenant_id, object_api_name, record_id, "
-            + "grantee_type, grantee_id, access_level, created_by, updated_by) values (:tenant, :object, :record, "
-            + ":type, :grantee, :level, :actor, :actor) on conflict (tenant_id, record_id, grantee_id) "
+            + "grantee_type, grantee_id, access_level, created_by, updated_by, made_by_rule) values (:tenant, :object, "
+            + ":record, :type, :grantee, :level, :actor, :actor, :rule) on conflict (tenant_id, record_id, grantee_id) "
             + "where deleted_at is null do nothing returning id";
 
     private final JdbcClient jdbc;
@@ -79,10 +79,11 @@ class ShareStore {
     }
 
     /** Makes the share unless the grantee has one; whether it was made. */
-    boolean insertAbsent(String object, UUID recordId, String granteeType, UUID granteeId, int level, UUID actor) {
+    boolean insertAbsent(String object, UUID recordId, String granteeType, UUID granteeId, int level, UUID actor,
+            boolean byRule) {
         return !jdbc.sql(INSERT_ABSENT).param("tenant", tenant()).param("object", object).param("record", recordId)
                 .param("type", granteeType).param("grantee", granteeId).param("level", level).param("actor", actor)
-                .query(UUID.class).list().isEmpty();
+                .param("rule", byRule).query(UUID.class).list().isEmpty();
     }
 
     /** Takes the share back: the row is deleted (the audit trail keeps the history). */
@@ -110,6 +111,6 @@ class ShareStore {
         OffsetDateTime at = rs.getObject("updated_at", OffsetDateTime.class);
         return new ShareRow(rs.getObject("id", UUID.class), rs.getObject("record_id", UUID.class),
                 rs.getString("grantee_type"), rs.getObject("grantee_id", UUID.class), rs.getInt("access_level"),
-                at.toInstant(), rs.getObject("updated_by", UUID.class));
+                at.toInstant(), rs.getObject("updated_by", UUID.class), rs.getBoolean("made_by_rule"));
     }
 }

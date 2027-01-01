@@ -1,0 +1,110 @@
+# Shipped object: MonthlyCheck, one month's check that a closed non-conformity stayed closed (ADR-0330, ADR-0331).
+# The platform makes the checks (a later part); the module auditplan gives each the plant, the auditee and the plan
+# creator of the NCR and the audit above it.
+apiName: MonthlyCheck
+label: Monthly check
+pluralLabel: Monthly checks
+description: A monthly check of a closed non-conformity.
+extensible: true
+requiresFeature: audit-management
+titleFields:
+  - { field: month, format: MONTH }
+startingSharing:
+  default: PRIVATE
+  policies:
+    - key: check-auditee
+      name: I am the auditee of the check
+      access: READ_WRITE
+      criterion: { op: IS_CURRENT_USER, field: auditeeId }
+platformValues:
+  - { field: status, writes: VALUE, is: Due }
+  - { field: application, writes: VALUE, is: audit-management }
+listViews:
+  - key: due
+    name: Due
+    opensFirst: true
+    columns: [month, nonConformityId, auditeeId, dueDate, result, status]
+    sort: [{ field: dueDate }]
+    filter: { field: status, op: IN, values: [Due, SentBack] }
+  - key: missed
+    name: Missed
+    columns: [month, nonConformityId, auditeeId, dueDate, result, status]
+    sort: [{ field: dueDate }]
+    filter:
+      op: AND
+      items:
+        - { field: dueDate, op: BEFORE_TODAY }
+        - { field: status, op: IN, values: [Due, SentBack] }
+fields:
+  - apiName: nonConformityId
+    label: NCR
+    type: MASTER_DETAIL
+    indexed: true
+    readFollowsParent: {}
+    settings: { targetObject: NonConformity, listLabel: Monthly checks }
+
+  - apiName: month
+    label: Month
+    type: TEXT
+    platformWritten: true
+    settings: { maxLength: 7 }
+
+  - apiName: dueDate
+    label: Due date
+    type: DATE
+    indexed: true
+    platformWritten: true
+
+  - apiName: result
+    label: Result
+    type: PICKLIST
+    settings:
+      values:
+        - { value: Holds, label: Holds }
+        - { value: DoesNotHold, label: Does not hold }
+
+  - apiName: remarks
+    label: Remarks
+    type: LONG_TEXT
+    settings: { maxLength: 4000 }
+
+  - apiName: auditeeId
+    label: Auditee
+    type: LOOKUP
+    indexed: true
+    platformWritten: true
+    settings: { targetObject: User }
+
+  - apiName: planCreatorId
+    label: Plan creator
+    type: LOOKUP
+    indexed: true
+    platformWritten: true
+    settings: { targetObject: User }
+
+  - apiName: status
+    label: Status
+    type: PICKLIST
+    indexed: true
+    platformWritten: true
+    settings:
+      values:
+        - { value: Due, label: Due }
+        - { value: Submitted, label: Submitted }
+        - { value: SentBack, label: Sent back }
+        - { value: Accepted, label: Accepted }
+
+  - apiName: plant
+    label: Plant
+    type: PICKLIST
+    valuesFrom: DepartmentGroup.location
+    platformWritten: true
+
+  - apiName: application
+    label: Application
+    type: PICKLIST
+    description: The application the record belongs to. The platform writes it.
+    platformWritten: true
+    settings:
+      values:
+        - { value: audit-management, label: Audit plan }

@@ -55,10 +55,15 @@ class RecordSharing {
     private final RecordChanges changes;
     private final FieldSecurity security;
     private final SharingProperties properties;
+    private final RecordWriteRules writeRules;
+    private final OwnerFromMaster owners;
 
     RecordSharing(RecordAuthorization authorization, StorageStrategy storage, ShareStore shares,
             GroupMembers groups, ShareTargets targets, List<ReferenceDirectory> directories, RecordChanges changes,
-            FieldSecurity security, SharingProperties properties) {
+            FieldSecurity security, SharingProperties properties, RecordWriteRules writeRules,
+            OwnerFromMaster owners) {
+        this.writeRules = writeRules;
+        this.owners = owners;
         this.authorization = authorization;
         this.storage = storage;
         this.shares = shares;
@@ -173,6 +178,10 @@ class RecordSharing {
     /** Gives the record to another owner. The owner is a field of the record, so a locked record is refused. */
     DataRecord changeOwner(String objectApiName, UUID id, UUID newOwner, long expectedVersion) {
         RecordGate.Passed passed = authorization.forOwnerChange(objectApiName, id);
+        if (passed.object().behaviour().ownerFrom() != null) {
+            throw new ApiException(ErrorCode.CONFLICT, "This record has the owner of the record it belongs to. "
+                    + "Change the owner there.");
+        }
         ReferenceDirectory users = directories.get("User");
         if (users == null || !users.exists(newOwner)) {
             throw ApiException.validation("ownerId", "Is not a member of this organization.");
@@ -188,6 +197,8 @@ class RecordSharing {
         }
         changes.ownerChanged(passed.userId(), passed.object().apiName(), id, changed.version(), current.ownerId(),
                 newOwner);
+        writeRules.ownerChanged(current, changed);
+        owners.follow(passed, changed, passed.userId());
         ObjectAccess access = security.accessOf(passed.membershipId(), passed.object().apiName());
         return FieldSecurity.visible(changed, access);
     }

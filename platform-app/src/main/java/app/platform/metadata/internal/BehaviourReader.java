@@ -6,9 +6,13 @@ import app.platform.metadata.FieldDefinition;
 import app.platform.metadata.FieldType;
 import app.platform.metadata.ObjectBehaviour;
 import app.platform.metadata.ObjectBehaviour.DeclaredAction;
+import app.platform.metadata.ObjectBehaviour.DeletableWhile;
+import app.platform.metadata.ObjectBehaviour.FormSection;
 import app.platform.metadata.ObjectBehaviour.PlatformValue;
 import app.platform.metadata.ObjectBehaviour.ShippedView;
 import app.platform.metadata.ObjectBehaviour.Writes;
+import app.platform.metadata.RecordType;
+import app.platform.security.ObjectCatalog;
 import app.platformapi.ListViewDefinition;
 import app.platformapi.QueryFilterNode;
 import app.platformapi.QuerySortKey;
@@ -16,7 +20,9 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Pattern;
 
@@ -27,6 +33,11 @@ import java.util.regex.Pattern;
  * platformValues:
  *   - { field: assignedById, writes: SAVER, when: assignedToId }
  *   - { field: completedOn, writes: TODAY, when: status, is: Completed }
+ *   - { field: stage, writes: VALUE, is: Draft }
+ * deleteOnlyWhile: { field: stage, values: [Draft], words: Only a draft can be deleted. }
+ * sections:
+ *   - { label: People, fields: [leadId, secondId] }
+ * offForm: [chosenFormId]
  * creatorDefaults: [assignedToId]
  * notifyOnAssign: assignedToId
  * recordActions:
@@ -40,6 +51,9 @@ import java.util.regex.Pattern;
  *     sort: [{ field: dueDate }]
  *     filter: { op: IS_CURRENT_USER, field: assignedToId }
  * </pre>
+ *
+ * Three declarations stand on a field itself and are read by the loader: {@code valuesFrom},
+ * {@code ownerFollowsParent} (ADR-0331) and {@code readFollowsParent} (ADR-0330).
  */
 final class BehaviourReader {
 
@@ -47,9 +61,15 @@ final class BehaviourReader {
     private static final Set<String> ACTION_KEYS = Set.of("key", "label", "set", "unless", "unlessIn");
     private static final Set<String> VIEW_KEYS = Set.of("key", "name", "opensFirst", "columns", "sort", "filter");
     private static final Set<String> SORT_KEYS = Set.of("field", "descending");
+    private static final Set<String> SECTION_KEYS = Set.of("label", "columns", "fields");
+    private static final Set<String> DELETE_KEYS = Set.of("field", "values", "words");
+    private static final Set<String> RECORD_TYPE_KEYS = Set.of("key", "label", "active", "default", "values");
+    private static final Pattern TYPE_KEY = Pattern.compile("[A-Z][A-Za-z0-9]{0,39}");
+    private static final int MAX_WORDS = 200;
     private static final Set<String> CONDITION_KEYS = Set.of("op", "field", "values", "items");
     private static final Set<String> ON_A_USER = Set.of("IS_CURRENT_USER", "IS_NOT_CURRENT_USER");
-    private static final Set<String> ON_A_DAY = Set.of("BEFORE_TODAY", "IS_TODAY", "AFTER_TODAY");
+    private static final Set<String> ON_A_DAY = Set.of("BEFORE_TODAY", "IS_TODAY", "AFTER_TODAY",
+            "IS_THIS_MONTH");
     private static final Set<String> NO_VALUE = Set.of("IS_EMPTY", "IS_NOT_EMPTY");
     private static final Set<String> ONE_VALUE = Set.of("EQ", "NE", "GT", "GTE", "LT", "LTE", "STARTS_WITH",
             "CONTAINS");
@@ -60,7 +80,15 @@ final class BehaviourReader {
     private BehaviourReader() {
     }
 
-    static ObjectBehaviour read(String where, YamlNode file, List<FieldDefinition> fields) {
+    /**
+     * Reads the declarations of one object.
+     *
+     * @param borrowed the picklists that show another picklist's values, as the loader found them on the fields
+     * @param ownerFrom the master-detail the record's owner follows, as the loader found it, or null
+     * @param parent the master-detail read access follows, as the loader found it, or null
+     */
+    static ObjectBehaviour read(String where, YamlNode file, List<FieldDefinition> fields,
+            Map<String, String> borrowed, String ownerFrom, ObjectCatalog.ParentLink parent) {
         List<PlatformValue> values = values(file, fields);
         List<String> defaults = file.textList("creatorDefaults");
         for (String name : defaults) {
@@ -74,7 +102,100 @@ final class BehaviourReader {
         if (assignee != null && !linksToUser(field(where + ": 'notifyOnAssign'", fields, assignee))) {
             throw new IllegalStateException(where + ": 'notifyOnAssign' names a link to a user");
         }
-        return new ObjectBehaviour(values, defaults, actions, views(file, fields), assignee);
+        return new ObjectBehaviour(values, defaults, actions, views(file, fields), assignee, sections(file, fields),
+                offForm(where, file, fields), deletableWhile(file, fields), borrowed, ownerFrom, parent,
+                startingTypes(file, fields), newBox(where, file, fields));
+    }
+
+    private static List<RecordType> startingTypes(YamlNode file, List<FieldDefinition> fields) {
+        List<RecordType> types = new ArrayList<>();
+        Set<String> used = new HashSet<>();
+        for (YamlNode node : file.nodes("recordTypes", RECORD_TYPE_KEYS)) {
+            String key = node.text("key");
+            String label = node.text("label").strip();
+            boolean active = node.flag("active", true);
+            boolean byDefault = node.flag("default", false);
+            if (!TYPE_KEY.matcher(key).matches() || !used.add(key.toLowerCase(Locale.ROOT)) || label.isEmpty()
+                    || label.length() > MAX_LABEL) {
+                throw new IllegalStateException(node.where() + ": 'key' is a capital letter followed by letters and "
+                        + "digits, used once, 'label' 1 to " + MAX_LABEL + " characters");
+            }
+            if (byDefault && (!active || types.stream().anyMatch(RecordType::defaultType))) {
+                throw new IllegalStateException(node.where() + ": one record type is the default, and it is active");
+            }
+            Map<String, List<String>> values = new LinkedHashMap<>();
+            Map<?, ?> table = node.table("values");
+            if (table != null) {
+                table.forEach((name, allowed) -> {
+                    FieldDefinition field = field(node.where(), fields, String.valueOf(name));
+                    if (!(allowed instanceof List<?> list) || list.isEmpty()
+                            || !list.stream().allMatch(value -> offers(field, value))) {
+                        throw new IllegalStateException(node.where() + ": 'values' lists values of a picklist");
+                    }
+                    values.put(field.apiName(), list.stream().map(String::valueOf).toList());
+                });
+            }
+            types.add(new RecordType(file.text("apiName"), key + "__c", label, "", active, byDefault, "", true,
+                    List.of(), values, 0));
+        }
+        return types;
+    }
+
+    private static String newBox(String where, YamlNode file, List<FieldDefinition> fields) {
+        String name = file.optionalText("newBox");
+        if (name != null && field(where + ": 'newBox'", fields, name).type() != FieldType.PICKLIST) {
+            throw new IllegalStateException(where + ": 'newBox' names a picklist");
+        }
+        return name;
+    }
+
+    private static List<FormSection> sections(YamlNode file, List<FieldDefinition> fields) {
+        List<FormSection> sections = new ArrayList<>();
+        Set<String> placed = new HashSet<>();
+        for (YamlNode node : file.nodes("sections", SECTION_KEYS)) {
+            String label = node.text("label").strip();
+            Integer columns = node.optionalInteger("columns");
+            List<String> names = node.textList("fields");
+            if (label.isEmpty() || label.length() > MAX_LABEL || names.isEmpty()
+                    || columns != null && columns != 1 && columns != 2) {
+                throw new IllegalStateException(node.where() + ": 'label' is 1 to " + MAX_LABEL + " characters, "
+                        + "'fields' names at least one field, 'columns' is 1, 2 or left out");
+            }
+            for (String name : names) {
+                field(node.where(), fields, name);
+                if (!placed.add(name)) {
+                    throw new IllegalStateException(node.where() + ": '" + name + "' stands in two places");
+                }
+            }
+            sections.add(new FormSection(label, columns == null ? 2 : columns, names));
+        }
+        return sections;
+    }
+
+    private static List<String> offForm(String where, YamlNode file, List<FieldDefinition> fields) {
+        List<String> names = file.textList("offForm");
+        for (String name : names) {
+            if (field(where + ": 'offForm'", fields, name).required()) {
+                throw new IllegalStateException(where + ": 'offForm' cannot leave out a required field");
+            }
+        }
+        return names;
+    }
+
+    private static Optional<DeletableWhile> deletableWhile(YamlNode file, List<FieldDefinition> fields) {
+        YamlNode node = file.node("deleteOnlyWhile", DELETE_KEYS);
+        if (node == null) {
+            return Optional.empty();
+        }
+        FieldDefinition field = field(node.where(), fields, node.text("field"));
+        List<String> values = node.textList("values");
+        String words = node.text("words").strip();
+        if (values.isEmpty() || !values.stream().allMatch(value -> offers(field, value)) || words.isEmpty()
+                || words.length() > MAX_WORDS) {
+            throw new IllegalStateException(node.where() + ": 'values' lists values of the field and 'words' is 1 "
+                    + "to " + MAX_WORDS + " characters");
+        }
+        return Optional.of(new DeletableWhile(field.apiName(), values, words));
     }
 
     private static List<PlatformValue> values(YamlNode file, List<FieldDefinition> fields) {
@@ -82,19 +203,27 @@ final class BehaviourReader {
         Set<String> written = new HashSet<>();
         for (YamlNode node : file.nodes("platformValues", VALUE_KEYS)) {
             FieldDefinition target = field(node.where(), fields, node.text("field"));
-            String watched = node.text("when");
-            field(node.where(), fields, watched);
+            String watched = node.optionalText("when");
             String is = node.optionalScalar("is");
             Writes writes = switch (node.text("writes")) {
                 case "SAVER" -> Writes.SAVER;
                 case "TODAY" -> Writes.TODAY;
-                default -> throw new IllegalStateException(node.where() + ": 'writes' is SAVER or TODAY");
+                case "VALUE" -> Writes.VALUE;
+                default -> throw new IllegalStateException(node.where() + ": 'writes' is SAVER, TODAY or VALUE");
             };
-            boolean fits = writes == Writes.SAVER ? linksToUser(target) && is == null
-                    : target.type() == FieldType.DATE && is != null;
+            if (watched != null) {
+                field(node.where(), fields, watched);
+            }
+            boolean fits = switch (writes) {
+                case SAVER -> watched != null && linksToUser(target) && is == null;
+                case TODAY -> watched != null && target.type() == FieldType.DATE && is != null;
+                case VALUE -> watched == null && target.type() == FieldType.PICKLIST && is != null
+                        && offers(target, is);
+            };
             if (!target.platformWritten() || !fits || !written.add(target.apiName())) {
                 throw new IllegalStateException(node.where() + ": SAVER writes a user link and TODAY a date (with "
-                        + "'is'), each a field only the platform writes, once");
+                        + "'is'), both 'when' a field changes; VALUE writes a picklist value ('is', no 'when'); each "
+                        + "a field only the platform writes, once");
             }
             values.add(new PlatformValue(target.apiName(), writes, watched, is));
         }

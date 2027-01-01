@@ -3,6 +3,7 @@ package app.platform.data.internal;
 import app.platform.data.DataRecord;
 import app.platform.data.StorageStrategy;
 import app.platform.metadata.DeleteBehaviour;
+import app.platform.metadata.DefinitionKind;
 import app.platform.metadata.FieldConfiguration.ReferenceConfiguration;
 import app.platform.metadata.FieldDefinition;
 import app.platform.metadata.FieldType;
@@ -49,20 +50,22 @@ class RecordLinks {
     }
 
     /**
-     * The links of an object that can point to several kinds of record and whose pointers are all known, so that a
-     * filter on them may read the table of pointers instead of every record (ADR-0326).
+     * The links of an object that can point to several kinds of record, or to a user, and whose pointers are all known,
+     * so that a filter on them may read the table of pointers instead of every record (ADR-0326, ADR-0332).
      */
     Set<String> answerable(ObjectDefinition object) {
-        List<String> several = referenceFields(object).stream()
-                .filter(field -> ((ReferenceConfiguration) field.configuration()).several()
-                        || field.organizationTargets())
+        List<String> pointed = referenceFields(object).stream()
+                .filter(field -> field.kind() != DefinitionKind.SYSTEM
+                        && (field.configuration() instanceof ReferenceConfiguration link
+                                && (link.several() || link.pointsOnlyTo("User"))
+                                || field.organizationTargets()))
                 .map(FieldDefinition::apiName).toList();
-        if (several.isEmpty()) {
+        if (pointed.isEmpty()) {
             return Set.of();
         }
         return store.indexes().stream()
                 .filter(index -> index.objectApiName().equals(object.apiName())
-                        && index.state() == RecordLinkStore.State.FILLED && several.contains(index.fieldApiName()))
+                        && index.state() == RecordLinkStore.State.FILLED && pointed.contains(index.fieldApiName()))
                 .map(RecordLinkStore.Index::fieldApiName).collect(Collectors.toSet());
     }
 

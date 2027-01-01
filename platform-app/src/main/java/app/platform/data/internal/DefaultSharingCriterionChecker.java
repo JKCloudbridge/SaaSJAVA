@@ -38,9 +38,11 @@ class DefaultSharingCriterionChecker implements SharingCriterionChecker {
     private final QueryAnalyzer analyzer;
     private final QueryPlanner planner;
     private final IndexPolicy policy;
+    private final RecordLinks links;
 
     DefaultSharingCriterionChecker(Metadata metadata, QueryAnalyzer analyzer, QueryPlanner planner,
-            IndexPolicy policy) {
+            IndexPolicy policy, RecordLinks links) {
+        this.links = links;
         this.metadata = metadata;
         this.analyzer = analyzer;
         this.planner = planner;
@@ -64,8 +66,8 @@ class DefaultSharingCriterionChecker implements SharingCriterionChecker {
             QueryFilter filter = FilterNodes.toFilter(CurrentUserCriterion.bind(criterion, ANY_USER), "criterion");
             QueryAnalyzer.Analyzed analyzed = analyzer.analyze(object, AdmissionPlans.readableEverything(object),
                     new RecordQuery(filter, List.of(), null, List.of(), 0, null));
-            QueryPlanner.Planned planned = planner.plan(analyzed, policy.completeSlots(object.apiName()), null, null,
-                    1);
+            QueryPlanner.Planned planned = planner.plan(analyzed, policy.completeSlots(object.apiName()),
+                    links.answerable(object), null, null, 1);
             if (planned.scan()) {
                 for (QueryPlanner.Blame blame : planned.blame()) {
                     problems.add(new Problem("criterion", blame.inherent()

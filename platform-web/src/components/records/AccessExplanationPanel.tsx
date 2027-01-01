@@ -30,6 +30,8 @@ function titleOf(reason: Reason, explanation: Explanation): string {
       return "Owner of the record";
     case "HIERARCHY":
       return "Above the owner in the role structure";
+    case "PARENT":
+      return `Can read the ${reason.name ?? "parent"} record it belongs to`;
     case "POLICY":
       return `Record level policy: ${reason.name ?? ""}`;
     case "SHARE":

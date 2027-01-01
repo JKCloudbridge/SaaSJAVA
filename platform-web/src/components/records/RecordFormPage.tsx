@@ -7,6 +7,7 @@ import { call, type Outcome } from "@/lib/records/call";
 import { formatValue, recordValue } from "@/lib/records/fieldValue";
 import { useObjectForm } from "@/lib/records/hooks";
 import type { ObjectForm, RecordView } from "@/lib/records/types";
+import { NewChoices, type NewStart } from "./NewChoices";
 import { RecordForm } from "./RecordForm";
 
 /** What reading the record to edit came to. */
@@ -87,10 +88,11 @@ export function RecordFormPage({
 }) {
   const router = useRouter();
   const [recordType, setRecordType] = useState<string | undefined>();
+  const [start, setStart] = useState<NewStart | undefined>();
   const original = useRecord(objectApiName, cloneFromId);
   // A copy starts in the record type of its original, unless the person picks another.
   const copyType = original.status === "ready" ? (original.record.recordType ?? undefined) : undefined;
-  const { state } = useObjectForm(objectApiName, recordType ?? copyType, recordId, undefined, original.status !== "loading" || !cloneFromId);
+  const { state } = useObjectForm(objectApiName, recordType ?? start?.recordType ?? copyType, recordId, undefined, original.status !== "loading" || !cloneFromId);
   const record = useRecord(objectApiName, recordId);
   const form = state.status === "ready" ? state.form : state.status === "loading" ? state.previous : undefined;
   const editing = recordId !== undefined;
@@ -126,6 +128,18 @@ export function RecordFormPage({
     );
   }
 
+  // An object may ask what kind of record it is before it shows the form; a copy keeps what its original has.
+  if (!editing && !cloneFromId && !start && form.newBoxField) {
+    return (
+      <NewChoices
+        objectApiName={objectApiName}
+        form={form}
+        onStart={setStart}
+        onCancel={() => (dialog ? dialog.onCancel() : router.push(listHref))}
+      />
+    );
+  }
+
   return (
     <div className="stack">
       {dialog ? null : (
@@ -141,6 +155,7 @@ export function RecordFormPage({
         form={form}
         record={loadedRecord}
         template={template}
+        starting={start?.values}
         recordHref={recordHref}
         onRecordTypeChange={setRecordType}
         onSaved={(saved) =>

@@ -10265,6 +10265,7 @@ export interface components {
         LookupOptionsRequest: {
             /** Format: int32 */
             limit?: number;
+            master?: string;
             targetObject?: string;
             text?: string;
         };
@@ -10583,6 +10584,7 @@ export interface components {
             fields: components["schemas"]["FormFieldView"][];
             label: string;
             layout: components["schemas"]["FormLayoutView"];
+            newBoxField?: string;
             objectApiName: string;
             pluralLabel: string;
             recordType?: string;

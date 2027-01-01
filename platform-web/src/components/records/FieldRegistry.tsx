@@ -133,6 +133,8 @@ interface EditorProps {
   describedBy?: string;
   /** For a link: the name of the record it points to. */
   lookupLabel?: string;
+  /** For a link to a person: the record the one being filled in belongs to. */
+  master?: string;
 }
 
 function textInput(type: string, props: EditorProps, extra: Record<string, string> = {}): ReactNode {
@@ -233,6 +235,7 @@ const EDITORS: Record<Control, (props: EditorProps) => ReactNode> = {
       field={props.field}
       id={props.id}
       value={String(props.input)}
+      master={props.master}
       label={props.lookupLabel}
       invalid={props.invalid}
       describedBy={props.describedBy}
@@ -255,6 +258,7 @@ export function FieldEditor({
   onBlur,
   problems,
   lookupLabel,
+  master,
 }: {
   objectApiName: string;
   field: FormField;
@@ -263,6 +267,8 @@ export function FieldEditor({
   onBlur: () => void;
   problems: readonly string[];
   lookupLabel?: string;
+  /** The identifier of the record this one belongs to, when it has one. */
+  master?: string;
 }) {
   const id = `field-${field.apiName}`;
   const control = controlOf(field);
@@ -279,6 +285,7 @@ export function FieldEditor({
     invalid: problems.length > 0,
     describedBy,
     lookupLabel,
+    master,
   });
   const mark = field.required ? (
     <span aria-hidden="true" className="required-mark">
