@@ -13,8 +13,10 @@ alter table notification drop constraint notification_kind_known;
 alter table notification add constraint notification_kind_known check (kind in (
     'APPROVAL_TASK', 'APPROVAL_REMINDER', 'APPROVAL_DECIDED', 'WORKFLOW_NOTICE', 'TRIAL_NOTICE', 'CHANGE_REQUEST',
     'DOCUMENT_PUBLISHED', 'DOCUMENT_AT_PLANT', 'ACTION_PLAN_NEEDED', 'WEBHOOK_STOPPED', 'RECORD_ASSIGNED',
-    'RECORDS_ASSIGNED'));
+    'RECORDS_ASSIGNED')) not valid;
+alter table notification validate constraint notification_kind_known;
 
 alter table notification_preference drop constraint notification_preference_category_known;
 alter table notification_preference add constraint notification_preference_category_known check (
-    category in ('APPROVALS', 'WORKFLOWS', 'ACCOUNT', 'REQUESTS', 'DOCUMENTS', 'ASSIGNMENTS'));
+    category in ('APPROVALS', 'WORKFLOWS', 'ACCOUNT', 'REQUESTS', 'DOCUMENTS', 'ASSIGNMENTS')) not valid;
+alter table notification_preference validate constraint notification_preference_category_known;
