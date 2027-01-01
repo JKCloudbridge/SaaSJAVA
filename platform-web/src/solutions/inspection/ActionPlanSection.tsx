@@ -47,7 +47,7 @@ export function ActionPlanSection({ fillId, refresh }: { fillId: string; refresh
 
   return (
     <DetailSection title="Action plan" stack>
-      <p>This fill-in is below the limit, so an Action plan is needed. It must be sent before this fill-in can be approved.</p>
+      <p>This fill-in is below the limit, so an Action plan is needed.</p>
       {state.actionPlanId ? (
         <p>
           <Link href={fillInsHref(state.actionPlanId, application)}>Open the Action plan</Link>

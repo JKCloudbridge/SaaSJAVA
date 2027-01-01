@@ -122,7 +122,8 @@ class PlantPublicationController {
                     + "plant). Every plant must have a group of plant heads with members and at least one reviewer; a "
                     + "reviewer is an active member or a public group. Every plant is checked before anything is "
                     + "shared: VALIDATION_ERROR with plants[i] or plants[i].reviewers[j] naming the place. A change "
-                    + "of reviewers never reaches a review that is running. CONFLICT for a retired document and for "
+                    + "of reviewers also reaches the fill-ins of the plant that are waiting: a person taken off "
+                    + "loses their task and a person added is asked. CONFLICT for a retired document and for "
                     + "one with no Revision in use. Audited by counts, never by a name. " + WHO + SEES)
     ApiResponse<PlantPublicationState> publish(@PathVariable UUID templateId,
             @RequestParam @Parameter(description = APPLICATION) String application,
