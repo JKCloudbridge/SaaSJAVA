@@ -321,6 +321,31 @@ class DefaultFillLifecycle implements FillLifecycle {
         return scoreOfLabel(found.get(), structureOf(found.get().row()), labelId);
     }
 
+    @Override
+    @Transactional(readOnly = true)
+    public LabelNumber numberOfLabel(String fillObject, UUID fillId, String name) {
+        Optional<SheetFillStore.WithCells> found = store.findCells(fillObject, fillId);
+        FillStructures structures = found.map(one -> structureOf(one.row())).orElse(null);
+        SheetLabels.Label label = structures == null ? null : structures.document().labels().labels().stream()
+                .filter(one -> one.name().equals(name) && one.kind() == SheetLabels.Kind.CELL).findFirst().orElse(null);
+        if (label == null || structures.of(label.sheet()) == null) {
+            return new LabelNumber(false, null);
+        }
+        FillValues.Value value = valueOfLabel(found.get(), structures, label.id());
+        return new LabelNumber(true,
+                value != null && value.kind() == FillValues.Kind.NUMBER ? value.number() : null);
+    }
+
+    /** What a cell label holds, from the cells as they are now. */
+    private FillValues.Value valueOfLabel(SheetFillStore.WithCells found, FillStructures structures, String labelId) {
+        FillCells cells = validator.read(found.cells());
+        return FillValues.of(structures, cells,
+                calculations.calculate(found.object(), found.row().fillId(), structures, cells),
+                store.contextOf(found.object(), found.row().fillId())).stream()
+                .filter(one -> labelId.equals(one.labelId()) && one.part() == FillValues.Part.VALUE).findFirst()
+                .orElse(null);
+    }
+
     /** The score a cell label holds, from the cells as they are now; the one reading of a label as the score. */
     private Score scoreOfLabel(SheetFillStore.WithCells found, FillStructures structures, String labelId) {
         SheetLabels.Label label = structures == null ? null : structures.document().labels().labels().stream()
@@ -330,12 +355,7 @@ class DefaultFillLifecycle implements FillLifecycle {
         if (tab == null) {
             return Score.notMarked();
         }
-        FillCells cells = validator.read(found.cells());
-        List<FillValues.Value> values = FillValues.of(structures, cells,
-                calculations.calculate(found.object(), found.row().fillId(), structures, cells),
-                store.contextOf(found.object(), found.row().fillId()));
-        FillValues.Value value = values.stream().filter(one -> labelId.equals(one.labelId())
-                && one.part() == FillValues.Part.VALUE).findFirst().orElse(null);
+        FillValues.Value value = valueOfLabel(found, structures, labelId);
         if (value == null || value.kind() != FillValues.Kind.NUMBER || value.number() == null) {
             return Score.notCalculated();
         }

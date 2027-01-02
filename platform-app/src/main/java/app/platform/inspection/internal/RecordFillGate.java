@@ -1,31 +1,60 @@
 package app.platform.inspection.internal;
 
+import app.platform.data.BackgroundRecords;
 import app.platform.data.DataRecord;
 import app.platform.metadata.FieldConfiguration.PicklistConfiguration;
+import app.platform.metadata.FieldDefinition;
 import app.platform.metadata.ObjectDefinition;
 import app.platform.metadata.RecordScreens.FillTab;
 import app.platform.sharedkernel.solution.FillGate;
+import app.platform.tenant.TenantContexts;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.stereotype.Component;
 
-/** Nothing more is typed into a fill-in whose record is in one of the statuses its tab calls closed (ADR-0333). */
+/**
+ * Nothing more is typed into a fill-in whose record is in one of the statuses its tab calls closed (ADR-0333), and
+ * nothing by a person who filled in a draft and whom the record no longer names for it (AP5, ADR-0337): the draft waits
+ * for the owner of the record to hand it over.
+ */
 @Component
 class RecordFillGate implements FillGate {
 
     private final RecordFillLinks links;
+    private final BackgroundRecords records;
+    private final TenantContexts contexts;
 
-    RecordFillGate(RecordFillLinks links) {
+    RecordFillGate(RecordFillLinks links, BackgroundRecords records, TenantContexts contexts) {
         this.links = links;
+        this.records = records;
+        this.contexts = contexts;
     }
 
     @Override
     public Optional<String> closed(String fillObject, UUID fillId) {
-        return links.homeOf(fillObject, fillId)
-                .filter(home -> home.tab().closedIn().contains(
-                        String.valueOf(home.record().fields().get(home.tab().statusField()))))
-                .map(RecordFillGate::words);
+        Optional<RecordFillLinks.Home> found = links.homeOf(fillObject, fillId);
+        if (found.isEmpty()) {
+            return Optional.empty();
+        }
+        RecordFillLinks.Home home = found.get();
+        if (home.tab().closedIn().contains(String.valueOf(home.record().fields().get(home.tab().statusField())))) {
+            return Optional.of(words(home));
+        }
+        return replaced(home, fillObject, fillId);
+    }
+
+    /** The person asking filled it in and is no longer the one the record names (a tab whose filler is a field). */
+    private Optional<String> replaced(RecordFillLinks.Home home, String fillObject, UUID fillId) {
+        String field = home.tab().filledBy();
+        UUID asking = contexts.current().map(context -> context.userId()).orElse(null);
+        if (asking == null || home.row() != null || "ownerId".equals(field)) {
+            return Optional.empty();
+        }
+        boolean holds = records.find(fillObject, fillId).map(header -> header.ownerId().equals(asking)).orElse(false);
+        boolean named = RecordFillLinks.id(home.record().fields().get(field)).map(asking::equals).orElse(false);
+        return holds && !named ? Optional.of(home.object().field(field).map(FieldDefinition::label).orElse(field)
+                + " is now somebody else, who takes this form over.") : Optional.empty();
     }
 
     /**

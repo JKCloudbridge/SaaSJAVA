@@ -28,6 +28,7 @@ import app.platformapi.RecordPageHeaderView;
 import app.platformapi.RecordQuickActionView;
 import app.platformapi.RecordPageTabView;
 import app.platformapi.RecordRowsView;
+import app.platformapi.RecordStartView;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -143,6 +144,7 @@ class RecordPageViews {
                 .filter(action -> removes || !"DELETE".equals(action.action()))
                 .toList();
         body = withRows(object, body, passed.membershipId(), record != null && changes);
+        body = withStarts(body, record);
         return new RecordPageDescriptorView(page == null ? null : page.apiName(), layoutOf(object, page), header,
                 body.above(), body.tabs(), body.below(), body.sidebar(), actions,
                 record != null && changes ? quickActions(object, access, record.fields()) : List.of(),
@@ -230,6 +232,26 @@ class RecordPageViews {
                 body.tabs().stream().map(tab -> new RecordPageTabView(tab.label(),
                         tab.blocks().stream().map(rows).toList())).toList(),
                 body.below().stream().map(rows).toList(), body.sidebar().stream().map(rows).toList());
+    }
+
+    /** Puts on each related list the new record a module offers from this one (ADR-0337). */
+    private Body withStarts(Body body, DataRecord record) {
+        List<RecordStartView> starts = record == null ? List.of() : moduleButtons.orderedStream()
+                .filter(one -> one.object().equals(record.objectApiName()))
+                .flatMap(one -> one.starts(record, null).stream()).toList();
+        if (starts.isEmpty()) {
+            return body;
+        }
+        UnaryOperator<RecordPageBlockView> offered = block -> starts.stream()
+                .filter(start -> "RELATED_LIST".equals(block.kind()) && start.object().equals(block.object())
+                        && start.link().equals(block.field()))
+                .findFirst().map(start -> new RecordPageBlockView(block.kind(), block.label(), block.object(),
+                        block.field(), block.columns(), null, null, null, block.limit(), null, block.rows(), start))
+                .orElse(block);
+        return new Body(body.above().stream().map(offered).toList(),
+                body.tabs().stream().map(tab -> new RecordPageTabView(tab.label(),
+                        tab.blocks().stream().map(offered).toList())).toList(),
+                body.below().stream().map(offered).toList(), body.sidebar().stream().map(offered).toList());
     }
 
     private RecordPageBlockView kept(RecordPageBlockView block, UUID membershipId, boolean changes) {
@@ -413,7 +435,9 @@ class RecordPageViews {
                             && access.readableFields().contains(field.apiName()))
                     .toList();
             for (FieldDefinition link : links) {
-                List<String> columns = columns(related, access.readableFields(), link);
+                List<String> declared = related.behaviour().screens().relatedColumns().get(link.apiName());
+                List<String> columns = declared == null ? columns(related, access.readableFields(), link)
+                        : declared.stream().filter(access.readableFields()::contains).toList();
                 if (!columns.isEmpty() && result.size() < MAX_DERIVED_LISTS) {
                     String label = links.size() > 1 ? related.pluralLabel() + " (" + link.label() + ")"
                             : related.pluralLabel();

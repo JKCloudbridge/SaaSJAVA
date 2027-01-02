@@ -30615,6 +30615,12 @@
           "next" : {
             "type" : "string"
           },
+          "opens" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/QueryFilterNode"
+            }
+          },
           "rows" : {
             "type" : "array",
             "items" : {
@@ -32130,6 +32136,9 @@
           "actions" : {
             "$ref" : "#/components/schemas/ApprovalActionsView"
           },
+          "approveLabel" : {
+            "type" : "string"
+          },
           "available" : {
             "type" : "boolean"
           },
@@ -32148,6 +32157,12 @@
               "$ref" : "#/components/schemas/ApprovalChoiceView"
             }
           },
+          "rejectLabel" : {
+            "type" : "string"
+          },
+          "returnedReason" : {
+            "type" : "string"
+          },
           "yourStep" : {
             "$ref" : "#/components/schemas/YourStepView"
           }
@@ -32160,6 +32175,11 @@
           "reason" : {
             "type" : "string",
             "maxLength" : 255,
+            "minLength" : 0
+          },
+          "value" : {
+            "type" : "string",
+            "maxLength" : 100,
             "minLength" : 0
           }
         }
@@ -32179,6 +32199,9 @@
       "RecordButtonView" : {
         "type" : "object",
         "properties" : {
+          "askField" : {
+            "type" : "string"
+          },
           "confirm" : {
             "type" : "string"
           },
@@ -32262,6 +32285,27 @@
           }
         },
         "required" : [ "contentType", "createdAt", "createdBy", "id", "name", "sha256" ]
+      },
+      "RecordFillBelow" : {
+        "type" : "object",
+        "properties" : {
+          "columns" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "label" : {
+            "type" : "string"
+          },
+          "link" : {
+            "type" : "string"
+          },
+          "object" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "columns", "label", "link", "object" ]
       },
       "RecordFillColumns" : {
         "type" : "object",
@@ -32359,6 +32403,9 @@
           "application" : {
             "type" : "string"
           },
+          "below" : {
+            "$ref" : "#/components/schemas/RecordFillBelow"
+          },
           "columns" : {
             "$ref" : "#/components/schemas/RecordFillColumns"
           },
@@ -32377,6 +32424,9 @@
             "items" : {
               "$ref" : "#/components/schemas/RecordFillPerson"
             }
+          },
+          "hint" : {
+            "type" : "string"
           },
           "key" : {
             "type" : "string"
@@ -32400,8 +32450,21 @@
           "message" : {
             "type" : "string"
           },
+          "note" : {
+            "type" : "string"
+          },
           "requestObject" : {
             "type" : "string"
+          },
+          "savedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "starts" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/RecordStartView"
+            }
           },
           "state" : {
             "type" : "string",
@@ -32412,9 +32475,12 @@
           },
           "templateObject" : {
             "type" : "string"
+          },
+          "warning" : {
+            "type" : "string"
           }
         },
-        "required" : [ "fillObject", "handOverTo", "key", "label", "lines", "requestObject", "state", "templateObject" ]
+        "required" : [ "fillObject", "handOverTo", "key", "label", "lines", "requestObject", "starts", "state", "templateObject" ]
       },
       "RecordListActionView" : {
         "type" : "object",
@@ -32537,6 +32603,9 @@
           },
           "rows" : {
             "$ref" : "#/components/schemas/RecordRowsView"
+          },
+          "start" : {
+            "$ref" : "#/components/schemas/RecordStartView"
           },
           "tabApiName" : {
             "type" : "string"
@@ -32767,6 +32836,27 @@
           }
         },
         "required" : [ "accessLevel", "granteeId", "granteeType", "id", "sharedAt", "sharedBy" ]
+      },
+      "RecordStartView" : {
+        "type" : "object",
+        "properties" : {
+          "label" : {
+            "type" : "string"
+          },
+          "link" : {
+            "type" : "string"
+          },
+          "object" : {
+            "type" : "string"
+          },
+          "values" : {
+            "type" : "object",
+            "additionalProperties" : {
+              "type" : "string"
+            }
+          }
+        },
+        "required" : [ "label", "link", "object", "values" ]
       },
       "RecordTypeAssignmentView" : {
         "type" : "object",
@@ -33735,6 +33825,9 @@
             "type" : "integer",
             "format" : "int32"
           },
+          "statusNote" : {
+            "type" : "string"
+          },
           "statuses" : {
             "type" : "array",
             "items" : {
@@ -34067,6 +34160,12 @@
           },
           "narrowed" : {
             "$ref" : "#/components/schemas/ReportNarrowed"
+          },
+          "opens" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/QueryFilterNode"
+            }
           },
           "result" : {
             "$ref" : "#/components/schemas/ReportResultView"

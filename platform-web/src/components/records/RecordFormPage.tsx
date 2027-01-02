@@ -77,6 +77,7 @@ export function RecordFormPage({
   cloneFromId,
   savedHref,
   dialog,
+  starting,
 }: {
   objectApiName: string;
   recordId?: string;
@@ -85,6 +86,8 @@ export function RecordFormPage({
   cloneFromId?: string;
   savedHref?: (id: string) => string;
   dialog?: { onSaved: (id: string) => void; onCancel: () => void };
+  /** What a new record starts with, when another record offered it (ADR-0337). */
+  starting?: Readonly<Record<string, string>>;
 }) {
   const router = useRouter();
   const [recordType, setRecordType] = useState<string | undefined>();
@@ -155,7 +158,7 @@ export function RecordFormPage({
         form={form}
         record={loadedRecord}
         template={template}
-        starting={start?.values}
+        starting={start?.values ?? starting}
         recordHref={recordHref}
         onRecordTypeChange={setRecordType}
         onSaved={(saved) =>

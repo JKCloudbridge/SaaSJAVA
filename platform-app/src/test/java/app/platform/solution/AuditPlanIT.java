@@ -1,7 +1,9 @@
 package app.platform.solution;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import app.platform.data.BackgroundWriteException;
 import app.platform.data.BackgroundWrites;
 import app.platform.data.BackgroundWrites.Assignment;
 import app.platform.data.BackgroundWrites.Source;
@@ -157,7 +159,8 @@ class AuditPlanIT extends SolutionSupport {
                 .containsEntry("status", "Planned").containsEntry("auditorId", team.auditor().userId())
                 .containsEntry("auditeeId", team.auditee().userId());
 
-        // Only an auditor of the audit creates an NCR for it.
+        // Only an auditor of the audit creates an NCR for it, once the audit is in progress (AP5).
+        inProgress(team, audit);
         String ncrFields = "\"auditId\":\"" + audit + "\",\"auditProcessId\":\"" + row + "\"";
         assertThat(post(team.planner(), NCRS, ncrFields).status()).isEqualTo(403);
         String ncr = made(team.auditor(), NCRS, ncrFields);
@@ -309,6 +312,12 @@ class AuditPlanIT extends SolutionSupport {
                 () -> new TransactionTemplate(transactions).execute(ignored -> work.get()));
     }
 
+    /** The status the platform gives an audit once its work has begun. */
+    private void inProgress(Team team, String audit) {
+        asPlatform(team, () -> writes.update(Source.solution("test.move", UUID.fromString(audit)), "Audit",
+                UUID.fromString(audit), List.of(set("status", "InProgress"))));
+    }
+
     private static Assignment set(String field, Object value) {
         return new Assignment(field, new BackgroundWrites.Value.Copied(value));
     }
@@ -326,6 +335,7 @@ class AuditPlanIT extends SolutionSupport {
                 + named("observer1Id", observer)));
         String row = row(planner, audit, "");
         String own = row(planner, audit, named("auditeeId", rowOnly));
+        inProgress(team, audit);
         String ncr = made(lead, NCRS, "\"auditId\":\"" + audit + "\",\"auditProcessId\":\"" + row
                 + "\",\"statement\":\"unlabelled shelf\"");
 
@@ -363,7 +373,12 @@ class AuditPlanIT extends SolutionSupport {
         // Read only: the change rights are the NCR's and the check's own people's.
         String ncrPath = NCRS + "/" + ncr;
         assertThat(change(auditee, ncrPath, "\"rootCause\":\"no label\"", "").status()).isEqualTo(200);
-        assertThat(change(lead, ncrPath, "\"clause\":\"7.1\"", "").status()).isEqualTo(200);
+        // Once sent, the finding is fixed (AP5), and no platform write but a solution's own reaches a part.
+        assertThat(change(lead, ncrPath, "\"clause\":\"7.1\"", "").status()).isEqualTo(400);
+        assertThatThrownBy(() -> asPlatform(team, () -> writes.update(
+                new Source("w", UUID.randomUUID(), null), "NonConformity",
+                UUID.fromString(ncr), List.of(set("rootCause", "by a workflow")))))
+                .isInstanceOf(BackgroundWriteException.class);
         assertThat(change(rowOnly, ncrPath, "\"rootCause\":\"x\"", "").status()).isEqualTo(403);
         assertThat(change(auditee, CHECKS + "/" + check, "\"result\":\"Holds\"", "").status()).isEqualTo(200);
         assertThat(change(rowOnly, CHECKS + "/" + check, "\"result\":\"Holds\"", "").status()).isEqualTo(403);

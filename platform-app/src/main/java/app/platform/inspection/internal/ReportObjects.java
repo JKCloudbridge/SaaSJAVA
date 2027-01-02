@@ -19,11 +19,13 @@ import app.platform.inspection.internal.ObjectReportViews.ObjectReportRequest;
 import app.platform.inspection.internal.ObjectReportViews.ObjectReportResultView;
 import app.platform.inspection.internal.ObjectReportViews.ObjectReportTotalRequest;
 import app.platform.sharedkernel.directory.ReferenceLabels;
+import app.platformapi.QueryFilterNode;
 import app.platformapi.ApiException;
 import app.platformapi.FormFieldView;
 import app.platformapi.ObjectFormView;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Duration;
+import java.time.YearMonth;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -31,6 +33,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -106,6 +109,16 @@ class ReportObjects {
         List<String> grains = usable && DAYS.contains(effective) ? List.of("DAY", "MONTH", "YEAR") : List.of();
         return new ObjectReportFieldView(field.apiName(), field.label(), field.type(), role,
                 comparisons(field), grains, totals);
+    }
+
+    /** The values of the picklists among these fields of the object, by field. */
+    Map<String, Set<String>> choices(String object, Set<String> fields) {
+        Map<String, Set<String>> choices = new HashMap<>();
+        descriptions.describe(object).fields().stream()
+                .filter(field -> fields.contains(field.apiName()) && field.values() != null)
+                .forEach(field -> choices.put(field.apiName(), field.values().stream().map(value -> value.value())
+                        .collect(Collectors.toSet())));
+        return choices;
     }
 
     /** The comparisons a condition may make, "me" and "today" among them where the field has them (ADR-0328). */
@@ -200,11 +213,52 @@ class ReportObjects {
             row.addAll(group.totals());
             rows.add(row);
         });
+        List<QueryFilterNode> opens = null;
         if (set.plain()) {
+            // Before the stored values are replaced by words.
+            opens = opens(request.filter(), keys, rows);
             name(object, keys, rows);
         }
         return new ObjectReportResultView(columns(keys, totals), rows, answer.nextCursor() != null,
-                answer.nextCursor(), answer.atLeast());
+                answer.nextCursor(), answer.atLeast(), opens);
+    }
+
+    /**
+     * The filter of the object's list that shows the records of each row: the question's own filter and the row's
+     * value of the key. Only for a question with no key or one key; null otherwise. The same conditions the number was
+     * counted with, so the list holds exactly as many records as the person may read.
+     */
+    private static List<QueryFilterNode> opens(QueryFilterNode asked, List<RecordGrouping.Key> keys,
+            List<List<String>> rows) {
+        if (keys.size() > 1) {
+            return null;
+        }
+        List<QueryFilterNode> opens = new ArrayList<>();
+        for (List<String> row : rows) {
+            opens.add(keys.isEmpty() ? asked : and(asked, of(keys.get(0), row.get(0))));
+        }
+        return opens;
+    }
+
+    private static QueryFilterNode and(QueryFilterNode first, QueryFilterNode second) {
+        return first == null ? second : new QueryFilterNode("AND", List.of(first, second), null, null);
+    }
+
+    /** The condition of one group: the value, no value, or the days of a month or a year. */
+    private static QueryFilterNode of(RecordGrouping.Key key, String value) {
+        if (value == null) {
+            return new QueryFilterNode("IS_EMPTY", null, key.field(), null);
+        }
+        if (key.grain() == Grain.MONTH && value.length() >= 7) {
+            YearMonth month = YearMonth.parse(value.substring(0, 7));
+            return new QueryFilterNode("BETWEEN", null, key.field(),
+                    List.of(month.atDay(1).toString(), month.atEndOfMonth().toString()));
+        }
+        if (key.grain() == Grain.YEAR && value.length() >= 4) {
+            String year = value.substring(0, 4);
+            return new QueryFilterNode("BETWEEN", null, key.field(), List.of(year + "-01-01", year + "-12-31"));
+        }
+        return new QueryFilterNode("EQ", null, key.field(), List.of(value));
     }
 
     /**

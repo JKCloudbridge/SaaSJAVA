@@ -6,12 +6,14 @@ import app.platform.metadata.FieldDefinition;
 import app.platform.metadata.FieldType;
 import app.platform.metadata.ObjectDefinition;
 import app.platform.metadata.RecordScreens;
+import app.platform.metadata.RecordScreens.BelowList;
 import app.platform.metadata.RecordScreens.ChildReaders;
 import app.platform.metadata.RecordScreens.FillRows;
 import app.platform.metadata.RecordScreens.FillTab;
 import app.platform.metadata.RecordScreens.LinkOffer;
 import app.platform.metadata.RecordScreens.Progress;
 import app.platform.metadata.RecordScreens.RowEditing;
+import app.platform.metadata.RecordScreens.Tally;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -37,12 +39,20 @@ import java.util.regex.Pattern;
  *   - { field: planTemplateId, rule: published-forms, by: plant, choose: Choose the plant first., none: None. }
  * rowEditing: { link: parentId, order: sortOrder, columns: [process], words: What the rows are for. }
  * printView: true
+ * relatedList: { link: parentId, columns: [number, status] }
  * </pre>
+ *
+ * <p>A tab may also say {@code note}, a {@code list: { object, link, label, columns }} of records below shown above
+ * the form, and a {@code tally: { label, object, link, status, except, noun }} (AP5).
  */
 final class ScreenReader {
 
     private static final Set<String> TAB_KEYS = Set.of("key", "label", "template", "fill", "filledBy", "readers",
-            "childReaders", "plant", "period", "status", "closedIn", "submitByPerson", "openIn", "rows");
+            "childReaders", "plant", "period", "status", "closedIn", "submitByPerson", "openIn", "rows", "note",
+            "list", "tally");
+    private static final Set<String> LIST_KEYS = Set.of("object", "link", "label", "columns");
+    private static final Set<String> TALLY_KEYS = Set.of("label", "object", "link", "status", "except", "noun");
+    private static final Set<String> RELATED_KEYS = Set.of("link", "columns");
     private static final Set<String> ROWS_KEYS = Set.of("object", "link", "order", "number", "title", "date",
             "except", "handOverTo", "progress");
     private static final Set<String> PROGRESS_KEYS = Set.of("field", "started", "done");
@@ -58,7 +68,21 @@ final class ScreenReader {
 
     static RecordScreens read(String where, YamlNode file, List<FieldDefinition> fields) {
         return new RecordScreens(tabs(file, fields), offers(file, fields), rowEditing(file, fields),
-                file.flag("printView", false));
+                file.flag("printView", false), relatedColumns(file, fields));
+    }
+
+    private static Map<String, List<String>> relatedColumns(YamlNode file, List<FieldDefinition> fields) {
+        YamlNode node = file.node("relatedList", RELATED_KEYS);
+        if (node == null) {
+            return Map.of();
+        }
+        FieldDefinition link = field(node, fields, "link");
+        List<String> columns = node.textList("columns");
+        columns.forEach(column -> named(node, fields, column));
+        if (!(link.configuration() instanceof ReferenceConfiguration) || columns.isEmpty()) {
+            throw new IllegalStateException(node.where() + ": 'link' is a link and 'columns' names fields");
+        }
+        return Map.of(link.apiName(), columns);
     }
 
     /** What needs the other objects: the records below whose people read a fill-in, and an offer asked from above. */
@@ -67,6 +91,10 @@ final class ScreenReader {
         RecordScreens screens = object.behaviour().screens();
         for (FillTab tab : screens.fillTabs()) {
             tab.rows().ifPresent(rows -> checkRows(where, object, tab, rows, byName.get(rows.object())));
+            tab.list().ifPresent(list -> checkBelow(where, object, byName.get(list.object()), list.link(),
+                    list.columns()));
+            tab.tally().ifPresent(tally -> checkBelow(where, object, byName.get(tally.object()), tally.link(),
+                    tally.status() == null ? List.of() : List.of(tally.status())));
             for (ChildReaders child : tab.childReaders()) {
                 ObjectDefinition below = byName.get(child.object());
                 boolean linked = below != null && below.field(child.link())
@@ -131,11 +159,38 @@ final class ScreenReader {
             List<ChildReaders> below = node.nodes("childReaders", CHILD_KEYS).stream()
                     .map(child -> new ChildReaders(child.text("object"), child.text("link"), child.textList("fields")))
                     .toList();
+            String note = node.optionalText("note");
+            if (note != null && (note.isBlank() || note.length() > MAX_WORDS)) {
+                throw new IllegalStateException(node.where() + ": 'note' is 1 to " + MAX_WORDS + " characters");
+            }
             tabs.add(new FillTab(key, label, node.text("template"), node.text("fill"), filledBy, readers, below,
                     plant.apiName(), period.apiName(), status.apiName(), closedIn,
-                    node.flag("submitByPerson", false), openIn, rows));
+                    node.flag("submitByPerson", false), openIn, rows, note, belowList(node), tally(node)));
         }
         return tabs;
+    }
+
+    private static Optional<BelowList> belowList(YamlNode tab) {
+        YamlNode node = tab.node("list", LIST_KEYS);
+        return node == null ? Optional.empty() : Optional.of(new BelowList(node.text("object"), node.text("link"),
+                node.text("label"), node.textList("columns")));
+    }
+
+    private static Optional<Tally> tally(YamlNode tab) {
+        YamlNode node = tab.node("tally", TALLY_KEYS);
+        return node == null ? Optional.empty() : Optional.of(new Tally(node.text("label"), node.text("object"),
+                node.text("link"), node.optionalText("status"), node.textList("except"), node.text("noun")));
+    }
+
+    /** A declaration about records below names an object that links here, and fields it has. */
+    private static void checkBelow(String where, ObjectDefinition object, ObjectDefinition below, String link,
+            List<String> fields) {
+        boolean linked = below != null && below.field(link).filter(field -> pointsAt(field, object.apiName()))
+                .isPresent();
+        if (!linked || !fields.stream().allMatch(name -> below.field(name).isPresent())) {
+            throw new IllegalStateException(where + ": a list or tally names an object below this one, its link to "
+                    + "it and its fields");
+        }
     }
 
     private static Optional<FillRows> rows(YamlNode tab, List<FieldDefinition> fields) {

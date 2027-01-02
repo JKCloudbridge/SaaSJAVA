@@ -1,8 +1,8 @@
 "use client";
 
 import { useParams, useSearchParams } from "next/navigation";
-import { Suspense } from "react";
-import { entryBase, objectListHref, objectNewHref, objectOfEntry, recordHref, whereOf } from "@/lib/records/paths";
+import { Suspense, useMemo } from "react";
+import { entryBase, filterOf, objectListHref, objectNewHref, objectOfEntry, recordHref, whereOf } from "@/lib/records/paths";
 import { ObjectListPage } from "./ObjectListPage";
 import { RecordFormPage } from "./RecordFormPage";
 import { RecordPageView } from "./RecordPageView";
@@ -23,16 +23,21 @@ function ObjectList() {
   const params = useParams<{ objectApiName: string }>();
   const object = segment(params.objectApiName);
   // A related list's "view all" starts the list narrowed to one record (Sprint 20): an API name and an identifier only.
-  const initialFilter = whereOf(useSearchParams().get("where"));
+  const search = useSearchParams();
+  const initialFilter = whereOf(search.get("where"));
+  // What a number on a dashboard counted (AP6).
+  const filter = search.get("filter");
+  const initialRaw = useMemo(() => filterOf(filter), [filter]);
   return (
     <ObjectListPage
-      key={`${object}|${initialFilter?.field ?? ""}|${initialFilter?.value ?? ""}`}
+      key={`${object}|${initialFilter?.field ?? ""}|${initialFilter?.value ?? ""}|${filter ?? ""}`}
       objectApiName={object}
       newHref={objectNewHref(object)}
       openHref={(id) => recordHref(object, id)}
       recordHref={recordHref}
       backHref="/"
       initialFilter={initialFilter}
+      initialRaw={initialRaw}
     />
   );
 }

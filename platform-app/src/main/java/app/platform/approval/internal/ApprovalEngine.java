@@ -162,6 +162,16 @@ class ApprovalEngine implements Approvals, ApprovalApplicability, ApprovalStarte
         return entitlements.enabled(FEATURE) && !definitions.approvalProcesses(objectApiName).isEmpty();
     }
 
+    /** Whether the record page offers its own Submit for records of the object (AP5). */
+    boolean offersSubmit(String objectApiName) {
+        return hooks.offersSubmit(objectApiName);
+    }
+
+    /** The words of the buttons a module gives to approving the last step and to rejecting (ADR-0338). */
+    String[] buttonLabels(String objectApiName) {
+        return hooks.labels(objectApiName);
+    }
+
     /** A module that owns the object starts the review of a record for a person (FA6E, ADR-0199). */
     @Override
     public UUID startForPerson(String objectApiName, UUID recordId, UUID submitter) {

@@ -17,6 +17,7 @@ const base = {
   fillObject: "InspectionFill",
   requestObject: "InspectionChangeRequest",
   handOverTo: [],
+  starts: [],
   lines: [],
 };
 

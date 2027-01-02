@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useMemo, useRef, useState } from "react";
 import { ReportChart } from "@/components/reports/ReportChart";
 import { filterLabels, tileNotes } from "@/lib/dashboards/words";
@@ -7,6 +8,7 @@ import { narrowingKey, narrowingOf, type FilterValues } from "@/lib/dashboards/f
 import type { Limiter } from "@/lib/dashboards/limiter";
 import { HEADING_STYLE, REPORT_TILE, type DashboardFilterView } from "@/lib/dashboards/shape";
 import type { TileDraft } from "@/lib/dashboards/dashboardState";
+import { filteredListHref } from "@/lib/records/paths";
 import { collectPages, runPage, type Collected } from "@/lib/reports/reportApi";
 import { useCollected } from "@/lib/reports/useCollected";
 
@@ -130,15 +132,44 @@ function RunningReport({
       </div>
     );
   }
+  const object = report?.definition?.dataset?.object;
   return (
-    <ReportChart
-      chart={chart}
-      table={run.collected?.table ?? { columns: [], rows: [] }}
-      titles={words}
-      notes={tileNotes(run.collected, labels)}
-      missing={run.collected?.missing}
-      loading={run.loading}
-      testId={`dashboard-tile-${tile.key}`}
-    />
+    <>
+      <ReportChart
+        chart={chart}
+        table={run.collected?.table ?? { columns: [], rows: [] }}
+        titles={words}
+        notes={tileNotes(run.collected, labels)}
+        missing={run.collected?.missing}
+        loading={run.loading}
+        testId={`dashboard-tile-${tile.key}`}
+      />
+      {object && run.collected?.opens && !run.loading ? <Opens object={object} table={run.collected.table} opens={run.collected.opens} /> : null}
+    </>
+  );
+}
+
+/**
+ * The lists behind the numbers of a tile (AP6): one link for a single number, one for each group otherwise. The server
+ * gave the filter each was counted with, so the list holds exactly those records.
+ */
+function Opens({ object, table, opens }: { object: string; table: Collected["table"]; opens: NonNullable<Collected["opens"]> }) {
+  if (opens.length === 1 && table.columns.every((column) => column.role !== "DIMENSION")) {
+    return (
+      <p className="dashboard-opens">
+        <Link href={filteredListHref(object, opens[0])}>Show the list</Link>
+      </p>
+    );
+  }
+  return (
+    <ul className="dashboard-opens">
+      {table.rows.slice(0, opens.length).map((row, at) => (
+        <li key={at}>
+          <Link href={filteredListHref(object, opens[at])}>
+            {row[0] ?? "None"}: {row[row.length - 1] ?? "0"}
+          </Link>
+        </li>
+      ))}
+    </ul>
   );
 }

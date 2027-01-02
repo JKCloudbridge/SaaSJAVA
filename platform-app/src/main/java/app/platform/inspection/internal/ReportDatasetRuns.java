@@ -15,6 +15,7 @@ import app.platform.inspection.internal.ReportDefinitionViews.ReportNarrowing;
 import app.platform.inspection.internal.ReportStages.Refusal;
 import app.platform.inspection.internal.ReportViews.DatasetColumnView;
 import app.platform.inspection.internal.ReportViews.ReportResultView;
+import app.platformapi.QueryFilterNode;
 import app.platformapi.ApiException;
 import app.platformapi.ErrorCode;
 import java.util.ArrayList;
@@ -55,7 +56,7 @@ class ReportDatasetRuns {
      * Answers an {@code OBJECT} or {@code APPROVAL} definition for the person asking; a page and a place to continue
      * from come from the run.
      */
-    ReportResultView run(RecordSet set, ReportDefinitionBody body, ReportDefinitionRun run) {
+    Narrowed run(RecordSet set, ReportDefinitionBody body, ReportDefinitionRun run) {
         return answer(set, body, run == null ? null : run.pageSize(), run == null ? null : run.cursor());
     }
 
@@ -67,8 +68,19 @@ class ReportDatasetRuns {
         return QualityDataset.NAME.equals(dataset) && quality.appliesTo(set);
     }
 
-    /** What a run gave and what the filters of a dashboard did to it (R3, ADR-0316). */
-    record Narrowed(ReportResultView view, ReportNarrowed narrowed) {
+    /**
+     * What a run gave, what the filters of a dashboard did to it (R3, ADR-0316) and, for each row, the list that shows
+     * its records (AP6), or null.
+     */
+    record Narrowed(ReportResultView view, ReportNarrowed narrowed, List<QueryFilterNode> opens) {
+
+        Narrowed(ReportResultView view, ReportNarrowed narrowed) {
+            this(view, narrowed, null);
+        }
+
+        private Narrowed with(ReportNarrowed told) {
+            return new Narrowed(view, told, opens);
+        }
     }
 
     /**
@@ -89,27 +101,29 @@ class ReportDatasetRuns {
                     : ReportNarrowed.NONE);
         }
         if (!DashboardFilters.asked(narrowing)) {
-            return new Narrowed(run(set, body, run), ReportNarrowed.NONE);
+            return run(set, body, run);
         }
         if (!"OBJECT".equals(body.dataset().kind())) {
-            return new Narrowed(run(set, body, run), DashboardFilters.notNarrowable(narrowing));
+            return run(set, body, run).with(DashboardFilters.notNarrowable(narrowing));
         }
         String object = body.dataset().object();
         ReportDefinitionObjectQuestion question = body.objectQuestion();
-        boolean fills = object.equals(set.fill());
+        // An application of its own objects (AP6): any of them that has the field is narrowed by it.
+        boolean narrowable = object.equals(set.fill()) || set.plain();
         Set<String> usable = new HashSet<>();
-        if (fills) {
+        if (narrowable) {
             objects.describe(set, object).fields().stream().filter(field -> !"NONE".equals(field.role()))
                     .forEach(field -> usable.add(field.name()));
         }
         DashboardFilters.ForObject combined = DashboardFilters.forObject(question.filter(), narrowing,
-                usable.contains(Fills.PLANT), usable.contains(Fills.PERIOD), usable.contains(Fills.TEMPLATE_ID));
+                usable.contains(Fills.PLANT), usable.contains(Fills.PERIOD), usable.contains(Fills.TEMPLATE_ID),
+                set.plain() ? objects.choices(object, usable) : Map.of());
         ReportDefinitionObjectQuestion narrowed = new ReportDefinitionObjectQuestion(combined.filter(),
                 question.keys(), question.totals(), question.order());
         ReportDefinitionBody asked = new ReportDefinitionBody(body.formatVersion(), body.dimensions(),
                 body.measures(), body.calculated(), body.conditions(), body.sort(), body.dataset(), narrowed,
                 body.approvalQuestion(), body.chart(), body.systemQuestion());
-        return new Narrowed(run(set, asked, run), combined.narrowed());
+        return run(set, asked, run).with(combined.narrowed());
     }
 
     /**
@@ -136,19 +150,20 @@ class ReportDatasetRuns {
         }
     }
 
-    private ReportResultView answer(RecordSet set, ReportDefinitionBody body, Integer pageSize, String cursor) {
+    private Narrowed answer(RecordSet set, ReportDefinitionBody body, Integer pageSize, String cursor) {
         if (set.plain() && !"OBJECT".equals(body.dataset().kind())) {
             throw ApiException.notFound("This does not exist.");
         }
         try {
             if ("OBJECT".equals(body.dataset().kind())) {
                 ReportDefinitionObjectQuestion question = body.objectQuestion();
-                return fromObject(objects.run(set, body.dataset().object(), new ObjectReportRequest(question.filter(),
-                        question.keys(), question.totals(), question.order(), pageSize, cursor)));
+                ObjectReportResultView counted = objects.run(set, body.dataset().object(), new ObjectReportRequest(
+                        question.filter(), question.keys(), question.totals(), question.order(), pageSize, cursor));
+                return new Narrowed(fromObject(counted), ReportNarrowed.NONE, counted.opens());
             }
             ReportDefinitionApprovalQuestion question = body.approvalQuestion();
-            return fromApproval(approvals.run(set, body.dataset().object(), new ApprovalReportRequest(
-                    question.statuses(), question.keys(), question.totals())));
+            return new Narrowed(fromApproval(approvals.run(set, body.dataset().object(), new ApprovalReportRequest(
+                    question.statuses(), question.keys(), question.totals()))), ReportNarrowed.NONE);
         } catch (ApiException e) {
             List<Refusal> refusals = inWords(e, body);
             if (refusals.isEmpty()) {

@@ -61,12 +61,15 @@ public record QueryFilter(Op op, List<QueryFilter> items, String field, List<Obj
         /** A day after today. */
         AFTER_TODAY,
         /** A day of the month today is in. */
-        IS_THIS_MONTH;
+        IS_THIS_MONTH,
+        /** A day from today to seven days after it, both included (AP6, ADR-0338). */
+        IS_IN_NEXT_7_DAYS;
 
         /** Whether the comparison takes its value from who is asking or from the day, and none from the query. */
         public boolean isRelative() {
             return this == IS_CURRENT_USER || this == IS_NOT_CURRENT_USER || this == BEFORE_TODAY || this == IS_TODAY
-                    || this == AFTER_TODAY || this == IS_THIS_MONTH;
+                    || this == AFTER_TODAY || this == IS_THIS_MONTH
+                    || this == IS_IN_NEXT_7_DAYS;
         }
 
         /** Whether the node is a group. */

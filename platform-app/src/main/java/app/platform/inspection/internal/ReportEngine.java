@@ -64,7 +64,10 @@ class ReportEngine {
     private static final String TOTALS = "TOTALS";
     private static final List<String> STATUSES = List.of("DRAFT", "SUBMITTED", "RETURNED", "APPROVED");
     private static final String APPROVED = "APPROVED";
+    private static final String NEVER_REVIEWED = "This form is also filled in inside records, where nobody approves "
+            + "it. Only approved fill-ins are counted unless you choose states, so drafts must be chosen too.";
 
+    private final RecordFillLinks recordForms;
     private final TemplateAccess access;
     private final SheetLifecycle sheets;
     private final LabelDetailStore details;
@@ -75,7 +78,9 @@ class ReportEngine {
     private final MeterRegistry meters;
 
     ReportEngine(TemplateAccess access, SheetLifecycle sheets, LabelDetailStore details, Decisions decisions,
-            VisibleRecords visible, FillValueReports values, ReportProperties properties, MeterRegistry meters) {
+            VisibleRecords visible, FillValueReports values, ReportProperties properties, MeterRegistry meters,
+            RecordFillLinks recordForms) {
+        this.recordForms = recordForms;
         this.access = access;
         this.sheets = sheets;
         this.details = details;
@@ -105,7 +110,8 @@ class ReportEngine {
         }
         return new ReportDatasetView(summary == null ? 0 : summary.active(), fields(facts), labels,
                 Arrays.stream(Aggregate.values()).map(Aggregate::name).toList(), STATUSES, List.of(APPROVED),
-                properties.maxGroups(), properties.maxPageSize());
+                properties.maxGroups(), properties.maxPageSize(),
+                recordForms.neverReviewed(set.template(), templateId) ? NEVER_REVIEWED : null);
     }
 
     private static List<ReportFieldView> fields(Facts facts) {

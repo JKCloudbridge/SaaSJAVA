@@ -28,6 +28,7 @@ export const OPERATOR_LABELS: Record<string, string> = {
   IS_TODAY: "is today",
   AFTER_TODAY: "is after today",
   IS_THIS_MONTH: "is this month",
+  IS_IN_NEXT_7_DAYS: "is in the next 7 days",
 };
 
 /** The comparisons that are complete without a value: who is asking and the day are the server's to know (ADR-0328). */
@@ -40,6 +41,7 @@ const NO_VALUE = new Set([
   "IS_TODAY",
   "AFTER_TODAY",
   "IS_THIS_MONTH",
+  "IS_IN_NEXT_7_DAYS",
 ]);
 
 export function takesNoValue(op: string): boolean {

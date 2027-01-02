@@ -1868,6 +1868,36 @@ For a shipped object. Read by `metadata/internal/ScreenReader`; the values are c
 Buttons that do more than save values (`RecordButtons`) and buttons and warnings of the rows (`RecordListSupport`) are
 code of the module that owns the object.
 
+## Parts of a record, tabs that compare, and buttons that ask (AP5, ADR-0337)
+
+For a shipped object.
+
+| Key | What it does |
+|-----|--------------|
+| `parts` | A list of `{ fields, person, status, while }`: only the person in the link `person` writes the fields, and only while `status` is one of `while`. It only takes away. A holder of `approvals.override-lock` may write all; platform writes other than a solution's own are refused |
+| `relatedList` | `{ link, columns }`: the columns of the list of these records on the record the link names |
+| `fillTabs[].note` | Words above the form while it can change, with when it was last saved |
+| `fillTabs[].list` | `{ object, link, label, columns }`: records below, listed above the form |
+| `fillTabs[].tally` | `{ label, object, link, status, except, noun }`: the records that count, compared with the number of the cell label; a warning only |
+
+A module's buttons (`RecordButtons`) may ask for a value of a field (`askField`) and may offer a new record from a
+record (`starts`). An approval hook may answer `offersSubmit` false when the module's own button starts the review.
+
+## Records that are fixed, work by the clock, and Home lists (AP6, ADR-0338)
+
+| In an object file | What it does |
+|---|---|
+| `fixedWhile: { field, values, words, override }` | A record holding one of the values is read only for members (`override: true` lets an approval-lock override correct it) and for every platform write except a solution's own act. Form and save agree |
+
+- A module may register `RecordUpkeep`; the recycle-bin clean-up runs it for every organization in its own context.
+- A module may ask `RecordForms` to send a record's forms as they are, and what their tallies say.
+- An approval hook may name its buttons (`approveLabel`, last step only; `rejectLabel`).
+- Application settings have a kind `MONTHS` (0 to 36).
+- Lists, views and reports on records take `IS_IN_NEXT_7_DAYS` (today and the seven days after, deployment time zone).
+- For an application of its own objects, dashboards offer plant and month filters for records with `plant` and `period`,
+  and kind, standard and status picks for picklists of those names; a report with no key or one key answers, per row, the
+  filter of the list that shows its records.
+
 ## A reminder before a date, and who gets it (AP2, ADR-0334)
 
 - Trigger **Days before date**: 1 or more days before the date in a field. Today or a past date is never sent. One

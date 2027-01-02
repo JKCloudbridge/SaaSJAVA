@@ -168,6 +168,10 @@ class NotificationTemplateService implements NotificationTemplates {
             case RECORD_SCHEDULED, RECORD_SCHEDULE_CHANGED, RECORD_TAKEN_OFF, RECORD_UNSCHEDULED ->
                     "Something a person is named on was scheduled, changed or cancelled (the platform's own text).";
             case RECORD_WORK_DONE -> "Every form of a record the person leads was sent (the platform's own text).";
+            case RECORD_GIVEN -> "A record was given to the person to answer or verify (the platform's own text).";
+            case RECORD_REPORTED -> "The report of a record the person is part of is ready (the platform's own text).";
+            case RECORD_CLOSED -> "A record the person is named on was closed (the platform's own text).";
+            case RECORD_CHECKS_DUE -> "Records of the month are waiting for the person (the platform's own text).";
             case RECORDS_ASSIGNED -> "An import or a bulk change assigned records to the person (the platform's own "
                     + "text).";
         };

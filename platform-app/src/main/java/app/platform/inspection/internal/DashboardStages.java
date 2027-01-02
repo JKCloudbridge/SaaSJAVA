@@ -53,7 +53,8 @@ final class DashboardStages {
     private static final int MOST_NOTE = 400;
     private static final Pattern KEY = Pattern.compile("[a-z][a-z0-9]{0,9}");
     private static final Set<String> DIMENSIONS = Set.of(DashboardFilters.PLANT, DashboardFilters.PERIOD,
-            DashboardFilters.FORM, DashboardFilters.WINDOW, DashboardFilters.LOCATION, DashboardFilters.DEPARTMENT);
+            DashboardFilters.FORM, DashboardFilters.WINDOW, DashboardFilters.LOCATION, DashboardFilters.DEPARTMENT,
+            DashboardFilters.KIND, DashboardFilters.STANDARD, DashboardFilters.STATUS);
 
     private DashboardStages() {
     }

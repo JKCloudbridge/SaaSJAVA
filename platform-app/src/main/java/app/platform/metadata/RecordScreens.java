@@ -13,15 +13,18 @@ import java.util.Optional;
  * @param offers the links of this object that offer only some records, by the field's API name
  * @param rowEditing set on an object whose records are kept as rows on the record above them, or empty
  * @param printView whether a record of this object has the View page with Print
+ * @param relatedColumns the columns of the list of records of this object on the record above it, by the link
  */
 public record RecordScreens(List<FillTab> fillTabs, Map<String, LinkOffer> offers, Optional<RowEditing> rowEditing,
-        boolean printView) {
+        boolean printView, Map<String, List<String>> relatedColumns) {
 
-    private static final RecordScreens NONE = new RecordScreens(List.of(), Map.of(), Optional.empty(), false);
+    private static final RecordScreens NONE = new RecordScreens(List.of(), Map.of(), Optional.empty(), false,
+            Map.of());
 
     public RecordScreens {
         fillTabs = List.copyOf(fillTabs);
         offers = Map.copyOf(offers);
+        relatedColumns = Map.copyOf(relatedColumns);
     }
 
     public static RecordScreens none() {
@@ -51,11 +54,14 @@ public record RecordScreens(List<FillTab> fillTabs, Map<String, LinkOffer> offer
      * @param openIn the values of the status in which a fill-in may be started; empty means any that is not closed
      * @param rows set when the tab holds one fill-in for each record below this one: then {@code templateField},
      *        {@code fillField} and {@code filledBy} are fields of those records (AP3)
+     * @param note words that stand above the form while it can still change, or null
+     * @param list records below this one that are listed above the form, or empty
+     * @param tally a count compared with a number the form holds, or empty
      */
     public record FillTab(String key, String label, String templateField, String fillField, String filledBy,
             List<String> readers, List<ChildReaders> childReaders, String plantField, String periodField,
             String statusField, List<String> closedIn, boolean submitByPerson, List<String> openIn,
-            Optional<FillRows> rows) {
+            Optional<FillRows> rows, String note, Optional<BelowList> list, Optional<Tally> tally) {
 
         public FillTab {
             readers = List.copyOf(readers);
@@ -89,6 +95,38 @@ public record RecordScreens(List<FillTab> fillTabs, Map<String, LinkOffer> offer
 
         public FillRows {
             handOverTo = List.copyOf(handOverTo);
+        }
+    }
+
+    /**
+     * Records below a record that are listed above the form of a tab, to copy from (AP5).
+     *
+     * @param object the object of those records
+     * @param link its link to this object
+     * @param label the words above the list
+     * @param columns the fields shown
+     */
+    public record BelowList(String object, String link, String label, List<String> columns) {
+
+        public BelowList {
+            columns = List.copyOf(columns);
+        }
+    }
+
+    /**
+     * The records below that count, compared with the number a cell label of the form holds (AP5). It only warns.
+     *
+     * @param label the name of the label
+     * @param object the object of the counted records
+     * @param link its link to this object
+     * @param status a picklist of those records, or null to count all
+     * @param except the values of it that do not count
+     * @param noun what one of the counted records is called in the warning
+     */
+    public record Tally(String label, String object, String link, String status, List<String> except, String noun) {
+
+        public Tally {
+            except = List.copyOf(except);
         }
     }
 

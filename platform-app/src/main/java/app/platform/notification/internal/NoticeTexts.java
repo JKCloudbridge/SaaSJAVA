@@ -184,7 +184,8 @@ class NoticeTexts {
             if (kind == NoticeKind.WEBHOOK_STOPPED) {
                 return "/setup/webhooks";
             }
-            if (kind == NoticeKind.RECORD_TAKEN_OFF && row.objectApiName() != null) {
+            if ((kind == NoticeKind.RECORD_TAKEN_OFF || kind == NoticeKind.RECORD_CHECKS_DUE)
+                    && row.objectApiName() != null) {
                 return "/records/" + row.objectApiName();
             }
             if (kind == NoticeKind.RECORDS_ASSIGNED) {
@@ -208,7 +209,9 @@ class NoticeTexts {
                 }
             }
             if (row.objectApiName() != null && row.recordId() != null) {
-                return "/records/" + row.objectApiName() + "/" + row.recordId();
+                String path = "/records/" + row.objectApiName() + "/" + row.recordId();
+                String tab = row.facts().get("tab");
+                return kind == NoticeKind.RECORD_REPORTED && tab != null ? path + "?tab=" + tab : path;
             }
             return null;
         }

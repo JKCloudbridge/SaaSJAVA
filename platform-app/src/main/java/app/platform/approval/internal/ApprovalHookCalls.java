@@ -78,6 +78,17 @@ class ApprovalHookCalls {
         this.own.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
     }
 
+    /** Whether the record page offers its own Submit for records of the object. */
+    boolean offersSubmit(String object) {
+        return registry.of(object).map(ApprovalHooks::offersSubmit).orElse(true);
+    }
+
+    /** The words of the buttons that approve the last step and that reject, each null for the ordinary word. */
+    String[] labels(String object) {
+        return registry.of(object).map(hook -> new String[] {hook.approveLabel(), hook.rejectLabel()})
+                .orElseGet(() -> new String[2]);
+    }
+
     /**
      * A request is about to be created.
      *

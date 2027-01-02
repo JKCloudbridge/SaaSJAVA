@@ -93,6 +93,42 @@ class PlanNotices {
                         plan.id(), java.util.Map.of(), "forms-done:" + plan.id())));
     }
 
+    /** The summary report is ready (AP5): every auditee of the audit and its processes hears once, but the reporter. */
+    void reported(DataRecord plan, List<DataRecord> rows) {
+        Set<UUID> auditees = new HashSet<>();
+        PlanNames.AUDITEES.forEach(field -> PlanRecords.id(plan.fields().get(field)).ifPresent(auditees::add));
+        rows.stream().filter(row -> !PlanNames.CANCELLED.equals(row.fields().get(PlanNames.STATUS)))
+                .forEach(row -> PlanRecords.id(row.fields().get(PlanNames.AUDITEE)).ifPresent(auditees::add));
+        auditees.remove(contexts.require().userId());
+        auditees.forEach(person -> notices.notify(new NoticeRequest(NoticeKind.RECORD_REPORTED, person, PlanNames.PLAN,
+                plan.id(), java.util.Map.of("tab", PlanNames.SUMMARY_TAB), "reported:" + plan.id())));
+    }
+
+    /** The audit was closed (AP6): everyone of it hears once, but the person who closed it. In the product only. */
+    void closed(DataRecord plan) {
+        Set<UUID> people = everyone(plan);
+        people.add(plan.ownerId());
+        people.remove(contexts.require().userId());
+        people.forEach(person -> notices.notify(new NoticeRequest(NoticeKind.RECORD_CLOSED, person, PlanNames.PLAN,
+                plan.id(), java.util.Map.of(), "closed:" + plan.id() + ":" + plan.version())));
+    }
+
+    /** An NCR was sent to the person, or they were named on one that is open (AP5). Nothing of it is said. */
+    void given(DataRecord ncr, UUID person) {
+        if (!person.equals(contexts.require().userId())) {
+            notices.notify(new NoticeRequest(NoticeKind.RECORD_GIVEN, person, PlanNames.NCR, ncr.id(),
+                    java.util.Map.of(), "given:" + ncr.id() + ":" + ncr.version()));
+        }
+    }
+
+    /** The target date of an NCR moved (AP5). */
+    void moved(DataRecord ncr, UUID person) {
+        if (!person.equals(contexts.require().userId())) {
+            notices.notify(new NoticeRequest(NoticeKind.RECORD_SCHEDULE_CHANGED, person, PlanNames.NCR, ncr.id(),
+                    java.util.Map.of(), "moved:" + ncr.id() + ":" + ncr.version()));
+        }
+    }
+
     private void difference(Set<UUID> was, Set<UUID> is, UUID planId, DataRecord saved) {
         Set<UUID> added = new HashSet<>(is);
         added.removeAll(was);

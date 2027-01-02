@@ -18,14 +18,26 @@ import java.util.List;
  * @param actions what the caller may do now
  * @param yourStep what the waiting step lets the caller do to the record (AP4, ADR-0335), or null when it opens
  *        nothing to the caller
+ * @param returnedReason why the latest request was rejected, for a record submitted by its own button (AP5), to a
+ *        caller who may read the request's history; null otherwise
+ * @param approveLabel other words for approving the step that is waiting (ADR-0338), or null
+ * @param rejectLabel other words for rejecting, or null
  */
 public record RecordApprovalView(@NotNull Boolean available, @NotNull Boolean locked, ApprovalInstanceView current,
         @NotNull List<ApprovalChoiceView> processes, String notSubmittableReason,
-        @NotNull ApprovalActionsView actions, YourStepView yourStep) {
+        @NotNull ApprovalActionsView actions, YourStepView yourStep, String returnedReason, String approveLabel,
+        String rejectLabel) {
 
     /** Copies the list. */
     public RecordApprovalView {
         processes = List.copyOf(processes);
+    }
+
+    /** A panel with nothing that came back. */
+    public RecordApprovalView(Boolean available, Boolean locked, ApprovalInstanceView current,
+            List<ApprovalChoiceView> processes, String notSubmittableReason, ApprovalActionsView actions,
+            YourStepView yourStep) {
+        this(available, locked, current, processes, notSubmittableReason, actions, yourStep, null, null, null);
     }
 
     /**

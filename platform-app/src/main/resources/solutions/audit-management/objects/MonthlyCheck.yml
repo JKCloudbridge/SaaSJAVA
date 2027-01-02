@@ -16,6 +16,28 @@ startingSharing:
       name: I am the auditee of the check
       access: READ_WRITE
       criterion: { op: IS_CURRENT_USER, field: auditeeId }
+# An accepted check is fixed (ADR-0338); the auditee's answer is theirs while it is due or sent back (ADR-0337).
+fixedWhile:
+  field: status
+  values: [Accepted]
+  words: An accepted monthly check can no longer be changed.
+  override: true
+parts:
+  - person: auditeeId
+    status: status
+    while: [Due, SentBack]
+    fields: [result, remarks]
+printView: true
+relatedList:
+  link: nonConformityId
+  columns: [month, result, status, auditeeId, submittedOn]
+sections:
+  - label: Monthly check
+    fields: [month, nonConformityId, dueDate, status, plant, auditeeId, planCreatorId, submittedOn]
+  - label: Check
+    columns: 1
+    fields: [result, remarks]
+offForm: [application, period, kind, standard]
 platformValues:
   - { field: status, writes: VALUE, is: Due }
   - { field: application, writes: VALUE, is: audit-management }
@@ -26,6 +48,28 @@ listViews:
     columns: [month, nonConformityId, auditeeId, dueDate, result, status]
     sort: [{ field: dueDate }]
     filter: { field: status, op: IN, values: [Due, SentBack] }
+  - key: submitted
+    name: Submitted
+    columns: [month, nonConformityId, auditeeId, dueDate, result, status]
+    sort: [{ field: dueDate }]
+    filter: { field: status, op: EQ, values: [Submitted] }
+  - key: accepted
+    name: Accepted
+    columns: [month, nonConformityId, auditeeId, dueDate, result, status]
+    sort: [{ field: dueDate, descending: true }]
+    filter: { field: status, op: EQ, values: [Accepted] }
+  - key: without-a-person
+    name: Without a person
+    columns: [month, nonConformityId, auditeeId, planCreatorId, dueDate, status]
+    sort: [{ field: dueDate }]
+    filter:
+      op: AND
+      items:
+        - { field: status, op: IN, values: [Due, SentBack, Submitted] }
+        - op: OR
+          items:
+            - { field: auditeeId, op: IS_EMPTY }
+            - { field: planCreatorId, op: IS_EMPTY }
   - key: missed
     name: Missed
     columns: [month, nonConformityId, auditeeId, dueDate, result, status]
@@ -93,6 +137,29 @@ fields:
         - { value: Submitted, label: Submitted }
         - { value: SentBack, label: Sent back }
         - { value: Accepted, label: Accepted }
+
+  - apiName: submittedOn
+    label: Submitted on
+    type: DATE
+    platformWritten: true
+
+  - apiName: period
+    label: Month of the check
+    type: TEXT
+    platformWritten: true
+    settings: { maxLength: 7 }
+
+  - apiName: kind
+    label: Kind of audit
+    type: PICKLIST
+    valuesFrom: Audit.kind
+    platformWritten: true
+
+  - apiName: standard
+    label: Standard
+    type: PICKLIST
+    valuesFrom: Audit.standard
+    platformWritten: true
 
   - apiName: plant
     label: Plant

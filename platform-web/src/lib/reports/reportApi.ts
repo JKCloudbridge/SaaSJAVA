@@ -1,4 +1,5 @@
 import { api } from "@/lib/api/client";
+import type { components } from "@/lib/api/generated/schema";
 import { call, type Outcome } from "@/lib/records/call";
 import { stringifyBody } from "@/lib/records/json";
 import type {
@@ -135,12 +136,16 @@ export function removeReport(application: string, definitionId: string, version:
   );
 }
 
+/** The filters of the object's list, one for each row of a run (AP6); null means every record. */
+type Opens = NonNullable<components["schemas"]["ReportDefinitionRunView"]["opens"]>;
+
 /** What one request of a run or a preview gives, and which totals read a label the Revision in use no longer has. */
 export interface RunPage {
   result: ReportResult;
   missing: string[];
   /** What the filters of a dashboard did to this answer (none asked: nothing). */
   narrowed?: ReportNarrowed;
+  opens?: Opens;
 }
 
 /** Looks at choices that are not saved: the same answer a saved report gives, for the person who asks. */
@@ -177,8 +182,13 @@ export async function runPage(
   return outcome.ok ? { ok: true, data: runPageOf(outcome.data.data) } : outcome;
 }
 
-function runPageOf(view: { result?: ReportResult; missingLabels?: string[]; narrowed?: ReportNarrowed }): RunPage {
-  return { result: view.result ?? { columns: [], rows: [] }, missing: view.missingLabels ?? [], narrowed: view.narrowed };
+function runPageOf(view: { result?: ReportResult; missingLabels?: string[]; narrowed?: ReportNarrowed; opens?: Opens }): RunPage {
+  return {
+    result: view.result ?? { columns: [], rows: [] },
+    missing: view.missingLabels ?? [],
+    narrowed: view.narrowed,
+    opens: view.opens,
+  };
 }
 
 /** Everything a chart draws: the rows of as many pages as the bound allows, and what is left out of them. */
@@ -189,6 +199,8 @@ export interface Collected {
   incomplete: boolean;
   atLeast: boolean;
   narrowed?: ReportNarrowed;
+  /** For each row, the filter of the object's list that shows its records (AP6); absent when none can be opened. */
+  opens?: Opens;
 }
 
 /**
@@ -205,6 +217,7 @@ export async function collectPages(
   let columns: ReportResult["columns"] = [];
   let missing: string[] = [];
   let narrowed: ReportNarrowed | undefined;
+  let opens: Opens | undefined;
   let cursor: string | undefined;
   for (;;) {
     const page = await fetchPage(cursor);
@@ -215,6 +228,9 @@ export async function collectPages(
     columns = result.columns ?? columns;
     missing = page.data.missing;
     narrowed = page.data.narrowed;
+    if (page.data.opens) {
+      opens = [...(opens ?? []), ...page.data.opens];
+    }
     rows.push(...(result.rows ?? []));
     if (rows.length >= bound || !result.more || !result.next) {
       const cut = rows.length > bound || (rows.length >= bound && Boolean(result.more));
@@ -226,6 +242,7 @@ export async function collectPages(
           incomplete: cut || Boolean(result.atLeast),
           atLeast: Boolean(result.atLeast),
           narrowed,
+          ...(opens ? { opens: opens.slice(0, bound) } : {}),
         },
       };
     }

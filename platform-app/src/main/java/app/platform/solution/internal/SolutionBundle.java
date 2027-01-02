@@ -69,7 +69,9 @@ record SolutionBundle(String key, String feature, String label, String removalNo
             /** A month of the year, 1 (January) to 12 (December) (L1, ADR-0306). */
             MONTH(1, 12),
             /** A yes (1) or a no (0) (AP2, ADR-0334). */
-            SWITCH(0, 1);
+            SWITCH(0, 1),
+            /** A number of months, 0 for none, at most 36 (AP6, ADR-0338). */
+            MONTHS(0, 36);
 
             private final int least;
             private final int most;

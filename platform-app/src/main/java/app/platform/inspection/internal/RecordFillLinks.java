@@ -90,7 +90,8 @@ class RecordFillLinks {
         }).orElse(List.of());
     }
 
-    private List<DataRecord> below(String object, String link, UUID recordId) {
+    /** The live records of the object whose link names the record, read as the platform. */
+    List<DataRecord> below(String object, String link, UUID recordId) {
         QueryFilterNode selection = new QueryFilterNode("EQ", null, link, List.of(recordId.toString()));
         List<DataRecord> all = new ArrayList<>();
         List<DataRecord> page = records.scan(object, selection, null, PAGE);
@@ -112,6 +113,17 @@ class RecordFillLinks {
                                 && child.link().equals(field.apiName()))))
                 .forEach(parents::add));
         return parents;
+    }
+
+    /**
+     * Whether some record chose the document for a tab whose form nobody submits (AP5): such fill-ins stay drafts, so a
+     * report that counts only approved ones leaves them out.
+     */
+    boolean neverReviewed(String templateObject, UUID templateId) {
+        return metadata.objects().stream().anyMatch(object -> object.behaviour().screens().fillTabs().stream()
+                .filter(tab -> tab.rows().isEmpty() && !tab.submitByPerson()
+                        && target(object, tab.templateField()).equals(templateObject))
+                .anyMatch(tab -> !records.pointing(object.apiName(), tab.templateField(), templateId).isEmpty()));
     }
 
     /** The record a fill-in belongs to, or empty for a fill-in that was started from its document. */

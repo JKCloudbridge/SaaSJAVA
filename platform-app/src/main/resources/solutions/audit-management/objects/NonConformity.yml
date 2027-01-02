@@ -1,6 +1,10 @@
 # Shipped object: NonConformity ("NCR"), the record of one non-conformity with its answer and verification (ADR-0330,
 # ADR-0331). The module auditplan copies the plant from the audit and the department from the process, starts the
 # auditee with the process's and the day with today, and lets only an auditor of the audit create one.
+#
+# parts:  the finding is the auditor's while it is a Draft, the answer the auditee's once sent, the verification the
+#         auditor's while the answer is reviewed (ADR-0337). To let the auditor write the root cause instead, move it
+#         here: a release, not a setting.
 apiName: NonConformity
 label: NCR
 pluralLabel: NCRs
@@ -25,13 +29,42 @@ startingSharing:
           - { op: IS_CURRENT_USER, field: auditeeId }
           - { op: NE, field: status, values: [Draft] }
 creatorDefaults: [auditorId]
+# A closed NCR is fixed (ADR-0338); only somebody who may override an approval's lock corrects it.
+fixedWhile:
+  field: status
+  values: [Closed]
+  words: A closed NCR can no longer be changed.
+  override: true
 platformValues:
   - { field: status, writes: VALUE, is: Draft }
   - { field: application, writes: VALUE, is: audit-management }
+deleteOnlyWhile:
+  field: status
+  values: [Draft]
+  words: Only a draft NCR can be deleted. An NCR that was sent is kept.
+parts:
+  - person: auditorId
+    status: status
+    while: [Draft]
+    fields: [auditId, auditProcessId, auditorId, auditeeId, ncrDate, statement, objectiveEvidence, standard, clause,
+             targetDate]
+  - person: auditeeId
+    status: status
+    while: [Sent, SentBack]
+    fields: [rootCause, disposition, correctiveAction]
+  - person: auditorId
+    status: status
+    while: [Answered]
+    fields: [verification, effective, reasonForOpen]
+# View and Print: the sections in the order of the paper form, then who submitted and approved, then the files.
+printView: true
+relatedList:
+  link: auditId
+  columns: [ncrNumber, department, auditeeId, clause, targetDate, status]
 sections:
   - label: Header
-    fields: [ncrNumber, auditId, auditProcessId, department, plant, auditorId, auditeeId, ncrDate, status,
-             application]
+    fields: [ncrNumber, auditId, auditProcessId, department, plant, auditorId, auditeeId, ncrDate, sentOn,
+             previousNcrId, status, application]
   - label: Finding
     columns: 1
     fields: [statement, objectiveEvidence, standard, clause, targetDate]
@@ -41,6 +74,10 @@ sections:
   - label: Verification
     columns: 1
     fields: [verification, effective, reasonForOpen, closedOn]
+  - label: Changes after sending
+    columns: 1
+    fields: [changes]
+offForm: [kind, period, checkMonths]
 listViews:
   - key: to-answer
     name: To answer
@@ -51,7 +88,20 @@ listViews:
     name: To verify
     columns: [ncrNumber, auditId, department, auditorId, auditeeId, targetDate, status]
     sort: [{ field: targetDate }]
-    filter: { field: status, op: EQ, values: [Answered] }
+    filter:
+      op: AND
+      items:
+        - { field: status, op: EQ, values: [Answered] }
+        - { field: auditorId, op: IS_CURRENT_USER }
+  - key: overdue
+    name: Overdue
+    columns: [ncrNumber, auditId, department, auditorId, auditeeId, targetDate, status]
+    sort: [{ field: targetDate }]
+    filter:
+      op: AND
+      items:
+        - { field: targetDate, op: BEFORE_TODAY }
+        - { field: status, op: IN, values: [Sent, Answered, SentBack] }
   - key: open
     name: Open
     opensFirst: true
@@ -181,6 +231,43 @@ fields:
     label: Closed on
     type: DATE
     platformWritten: true
+
+  - apiName: sentOn
+    label: Sent on
+    type: DATE
+    platformWritten: true
+
+  - apiName: previousNcrId
+    label: Earlier NCR
+    type: LOOKUP
+    description: The NCR whose monthly check did not hold. The platform writes it.
+    platformWritten: true
+    settings: { targetObject: NonConformity, listLabel: NCRs that followed }
+
+  - apiName: kind
+    label: Kind of audit
+    type: PICKLIST
+    valuesFrom: Audit.kind
+    platformWritten: true
+
+  - apiName: period
+    label: Month
+    type: TEXT
+    platformWritten: true
+    settings: { maxLength: 7 }
+
+  - apiName: checkMonths
+    label: Months of the monthly check
+    type: DECIMAL
+    platformWritten: true
+    settings: { precision: 2, scale: 0 }
+
+  - apiName: changes
+    label: Changes after sending
+    type: LONG_TEXT
+    description: Who moved the target date or named another person, and why. The platform writes it.
+    platformWritten: true
+    settings: { maxLength: 4000 }
 
   - apiName: status
     label: Status

@@ -3,9 +3,12 @@ package app.platform.inspection.internal;
 import app.platform.data.BackgroundRecords;
 import app.platform.data.BackgroundWriteException;
 import app.platform.data.DataRecord;
+import app.platform.data.RecordButtons;
 import app.platform.data.RecordTitles;
 import app.platform.data.RecordWords;
 import app.platform.data.Records;
+import app.platform.inspection.internal.RecordFillTallies.Tallied;
+import app.platform.inspection.internal.RecordFillViews.RecordFillBelow;
 import app.platform.inspection.internal.RecordFillViews.RecordFillColumns;
 import app.platform.inspection.internal.RecordFillViews.RecordFillHomeView;
 import app.platform.inspection.internal.RecordFillViews.RecordFillLine;
@@ -21,6 +24,7 @@ import app.platform.metadata.RecordScreens.FillTab;
 import app.platform.metadata.RecordScreens.Progress;
 import app.platform.security.Ability;
 import app.platform.security.Decisions;
+import app.platform.security.ObjectAccess;
 import app.platform.security.ObjectAction;
 import app.platform.security.Permissions;
 import app.platform.sharedkernel.audit.AuditOutcome;
@@ -47,6 +51,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -94,13 +99,18 @@ class RecordFills {
     private final AuditRecorder audit;
     private final TenantContexts contexts;
     private final FillPeriods periods;
+    private final RecordFillTallies tallies;
+    private final ObjectProvider<RecordButtons> buttons;
 
     RecordFills(TemplateAccess access, Records records, BackgroundRecords background, RecordTitles titles,
             RecordFillLinks links, RecordFillReaders readers, RecordSets sets, PublishedForms forms,
             ActionPlanLinkStore actionForms, SheetLifecycle sheets, FillLifecycle fills, FillHeaders headers,
             TemplateContexts templateContexts, DepartmentAudiences departments, QualityHomeStore home,
             RecordWords members, Permissions permissions, Decisions decisions, List<ReferenceLabels> labels,
-            AuditRecorder audit, TenantContexts contexts, FillPeriods periods) {
+            AuditRecorder audit, TenantContexts contexts, FillPeriods periods, RecordFillTallies tallies,
+            ObjectProvider<RecordButtons> buttons) {
+        this.buttons = buttons;
+        this.tallies = tallies;
         this.periods = periods;
         this.access = access;
         this.records = records;
@@ -309,6 +319,9 @@ class RecordFills {
         RecordFillLine line = null;
         List<RecordFillLine> lines = List.of();
         UUID landOn = null;
+        java.time.Instant savedAt = null;
+        String warning = null;
+        String hint = null;
         UUID fillId = asked.listing() ? null : asked.fillId();
         if (asked.listing()) {
             state = RecordFillState.LIST;
@@ -332,6 +345,18 @@ class RecordFills {
                         && asked.record().ownerId().equals(asked.caller().userId())) {
                     handOverTo = candidates(asked, summary.startedBy());
                 }
+                if (summary.status().fillerMayChange() && !asked.closed()) {
+                    message = replaced(asked, summary.startedBy()).orElse(message);
+                }
+                if (asked.tab().note() != null && !asked.closed()) {
+                    savedAt = summary.updatedAt();
+                }
+            }
+            if (readable != null && asked.tab().tally().isPresent()) {
+                Tallied tallied = tallies.compare(asked.tab().tally().get(), asked.record().id(), asked.fillObject(),
+                        fillId);
+                warning = tallied.warning();
+                hint = asked.record().ownerId().equals(asked.caller().userId()) ? tallied.hint() : null;
             }
         } else {
             message = refusal(asked);
@@ -345,7 +370,39 @@ class RecordFills {
         return new RecordFillView(asked.tab().key(), asked.tab().label(), state, message,
                 sets.sourceApplication(asked.set()).orElse(null), asked.set().template(), asked.set().fill(),
                 asked.set().request(), readable, filledBy, handOverTo, asked.tab().submitByPerson(), line, lines,
-                landOn, asked.tab().rows().map(rows -> columns(asked, rows)).orElse(null));
+                landOn, asked.tab().rows().map(rows -> columns(asked, rows)).orElse(null),
+                asked.closed() ? null : asked.tab().note(), savedAt, below(asked), warning, hint,
+                asked.row() == null ? List.of() : buttons.orderedStream()
+                        .filter(one -> one.object().equals(asked.object().apiName()))
+                        .flatMap(one -> one.starts(asked.record(), asked.row()).stream()).toList());
+    }
+
+    /**
+     * The draft is another person's than the field of the record now names: the owner of the record hands it over.
+     */
+    private Optional<String> replaced(Asked asked, UUID filler) {
+        String field = asked.tab().filledBy();
+        if (asked.row() != null || "ownerId".equals(field)) {
+            return Optional.empty();
+        }
+        return RecordFillLinks.id(asked.record().fields().get(field)).filter(named -> !named.equals(filler))
+                .map(named -> {
+                    Map<UUID, String> names = names(new LinkedHashSet<>(List.of(named, asked.record().ownerId())));
+                    String owner = names.getOrDefault(asked.record().ownerId(), "The owner of the record");
+                    return label(asked, field) + " is now " + names.getOrDefault(named, "somebody else") + ". "
+                            + owner + " hands the draft over on this tab.";
+                });
+    }
+
+    /** The list above the form, with only the fields the caller may read; null when they may not read the object. */
+    private RecordFillBelow below(Asked asked) {
+        return asked.tab().list().map(list -> {
+            ObjectAccess readable = decisions.accessTo(asked.caller().membershipId(), list.object());
+            List<String> columns = list.columns().stream().filter(readable.readableFields()::contains).toList();
+            return !readable.can(ObjectAction.READ) || columns.isEmpty()
+                    || !readable.readableFields().contains(list.link()) ? null
+                    : new RecordFillBelow(list.object(), list.link(), list.label(), columns);
+        }).orElse(null);
     }
 
     private static RecordFillColumns columns(Asked asked, FillRows rows) {
@@ -467,8 +524,10 @@ class RecordFills {
         }
         String object = asked.set().template();
         UUID id = templateId.get();
-        // Somebody who fills in a row needs no access to the document: the record's owner chose it for the plant.
-        if (asked.row() == null && !titles.titlesOf(object, List.of(id)).containsKey(id)
+        // Somebody who fills in a row, or whom a field of the record names, needs no access to the document: the
+        // record's owner chose it among those published to the plant.
+        if (asked.row() == null && "ownerId".equals(asked.tab().filledBy())
+                && !titles.titlesOf(object, List.of(id)).containsKey(id)
                 || actionForms.isActionForm(id) || forms.admitted(object, location, List.of(id)).isEmpty()) {
             return "The chosen form cannot be used here: it is not published to this plant for you, is retired or "
                     + "view only. Choose another.";

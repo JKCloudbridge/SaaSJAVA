@@ -1,3 +1,7 @@
+import type { components } from "@/lib/api/generated/schema";
+
+type QueryFilterNode = components["schemas"]["QueryFilterNode"];
+
 /**
  * Where the record screens live (Sprint 19, ADR-0129). The address of a record, `/records/<object>/<id>`, is the one the
  * platform's system field `id` has always named; a list, a create form and an edit form are the three screens under it.
@@ -54,4 +58,27 @@ export function whereOf(value: string | null): { field: string; value: string } 
   const field = at > 0 ? value.slice(0, at) : "";
   const id = at > 0 ? value.slice(at + 1) : "";
   return /^[A-Za-z][A-Za-z0-9_]*$/.test(field) && /^[0-9a-fA-F-]{36}$/.test(id) ? { field, value: id } : undefined;
+}
+
+/**
+ * The filter a dashboard's number hands to a list in the address (AP6), or nothing for anything that is not shaped like
+ * a condition. The server judges it like any filter: what the person may not read is refused there.
+ */
+export function filterOf(value: string | null): QueryFilterNode | undefined {
+  if (!value) {
+    return undefined;
+  }
+  try {
+    const node: unknown = JSON.parse(value);
+    return typeof node === "object" && node !== null && typeof (node as { op?: unknown }).op === "string"
+      ? (node as QueryFilterNode)
+      : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** The list of an object, narrowed by a filter. */
+export function filteredListHref(objectApiName: string, filter: unknown): string {
+  return filter ? `${objectListHref(objectApiName)}?filter=${encodeURIComponent(JSON.stringify(filter))}` : objectListHref(objectApiName);
 }

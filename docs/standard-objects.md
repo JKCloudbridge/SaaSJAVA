@@ -116,6 +116,8 @@ One audit, with what is audited, by whom, when and where.
 | `summaryFillId` | Summary report | LOOKUP |  |  | points to `InspectionFill`; written by the platform only |
 | `status` | Status | PICKLIST |  |  | values: Draft, Scheduled, InProgress, Reported, FollowUp, Closed, Cancelled; written by the platform only |
 | `cancelReason` | Reason for cancelling | TEXT |  |  | up to 255 characters; written by the platform only |
+| `reopenReason` | Reason for reopening | TEXT |  |  | up to 255 characters; written by the platform only |
+| `period` | Month | TEXT |  |  | up to 7 characters; written by the platform only |
 | `application` | Application | PICKLIST |  |  | values: audit-management; written by the platform only |
 
 ## AuditProcess
@@ -389,6 +391,10 @@ A monthly check of a closed non-conformity.
 | `auditeeId` | Auditee | LOOKUP |  |  | points to `User`; written by the platform only |
 | `planCreatorId` | Plan creator | LOOKUP |  |  | points to `User`; written by the platform only |
 | `status` | Status | PICKLIST |  |  | values: Due, Submitted, SentBack, Accepted; written by the platform only |
+| `submittedOn` | Submitted on | DATE |  |  | written by the platform only |
+| `period` | Month of the check | TEXT |  |  | up to 7 characters; written by the platform only |
+| `kind` | Kind of audit | PICKLIST |  |  | values: Internal, Process, Product, Customer, Supplier, Other; written by the platform only |
+| `standard` | Standard | PICKLIST |  |  | values: Quality, EnvironmentSafety; written by the platform only |
 | `plant` | Plant | PICKLIST |  |  | values: PLANT1, PLANT2, HEAD; written by the platform only |
 | `application` | Application | PICKLIST |  |  | values: audit-management; written by the platform only |
 
@@ -423,6 +429,12 @@ A requirement that was not met, its answer and its verification.
 | `effective` | Effective | PICKLIST |  |  | values: Effective, NotEffective |
 | `reasonForOpen` | Reason for keeping it open | LONG_TEXT |  |  | up to 4000 characters |
 | `closedOn` | Closed on | DATE |  |  | written by the platform only |
+| `sentOn` | Sent on | DATE |  |  | written by the platform only |
+| `previousNcrId` | Earlier NCR | LOOKUP |  |  | points to `NonConformity`; written by the platform only |
+| `kind` | Kind of audit | PICKLIST |  |  | values: Internal, Process, Product, Customer, Supplier, Other; written by the platform only |
+| `period` | Month | TEXT |  |  | up to 7 characters; written by the platform only |
+| `checkMonths` | Months of the monthly check | DECIMAL |  |  | 2 digits, 0 after the point; written by the platform only |
+| `changes` | Changes after sending | LONG_TEXT |  |  | up to 4000 characters; written by the platform only |
 | `status` | Status | PICKLIST |  |  | values: Draft, Sent, Answered, SentBack, Closed; written by the platform only |
 
 ## Opportunity

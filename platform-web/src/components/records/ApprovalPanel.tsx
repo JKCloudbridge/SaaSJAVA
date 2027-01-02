@@ -164,8 +164,14 @@ export function useRecordApproval({
     }
   };
 
+  // A module's own words for the buttons of its records (ADR-0338); the page's words win.
+  const words = {
+    ...(panel?.approveLabel ? { approve: panel.approveLabel } : {}),
+    ...(panel?.rejectLabel ? { reject: panel.rejectLabel } : {}),
+    ...labels,
+  };
   return { panel, failure, notice, noticeKey, acting, setActing, process, setProcess, comment, setComment, busy,
-    submit, done, labels, beforeDecision, recordChanges };
+    submit, done, labels: words, beforeDecision, recordChanges };
 }
 
 export type RecordApproval = ReturnType<typeof useRecordApproval>;
@@ -257,6 +263,11 @@ export function ApprovalCard({
       {notice ? (
         <ActionNotice key={notice} text={notice} testId="approval-notice" occurrence={approval.noticeKey} />
       ) : null}
+      {panel.returnedReason ? (
+        <p className="form-message" role="status" data-testid="approval-returned">
+          Sent back: {panel.returnedReason}
+        </p>
+      ) : null}
       {failure ? (
         <p className="form-message" role="alert" data-testid="approval-panel-problem">
           {failure}
@@ -313,12 +324,12 @@ export function ApprovalCard({
             ) : null}
             {actions.canApprove ? (
               <button type="button" className="button" onClick={() => setActing("approve")}>
-                Approve
+                {approval.labels?.approve ?? "Approve"}
               </button>
             ) : null}
             {actions.canReject ? (
               <button type="button" className="button button-danger" onClick={() => setActing("reject")}>
-                Reject
+                {approval.labels?.reject ?? "Reject"}
               </button>
             ) : null}
             {actions.canReassign ? (

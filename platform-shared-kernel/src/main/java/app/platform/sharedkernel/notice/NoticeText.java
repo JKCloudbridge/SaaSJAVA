@@ -84,6 +84,10 @@ public final class NoticeText {
             case RECORD_TAKEN_OFF -> "You were taken off a schedule";
             case RECORD_UNSCHEDULED -> "A schedule was cancelled";
             case RECORD_WORK_DONE -> "All forms are done";
+            case RECORD_GIVEN -> "You were given a record to answer";
+            case RECORD_REPORTED -> "A report is ready";
+            case RECORD_CLOSED -> "A record was closed";
+            case RECORD_CHECKS_DUE -> "Monthly records are waiting for you";
         };
     }
 
@@ -110,6 +114,10 @@ public final class NoticeText {
             case RECORD_TAKEN_OFF -> "You were taken off a scheduled record of {object}.";
             case RECORD_UNSCHEDULED -> "A scheduled record of {object} that names you was cancelled.";
             case RECORD_WORK_DONE -> "All forms of a record of {object} that you lead are done.";
+            case RECORD_GIVEN -> "You were given a record of {object}. Open it to see what is asked of you.";
+            case RECORD_REPORTED -> "The report of a record of {object} that names you is ready.";
+            case RECORD_CLOSED -> "A record of {object} that names you was closed.";
+            case RECORD_CHECKS_DUE -> "Records of {object} for this month are waiting for you.";
         };
     }
 

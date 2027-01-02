@@ -4,8 +4,8 @@
 # deleteOnlyWhile: an audit is removed only while it is a draft, with its processes; after that it is cancelled.
 # sections:        the form the platform lays out itself; an organization's own page layout wins.
 # offForm:         the links to the fill-ins: the tabs show the fill-ins themselves.
-# fillTabs:        the audit plan and one check sheet for each process are filled in inside the audit (ADR-0333).
-#                  The summary report gets its tab in AP5.
+# fillTabs:        the audit plan, one check sheet for each process and the summary report are filled in inside the
+#                  audit (ADR-0333, ADR-0337).
 # offers:          only a document published to the audit's plant can be chosen.
 # startingSharing: private, and one policy for the ten people named on the audit. The people named only on a process
 #                  row get a share of their own from the module auditplan.
@@ -34,6 +34,11 @@ startingSharing:
           - { field: auditee4Id, op: IS_CURRENT_USER }
           - { field: observer1Id, op: IS_CURRENT_USER }
           - { field: observer2Id, op: IS_CURRENT_USER }
+# A closed audit is fixed for everybody (ADR-0338); Reopen is a button of the module.
+fixedWhile:
+  field: status
+  values: [Closed]
+  words: A closed audit can no longer be changed.
 platformValues:
   - { field: status, writes: VALUE, is: Draft }
   - { field: application, writes: VALUE, is: audit-management }
@@ -43,7 +48,8 @@ deleteOnlyWhile:
   words: Only a draft audit can be deleted. An audit that has been scheduled is cancelled instead.
 sections:
   - label: Audit
-    fields: [auditNumber, title, kind, standard, plant, startDate, endDate, status, application, cancelReason]
+    fields: [auditNumber, title, kind, standard, plant, startDate, endDate, status, application, cancelReason,
+             reopenReason]
   - label: Meetings
     fields: [circulationDate, openingVenue, openingDate, openingTime, closingVenue, closingDate, closingTime,
              approvedById]
@@ -52,7 +58,7 @@ sections:
   - label: People
     fields: [auditor1Id, auditee1Id, auditor2Id, auditee2Id, auditor3Id, auditee3Id, auditor4Id, auditee4Id,
              observer1Id, observer2Id]
-offForm: [planFillId, summaryFillId]
+offForm: [planFillId, summaryFillId, period]
 printView: true
 fillTabs:
   - key: plan
@@ -94,6 +100,34 @@ fillTabs:
     openIn: [Scheduled, InProgress]
     closedIn: [Closed, Cancelled]
     submitByPerson: true
+  # The summary (AP5): typed by the lead auditor, never submitted, open until the audit is closed (AP6 submits it).
+  - key: summary
+    label: Summary report
+    template: summaryTemplateId
+    fill: summaryFillId
+    filledBy: auditor1Id
+    readers: [auditor1Id, auditor2Id, auditor3Id, auditor4Id, auditee1Id, auditee2Id, auditee3Id, auditee4Id,
+              observer1Id, observer2Id]
+    childReaders:
+      - { object: AuditProcess, link: auditId, fields: [auditorId, auditeeId] }
+    plant: plant
+    period: startDate
+    status: status
+    openIn: [InProgress, Reported, FollowUp]
+    closedIn: [Closed, Cancelled]
+    note: Open until the audit is closed.
+    list:
+      object: NonConformity
+      link: auditId
+      label: NCRs
+      columns: [ncrNumber, department, clause, targetDate, status, closedOn]
+    tally:
+      label: non_conformity_total
+      object: NonConformity
+      link: auditId
+      status: status
+      except: [Draft]
+      noun: NCR
 offers:
   - field: planTemplateId
     rule: published-forms
@@ -329,6 +363,18 @@ fields:
     type: TEXT
     platformWritten: true
     settings: { maxLength: 255 }
+
+  - apiName: reopenReason
+    label: Reason for reopening
+    type: TEXT
+    platformWritten: true
+    settings: { maxLength: 255 }
+
+  - apiName: period
+    label: Month
+    type: TEXT
+    platformWritten: true
+    settings: { maxLength: 7 }
 
   - apiName: application
     label: Application

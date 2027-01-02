@@ -70,6 +70,7 @@ class DefaultBackgroundWrites implements BackgroundWrites {
         Map<String, Object> set = new LinkedHashMap<>();
         List<String> clear = new ArrayList<>();
         apply(object, assignments, true, set, clear);
+        requireOpenFields(source, object, null, assignments);
         WritePipeline.Plan plan = plan(object, null, set, clear);
         DataRecord created;
         try {
@@ -103,6 +104,7 @@ class DefaultBackgroundWrites implements BackgroundWrites {
         Map<String, Object> set = new LinkedHashMap<>();
         List<String> clear = new ArrayList<>();
         apply(object, assignments, false, set, clear);
+        requireOpenFields(source, object, current, assignments);
         WritePipeline.Plan plan = plan(object, current, set, clear);
         if (changesNothing(current, plan)) {
             return current;
@@ -158,6 +160,26 @@ class DefaultBackgroundWrites implements BackgroundWrites {
         } catch (ApiException refusal) {
             // The pipeline's words are for a person who typed the values; nothing of them is kept (ADR-0089).
             throw new BackgroundWriteException(reasonOf(refusedAt[0]));
+        }
+    }
+
+    /**
+     * A field of a part of a record is written by one person (ADR-0337), and a fixed record is changed by nobody
+     * (ADR-0338): a solution's own act passes, nothing else that writes as the platform (a workflow, the outcome of an
+     * approval, an inbound change).
+     *
+     * @param current the record as it is, or null for a new one
+     */
+    private static void requireOpenFields(Source source, ObjectDefinition object, DataRecord current,
+            List<Assignment> assignments) {
+        if (source.kind() == Kind.SOLUTION || source.kind() == Kind.APPROVAL_HOOK) {
+            return;
+        }
+        boolean fixed = current != null && object.behaviour().fixedWhile()
+                .map(rule -> rule.holds(current.fields())).orElse(false);
+        Set<String> parts = RecordParts.all(object);
+        if (fixed || assignments.stream().anyMatch(assignment -> parts.contains(assignment.field()))) {
+            throw new BackgroundWriteException(Reason.FIELD_NOT_WRITABLE);
         }
     }
 

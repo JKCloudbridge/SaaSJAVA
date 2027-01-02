@@ -47,6 +47,28 @@ public interface ApprovalHooks {
     }
 
     /**
+     * Whether the record page offers its own Submit for approval for records of the object (AP5, ADR-0337). A module
+     * that starts the review with a button of its own answers false; {@link #onSubmit} still judges every submit,
+     * whoever asks for it. Such a record also shows why it was rejected above its form.
+     */
+    default boolean offersSubmit() {
+        return true;
+    }
+
+    /**
+     * Other words for the button that approves the last step, such as "Close NCR" (ADR-0338), or null for the ordinary
+     * word. Only words: what approving does is unchanged.
+     */
+    default String approveLabel() {
+        return null;
+    }
+
+    /** Other words for the button that rejects, such as "Send back", or null for the ordinary word. */
+    default String rejectLabel() {
+        return null;
+    }
+
+    /**
      * The API names of the fields {@link ApprovalHookWriter} may set; empty when the hook writes nothing. For an
      * object the platform itself defines, each must be a field only the platform writes (checked at start). For any
      * object, the writer refuses a name that is not in this list, on every call.

@@ -111,5 +111,17 @@ public enum MailTemplate {
     RECORD_UNSCHEDULED,
 
     /** Every form of a record the recipient leads was sent. */
-    RECORD_WORK_DONE
+    RECORD_WORK_DONE,
+
+    /** A record was given to the recipient to answer or to verify (AP5). */
+    RECORD_GIVEN,
+
+    /** The report of a record the recipient is part of is ready (AP5). */
+    RECORD_REPORTED,
+
+    /**
+     * Records of a month are waiting for the recipient (AP6, ADR-0338): the platform's words and the link to the
+     * list of the object.
+     */
+    RECORD_CHECKS_DUE
 }

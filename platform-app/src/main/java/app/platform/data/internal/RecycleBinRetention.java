@@ -1,5 +1,6 @@
 package app.platform.data.internal;
 
+import app.platform.data.RecordUpkeep;
 import app.platform.data.StorageStrategy;
 import app.platform.sharedkernel.lifecycle.WorkerStop;
 import app.platform.tenant.Tenant;
@@ -26,6 +27,9 @@ import org.springframework.transaction.support.TransactionTemplate;
  * level security stays on, no system scope is needed, and an organization that fails does not hold up the others. Every
  * removed record writes the event of a permanent delete, and one audit record per organization and pass counts them.
  * Nothing of the records themselves is logged.
+ *
+ * <p>The same pass runs the record upkeep modules register ({@link RecordUpkeep}, ADR-0338), so there is no second
+ * timer for it; the upkeep runs even where the emptying of the bin is switched off.
  */
 @Component
 class RecycleBinRetention implements SmartLifecycle {
@@ -39,10 +43,12 @@ class RecycleBinRetention implements SmartLifecycle {
     private final RecordChanges changes;
     private final TransactionTemplate transaction;
     private final RecordProperties.Retention settings;
+    private final List<RecordUpkeep> upkeep;
     private ScheduledExecutorService executor;
 
     RecycleBinRetention(Tenants tenants, TenantContexts contexts, StorageStrategy storage, RecordChanges changes,
-            PlatformTransactionManager transactions, RecordProperties properties) {
+            PlatformTransactionManager transactions, RecordProperties properties, List<RecordUpkeep> upkeep) {
+        this.upkeep = List.copyOf(upkeep);
         this.tenants = tenants;
         this.contexts = contexts;
         this.storage = storage;
@@ -75,6 +81,28 @@ class RecycleBinRetention implements SmartLifecycle {
         return removed;
     }
 
+    /** One pass of the record upkeep over every organization; an organization that fails holds up no other. */
+    void upkeepOnce() {
+        if (upkeep.isEmpty()) {
+            return;
+        }
+        String after = null;
+        while (true) {
+            List<Tenant> page = tenants.list(after, null, TENANT_PAGE);
+            for (Tenant tenant : page) {
+                try {
+                    contexts.run(TenantContext.of(tenant.id()), () -> upkeep.forEach(RecordUpkeep::run));
+                } catch (RuntimeException e) {
+                    LOG.warn("The upkeep of records failed ({})", e.getClass().getSimpleName());
+                }
+            }
+            if (page.size() < TENANT_PAGE) {
+                break;
+            }
+            after = page.get(page.size() - 1).slug().value();
+        }
+    }
+
     private int purgeOne(Tenant tenant) {
         try {
             Integer count = contexts.call(TenantContext.of(tenant.id()),
@@ -99,13 +127,16 @@ class RecycleBinRetention implements SmartLifecycle {
 
     @Override
     public void start() {
-        if (!settings.enabled() || executor != null) {
+        if (!settings.enabled() && upkeep.isEmpty() || executor != null) {
             return;
         }
         executor = Executors.newSingleThreadScheduledExecutor(runnable -> new Thread(runnable, "recycle-bin-cleanup"));
         executor.scheduleWithFixedDelay(() -> {
             try {
-                runOnce();
+                if (settings.enabled()) {
+                    runOnce();
+                }
+                upkeepOnce();
             } catch (RuntimeException e) {
                 LOG.warn("The recycle bin clean-up failed ({})", e.getClass().getSimpleName());
             }

@@ -438,7 +438,8 @@ export function RecordPageView({ objectApiName, recordId, listHref, recordHref, 
                 ))}
                 <RecordModuleButtons
                   objectApiName={objectApiName}
-                  recordId={record.id}
+                  record={record}
+                  fields={form.fields}
                   buttons={page.buttons ?? []}
                   disabled={busy || lockedForMe}
                   onDone={(notes) => {
