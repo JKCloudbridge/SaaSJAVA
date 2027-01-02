@@ -88,6 +88,28 @@ class RecordLockGuardCoverageTest {
         assertThat(existing).containsAll(GUARDED.keySet()).containsAll(EXEMPT.keySet());
     }
 
+    /** The one exception to the lock (ADR-0335): so bulk change, import and the public API get none. */
+    @Test
+    void onlyTheScreenTheDecisionAndTheUploadAskForTheApproversException() throws IOException {
+        assertThat(mentioning(".updateFromScreen(")).containsExactlyInAnyOrder("RecordController.java",
+                "DefaultApproverChanges.java");
+        assertThat(mentioning("approverChanges.save(")).containsExactly("ApprovalEngine.java");
+        assertThat(mentioning(".admitsApprover(")).containsExactly("DefaultRecords.java");
+        assertThat(mentioning(".forFileAdd(")).containsExactly("FileService.java");
+    }
+
+    private static List<String> mentioning(String call) throws IOException {
+        try (Stream<Path> files = Files.walk(Path.of("src/main/java/app/platform"))) {
+            return files.filter(path -> path.toString().endsWith(".java")).filter(path -> {
+                try {
+                    return Files.readString(path).contains(call);
+                } catch (IOException e) {
+                    throw new IllegalStateException(e);
+                }
+            }).map(path -> path.getFileName().toString()).toList();
+        }
+    }
+
     @Test
     void onlyTheGuardTakesTheRowLockOfARecord() throws IOException {
         List<String> lockers = sources().stream().filter(path -> {

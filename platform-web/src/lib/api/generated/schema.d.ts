@@ -299,7 +299,7 @@ export interface paths {
         put?: never;
         /**
          * Approve the caller's task
-         * @description Allowed to a person who holds an open task of the active step, whatever their abilities; the task is checked in the transaction, with their standing (an active member who holds the licence their profile needs). On a step that needs any one approver the first approval completes it and the second approver's call is CONCURRENT_MODIFICATION. The comment is text of a person: at most 2000 characters, kept in the history and shown only to those who may see it; it is never logged and never sent in an event or a mail. The version is the one the caller read; a request that changed since is answered CONCURRENT_MODIFICATION and names nothing. NOT_FOUND for what the caller may not see.
+         * @description Allowed to a person who holds an open task of the active step, whatever their abilities; the task is checked in the transaction, with their standing (an active member who holds the licence their profile needs). On a step that needs any one approver the first approval completes it and the second approver's call is CONCURRENT_MODIFICATION. The changes of the record sent along (the fields the step opens) are saved in the same transaction; a save that is refused leaves no decision. VALIDATION_ERROR when a field the step needs is empty. The comment is text of a person: at most 2000 characters, kept in the history and shown only to those who may see it; it is never logged and never sent in an event or a mail. The version is the one the caller read; a request that changed since is answered CONCURRENT_MODIFICATION and names nothing. NOT_FOUND for what the caller may not see.
          */
         post: operations["approveApproval"];
         delete?: never;
@@ -419,7 +419,7 @@ export interface paths {
         put?: never;
         /**
          * Reject the caller's task
-         * @description Ends the step and the request as REJECTED, whatever the completion rule. The comment is required (VALIDATION_ERROR otherwise). The comment is text of a person: at most 2000 characters, kept in the history and shown only to those who may see it; it is never logged and never sent in an event or a mail. The version is the one the caller read; a request that changed since is answered CONCURRENT_MODIFICATION and names nothing. NOT_FOUND for what the caller may not see.
+         * @description Ends the step and the request as REJECTED, whatever the completion rule. The comment is required (VALIDATION_ERROR otherwise). The changes of the record sent along are saved in the same transaction and kept. The comment is text of a person: at most 2000 characters, kept in the history and shown only to those who may see it; it is never logged and never sent in an event or a mail. The version is the one the caller read; a request that changed since is answered CONCURRENT_MODIFICATION and names nothing. NOT_FOUND for what the caller may not see.
          */
         post: operations["rejectApproval"];
         delete?: never;
@@ -2448,6 +2448,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/metadata/approvals/overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Approval processes by application
+         * @description The processes grouped by the application they belong to, worked out from the object and, for an object several applications share, from the entry criteria; with a warning where two active processes of an object can, or may, fit the same record. An empty warning list is no promise. Needs approvals.view.
+         */
+        get: operations["getApprovalOverview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/metadata/approvals/{objectApiName}": {
         parameters: {
             query?: never;
@@ -2482,6 +2502,26 @@ export interface paths {
          * @description Answers what would happen to a record with these values: RUNS (the criteria are true, or there are none), SKIPPED (false or no value: the record could not be submitted) or ERROR with the place when the evaluation itself fails. Criteria that are not valid are a VALIDATION_ERROR naming the place. There are no records yet, so the values are typed as text for the type of each field. Name steps and outcomes to learn, by place, which fields they name do not exist or cannot be used and which literals do not fit. Nothing is stored and nothing is logged. Needs approvals.manage. Who would be asked for a real record is another question: see resolve.
          */
         post: operations["checkApprovalProcess"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/metadata/approvals/{objectApiName}/open-fields": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * The fields a step of the process may open to its approver
+         * @description The fields of the object a person may write, without the master-detail link and without what the process itself reads (the entry criteria given, and the user fields its approver rules name). Nothing is stored or logged. Needs approvals.manage.
+         */
+        post: operations["listApprovalOpenFields"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4605,7 +4645,7 @@ export interface paths {
         };
         /**
          * What a fill-in tab of a record shows
-         * @description state: NO_FORM, CAN_START, NOT_STARTED or STARTED, with the reason in words. fillId is given only when the caller may read the fill-in. handOverTo lists people only for the owner of the record while the fill-in is a draft. NOT_FOUND for a record the caller cannot read, for an object with no such tab and on the platform host (all alike).
+         * @description state: NO_FORM, CAN_START, NOT_STARTED, STARTED or LIST, with the reason in words. fillId is given only when the caller may read the fill-in. handOverTo lists people only for the owner of the record while the fill-in is a draft. A tab with a form for each line answers LIST with its lines and the line to open (landOn) unless row names one. NOT_FOUND for a record the caller cannot read, for an object with no such tab and on the platform host (all alike).
          */
         get: operations["getRecordFillTab"];
         put?: never;
@@ -7927,6 +7967,9 @@ export interface components {
         ApiResponseApprovalInstanceView: {
             data: components["schemas"]["ApprovalInstanceView"];
         };
+        ApiResponseApprovalOverviewView: {
+            data: components["schemas"]["ApprovalOverviewView"];
+        };
         ApiResponseApprovalProcessCheckView: {
             data: components["schemas"]["ApprovalProcessCheckView"];
         };
@@ -8088,6 +8131,9 @@ export interface components {
         };
         ApiResponseListApprovalDelegationView: {
             data: components["schemas"]["ApprovalDelegationView"][];
+        };
+        ApiResponseListApprovalOpenFieldChoiceView: {
+            data: components["schemas"]["ApprovalOpenFieldChoiceView"][];
         };
         ApiResponseListApprovalPersonView: {
             data: components["schemas"]["ApprovalPersonView"][];
@@ -8661,6 +8707,7 @@ export interface components {
             roles: components["schemas"]["Named"][];
         };
         ApprovalDecisionRequest: {
+            changes?: components["schemas"]["RecordChanges"];
             choices?: components["schemas"]["DecisionChoice"][];
             comment?: string;
             /** Format: int64 */
@@ -8694,6 +8741,8 @@ export interface components {
             /** Format: date-time */
             at: string;
             comment?: string;
+            fields: string[];
+            fileName?: string;
             /** Format: uuid */
             id: string;
             kind: string;
@@ -8742,10 +8791,38 @@ export interface components {
             steps: components["schemas"]["ApprovalStepView"][];
             summary: components["schemas"]["ApprovalInstanceSummaryView"];
         };
+        ApprovalListedView: {
+            active: boolean;
+            apiName: string;
+            criteria?: string;
+            label: string;
+            objectApiName: string;
+            objectLabel: string;
+            overlaps: components["schemas"]["ApprovalOverlapView"][];
+        };
+        ApprovalOpenFieldChoiceView: {
+            field: string;
+            label: string;
+        };
+        ApprovalOpenFieldSpec: {
+            field: string;
+            requiredToApprove?: boolean;
+        };
+        ApprovalOpenFieldsRequest: {
+            approverFields?: string[];
+            entryCriteria?: string;
+        };
         ApprovalOutcomesSpec: {
             approved?: components["schemas"]["ApprovalFieldSpec"][];
             recalled?: components["schemas"]["ApprovalFieldSpec"][];
             rejected?: components["schemas"]["ApprovalFieldSpec"][];
+        };
+        ApprovalOverlapView: {
+            certain: boolean;
+            label: string;
+        };
+        ApprovalOverviewView: {
+            sections: components["schemas"]["ApprovalSectionView"][];
         };
         ApprovalPersonView: {
             name?: string;
@@ -8827,12 +8904,25 @@ export interface components {
         ApprovalResolutionView: {
             steps: components["schemas"]["ResolvedStep"][];
         };
+        ApprovalSectionView: {
+            key: string;
+            label: string;
+            processes: components["schemas"]["ApprovalListedView"][];
+            starts: components["schemas"]["ApprovalStartView"][];
+        };
+        ApprovalStartView: {
+            criteria?: string;
+            label: string;
+            objectApiName: string;
+        };
         ApprovalStepSpec: {
             approvers: components["schemas"]["ApprovalApproverSpec"][];
             asksForChoice?: boolean;
             completion: string;
             label: string;
+            mayAddFiles?: boolean;
             name: string;
+            openFields?: components["schemas"]["ApprovalOpenFieldSpec"][];
             skipWhenNobody?: boolean;
         };
         ApprovalStepView: {
@@ -11291,6 +11381,7 @@ export interface components {
             locked: boolean;
             notSubmittableReason?: string;
             processes: components["schemas"]["ApprovalChoiceView"][];
+            yourStep?: components["schemas"]["YourStepView"];
         };
         RecordButtonRequest: {
             reason?: string;
@@ -11303,6 +11394,14 @@ export interface components {
             key: string;
             label: string;
             reasonLabel?: string;
+        };
+        RecordChanges: {
+            clear?: string[];
+            fields?: {
+                [key: string]: unknown;
+            };
+            /** Format: int64 */
+            version: number;
         };
         RecordCheckView: {
             calculated: {
@@ -11323,6 +11422,13 @@ export interface components {
             /** Format: int64 */
             size?: number;
         };
+        RecordFillColumns: {
+            date?: string;
+            form: string;
+            number?: string;
+            person: string;
+            title: string;
+        };
         RecordFillHandOverRequest: {
             /** Format: uuid */
             userId: string;
@@ -11331,6 +11437,19 @@ export interface components {
             label?: string;
             path?: string;
         };
+        RecordFillLine: {
+            date?: string;
+            early?: boolean;
+            formName?: string;
+            mine?: boolean;
+            number?: string;
+            person?: string;
+            /** @enum {string} */
+            progress: "NOT_STARTED" | "IN_PROGRESS" | "DONE";
+            /** Format: uuid */
+            rowId: string;
+            title: string;
+        };
         RecordFillPerson: {
             name: string;
             /** Format: uuid */
@@ -11338,6 +11457,7 @@ export interface components {
         };
         RecordFillView: {
             application?: string;
+            columns?: components["schemas"]["RecordFillColumns"];
             /** Format: uuid */
             fillId?: string;
             fillObject: string;
@@ -11345,10 +11465,15 @@ export interface components {
             handOverTo: components["schemas"]["RecordFillPerson"][];
             key: string;
             label: string;
+            /** Format: uuid */
+            landOn?: string;
+            line?: components["schemas"]["RecordFillLine"];
+            lines: components["schemas"]["RecordFillLine"][];
             message?: string;
             requestObject: string;
             /** @enum {string} */
-            state: "NO_FORM" | "CAN_START" | "NOT_STARTED" | "STARTED";
+            state: "NO_FORM" | "CAN_START" | "NOT_STARTED" | "STARTED" | "LIST";
+            submit?: boolean;
             templateObject: string;
         };
         RecordListActionView: {
@@ -13557,6 +13682,10 @@ export interface components {
         };
         WriteCredentialRequest: {
             value: string;
+        };
+        YourStepView: {
+            mayAddFiles: boolean;
+            openFields: components["schemas"]["ApprovalOpenFieldSpec"][];
         };
     };
     responses: never;
@@ -18130,6 +18259,35 @@ export interface operations {
             };
         };
     };
+    getApprovalOverview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseApprovalOverviewView"];
+                };
+            };
+            /** @description Error. The code says what went wrong; the message is safe to show. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
     createApprovalProcess: {
         parameters: {
             query?: never;
@@ -18187,6 +18345,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApiResponseApprovalProcessCheckView"];
+                };
+            };
+            /** @description Error. The code says what went wrong; the message is safe to show. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
+    listApprovalOpenFields: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                objectApiName: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ApprovalOpenFieldsRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseListApprovalOpenFieldChoiceView"];
                 };
             };
             /** @description Error. The code says what went wrong; the message is safe to show. */
@@ -22871,7 +23064,10 @@ export interface operations {
     };
     getRecordFillTab: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description The line of a tab that has a form for each record below the record. */
+                row?: string;
+            };
             header?: never;
             path: {
                 objectApiName: string;
@@ -22904,7 +23100,10 @@ export interface operations {
     };
     handOverRecordFill: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description The line of a tab that has a form for each record below the record. */
+                row?: string;
+            };
             header?: never;
             path: {
                 objectApiName: string;
@@ -22941,7 +23140,10 @@ export interface operations {
     };
     startRecordFill: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description The line of a tab that has a form for each record below the record. */
+                row?: string;
+            };
             header?: never;
             path: {
                 objectApiName: string;

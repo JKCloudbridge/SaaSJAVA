@@ -25,7 +25,8 @@ import org.springframework.stereotype.Component;
  *   cells);</li>
  *   <li>a fill-in that was sent for review or approved takes and gives up files only for a person who may correct it:
  *   the ability to override the lock of an approval, besides the right to change the header that the platform has
- *   already checked. That act is audited by the fill-in, the act and the person, never a file name, and counted;</li>
+ *   already checked. That act is audited by the fill-in, the act and the person, never a file name, and counted.
+ *   The person a waiting step asks may <em>add</em> one when the step says so (AP4, ADR-0335);</li>
  *   <li>an archived fill-in is kept as it is: no file is added to it or taken off it.</li>
  * </ul>
  * The rule can only refuse. A fill-in that has no row in the sheets module is refused too: nothing attaches to a header
@@ -100,6 +101,10 @@ class FillFileRules implements RecordFileRules {
                 refuse(act, "not_the_filler");
                 throw new RecordFileRefusal(RecordFileRefusal.Kind.FORBIDDEN, NOT_FILLER);
             }
+            return;
+        }
+        if (change.byStep() && change.act() == Act.ADD) {
+            meters.counter("platform.inspection.fill.file", "act", act, "result", "approver").increment();
             return;
         }
         if (!permissions.has(change.membershipId(), Ability.APPROVALS_OVERRIDE_LOCK)) {

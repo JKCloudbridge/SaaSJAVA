@@ -74,7 +74,10 @@ class ApprovalProcessCodec {
                         "A stored approval process has a completion rule this release does not know"));
         return new ApprovalProcessDefinition.Step(spec.name(), spec.label(), completion,
                 spec.approvers().stream().map(ApprovalProcessCodec::approver).toList(),
-                Boolean.TRUE.equals(spec.skipWhenNobody()), Boolean.TRUE.equals(spec.asksForChoice()));
+                Boolean.TRUE.equals(spec.skipWhenNobody()), Boolean.TRUE.equals(spec.asksForChoice()),
+                spec.openFields().stream().map(open -> new ApprovalProcessDefinition.OpenField(open.field(),
+                        Boolean.TRUE.equals(open.requiredToApprove()))).toList(),
+                Boolean.TRUE.equals(spec.mayAddFiles()));
     }
 
     static ApprovalProcessDefinition.Approver approver(ApprovalApproverSpec spec) {

@@ -255,7 +255,7 @@ class SheetFills {
         }
         SheetVersionStore.WithGrid pinned = versions.findGrid(current.ownerObject(), current.ownerId(),
                 current.versionNo()).orElseThrow(() -> ApiException.notFound(NO_FILL));
-        if (retired(pinned)) {
+        if (stopped(pinned, fillObject, fillId)) {
             changes.refused("refresh", "retired");
             throw new ApiException(ErrorCode.CONFLICT, "The sheet this fill-in was made for is retired, so the "
                     + "fill-in can no longer be changed.");
@@ -304,7 +304,7 @@ class SheetFills {
         String cells = row.archived() ? archive.read(row) : found.cells();
         if (reach.isPresent() && reach.get().canChange() && !row.archived()) {
             if (status.fillerMayChange()) {
-                canEdit = !retired(pinned) && caller.userId().equals(row.filler());
+                canEdit = !stopped(pinned, fillObject, fillId) && caller.userId().equals(row.filler());
                 editAs = canEdit ? "FILLER" : null;
             } else if (owners.mayCorrect(reach.get())) {
                 canEdit = true;
@@ -402,7 +402,7 @@ class SheetFills {
         }
         SheetVersionStore.WithGrid pinned = versions.findGrid(current.ownerObject(), current.ownerId(),
                 current.versionNo()).orElseThrow(() -> ApiException.notFound(NO_FILL));
-        if (!correction && retired(pinned)) {
+        if (!correction && stopped(pinned, fillObject, fillId)) {
             changes.refused("save", "retired");
             throw new ApiException(ErrorCode.CONFLICT, "The sheet this fill-in was made for is retired, so the "
                     + "fill-in can no longer be changed.");
@@ -518,6 +518,11 @@ class SheetFills {
     }
 
     // ---- helpers ----
+
+    /** Whether the retirement of the pinned version stops this fill-in. */
+    private boolean stopped(SheetVersionStore.WithGrid pinned, String fillObject, UUID fillId) {
+        return retired(pinned) && gates.stream().noneMatch(gate -> gate.outlivesRetirement(fillObject, fillId));
+    }
 
     private static boolean retired(SheetVersionStore.WithGrid pinned) {
         return "RETIRED".equals(pinned.row().status());

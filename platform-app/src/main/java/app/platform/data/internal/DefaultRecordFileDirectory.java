@@ -2,8 +2,10 @@ package app.platform.data.internal;
 
 import app.platform.sharedkernel.files.RecordFileDirectory;
 import java.util.Collection;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -24,5 +26,12 @@ class DefaultRecordFileDirectory implements RecordFileDirectory {
     @Transactional(readOnly = true)
     public Set<UUID> existing(UUID recordId, Collection<UUID> fileIds) {
         return files.activeAmong(recordId, fileIds);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Map<UUID, String> names(UUID recordId, Collection<UUID> fileIds) {
+        return files.active(recordId).stream().filter(file -> fileIds.contains(file.id()))
+                .collect(Collectors.toMap(FileStore.FileRow::id, FileStore.FileRow::name));
     }
 }

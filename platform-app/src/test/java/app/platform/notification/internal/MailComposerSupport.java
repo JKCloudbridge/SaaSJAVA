@@ -8,8 +8,10 @@ import app.platform.identity.AccountTokens;
 import app.platform.identity.Invitations;
 import app.platform.identity.Users;
 import app.platform.metadata.NotificationTemplates;
+import app.platform.sharedkernel.mail.MailDetails;
 import app.platform.tenant.TenantContexts;
 import app.platform.tenant.Tenants;
+import java.util.stream.Stream;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.transaction.support.TransactionCallback;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -40,6 +42,17 @@ final class MailComposerSupport {
             Tenants tenants, NotificationTemplates templates, NotificationPreferences preferences) {
         return new MailComposer(users, invitations, tokens, links, tenants, new TenantContexts(), RUNS_THE_WORK,
                 preferences, templates, none(), none());
+    }
+
+    /** A composer whose one application names pages and lines of its own. */
+    @SuppressWarnings("unchecked")
+    static MailComposer composer(Tenants tenants, MailLinks links, MailDetails source) {
+        NotificationPreferences preferences = mock(NotificationPreferences.class);
+        when(preferences.wantsMail(any(), any())).thenReturn(true);
+        ObjectProvider<MailDetails> details = mock(ObjectProvider.class);
+        when(details.orderedStream()).thenAnswer(asked -> Stream.of(source));
+        return new MailComposer(mock(Users.class), mock(Invitations.class), mock(AccountTokens.class), links, tenants,
+                new TenantContexts(), RUNS_THE_WORK, preferences, mock(NotificationTemplates.class), none(), details);
     }
 
     /** No module that writes words or lines of its own. */

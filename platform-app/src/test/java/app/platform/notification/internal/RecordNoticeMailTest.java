@@ -10,6 +10,7 @@ import app.platform.identity.Users;
 import app.platform.notification.internal.MailComposer.Decision;
 import app.platform.notification.internal.MailStore.ClaimedMail;
 import app.platform.sharedkernel.TenantId;
+import app.platform.sharedkernel.mail.MailDetails;
 import app.platform.sharedkernel.mail.MailRequest;
 import app.platform.sharedkernel.mail.MailTemplate;
 import app.platform.tenant.Tenant;
@@ -34,12 +35,13 @@ class RecordNoticeMailTest {
     private static final TenantId TENANT = new TenantId(UUID.randomUUID());
 
     private final Tenants tenants = mock(Tenants.class);
+    private final MailLinks links = new MailLinks(new MailProperties(true, "no-reply@example.test",
+            "https://platform.example.test:8443", java.time.Duration.ofSeconds(2), 10,
+            java.time.Duration.ofMinutes(2), 10, java.time.Duration.ofSeconds(30), java.time.Duration.ofMinutes(15),
+            java.time.Duration.ofHours(24), java.time.Duration.ofDays(7), java.time.Duration.ofDays(30)),
+            "platform.example.test");
     private final MailComposer composer = MailComposerSupport.composer(mock(Users.class), mock(Invitations.class),
-            mock(AccountTokens.class), new MailLinks(new MailProperties(true, "no-reply@example.test",
-                    "https://platform.example.test:8443", java.time.Duration.ofSeconds(2), 10,
-                    java.time.Duration.ofMinutes(2), 10, java.time.Duration.ofSeconds(30),
-                    java.time.Duration.ofMinutes(15), java.time.Duration.ofHours(24), java.time.Duration.ofDays(7),
-                    java.time.Duration.ofDays(30)), "platform.example.test"), tenants);
+            mock(AccountTokens.class), links, tenants);
 
     private void organization(TenantStatus status, String name) {
         when(tenants.findById(TENANT)).thenReturn(Optional.of(new Tenant(TENANT, TenantSlug.of("tenant-a"), name,
@@ -68,6 +70,45 @@ class RecordNoticeMailTest {
         assertThat(send.message().text()).contains("https://tenant-a.platform.example.test:8443/records/Order__c/"
                 + RECORD).contains("Organization A").contains("Order").doesNotContain("{{");
         assertThat(send.message().html()).contains("<a href=\"https://tenant-a.platform.example.test:8443/records/");
+    }
+
+    @Test
+    void theLinkGoesWhereTheApplicationSaysAndOnlyThereWhenItIsAPageOfARecord() {
+        organization(TenantStatus.ACTIVE, "Organization A");
+        String page = "/records/Order__c/" + RECORD + "?tab=check&row=" + UUID.randomUUID();
+
+        assertThat(sentBy(pages(page))).contains("https://tenant-a.platform.example.test:8443" + page);
+        for (String other : java.util.List.of("//evil.example/x", "https://evil.example", "/records/Order__c/x",
+                "/setup?tab=check")) {
+            assertThat(sentBy(pages(other))).as(other).doesNotContain("evil.example").contains(
+                    "https://tenant-a.platform.example.test:8443/records/Order__c/" + RECORD);
+        }
+    }
+
+    private static MailDetails pages(String page) {
+        return new MailDetails() {
+            @Override
+            public boolean serves(String object) {
+                return false;
+            }
+
+            @Override
+            public java.util.List<String> lines(String object, UUID recordId, UUID userId) {
+                return java.util.List.of();
+            }
+
+            @Override
+            public Optional<String> page(String object, UUID recordId, UUID userId) {
+                return Optional.of(page);
+            }
+        };
+    }
+
+    private String sentBy(MailDetails source) {
+        ClaimedMail to = new ClaimedMail(UUID.randomUUID(), MailTemplate.RECORD_NOTICE, "user-a@example.test",
+                UUID.randomUUID(), facts(), Instant.now(), 1, 1);
+        Decision.Send send = (Decision.Send) MailComposerSupport.composer(tenants, links, source).decide(to);
+        return send.message().text();
     }
 
     @Test

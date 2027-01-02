@@ -3,20 +3,26 @@ package app.platform.data.internal;
 import app.platform.data.BackgroundWriteException;
 import app.platform.data.BackgroundWrites;
 import app.platform.data.StorageStrategy;
+import app.platform.metadata.FieldDefinition;
 import app.platform.metadata.Metadata;
 import app.platform.security.Ability;
+import app.platform.security.ObjectAccess;
 import app.platform.security.Permissions;
 import app.platform.sharedkernel.approval.RecordLocks;
 import app.platformapi.ApiException;
 import app.platformapi.ErrorCode;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.UUID;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
+import org.springframework.web.context.request.RequestAttributes;
+import org.springframework.web.context.request.RequestContextHolder;
 
 /**
  * The one place that keeps a record that is being approved from being changed (Sprint 24, ADR-0148). Every path that
@@ -34,6 +40,10 @@ import org.springframework.stereotype.Component;
  * first. The lock order of the platform is: access lock, member row, licence pool row, record row, request row, step
  * and
  * task rows.
+ *
+ * <p><strong>The current approver</strong> (AP4, ADR-0335). A step may open named fields, and adding files, to the
+ * person it waits for. That is one question asked here ({@link #admitsApprover}, {@link #admitsFileAdd}), and only by
+ * the change made from a screen or with a decision and by the file upload: no other path asks it.
  *
  * <p><strong>Who may still write.</strong> A member who holds {@code approvals.override-lock} (audited, in the history
  * of
@@ -65,6 +75,76 @@ class RecordLockGuard {
     /** Whether records of the object can be locked at all: the object has an approval process, active or not. */
     boolean mayHaveLocks(String objectApiName) {
         return !metadata.approvalProcesses(objectApiName).isEmpty() && locks.getIfAvailable() != null;
+    }
+
+    /**
+     * Whether this member is the person a waiting step of the record asks, and every field they change is open to
+     * them. True: the change goes ahead despite the lock and without record-level edit access; object and field
+     * rights are asked as ever. False: the ordinary stages decide.
+     *
+     * @throws ApiException {@code RECORD_LOCKED} naming the fields that are not open, when the member is the approver,
+     *         names one of them and may not override the lock
+     */
+    boolean admitsApprover(RecordGate.Passed passed, ObjectAccess access, UUID recordId, Set<String> changed) {
+        if (changed.isEmpty()) {
+            return false;
+        }
+        Map<String, Boolean> open = opening(passed, recordId).fields();
+        if (open.isEmpty()) {
+            return false;
+        }
+        List<String> closed = changed.stream().filter(name -> !open.containsKey(name)).sorted().toList();
+        if (closed.isEmpty()) {
+            return true;
+        }
+        if (mayOverride(passed)) {
+            return false;
+        }
+        // Only a field the member may read is named: another one does not exist for them.
+        Map<String, List<String>> places = new LinkedHashMap<>();
+        for (String name : closed) {
+            passed.object().field(name).filter(field -> access.readableFields().contains(name))
+                    .map(FieldDefinition::label).ifPresent(label -> places.put(name, List.of("\"" + label
+                            + "\" is not open to you while the approval waits.")));
+        }
+        throw new ApiException(ErrorCode.RECORD_LOCKED, "While your step waits you may fill in only the marked "
+                + "fields. Nothing was saved.", places);
+    }
+
+    /** Whether the waiting step of the record lets this member add files. */
+    boolean admitsFileAdd(RecordGate.Passed passed, UUID recordId) {
+        return opening(passed, recordId).mayAddFiles();
+    }
+
+    /** The approver changed open fields: the request's history and the audit say which. */
+    void fieldsFilled(RecordGate.Passed passed, UUID recordId, Set<String> fields) {
+        locks.getObject().fieldsFilled(passed.object().apiName(), recordId, passed.userId(), fields);
+    }
+
+    /** The approver added a file: the request's history and the audit say so. */
+    void fileAdded(RecordGate.Passed passed, UUID recordId, UUID fileId) {
+        locks.getObject().fileAdded(passed.object().apiName(), recordId, passed.userId(), fileId);
+    }
+
+    /** What the waiting step opens to the member, read after the record's row lock like the lock itself. */
+    private RecordLocks.StepOpening opening(RecordGate.Passed passed, UUID recordId) {
+        String object = passed.object().apiName();
+        if (passed.userId() == null || fromPageScript() || !mayHaveLocks(object)) {
+            return RecordLocks.StepOpening.NONE;
+        }
+        storage.lockRows(object, List.of(recordId));
+        return locks.getObject().openTo(object, recordId, passed.userId());
+    }
+
+    private static boolean fromPageScript() {
+        RequestAttributes request = RequestContextHolder.getRequestAttributes();
+        return request != null
+                && request.getAttribute(RecordLocks.PAGE_SCRIPT_REQUEST, RequestAttributes.SCOPE_REQUEST) != null;
+    }
+
+    private boolean mayOverride(RecordGate.Passed passed) {
+        return passed.membershipId() != null
+                && permissions.has(passed.membershipId(), Ability.APPROVALS_OVERRIDE_LOCK);
     }
 
     /**
@@ -138,8 +218,7 @@ class RecordLockGuard {
         if (locked.isEmpty()) {
             return;
         }
-        if (passed.membershipId() == null
-                || !permissions.has(passed.membershipId(), Ability.APPROVALS_OVERRIDE_LOCK)) {
+        if (!mayOverride(passed)) {
             throw new ApiException(ErrorCode.RECORD_LOCKED, words);
         }
         locked.forEach(id -> recordLocks.overridden(objectApiName, id, passed.userId()));

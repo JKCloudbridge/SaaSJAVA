@@ -111,3 +111,31 @@ of the form and the rows on one page, with Print.
 - Fill-ins started in an audit appear in Document Management's fill-in lists, reports and counts, like the Action
   plan does.
 - The list of several fill-ins inside a tab (one per process) is built with the check sheets in AP3.
+
+## Note, AP3 (2027-01-01): one fill-in for each record below the record
+
+The check sheets of an audit are one fill-in for each process row, shown on one tab of the audit.
+
+- **Declared** on the same list: a tab with `rows: { object, link, order, number, title, date, except, handOverTo }`
+  takes `template`, `fill` and `filledBy` from the rows' object. The people who read, the plant, the month and the
+  status stay those of the record. `openIn` lists the statuses in which a fill-in may be started.
+- **Lines.** The tab shows every line, also those not started. The server names the line a person who asked for none is
+  taken to (their own first line that is not done). The open line is in the address (`&row=`).
+- **Who starts** is the person the row names. They need no access to the document: the record's owner chose it among
+  those published to the plant.
+- **Once started** the row's document and the record's plant are fixed, the row cannot be removed, and a person no
+  longer changes who fills it in. The owner of the record hands the draft over, and the platform then writes the new
+  person on the row, so the row always says who fills it in.
+- **Retiring a document** (or the Revision a fill-in was made on) no longer stops a fill-in that was started in a
+  record: it can still be saved and sent, so that a record's work is never left half way. Nothing new can be started
+  from a retired document. A new Revision changes no started fill-in, as before.
+- **Submit.** A tab says `submitByPerson`. Where it does not (the audit plan), a person's Submit is refused and the
+  screen offers none; before this note the screen offered it.
+- **Progress.** `rows.progress: { field, started, done }` names the field of the row the platform moves: started when
+  the fill-in is made, done when it is sent, back to started when it comes back. It follows the fill-in's status.
+- **Audit only** (module `auditplan`): the first started row makes a scheduled audit In progress; when every process
+  with a check sheet is done the lead auditor is told once (notice `RECORD_WORK_DONE`, V121); a scheduled audit with
+  no check sheet gets **Start audit** for the lead auditor.
+- **Mail links.** The application may name the page a recipient lands on (`MailDetails.page`): the schedule mail and a
+  workflow's reminder open the audit on the Check sheet tab.
+- **One migration:** V121 (a notice kind). No new table.

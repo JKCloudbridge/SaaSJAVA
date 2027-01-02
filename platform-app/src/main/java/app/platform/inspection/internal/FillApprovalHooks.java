@@ -48,10 +48,12 @@ class FillApprovalHooks implements ApprovalHooks {
     private final ActionPlanNotices actionPlanNotices;
     private final ReviewerShares reviewerShares;
     private final FillPeriods periods;
+    private final RecordFillLinks recordFills;
 
     FillApprovalHooks(BackgroundRecords records, FillLifecycle fills, FillHeaders headers, RecordSets sets,
             FillScores scores, ActionPlanNotices actionPlanNotices, ReviewerShares reviewerShares,
-            FillPeriods periods) {
+            FillPeriods periods, RecordFillLinks recordFills) {
+        this.recordFills = recordFills;
         this.periods = periods;
         this.reviewerShares = reviewerShares;
         this.scores = scores;
@@ -85,7 +87,9 @@ class FillApprovalHooks implements ApprovalHooks {
                 () -> new ApprovalHookRefusal("fill_missing", "This fill-in cannot be found."));
         UUID templateId = Fills.templateOf(header.fields().get(Fills.TEMPLATE_ID));
         DataRecord template = templateId == null ? null : records.find(set.template(), templateId).orElse(null);
-        if (template == null || Boolean.TRUE.equals(template.fields().get(Templates.RETIRED))) {
+        // A form that is part of a record's own work goes on after its document is retired (ADR-0333).
+        if (template == null || Boolean.TRUE.equals(template.fields().get(Templates.RETIRED))
+                && recordFills.homeOf(set.fill(), context.recordId()).isEmpty()) {
             throw new ApprovalHookRefusal("template_retired",
                     "The template this fill-in was made for is retired, so the fill-in can no longer be sent.");
         }

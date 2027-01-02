@@ -1,5 +1,6 @@
 "use client";
 
+import { Modal } from "@/components/ui/Modal";
 import { FillReferencesPanel } from "./FillReferences";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -80,7 +81,12 @@ export interface FillWorkspaceProps {
    * The page's Submit (FA6A): drawn beside Save while the person may edit. The cells are saved first, and nothing is sent
    * when they cannot be; then the page's call runs and answers with words to show, and whether it worked.
    */
-  submit?(): Promise<{ ok: boolean; message?: string }>;
+  submit?(): Promise<{ ok: boolean; message?: string; problems?: Problem[] }>;
+  /**
+   * When given, Submit asks this question first. A refusal of Submit that names places opens the form view on the tab of
+   * the first of them and moves to that cell.
+   */
+  confirmSubmit?: string;
   /** Cancel saves a draft before leaving. A refusal requires an explicit second click to discard. */
   onCancel?(): void;
   registerLeave?(leave: (next: () => void) => Promise<void>): void;
@@ -126,6 +132,7 @@ export function FillWorkspace({
   onSaved,
   onLoaded,
   submit,
+  confirmSubmit,
   onCancel,
   registerLeave,
   registerBeforeDecision,
@@ -184,6 +191,7 @@ export function FillWorkspace({
       onSaved={onSaved}
       onLoaded={onLoaded}
       submit={submit}
+      confirmSubmit={confirmSubmit}
       onCancel={onCancel}
       registerLeave={registerLeave}
       registerBeforeDecision={registerBeforeDecision}
@@ -204,6 +212,7 @@ function FillPane({
   onSaved,
   onLoaded,
   submit,
+  confirmSubmit,
   onCancel,
   onReload,
   registerLeave,
@@ -224,6 +233,7 @@ function FillPane({
   onSaved: ((summary: FillSummary) => void) | undefined;
   onLoaded: ((summary: FillSummary) => void) | undefined;
   submit: FillWorkspaceProps["submit"];
+  confirmSubmit: FillWorkspaceProps["confirmSubmit"];
   onCancel: FillWorkspaceProps["onCancel"];
   onReload(): void;
   registerLeave: FillWorkspaceProps["registerLeave"];
@@ -258,6 +268,18 @@ function FillPane({
     null,
   );
   const tabs = useId();
+  const [asking, setAsking] = useState(false);
+  // Raised when a refused Submit should move to the cell it named, once that cell is drawn.
+  const [leadTo, setLeadTo] = useState(0);
+  const pane = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (leadTo === 0) {
+      return;
+    }
+    const cell = pane.current?.querySelector<HTMLElement>('[aria-invalid="true"], .field-error');
+    cell?.scrollIntoView?.({ block: "center" });
+    cell?.focus?.();
+  }, [leadTo]);
 
   const readOnly = !view.canEdit;
   // What the server says about each tab (SH7): the counts on the strip, and whether this tab may be typed in now.
@@ -430,6 +452,17 @@ function FillPane({
     const answer = await submit();
     setSending(false);
     setSendNote(answer.message ? { error: !answer.ok, text: answer.message } : null);
+    const named = answer.problems ?? [];
+    if (!answer.ok && named.length > 0) {
+      // The places are those of the cells as they were just saved, so the form view can mark them and move there.
+      const first = [...tabsWithProblems(editor.set, named)][0];
+      if (first) {
+        chooseSheet(first);
+      }
+      setTab("form");
+      setRefused({ sent: editor.set, problems: named, message: answer.message ?? "", stale: false });
+      setLeadTo((now) => now + 1);
+    }
   };
 
   const cancel = async () => {
@@ -520,7 +553,7 @@ function FillPane({
             {saving ? "Saving…" : "Save"}
           </button>
           {submit ? (
-            <button type="button" className="button" onClick={() => void send()} disabled={saving || sending}>
+            <button type="button" className="button" onClick={() => (confirmSubmit ? setAsking(true) : void send())} disabled={saving || sending}>
               {sending ? "Submitting…" : "Submit"}
             </button>
           ) : null}
@@ -637,7 +670,29 @@ function FillPane({
   );
 
   return (
-    <div className="stack sheet-editor" data-testid="fill-editor">
+    <div className="stack sheet-editor" data-testid="fill-editor" ref={pane}>
+      {asking ? (
+        <Modal title="Submit" onClose={() => setAsking(false)}>
+          <div className="stack">
+            <p>{confirmSubmit}</p>
+            <div className="filters-actions">
+              <button
+                type="button"
+                className="button"
+                onClick={() => {
+                  setAsking(false);
+                  void send();
+                }}
+              >
+                Submit
+              </button>
+              <button type="button" className="button button-secondary" onClick={() => setAsking(false)}>
+                Not yet
+              </button>
+            </div>
+          </div>
+        </Modal>
+      ) : null}
       {toolbarSlot === undefined ? strip : toolbarSlot ? createPortal(strip, toolbarSlot) : null}
       {sendNote ? (
         <p

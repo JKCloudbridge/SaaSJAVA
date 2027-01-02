@@ -107,6 +107,17 @@ class ApprovalAudit {
         meters.counter("platform.approval.lock.overrides").increment();
     }
 
+    // ---- what the approver did to the record (AP4, ADR-0335): a count or an identifier, never a name or value ----
+
+    void fieldsFilled(UUID actor, ApprovalStore.InstanceRow instance, int step, int count) {
+        record("fields.filled", actor, instance, Map.of("step", Integer.toString(step), "count",
+                Integer.toString(count)));
+    }
+
+    void fileAdded(UUID actor, ApprovalStore.InstanceRow instance, int step, UUID fileId) {
+        record("file.added", actor, instance, Map.of("step", Integer.toString(step), "file", fileId.toString()));
+    }
+
     // ---- steps skipped and hooks (FA4A, ADR-0187) ----
 
     /** A step nobody could be asked to decide was skipped, because the process said it may be. */

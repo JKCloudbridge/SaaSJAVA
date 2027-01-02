@@ -74,6 +74,8 @@ class MailComposer {
     }
 
     private static final Pattern OBJECT_NAME = Pattern.compile("[A-Za-z][A-Za-z0-9_]{0,59}");
+    private static final Pattern RECORD_PAGE = Pattern.compile("/records/[A-Za-z0-9_]{1,80}/[0-9a-f-]{36}"
+            + "\\?tab=[a-z0-9-]{1,40}(&row=[0-9a-f-]{36})?");
     private static final Pattern DAYS = Pattern.compile("[0-9]{1,3}");
     /** A part of an address of a page: letters, digits and a few marks, never a character that changes the address. */
     private static final Pattern PAGE_PART = Pattern.compile("[A-Za-z0-9_-]{1,80}");
@@ -128,6 +130,7 @@ class MailComposer {
             case RECORD_SCHEDULE_CHANGED -> scheduled(mail, NoticeKind.RECORD_SCHEDULE_CHANGED);
             case RECORD_TAKEN_OFF -> scheduled(mail, NoticeKind.RECORD_TAKEN_OFF);
             case RECORD_UNSCHEDULED -> scheduled(mail, NoticeKind.RECORD_UNSCHEDULED);
+            case RECORD_WORK_DONE -> scheduled(mail, NoticeKind.RECORD_WORK_DONE);
             case PASSWORD_CHANGED -> notice(mail, MailTexts.Kind.PASSWORD_CHANGED, "notice_sent");
             case ACCOUNT_LOCKED -> notice(mail, MailTexts.Kind.ACCOUNT_LOCKED, "notice_sent");
         };
@@ -201,7 +204,7 @@ class MailComposer {
         if (tenantId == null || recordId == null || object == null || !OBJECT_NAME.matcher(object).matches()) {
             return new Decision.Suppress("notice_unknown");
         }
-        Function<Tenant, String> link = tenant -> links.record(tenant.slug().value(), object, recordId);
+        Function<Tenant, String> link = tenant -> recordLink(tenant, object, recordId, mail.userId());
         Decision own = ownWords(mail, tenantId, object, recordId, link);
         return own != null ? own : organizationMail(mail, tenantId, NoticeKind.WORKFLOW_NOTICE,
                 MailTexts.Kind.RECORD_NOTICE, "notice_sent", link);
@@ -253,7 +256,7 @@ class MailComposer {
         StringBuilder body = new StringBuilder(NoticeText.render(NoticeText.defaultBody(kind),
                 Map.of("object", mail.variables().getOrDefault("object_label", ""))))
                 .append("\n\nOrganization: ").append(MailTexts.safeName(tenant.displayName()));
-        if (!off && mail.userId() != null) {
+        if (!off && kind != NoticeKind.RECORD_WORK_DONE && mail.userId() != null) {
             List<String> lines = contexts.call(TenantContext.of(tenant.id()), () -> details.orderedStream()
                     .filter(source -> source.serves(object)).findFirst()
                     .map(source -> source.lines(object, recordId, mail.userId())).orElse(List.of()));
@@ -262,8 +265,20 @@ class MailComposer {
             }
         }
         String address = off ? links.records(tenant.slug().value(), object)
-                : links.record(tenant.slug().value(), object, recordId);
+                : recordLink(tenant, object, recordId, kind == NoticeKind.RECORD_UNSCHEDULED ? null : mail.userId());
         return written(mail, NoticeText.defaultTitle(kind), body.toString(), address, "schedule_sent");
+    }
+
+    /**
+     * The link of a mail about a record: the place the application names for this recipient (AP3), else the record. A
+     * path that is not of the expected form is not used.
+     */
+    private String recordLink(Tenant tenant, String object, UUID recordId, UUID userId) {
+        String page = userId == null ? null : contexts.call(TenantContext.of(tenant.id()), () -> details
+                .orderedStream().map(source -> source.page(object, recordId, userId)).flatMap(Optional::stream)
+                .findFirst().orElse(null));
+        return page != null && RECORD_PAGE.matcher(page).matches() ? links.page(tenant.slug().value(), page)
+                : links.record(tenant.slug().value(), object, recordId);
     }
 
     private static Decision written(ClaimedMail mail, String subject, String body, String link, String outcome) {

@@ -17,4 +17,12 @@ public interface FillGate {
      * @param fillId the header record
      */
     Optional<String> closed(String fillObject, UUID fillId);
+
+    /**
+     * Whether this fill-in can still be saved and sent after the sheet version it was made on is retired. A fill-in
+     * started from a document cannot; one that is part of a record's own work can (AP3, ADR-0333).
+     */
+    default boolean outlivesRetirement(String fillObject, UUID fillId) {
+        return false;
+    }
 }

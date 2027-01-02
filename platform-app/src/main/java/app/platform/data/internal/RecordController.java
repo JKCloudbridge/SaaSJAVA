@@ -267,7 +267,8 @@ class RecordController {
                     + "recycle bin. " + UNKNOWN + "FORBIDDEN without permission to update the object.")
     ApiResponse<RecordView> update(@PathVariable String objectApiName, @PathVariable UUID id,
             @Valid @RequestBody UpdateRecordRequest body) {
-        return ApiResponse.of(view(records.update(objectApiName, id, body.version(), body.recordType(),
+        // The screen's change: the current approver of the record may fill in what the step opens (ADR-0335).
+        return ApiResponse.of(view(records.updateFromScreen(objectApiName, id, body.version(), body.recordType(),
                 body.fields(), body.clear())));
     }
 

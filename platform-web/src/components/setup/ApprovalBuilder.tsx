@@ -10,6 +10,7 @@ import { DropZone } from "@/components/builder/DropZone";
 import { Palette } from "@/components/builder/Palette";
 import { ActionMessages, failureText, useAction } from "@/components/console/useAction";
 import { api } from "@/lib/api/client";
+import { call } from "@/lib/records/call";
 import type { components } from "@/lib/api/generated/schema";
 import {
   addOutcomeField,
@@ -19,6 +20,7 @@ import {
   emptyDraft,
   humanize,
   insertStep,
+  valueNames,
   moveStepBefore,
   newStep,
   removeOutcomeField,
@@ -36,6 +38,8 @@ import type { DragPayload } from "@/lib/builder/dragPayload";
 import { ExpressionCheck } from "./ExpressionCheck";
 import { problemText } from "./objectText";
 import { ApprovalStepCard, STEP_GROUP } from "./ApprovalStepCard";
+import { overlapsOf, useApprovalOverview } from "./approvalOverview";
+import { OverlapWarnings } from "./OverlapWarnings";
 import { addToSet, DRAFTED_TEXT, useWorkingSet } from "./workingSet";
 
 type ProcessView = components["schemas"]["ApprovalProcessView"];
@@ -44,6 +48,7 @@ type FieldTypeView = components["schemas"]["FieldTypeView"];
 type Choices = components["schemas"]["ApprovalChoicesView"];
 type CheckView = components["schemas"]["ApprovalProcessCheckView"];
 type ResolutionView = components["schemas"]["ApprovalResolutionView"];
+type OpenFieldChoice = components["schemas"]["ApprovalOpenFieldChoiceView"];
 
 /** The key of the one chip that makes a step; the chips of the rules are keyed `rule:` and the kind the API gave. */
 const STEP_CHIP = "step:new";
@@ -99,7 +104,9 @@ export function ApprovalBuilder() {
       setCatalogue(catalogueAnswer.data.data);
       if (creating) {
         const fresh = emptyDraft(catalogueAnswer.data.data);
-        setDraft(fresh);
+        // New inside a section of an application starts with the criterion the API gave for it (ADR-0336).
+        const criteria = new URLSearchParams(window.location.search).get("criteria") ?? "";
+        setDraft({ ...fresh, entryCriteria: criteria });
         setBaseline(snapshotOf(fresh));
         return;
       }
@@ -123,6 +130,38 @@ export function ApprovalBuilder() {
   useEffect(() => {
     void Promise.resolve().then(load);
   }, [load]);
+
+  // Asked again after a save, which reads the process again.
+  const overview = useApprovalOverview(process);
+
+  // What a step may open depends on what the process reads, so the API is asked again when the criteria or the user fields
+  // of the approver rules change. The page keeps no rule of its own.
+  const [openChoices, setOpenChoices] = useState<OpenFieldChoice[]>([]);
+  const criteria = draft?.entryCriteria ?? "";
+  const approverFields = (draft?.steps ?? [])
+    .flatMap((step) => step.approvers)
+    .filter((approver) => approver.value !== "" && catalogue !== undefined && valueNames(approver, catalogue) === "USER_FIELD")
+    .map((approver) => approver.value)
+    .join(",");
+  useEffect(() => {
+    let live = true;
+    const timer = setTimeout(() => {
+      void call(() =>
+        api.POST("/api/v1/metadata/approvals/{objectApiName}/open-fields", {
+          params: { path: { objectApiName } },
+          body: { entryCriteria: criteria, approverFields: approverFields === "" ? [] : approverFields.split(",") },
+        }),
+      ).then((outcome) => {
+        if (live && outcome.ok && outcome.data?.data) {
+          setOpenChoices(outcome.data.data);
+        }
+      });
+    }, 300);
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
+  }, [objectApiName, criteria, approverFields]);
 
   const reload = useCallback(async () => {
     if (!creating) {
@@ -338,6 +377,7 @@ export function ApprovalBuilder() {
       }
     >
       <ActionMessages notice={notice} problem={problem} testId="approval-builder" />
+      {creating ? null : <OverlapWarnings overlaps={overlapsOf(overview, objectApiName, processApiName)} />}
 
       <section aria-labelledby="approval-identity-heading" className="card">
         <h3 id="approval-identity-heading">About this process</h3>
@@ -478,6 +518,7 @@ export function ApprovalBuilder() {
                   catalogue={kinds}
                   choices={choices}
                   userFields={peopleFields}
+                  openChoices={openChoices}
                   names={names}
                   problems={problemsOf(index)}
                   onChange={editSteps}

@@ -83,6 +83,7 @@ public final class NoticeText {
             case RECORD_SCHEDULE_CHANGED -> "A schedule of yours changed";
             case RECORD_TAKEN_OFF -> "You were taken off a schedule";
             case RECORD_UNSCHEDULED -> "A schedule was cancelled";
+            case RECORD_WORK_DONE -> "All forms are done";
         };
     }
 
@@ -108,6 +109,7 @@ public final class NoticeText {
             case RECORD_SCHEDULE_CHANGED -> "The day or time of your part of a record of {object} changed.";
             case RECORD_TAKEN_OFF -> "You were taken off a scheduled record of {object}.";
             case RECORD_UNSCHEDULED -> "A scheduled record of {object} that names you was cancelled.";
+            case RECORD_WORK_DONE -> "All forms of a record of {object} that you lead are done.";
         };
     }
 

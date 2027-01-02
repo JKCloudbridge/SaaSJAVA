@@ -30,6 +30,8 @@ import { useRecordObjects } from "./objects";
 import { useApplication } from "./application";
 import { appBase } from "./appPaths";
 import { ActionPlanSection } from "./ActionPlanSection";
+import { problemsFromFields } from "@/lib/sheets/hints";
+import type { Problem } from "@/lib/sheets/types";
 import { text } from "./template";
 
 const TONES = { active: "ok", draft: "on", review: "on", done: "quiet", stopped: "error" } as const;
@@ -56,12 +58,13 @@ const PLANT_REVIEW_LABELS = { approve: "Submit", reject: "Return" } as const;
  * drawn, and the decision is made in the inbox.
  *
  * <p>{@code embedded}: drawn as a tab of the record the fill-in belongs to (ADR-0333), with no title of its own and no way
- * away from the record; which of its two parts is open is kept here, because the record's page has the address's tab.
+ * away from the record; which of its two parts is open is kept here, because the record's page has the address's tab. A
+ * form the platform sends itself has no Submit there.
  */
 export function FillInDetail({ id, onBack, embedded }: {
   id: string;
   onBack: () => void;
-  embedded?: { registerLeave: (leave: (next: () => void) => Promise<void>) => void };
+  embedded?: { registerLeave: (leave: (next: () => void) => Promise<void>) => void; submit: boolean; label: string };
 }) {
   const application = useApplication();
   const objects = useRecordObjects();
@@ -156,10 +159,12 @@ export function FillInDetail({ id, onBack, embedded }: {
   const mayChangeFiles = !archived && (status === "DRAFT" || status === "RETURNED" || approval.mayOverride);
 
   // The cells have just been saved. The API says whether the fill-in was sent for good or a review is needed.
-  const submit = async (): Promise<{ ok: boolean; message?: string }> => {
+  const submit = async (): Promise<{ ok: boolean; message?: string; problems?: Problem[] }> => {
     const outcome = await submitFillIn(id);
     if (!outcome.ok) {
-      return { ok: false, message: outcome.failure.message };
+      // In a record's tab a refusal that names a cell leads there (AP3).
+      const problems = embedded ? problemsFromFields(outcome.failure.fields) : [];
+      return { ok: false, message: outcome.failure.message, problems };
     }
     if (outcome.data.outcome === "REVIEW_NEEDED") {
       decisions.setActing("submit");
@@ -243,7 +248,12 @@ export function FillInDetail({ id, onBack, embedded }: {
                   Photographs and documents that belong to this fill-in. Whoever can see the fill-in can open them; they are
                   downloaded, never shown inside the page.
                 </p>
-                <RecordFiles objectApiName={objects.fill} recordId={id} mayChange={mayChangeFiles} />
+                <RecordFiles
+                  objectApiName={objects.fill}
+                  recordId={id}
+                  mayChange={mayChangeFiles}
+                  mayAdd={!mayChangeFiles && approval.mayAddFiles === true}
+                />
               </DetailSection>
             </div>
             {flowEntries.length > 0 ? (
@@ -270,7 +280,8 @@ export function FillInDetail({ id, onBack, embedded }: {
             label={name}
             refreshToken={refresh}
             onLoaded={onLoaded}
-            submit={header && sendable ? submit : undefined}
+            submit={header && sendable && (embedded?.submit ?? true) ? submit : undefined}
+            confirmSubmit={embedded ? `After this the ${embedded.label.toLowerCase()} can no longer be changed.` : undefined}
             onCancel={sendable && !embedded ? onBack : undefined}
             registerLeave={registerLeave}
             registerBeforeDecision={registerBeforeDecision}

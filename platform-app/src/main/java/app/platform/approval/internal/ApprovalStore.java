@@ -37,7 +37,8 @@ class ApprovalStore {
     private static final String ASSIGNMENT_COLUMNS = "a.id, a.instance_id, a.step_id, a.assignee_id, a.via, "
             + "a.for_user_id, a.status, a.decided_at, a.created_at, a.version";
     private static final String HISTORY_COLUMNS = "h.id, h.instance_id, h.step_position, h.kind, h.actor_id, "
-            + "h.on_behalf_of, h.target_id, h.reason, h.comment, h.process_version_number, h.created_at";
+            + "h.on_behalf_of, h.target_id, h.reason, h.comment, h.process_version_number, h.created_at, "
+            + "h.field_names, h.file_id";
 
     /** A request. */
     record InstanceRow(UUID id, UUID processId, UUID processVersionId, String processApiName, String processLabel,
@@ -67,7 +68,8 @@ class ApprovalStore {
 
     /** One line of the history. */
     record HistoryRow(UUID id, UUID instanceId, Integer stepPosition, String kind, UUID actorId, UUID onBehalfOf,
-            UUID targetId, String reason, String comment, int processVersionNumber, Instant createdAt) {
+            UUID targetId, String reason, String comment, int processVersionNumber, Instant createdAt,
+            String fieldNames, UUID fileId) {
     }
 
     /** A delegation. */
@@ -456,6 +458,18 @@ class ApprovalStore {
                 .param("actor", actor).update();
     }
 
+    /** The line of what the approver did to the record: the names of the fields, or the file. Never a value. */
+    void insertApproverHistory(UUID instanceId, Integer stepPosition, String kind, UUID actorId, UUID onBehalfOf,
+            String fieldNames, UUID fileId, int processVersionNumber) {
+        jdbc.sql("insert into approval_history (instance_id, step_position, kind, actor_id, on_behalf_of, "
+                        + "field_names, file_id, process_version_number, created_by, updated_by) values (:instance, "
+                        + ":position, :kind, :actorId, :onBehalfOf, :fields, :file, :number, :actorId, :actorId)")
+                .param("instance", instanceId).param("position", stepPosition, Types.INTEGER).param("kind", kind)
+                .param("actorId", actorId).param("onBehalfOf", onBehalfOf, Types.OTHER)
+                .param("fields", fieldNames, Types.VARCHAR).param("file", fileId, Types.OTHER)
+                .param("number", processVersionNumber).update();
+    }
+
     List<HistoryRow> history(UUID instanceId) {
         return jdbc.sql("select " + HISTORY_COLUMNS + " from approval_history h where h.instance_id = :instance "
                         + "order by h.created_at, h.id")
@@ -645,7 +659,7 @@ class ApprovalStore {
                 (Integer) rs.getObject("step_position"), rs.getString("kind"), rs.getObject("actor_id", UUID.class),
                 rs.getObject("on_behalf_of", UUID.class), rs.getObject("target_id", UUID.class),
                 rs.getString("reason"), rs.getString("comment"), rs.getInt("process_version_number"),
-                instant(rs, "created_at"));
+                instant(rs, "created_at"), rs.getString("field_names"), rs.getObject("file_id", UUID.class));
     }
 
     private static DelegationRow delegationRow(ResultSet rs, int row) throws SQLException {

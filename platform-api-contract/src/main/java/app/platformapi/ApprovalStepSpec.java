@@ -23,17 +23,28 @@ import java.util.List;
  *        for (FA6G, ADR-0200); the engine only carries the flag and the choice to the module's hook, it knows
  *        nothing of
  *        what is chosen. Left out or null means false
+ * @param openFields the fields the approver may fill in while the step waits (AP4, ADR-0335); left out means none
+ * @param mayAddFiles whether the approver may add files to the record while the step waits; left out means false
  */
 public record ApprovalStepSpec(@NotBlank @Size(max = 60) String name, @NotBlank @Size(max = 80) String label,
         @NotBlank @Size(max = 10) String completion,
         @NotEmpty @Size(max = 20) List<@NotNull @Valid ApprovalApproverSpec> approvers, Boolean skipWhenNobody,
-        Boolean asksForChoice) {
+        Boolean asksForChoice, @Size(max = 50) List<@NotNull @Valid ApprovalOpenFieldSpec> openFields,
+        Boolean mayAddFiles) {
 
-    /** Copies the list and reads a missing flag as false, so a stored process of before the flag is unchanged. */
+    /** Copies the lists and reads a missing flag as false, so a stored process of before the flag is unchanged. */
     public ApprovalStepSpec {
         approvers = approvers == null ? null : List.copyOf(approvers);
         skipWhenNobody = Boolean.TRUE.equals(skipWhenNobody);
         asksForChoice = Boolean.TRUE.equals(asksForChoice);
+        openFields = openFields == null ? List.of() : List.copyOf(openFields);
+        mayAddFiles = Boolean.TRUE.equals(mayAddFiles);
+    }
+
+    /** A step that opens nothing to its approver (the shape before AP4). */
+    public ApprovalStepSpec(String name, String label, String completion, List<ApprovalApproverSpec> approvers,
+            Boolean skipWhenNobody, Boolean asksForChoice) {
+        this(name, label, completion, approvers, skipWhenNobody, asksForChoice, List.of(), false);
     }
 
     /** A step that asks for no choice (the shape before FA6G). */

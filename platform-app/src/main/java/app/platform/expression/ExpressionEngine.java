@@ -1,6 +1,7 @@
 package app.platform.expression;
 
 import app.platform.expression.ExpressionException.Kind;
+import app.platform.expression.internal.ConditionReader;
 import app.platform.expression.internal.EngineParts;
 import app.platform.expression.internal.Node;
 import java.time.Instant;
@@ -47,6 +48,15 @@ public final class ExpressionEngine {
     }
 
     // ---- parsing and checking ----
+
+    /**
+     * The simple parts a condition is made of, read from its text without evaluating anything.
+     *
+     * @throws ExpressionException as {@link #parse}
+     */
+    public Conditions conditions(String text) {
+        return ConditionReader.read(parse(text).root());
+    }
 
     /**
      * Parses a text into a tree: proves that it follows the grammar and the bounds, and nothing more.

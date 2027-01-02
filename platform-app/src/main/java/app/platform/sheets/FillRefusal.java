@@ -48,17 +48,25 @@ public final class FillRefusal extends RuntimeException {
     }
 
     private final Reason reason;
+    private final String place;
 
     /** A refusal with the fixed words of the reason. */
     public FillRefusal(Reason reason) {
         super(Objects.requireNonNull(reason, "reason").words());
         this.reason = reason;
+        this.place = null;
     }
 
     /** A refusal with the fixed words followed by the place of the problem (identifiers, never a typed text). */
     public FillRefusal(Reason reason, String place) {
         super(Objects.requireNonNull(reason, "reason").words() + " (" + place + ")");
         this.reason = reason;
+        this.place = place;
+    }
+
+    /** Where the problem is, by identifiers, or null when it is not about one place. */
+    public String place() {
+        return place;
     }
 
     /** The stable reason. */

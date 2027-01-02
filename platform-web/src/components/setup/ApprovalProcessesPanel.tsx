@@ -12,6 +12,9 @@ import { api } from "@/lib/api/client";
 import type { components } from "@/lib/api/generated/schema";
 import { useOffers } from "@/lib/session/SessionProvider";
 import { problemText } from "./objectText";
+import { overlapsOf, useApprovalOverview } from "./approvalOverview";
+import { ApprovalSections } from "./ApprovalSections";
+import { OverlapWarnings } from "./OverlapWarnings";
 import { addToSet, DRAFTED_TEXT, useWorkingSet } from "./workingSet";
 
 type ProcessView = components["schemas"]["ApprovalProcessView"];
@@ -106,6 +109,7 @@ function ObjectChooser() {
           </div>
         </form>
       ) : null}
+      <ApprovalSections />
     </PageFrame>
   );
 }
@@ -123,6 +127,8 @@ function ProcessList({ objectApiName }: { objectApiName: string }) {
   const [objects, setObjects] = useState<ObjectSummary[]>([]);
   const [failure, setFailure] = useState<string | undefined>();
   const offersManage = useOffers("approvals.manage");
+  // Asked again whenever the list was read again, so the warnings follow a process switched on or removed.
+  const overview = useApprovalOverview(processes);
 
   const reload = useCallback(async () => {
     try {
@@ -224,7 +230,12 @@ function ProcessList({ objectApiName }: { objectApiName: string }) {
       rowKey={(row) => `${row.objectApiName}.${row.apiName}`}
       primaryHeader="Process"
       primary={(row) => row.label}
-      primaryExtra={(row) => <code>{row.apiName}</code>}
+      primaryExtra={(row) => (
+        <>
+          <code>{row.apiName}</code>
+          <OverlapWarnings overlaps={overlapsOf(overview, row.objectApiName, row.apiName)} />
+        </>
+      )}
       openHref={hrefOf}
       columns={[
         ...(ofOne

@@ -13,13 +13,17 @@ import app.platform.licensing.Entitlements;
 import app.platform.metadata.ApprovalProcessDefinition;
 import app.platform.metadata.CompiledApprovalProcess;
 import app.platform.metadata.ConditionOutcome;
+import app.platform.metadata.FieldDefinition;
 import app.platform.metadata.Metadata;
 import app.platform.metadata.MetadataResolver;
 import app.platform.metadata.ObjectDefinition;
 import app.platform.security.Ability;
 import app.platform.security.Decisions;
+import app.platform.security.ObjectAccess;
 import app.platform.security.ObjectAction;
 import app.platform.security.RecordRef;
+import app.platform.sharedkernel.approval.RecordLocks;
+import app.platform.sharedkernel.files.RecordFileDirectory;
 import app.platform.sharedkernel.notice.NoticeDestination;
 import app.platformapi.ApiException;
 import app.platformapi.ApiPageResponse;
@@ -29,6 +33,7 @@ import app.platformapi.ApprovalHistoryView;
 import app.platformapi.ApprovalInboxSummaryView;
 import app.platformapi.ApprovalInstanceSummaryView;
 import app.platformapi.ApprovalInstanceView;
+import app.platformapi.ApprovalOpenFieldSpec;
 import app.platformapi.ApprovalPersonView;
 import app.platformapi.ApprovalStepView;
 import app.platformapi.ApprovalTaskView;
@@ -38,11 +43,13 @@ import app.platformapi.RecordApprovalHistoryView;
 import app.platformapi.RecordApprovalView;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -83,12 +90,17 @@ class ApprovalViews {
     private final Entitlements entitlements;
     private final ApprovalProperties properties;
     private final ObjectProvider<NoticeDestination> destinations;
+    private final RecordLocks locks;
+    private final ObjectProvider<RecordFileDirectory> files;
 
     ApprovalViews(ApprovalStore store, ApproverResolver resolver, ApprovalCaller callers, RecordTitles titles,
             Metadata metadata, MetadataResolver definitions, BackgroundRecords records, ApprovalEngine engine,
             Decisions decisions, Entitlements entitlements, ApprovalProperties properties,
-            ObjectProvider<NoticeDestination> destinations) {
+            ObjectProvider<NoticeDestination> destinations, ApprovalLocks locks,
+            ObjectProvider<RecordFileDirectory> files) {
         this.destinations = destinations;
+        this.locks = locks;
+        this.files = files;
         this.store = store;
         this.resolver = resolver;
         this.callers = callers;
@@ -143,11 +155,16 @@ class ApprovalViews {
             stepViews.add(new ApprovalStepView(step.position(), step.name(), step.label(), step.completion(),
                     step.status(), step.activatedAt(), step.finishedAt(), taskViews, asks));
         }
+        Map<String, String> fieldLabels = fieldLabels(member, instance.objectApiName(), history);
+        Map<UUID, String> fileNames = fileNames(instance, history);
         List<ApprovalHistoryView> lines = history.stream().map(line -> new ApprovalHistoryView(line.id(),
                 line.stepPosition(), line.kind(), line.actorId() == null ? null : person(line.actorId(), names),
                 line.onBehalfOf() == null ? null : person(line.onBehalfOf(), names),
                 line.targetId() == null ? null : person(line.targetId(), names), line.reason(), line.comment(),
-                line.createdAt())).toList();
+                line.createdAt(), line.fieldNames() == null ? List.of()
+                        : Arrays.stream(line.fieldNames().split(",")).map(fieldLabels::get).filter(Objects::nonNull)
+                                .toList(),
+                line.fileId() == null ? null : fileNames.get(line.fileId()))).toList();
         return new ApprovalInstanceView(summary(instance, steps, names), stepViews,
                 actions(member, instance, tasks), historyVisible, lines);
     }
@@ -288,7 +305,7 @@ class ApprovalViews {
         Optional<InstanceRow> pending = store.pendingFor(objectApiName, recordId);
         Optional<InstanceRow> shown = pending.isPresent() ? pending : store.latestFor(objectApiName, recordId);
         if (!hasProcess && shown.isEmpty()) {
-            return new RecordApprovalView(false, false, null, List.of(), null, ApprovalActionsView.none());
+            return new RecordApprovalView(false, false, null, List.of(), null, ApprovalActionsView.none(), null);
         }
         ApprovalInstanceView current = null;
         ApprovalActionsView actions = ApprovalActionsView.none();
@@ -325,7 +342,51 @@ class ApprovalViews {
                 actions.canReject(), actions.canReassign(), actions.canRecall(), actions.canCancel(),
                 actions.canAssign(), actions.canReapply());
         return new RecordApprovalView(true, pending.isPresent(), current, choices, choices.isEmpty() ? reason : null,
-                merged);
+                merged, pending.isPresent() ? yourStep(member, objectApiName, recordId) : null);
+    }
+
+    /**
+     * What the waiting step opens to the member, narrowed to what they may do anyway (AP4, ADR-0335): an open field is
+     * an exception to the lock, never to a right.
+     */
+    private RecordApprovalView.YourStepView yourStep(Member member, String objectApiName, UUID recordId) {
+        RecordLocks.StepOpening opening = locks.openTo(objectApiName, recordId, member.userId());
+        ObjectAccess access = decisions.accessTo(member.membershipId(), objectApiName);
+        ObjectDefinition object = metadata.object(objectApiName).orElse(null);
+        if (object == null || !access.can(ObjectAction.UPDATE)) {
+            return null;
+        }
+        List<ApprovalOpenFieldSpec> open = object.fields().stream()
+                .filter(field -> !field.retired() && !field.platformWritten()
+                        && opening.fields().containsKey(field.apiName())
+                        && access.editableFields().contains(field.apiName()))
+                .map(field -> new ApprovalOpenFieldSpec(field.apiName(), opening.fields().get(field.apiName())))
+                .toList();
+        return open.isEmpty() && !opening.mayAddFiles() ? null
+                : new RecordApprovalView.YourStepView(open, opening.mayAddFiles());
+    }
+
+    /** The labels of the fields the history names that the member may read. */
+    private Map<String, String> fieldLabels(Member member, String objectApiName, List<HistoryRow> history) {
+        ObjectDefinition object = metadata.object(objectApiName).orElse(null);
+        if (object == null || history.stream().allMatch(line -> line.fieldNames() == null)) {
+            return Map.of();
+        }
+        Set<String> readable = decisions.accessTo(member.membershipId(), objectApiName).readableFields();
+        return object.fields().stream().filter(field -> readable.contains(field.apiName()))
+                .collect(Collectors.toMap(FieldDefinition::apiName, FieldDefinition::label));
+    }
+
+    /** The names of the files the history names, only for a member who can read the record. */
+    private Map<UUID, String> fileNames(InstanceRow instance, List<HistoryRow> history) {
+        List<UUID> ids = history.stream().map(HistoryRow::fileId).filter(Objects::nonNull).toList();
+        RecordFileDirectory directory = files.getIfAvailable();
+        if (ids.isEmpty() || directory == null
+                || !titles.titlesOf(instance.objectApiName(), List.of(instance.recordId()))
+                        .containsKey(instance.recordId())) {
+            return Map.of();
+        }
+        return directory.names(instance.recordId(), ids);
     }
 
     /**

@@ -7,8 +7,10 @@ import app.platform.metadata.FieldType;
 import app.platform.metadata.ObjectDefinition;
 import app.platform.metadata.RecordScreens;
 import app.platform.metadata.RecordScreens.ChildReaders;
+import app.platform.metadata.RecordScreens.FillRows;
 import app.platform.metadata.RecordScreens.FillTab;
 import app.platform.metadata.RecordScreens.LinkOffer;
+import app.platform.metadata.RecordScreens.Progress;
 import app.platform.metadata.RecordScreens.RowEditing;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -28,6 +30,9 @@ import java.util.regex.Pattern;
  *   - { key: plan, label: Audit plan, template: planTemplateId, fill: planFillId, filledBy: ownerId,
  *       readers: [leadId], childReaders: [{ object: Row, link: parentId, fields: [personId] }],
  *       plant: plant, period: startDate, status: status, closedIn: [Closed], submitByPerson: false }
+ *   - { key: check, ..., openIn: [Open], rows: { object: Row, link: parentId, order: sortOrder, number: serial,
+ *       title: name, date: day, except: otherId, handOverTo: [leadId],
+ *       progress: { field: status, started: Working, done: Done } } }
  * offers:
  *   - { field: planTemplateId, rule: published-forms, by: plant, choose: Choose the plant first., none: None. }
  * rowEditing: { link: parentId, order: sortOrder, columns: [process], words: What the rows are for. }
@@ -37,7 +42,10 @@ import java.util.regex.Pattern;
 final class ScreenReader {
 
     private static final Set<String> TAB_KEYS = Set.of("key", "label", "template", "fill", "filledBy", "readers",
-            "childReaders", "plant", "period", "status", "closedIn", "submitByPerson");
+            "childReaders", "plant", "period", "status", "closedIn", "submitByPerson", "openIn", "rows");
+    private static final Set<String> ROWS_KEYS = Set.of("object", "link", "order", "number", "title", "date",
+            "except", "handOverTo", "progress");
+    private static final Set<String> PROGRESS_KEYS = Set.of("field", "started", "done");
     private static final Set<String> CHILD_KEYS = Set.of("object", "link", "fields");
     private static final Set<String> OFFER_KEYS = Set.of("field", "rule", "by", "from", "optional", "choose", "none");
     private static final Set<String> ROW_KEYS = Set.of("link", "order", "columns", "words");
@@ -58,6 +66,7 @@ final class ScreenReader {
         String where = object.apiName() + ".yml";
         RecordScreens screens = object.behaviour().screens();
         for (FillTab tab : screens.fillTabs()) {
+            tab.rows().ifPresent(rows -> checkRows(where, object, tab, rows, byName.get(rows.object())));
             for (ChildReaders child : tab.childReaders()) {
                 ObjectDefinition below = byName.get(child.object());
                 boolean linked = below != null && below.field(child.link())
@@ -94,20 +103,18 @@ final class ScreenReader {
                 throw new IllegalStateException(node.where() + ": 'key' is lower case letters, digits and hyphens "
                         + "used once, 'label' 1 to " + MAX_LABEL + " characters");
             }
-            FieldDefinition template = field(node, fields, "template");
-            FieldDefinition fill = field(node, fields, "fill");
+            Optional<FillRows> rows = rows(node, fields);
             FieldDefinition plant = field(node, fields, "plant");
             FieldDefinition period = field(node, fields, "period");
             FieldDefinition status = field(node, fields, "status");
             String filledBy = node.text("filledBy");
-            if (template.type() != FieldType.LOOKUP || template.platformWritten() || fill.type() != FieldType.LOOKUP
-                    || !fill.platformWritten() || plant.type() != FieldType.PICKLIST || period.type() != FieldType.DATE
+            if (plant.type() != FieldType.PICKLIST || period.type() != FieldType.DATE
                     || status.type() != FieldType.PICKLIST) {
-                throw new IllegalStateException(node.where() + ": 'template' is a link people choose, 'fill' a link "
-                        + "only the platform writes, 'plant' and 'status' picklists, 'period' a date");
+                throw new IllegalStateException(node.where() + ": 'plant' and 'status' are picklists, 'period' a date");
             }
-            if (!"ownerId".equals(filledBy) && !linksToUser(named(node, fields, filledBy))) {
-                throw new IllegalStateException(node.where() + ": 'filledBy' is ownerId or a link to a user");
+            // The fields of a tab with rows are those of the rows' object, which is checked once all are read.
+            if (rows.isEmpty()) {
+                fillFields(node.where(), fields, node.text("template"), node.text("fill"), filledBy);
             }
             List<String> readers = node.textList("readers");
             if (!readers.stream().allMatch(name -> linksToUser(named(node, fields, name)))) {
@@ -117,14 +124,90 @@ final class ScreenReader {
             if (!closedIn.stream().allMatch(value -> offers(status, value))) {
                 throw new IllegalStateException(node.where() + ": 'closedIn' lists values of 'status'");
             }
+            List<String> openIn = node.textList("openIn");
+            if (!openIn.stream().allMatch(value -> offers(status, value))) {
+                throw new IllegalStateException(node.where() + ": 'openIn' lists values of 'status'");
+            }
             List<ChildReaders> below = node.nodes("childReaders", CHILD_KEYS).stream()
                     .map(child -> new ChildReaders(child.text("object"), child.text("link"), child.textList("fields")))
                     .toList();
-            tabs.add(new FillTab(key, label, template.apiName(), fill.apiName(), filledBy, readers, below,
+            tabs.add(new FillTab(key, label, node.text("template"), node.text("fill"), filledBy, readers, below,
                     plant.apiName(), period.apiName(), status.apiName(), closedIn,
-                    node.flag("submitByPerson", false)));
+                    node.flag("submitByPerson", false), openIn, rows));
         }
         return tabs;
+    }
+
+    private static Optional<FillRows> rows(YamlNode tab, List<FieldDefinition> fields) {
+        YamlNode node = tab.node("rows", ROWS_KEYS);
+        if (node == null) {
+            return Optional.empty();
+        }
+        List<String> handOverTo = node.textList("handOverTo");
+        if (!handOverTo.stream().allMatch(name -> linksToUser(named(node, fields, name)))) {
+            throw new IllegalStateException(node.where() + ": 'handOverTo' names links to users of this record");
+        }
+        return Optional.of(new FillRows(node.text("object"), node.text("link"), node.text("order"),
+                node.optionalText("number"), node.text("title"), node.optionalText("date"),
+                node.optionalText("except"), handOverTo, progress(node)));
+    }
+
+    private static Progress progress(YamlNode rows) {
+        YamlNode node = rows.node("progress", PROGRESS_KEYS);
+        return node == null ? null
+                : new Progress(node.text("field"), node.text("started"), node.text("done"));
+    }
+
+    /** The three fields of a tab that holds a fill-in, on whichever object has them. */
+    private static void fillFields(String where, List<FieldDefinition> fields, String templateName, String fillName,
+            String filledBy) {
+        FieldDefinition template = required(where, fields, templateName);
+        FieldDefinition fill = required(where, fields, fillName);
+        if (template.type() != FieldType.LOOKUP || template.platformWritten() || fill.type() != FieldType.LOOKUP
+                || !fill.platformWritten()) {
+            throw new IllegalStateException(where + ": 'template' is a link people choose, 'fill' a link only the "
+                    + "platform writes");
+        }
+        if (!"ownerId".equals(filledBy) && !linksToUser(required(where, fields, filledBy))) {
+            throw new IllegalStateException(where + ": 'filledBy' is ownerId or a link to a user");
+        }
+    }
+
+    /** What the declaration of a tab's rows needs from the object of the rows. */
+    private static void checkRows(String where, ObjectDefinition object, FillTab tab, FillRows rows,
+            ObjectDefinition below) {
+        boolean linked = below != null && below.field(rows.link())
+                .filter(field -> field.type() == FieldType.MASTER_DETAIL && pointsAt(field, object.apiName()))
+                .isPresent();
+        if (!linked) {
+            throw new IllegalStateException(where + ": 'rows' names an object below this one and its master-detail "
+                    + "to it");
+        }
+        fillFields(where, below.fields(), tab.templateField(), tab.fillField(), tab.filledBy());
+        required(where, below.fields(), rows.titleField());
+        if (required(where, below.fields(), rows.orderField()).type() != FieldType.NUMBER
+                || rows.dateField() != null
+                        && required(where, below.fields(), rows.dateField()).type() != FieldType.DATE
+                || rows.except() != null && !linksToUser(required(where, below.fields(), rows.except()))) {
+            throw new IllegalStateException(where + ": 'rows' has a number 'order', a date 'date' and a link to a "
+                    + "user 'except'");
+        }
+        if (rows.numberField() != null) {
+            required(where, below.fields(), rows.numberField());
+        }
+        if (rows.progress() != null) {
+            FieldDefinition field = required(where, below.fields(), rows.progress().field());
+            if (field.type() != FieldType.PICKLIST || !field.platformWritten()
+                    || !offers(field, rows.progress().started()) || !offers(field, rows.progress().done())) {
+                throw new IllegalStateException(where + ": 'progress' is a picklist only the platform writes, with "
+                        + "the values 'started' and 'done'");
+            }
+        }
+    }
+
+    private static FieldDefinition required(String where, List<FieldDefinition> fields, String name) {
+        return fields.stream().filter(candidate -> candidate.apiName().equals(name)).findFirst()
+                .orElseThrow(() -> new IllegalStateException(where + ": '" + name + "' is not a field"));
     }
 
     private static Map<String, LinkOffer> offers(YamlNode file, List<FieldDefinition> fields) {
@@ -171,8 +254,7 @@ final class ScreenReader {
     }
 
     private static FieldDefinition named(YamlNode node, List<FieldDefinition> fields, String name) {
-        return fields.stream().filter(candidate -> candidate.apiName().equals(name)).findFirst()
-                .orElseThrow(() -> new IllegalStateException(node.where() + ": '" + name + "' is not a field"));
+        return required(node.where(), fields, name);
     }
 
     private static boolean offers(FieldDefinition field, String value) {

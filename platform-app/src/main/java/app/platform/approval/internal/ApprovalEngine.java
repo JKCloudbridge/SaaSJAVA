@@ -16,6 +16,7 @@ import app.platform.approval.internal.ApproverResolution.Resolved;
 import app.platform.data.BackgroundRecords;
 import app.platform.data.BackgroundWriteException;
 import app.platform.data.BackgroundWrites;
+import app.platform.data.ApproverChanges;
 import app.platform.data.DataRecord;
 import app.platform.data.RecordTitles;
 import app.platform.licensing.Entitlements;
@@ -24,8 +25,10 @@ import app.platform.metadata.ApprovalProcessDefinition.ApproverKind;
 import app.platform.metadata.ApprovalProcessDefinition.Outcome;
 import app.platform.metadata.CompiledApprovalProcess;
 import app.platform.metadata.ConditionOutcome;
+import app.platform.metadata.FieldDefinition;
 import app.platform.metadata.Metadata;
 import app.platform.metadata.MetadataResolver;
+import app.platform.metadata.ObjectDefinition;
 import app.platform.metadata.PinnedApprovalProcess;
 import app.platform.security.Ability;
 import app.platform.security.Decisions;
@@ -47,6 +50,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -108,12 +112,14 @@ class ApprovalEngine implements Approvals, ApprovalApplicability, ApprovalStarte
     private final ApprovalProperties properties;
     private final Clock clock;
     private final TransactionTemplate savepoint;
+    private final ApproverChanges approverChanges;
 
     ApprovalEngine(ApprovalStore store, ApproverResolver resolver, MetadataResolver definitions, Metadata metadata,
             BackgroundRecords records, BackgroundWrites writes, RecordTitles titles, Decisions decisions,
             Entitlements entitlements, ApprovalAudit audit, ApprovalNotifier notifier, ApprovalCaller callers,
             ApprovalHookCalls hooks, ApprovalProperties properties, Clock clock,
-            PlatformTransactionManager transactions) {
+            PlatformTransactionManager transactions, ApproverChanges approverChanges) {
+        this.approverChanges = approverChanges;
         this.store = store;
         this.resolver = resolver;
         this.definitions = definitions;
@@ -432,21 +438,22 @@ class ApprovalEngine implements Approvals, ApprovalApplicability, ApprovalStarte
 
     /** A person approves their task. */
     InstanceRow approve(Member member, UUID id, long version, String comment,
-            List<ApprovalDecisionRequest.DecisionChoice> choices) {
-        return decide(member, id, version, comment(comment), true, choices);
+            List<ApprovalDecisionRequest.DecisionChoice> choices, ApprovalDecisionRequest.RecordChanges changes) {
+        return decide(member, id, version, comment(comment), true, choices, changes);
     }
 
     /** A person rejects their task; the comment is required. */
-    InstanceRow reject(Member member, UUID id, long version, String comment) {
+    InstanceRow reject(Member member, UUID id, long version, String comment,
+            ApprovalDecisionRequest.RecordChanges changes) {
         String note = comment(comment);
         if (note == null) {
             throw ApiException.validation("comment", "Say why you reject it.");
         }
-        return decide(member, id, version, note, false, List.of());
+        return decide(member, id, version, note, false, List.of(), changes);
     }
 
     private InstanceRow decide(Member member, UUID id, long version, String note, boolean approve,
-            List<ApprovalDecisionRequest.DecisionChoice> choices) {
+            List<ApprovalDecisionRequest.DecisionChoice> choices, ApprovalDecisionRequest.RecordChanges changes) {
         InstanceRow instance = hold(id);
         List<AssignmentRow> tasks = store.assignmentsOf(id);
         List<AssignmentRow> mine = tasks.stream().filter(task -> task.assigneeId().equals(member.userId())).toList();
@@ -467,11 +474,17 @@ class ApprovalEngine implements Approvals, ApprovalApplicability, ApprovalStarte
         }
         Done done = (Done) result;
         StepRow step = loaded.stepAt(loaded.activePosition());
+        ApprovalProcessDefinition.Step spec = pinned(instance).process().definition().steps().get(step.position() - 1);
+        // Save and decide in one transaction (AP4, ADR-0335): a save that is refused leaves no decision.
+        if (changes != null && !(changes.fields().isEmpty() && changes.clear().isEmpty())) {
+            approverChanges.save(instance.objectApiName(), instance.recordId(), changes.version(), changes.fields(),
+                    changes.clear());
+        }
         if (approve) {
-            // After the person's standing, task and the machine's answer, before anything is written (ADR-0187).
+            requireFilled(member, instance, spec);
+            // After the person's standing, task and the machine's answer, before the decision is written (ADR-0187).
             try {
-                boolean asks = pinned(instance).process().definition().steps().get(step.position() - 1)
-                        .asksForChoice();
+                boolean asks = spec.asksForChoice();
                 hooks.beforeApprove(instance, step, member.userId(), asks, choices,
                         done.effect() == Effect.REQUEST_APPROVED);
             } catch (ApprovalHookRefusal refusal) {
@@ -502,6 +515,35 @@ class ApprovalEngine implements Approvals, ApprovalApplicability, ApprovalStarte
             return end(instance, "APPROVED", Outcome.APPROVED, member.userId());
         }
         return advance(instance, done.next(), member.userId());
+    }
+
+    /** The open fields a step needs before it is approved hold a value (AP4, ADR-0335). */
+    private void requireFilled(Member member, InstanceRow instance, ApprovalProcessDefinition.Step spec) {
+        if (spec.openFields().stream().noneMatch(ApprovalProcessDefinition.OpenField::requiredToApprove)) {
+            return;
+        }
+        DataRecord record = records.find(instance.objectApiName(), instance.recordId()).orElse(null);
+        ObjectDefinition object = metadata.object(instance.objectApiName()).orElse(null);
+        if (record == null || object == null) {
+            return;
+        }
+        Set<String> readable = decisions.accessTo(member.membershipId(), object.apiName()).readableFields();
+        Map<String, List<String>> missing = new LinkedHashMap<>();
+        for (ApprovalProcessDefinition.OpenField open : spec.openFields()) {
+            // A field that was removed since the request started can no longer be asked for.
+            FieldDefinition field = object.field(open.field()).filter(found -> !found.retired()).orElse(null);
+            Object value = record.fields().get(open.field());
+            if (open.requiredToApprove() && field != null && (value == null || value.toString().isBlank()
+                    || value instanceof List<?> list && list.isEmpty())) {
+                missing.put(open.field(), List.of(readable.contains(open.field())
+                        ? "Fill in \"" + field.label() + "\" before you approve."
+                        : "A field this step needs is empty."));
+            }
+        }
+        if (!missing.isEmpty()) {
+            throw new ApiException(ErrorCode.VALIDATION_ERROR, "Fill in the fields this step needs before you "
+                    + "approve.", missing);
+        }
     }
 
     /**

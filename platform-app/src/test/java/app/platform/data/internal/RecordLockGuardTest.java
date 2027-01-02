@@ -17,19 +17,27 @@ import app.platform.data.BackgroundWriteException;
 import app.platform.data.StorageStrategy;
 import app.platform.metadata.ApprovalProcessDefinition;
 import app.platform.metadata.ApprovalProcessDefinition.Outcomes;
+import app.platform.metadata.FieldDefinition;
 import app.platform.metadata.Metadata;
 import app.platform.metadata.ObjectDefinition;
 import app.platform.security.Ability;
+import app.platform.security.ObjectAccess;
 import app.platform.security.Permissions;
 import app.platform.sharedkernel.approval.RecordLocks;
 import app.platformapi.ApiException;
 import app.platformapi.ErrorCode;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
 
 /**
  * The one guard that keeps a record under approval from being changed (ADR-0148), without a database: an object with no
@@ -234,6 +242,98 @@ class RecordLockGuardTest {
                 app.platform.data.BackgroundWrites.Source.approval("Large__c", REQUEST, null)))
                 .isInstanceOf(BackgroundWriteException.class);
         verify(locks, never()).ownedBy(anyString(), any(), any());
+    }
+
+    // ---- the current approver (AP4, ADR-0335) ----
+
+    private RecordGate.Passed approverWithAReadableField() {
+        ObjectDefinition definition = mock(ObjectDefinition.class);
+        when(definition.apiName()).thenReturn(OBJECT);
+        FieldDefinition closed = mock(FieldDefinition.class);
+        when(closed.label()).thenReturn("Amount");
+        when(definition.field("amount__c")).thenReturn(Optional.of(closed));
+        return new RecordGate.Passed(definition, USER, MEMBERSHIP);
+    }
+
+    private static ObjectAccess readable(String... fields) {
+        return new ObjectAccess(OBJECT, Set.of(), Set.of(fields), Set.of(fields));
+    }
+
+    private void opensTheNote() {
+        hasAProcess();
+        when(locks.openTo(OBJECT, RECORD, USER))
+                .thenReturn(new RecordLocks.StepOpening(Map.of("note__c", true), true));
+    }
+
+    @Test
+    void theApproverChangesOpenFieldsAfterTheRowLockWasTaken() {
+        opensTheNote();
+
+        assertThat(guard.admitsApprover(approverWithAReadableField(), readable("note__c"), RECORD,
+                Set.of("note__c"))).isTrue();
+        assertThat(guard.admitsFileAdd(approverWithAReadableField(), RECORD)).isTrue();
+
+        InOrder order = inOrder(storage, locks);
+        order.verify(storage).lockRows(OBJECT, List.of(RECORD));
+        order.verify(locks).openTo(OBJECT, RECORD, USER);
+        verify(locks, never()).overridden(anyString(), any(), any());
+    }
+
+    @Test
+    void oneClosedFieldRefusesTheWholeChangeAndIsNamedByItsLabel() {
+        opensTheNote();
+
+        assertThatThrownBy(() -> guard.admitsApprover(approverWithAReadableField(), readable("note__c", "amount__c"),
+                RECORD, Set.of("note__c", "amount__c"))).isInstanceOf(ApiException.class).satisfies(thrown -> {
+                    ApiException refused = (ApiException) thrown;
+                    assertThat(refused.code()).isEqualTo(ErrorCode.RECORD_LOCKED);
+                    assertThat(refused.fields()).containsOnlyKeys("amount__c");
+                    assertThat(refused.fields().get("amount__c").get(0)).contains("Amount");
+                });
+    }
+
+    @Test
+    void aClosedFieldTheMemberMayNotReadIsNotNamed() {
+        opensTheNote();
+
+        assertThatThrownBy(() -> guard.admitsApprover(approverWithAReadableField(), readable("note__c"), RECORD,
+                Set.of("amount__c"))).isInstanceOf(ApiException.class)
+                .extracting(thrown -> ((ApiException) thrown).fields()).isEqualTo(Map.of());
+    }
+
+    @Test
+    void aMemberWhoMayOverrideGoesTheOrdinaryWayForAClosedField() {
+        opensTheNote();
+        when(permissions.has(MEMBERSHIP, Ability.APPROVALS_OVERRIDE_LOCK)).thenReturn(true);
+
+        assertThat(guard.admitsApprover(approverWithAReadableField(), readable("amount__c"), RECORD,
+                Set.of("amount__c"))).isFalse();
+    }
+
+    @Test
+    void whoeverTheStepOpensNothingToIsDecidedByTheOrdinaryStages() {
+        hasAProcess();
+        when(locks.openTo(OBJECT, RECORD, USER)).thenReturn(RecordLocks.StepOpening.NONE);
+
+        assertThat(guard.admitsApprover(approverWithAReadableField(), readable("note__c"), RECORD,
+                Set.of("note__c"))).isFalse();
+        assertThat(guard.admitsFileAdd(approverWithAReadableField(), RECORD)).isFalse();
+    }
+
+    @Test
+    void aScriptOfACustomPageIsNeverTheApprover() {
+        opensTheNote();
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.setAttribute(RecordLocks.PAGE_SCRIPT_REQUEST, Boolean.TRUE);
+        RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(request));
+        try {
+            assertThat(guard.admitsApprover(approverWithAReadableField(), readable("note__c"), RECORD,
+                    Set.of("note__c"))).isFalse();
+            assertThat(guard.admitsFileAdd(approverWithAReadableField(), RECORD)).isFalse();
+        } finally {
+            RequestContextHolder.resetRequestAttributes();
+        }
+        verifyNoInteractions(storage);
     }
 
     @Test

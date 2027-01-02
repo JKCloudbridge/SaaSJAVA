@@ -117,6 +117,42 @@ function renderPage(options: { withNew?: boolean } = {}) {
   );
 }
 
+describe("the record page: the approver of a locked record", () => {
+  const LOCKED = {
+    available: true,
+    locked: true,
+    processes: [],
+    actions: { ...NO_APPROVAL_ACTIONS, canApprove: true },
+    yourStep: { openFields: [{ field: "notes__c", requiredToApprove: false }], mayAddFiles: false },
+  };
+
+  it("shows the open fields ready to type in, the rest as text, and saves only what was typed", async () => {
+    const calls = api({
+      [APPROVAL]: () => json({ data: LOCKED }),
+      [PATCH]: () => json({ data: deal("r1", { name__c: "Acme", notes__c: "Checked" }, { version: 8 }) }),
+    });
+    renderPage();
+
+    expect(await screen.findByTestId("approver-fill-note")).toHaveTextContent(
+      "You may fill in the marked fields while this step waits for you.",
+    );
+    expect(screen.queryByRole("textbox", { name: /^Name/ })).toBeNull();
+    fireEvent.change(screen.getByRole("textbox", { name: /^Notes/ }), { target: { value: "Checked" } });
+    fireEvent.click(screen.getByTestId("save-record"));
+
+    await waitFor(() => expect(calls.some((call) => call.key === PATCH)).toBe(true));
+  });
+
+  it("changes nothing for a person the step opens nothing to", async () => {
+    api({ [APPROVAL]: () => json({ data: { ...LOCKED, yourStep: undefined } }) });
+    renderPage();
+
+    await waitFor(() => expect(screen.getByTestId("page-edit")).toBeDisabled());
+    expect(screen.getByTestId("record-details")).toBeInTheDocument();
+    expect(screen.queryByTestId("approver-fill-note")).toBeNull();
+  });
+});
+
 describe("the record page: reading", () => {
   it("shows the record as text first, under its name, with the fields the page puts in the header", async () => {
     api();

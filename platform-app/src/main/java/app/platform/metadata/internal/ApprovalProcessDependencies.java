@@ -64,9 +64,10 @@ class ApprovalProcessDependencies implements DependencyGraph.Contributor {
         }
     }
 
-    private static void stepsAndOutcomes(MetadataSnapshot snapshot, ObjectDefinition object,
+    private void stepsAndOutcomes(MetadataSnapshot snapshot, ObjectDefinition object,
             ApprovalProcessDefinition process, DependencyGraph.Node self, DependencyGraph.Sink sink) {
         ApprovalProcessChecks.check(object, snapshot::object, process.steps(), process.outcomes(), process.fallback(),
+                ApprovalOpenFields.parser(support).apply(process.entryCriteria()), ApprovalOpenFields.parser(support),
                 new WorkflowActionChecks.Report() {
                     @Override
                     public void needsField(String needed, String field, String relation) {

@@ -4,6 +4,7 @@ import { useCallback, useId, useState } from "react";
 import { api } from "@/lib/api/client";
 import type { Choice } from "@/lib/approvals/choiceForm";
 import { call } from "@/lib/records/call";
+import { stringifyBody } from "@/lib/records/json";
 import { choiceFormElement, choiceNeeded } from "@/solutions/choices";
 import { PersonPicker } from "./PersonPicker";
 
@@ -16,6 +17,13 @@ export type ApprovalActionKind = "approve" | "reject" | "reassign" | "assign" | 
  * decision is not sent.
  */
 export type BeforeDecision = () => Promise<{ ok: boolean; message?: string }>;
+
+/** What the approver typed into the fields their step opens, sent with the decision and saved with it (ADR-0335). */
+export interface RecordChanges {
+  version: number;
+  fields: Record<string, unknown>;
+  clear: string[];
+}
 
 /** The decisions that end or withdraw a request: the page saves first. Handing a task on or ending a request asks nothing of the cells. */
 const SAVES_FIRST: ReadonlySet<ApprovalActionKind> = new Set(["approve", "reject", "recall"]);
@@ -57,6 +65,7 @@ export function ApprovalActionForm({
   objectApiName,
   recordId,
   beforeDecision,
+  recordChanges,
   onDone,
   onClose,
 }: {
@@ -71,6 +80,8 @@ export function ApprovalActionForm({
   objectApiName?: string;
   recordId?: string;
   beforeDecision?: BeforeDecision;
+  /** The typed and not yet saved changes of the record, or undefined when there is nothing; asked when sending. */
+  recordChanges?: () => RecordChanges | undefined;
   onDone: (text: string) => void;
   onClose: () => void;
 }) {
@@ -107,15 +118,23 @@ export function ApprovalActionForm({
     }
     const path = { params: { path: { id: requestId } } };
     const note = comment.trim() === "" ? undefined : comment.trim();
+    // A save and a decision in one call: a save that is refused leaves no decision (ADR-0335). The numbers travel as typed.
+    const changes = kind === "approve" || kind === "reject" ? recordChanges?.() : undefined;
+    const sent = changes ? { bodySerializer: stringifyBody, headers: { "Content-Type": "application/json" } } : {};
     const outcome = await call(() => {
       switch (kind) {
         case "approve":
           return api.POST("/api/v1/approvals/instances/{id}/approve", {
             ...path,
-            body: { version, comment: note, choices: needsChoice ? (choices ?? undefined) : undefined },
+            ...sent,
+            body: { version, comment: note, choices: needsChoice ? (choices ?? undefined) : undefined, changes },
           });
         case "reject":
-          return api.POST("/api/v1/approvals/instances/{id}/reject", { ...path, body: { version, comment: note } });
+          return api.POST("/api/v1/approvals/instances/{id}/reject", {
+            ...path,
+            ...sent,
+            body: { version, comment: note, changes },
+          });
         case "recall":
           return api.POST("/api/v1/approvals/instances/{id}/recall", { ...path, body: { version, comment: note } });
         case "cancel":
@@ -136,7 +155,8 @@ export function ApprovalActionForm({
     if (outcome.ok) {
       onDone(`${ask.button}: done.`);
     } else {
-      setFailure(outcome.failure.message);
+      const details = Object.values(outcome.failure.fields ?? {}).flat();
+      setFailure([outcome.failure.message, ...details].join(" "));
     }
   }
 

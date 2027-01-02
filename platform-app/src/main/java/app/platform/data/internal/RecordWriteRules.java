@@ -100,7 +100,9 @@ final class RecordWriteRules {
     }
 
     String uniqueWords(String object, String field, String fallback) {
-        return rules.orderedStream().filter(rule -> rule.serves(object))
-                .map(rule -> rule.uniqueWords(field)).filter(java.util.Objects::nonNull).findFirst().orElse(fallback);
+        // The words first: this is also asked after the database refused a duplicate, when the transaction can run no
+        // statement, and whether a rule serves an object may read the metadata. Only a rule with words is asked.
+        return rules.orderedStream().filter(rule -> rule.uniqueWords(field) != null && rule.serves(object))
+                .map(rule -> rule.uniqueWords(field)).findFirst().orElse(fallback);
     }
 }

@@ -57,12 +57,48 @@ class RecordAuthorization {
     RecordGate.Passed forEdit(String objectApiName, UUID id) {
         RecordGate.Passed passed = gate.pass(objectApiName, ObjectAction.UPDATE);
         requireReachable(passed, id);
+        requireEdit(passed, id);
+        return passed;
+    }
+
+    /**
+     * Who may add a file, and why.
+     *
+     * @param passed the member and the object
+     * @param byStep whether the waiting step of an approval admits it (AP4, ADR-0335)
+     */
+    record FileAdd(RecordGate.Passed passed, boolean byStep) {
+    }
+
+    /**
+     * As {@link #forEdit}, for adding a file: the person a waiting step asks may add one when the step says so, without
+     * record-level edit access and despite the lock. Removing a file stays {@link #forEdit}.
+     */
+    FileAdd forFileAdd(String objectApiName, UUID id) {
+        RecordGate.Passed passed = gate.pass(objectApiName, ObjectAction.UPDATE);
+        requireReachable(passed, id);
+        if (lockGuard.admitsFileAdd(passed, id)) {
+            return new FileAdd(passed, true);
+        }
+        requireEdit(passed, id);
+        return new FileAdd(passed, false);
+    }
+
+    /** In the transaction that completes an upload a step admitted: the step must still be waiting. */
+    void completeStepFile(RecordGate.Passed passed, UUID id, UUID fileId) {
+        if (!lockGuard.admitsFileAdd(passed, id)) {
+            throw new ApiException(ErrorCode.CONFLICT, "Your step ended while the file was uploading, so it was not "
+                    + "added.");
+        }
+        lockGuard.fileAdded(passed, id, fileId);
+    }
+
+    private void requireEdit(RecordGate.Passed passed, UUID id) {
         if (!decisions.can(passed.membershipId(), passed.object().apiName(), ObjectAction.UPDATE,
                 new RecordRef(id)).allowed()) {
             throw new ApiException(ErrorCode.FORBIDDEN);
         }
         lockGuard.requireOpen(passed, id);
-        return passed;
     }
 
     /**

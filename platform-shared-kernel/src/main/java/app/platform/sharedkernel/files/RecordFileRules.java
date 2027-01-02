@@ -40,12 +40,20 @@ public interface RecordFileRules {
      *        ADR-0226) knows which one the record belongs to
      * @param fileId the file taken off for a {@link Act#REMOVE}; null for an {@link Act#ADD}, whose file does not
      *        exist yet. An identifier only: nothing else about the file is handed over
+     * @param byStep whether the file is added because the waiting step of an approval lets this person add files (AP4,
+     *        ADR-0335); a rule that would refuse an addition while the record is being reviewed lets that one through
      */
-    record Change(Act act, UUID recordId, UUID userId, UUID membershipId, String object, UUID fileId) {
+    record Change(Act act, UUID recordId, UUID userId, UUID membershipId, String object, UUID fileId,
+            boolean byStep) {
 
         /** A change that names no file (an addition). */
         public Change(Act act, UUID recordId, UUID userId, UUID membershipId, String object) {
-            this(act, recordId, userId, membershipId, object, null);
+            this(act, recordId, userId, membershipId, object, null, false);
+        }
+
+        /** A change that no step of an approval admits. */
+        public Change(Act act, UUID recordId, UUID userId, UUID membershipId, String object, UUID fileId) {
+            this(act, recordId, userId, membershipId, object, fileId, false);
         }
     }
 

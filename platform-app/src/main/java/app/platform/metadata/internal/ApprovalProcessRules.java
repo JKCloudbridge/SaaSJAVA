@@ -5,6 +5,7 @@ import app.platform.metadata.ApprovalProcessDefinition;
 import app.platform.metadata.ApprovalProcessDefinition.ApproverKind;
 import app.platformapi.ApprovalApproverSpec;
 import app.platformapi.ApprovalFieldSpec;
+import app.platformapi.ApprovalOpenFieldSpec;
 import app.platformapi.ApprovalOutcomesSpec;
 import app.platformapi.ApprovalStepSpec;
 import java.util.ArrayList;
@@ -33,6 +34,7 @@ class ApprovalProcessRules {
     private static final Pattern STEP_NAME = Pattern.compile("[A-Za-z][A-Za-z0-9_]{0,59}");
     private static final Pattern FIELD_NAME = Pattern.compile("[A-Za-z][A-Za-z0-9_]{0,59}");
     private static final int MOST_HOURS = 8760;
+    private static final int MOST_OPEN_FIELDS = 50;
 
     /** What a request carries, cleaned and normalised, so that two requests that mean the same definition are equal. */
     record Checked(String label, String description, String entryCriteria, boolean allowSelfApproval,
@@ -142,12 +144,36 @@ class ApprovalProcessRules {
                         + "asked must approve).");
             }
             List<ApprovalApproverSpec> approvers = approvers(problems, place, step.approvers());
+            List<ApprovalOpenFieldSpec> open = openFields(problems, place, step.openFields());
             if (label != null && approvers != null) {
                 kept.add(new ApprovalStepSpec(name, label, completion, approvers, step.skipWhenNobody(),
-                        step.asksForChoice()));
+                        step.asksForChoice(), open, step.mayAddFiles()));
             }
         }
         return problems.any() ? null : List.copyOf(kept);
+    }
+
+    /** The fields a step opens: names of the right shape, each once; whether each may be opened is asked later. */
+    private static List<ApprovalOpenFieldSpec> openFields(Problems problems, String place,
+            List<ApprovalOpenFieldSpec> asked) {
+        if (asked.size() > MOST_OPEN_FIELDS) {
+            problems.add(place + ".openFields", "A step opens at most " + MOST_OPEN_FIELDS + " fields.");
+            return List.of();
+        }
+        List<ApprovalOpenFieldSpec> kept = new ArrayList<>();
+        Set<String> seen = new HashSet<>();
+        for (int i = 0; i < asked.size(); i++) {
+            String field = asked.get(i).field() == null ? "" : asked.get(i).field().strip();
+            String where = place + ".openFields[" + i + "].field";
+            if (!FIELD_NAME.matcher(field).matches()) {
+                problems.add(where, "Give the API name of a field of this object.");
+            } else if (!seen.add(field)) {
+                problems.add(where, "This field is named twice.");
+            } else {
+                kept.add(new ApprovalOpenFieldSpec(field, asked.get(i).requiredToApprove()));
+            }
+        }
+        return List.copyOf(kept);
     }
 
     private List<ApprovalApproverSpec> approvers(Problems problems, String place, List<ApprovalApproverSpec> asked) {

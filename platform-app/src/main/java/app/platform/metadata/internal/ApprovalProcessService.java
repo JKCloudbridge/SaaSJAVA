@@ -12,6 +12,8 @@ import app.platform.security.Permissions;
 import app.platform.sharedkernel.approval.ApprovalUsage;
 import app.platformapi.ApiException;
 import app.platformapi.ApprovalCatalogueView;
+import app.platformapi.ApprovalOpenFieldChoiceView;
+import app.platformapi.ApprovalOpenFieldsRequest;
 import app.platformapi.ApprovalOutcomesSpec;
 import app.platformapi.ApprovalProcessCheckView;
 import app.platformapi.ApprovalProcessView;
@@ -27,6 +29,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
+import java.util.function.Function;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
@@ -145,7 +149,8 @@ class ApprovalProcessService {
      */
     ApprovalProcessCheckView check(String objectApiName, CheckApprovalProcessRequest request) {
         ObjectDefinition object = requireObject(objectApiName);
-        Map<String, List<String>> problems = fieldProblems(object, request.steps(), request.outcomes());
+        Map<String, List<String>> problems = fieldProblems(object, request.entryCriteria(), request.steps(),
+                request.outcomes());
         if (request.entryCriteria() == null || request.entryCriteria().isBlank()) {
             return new ApprovalProcessCheckView("RUNS", null, problems);
         }
@@ -166,8 +171,19 @@ class ApprovalProcessService {
         }
     }
 
-    private Map<String, List<String>> fieldProblems(ObjectDefinition object, List<ApprovalStepSpec> asked,
-            ApprovalOutcomesSpec outcomes) {
+    /** The fields a step of the process being written may open (AP4, ADR-0335), in the order of the object. */
+    List<ApprovalOpenFieldChoiceView> openFieldChoices(String objectApiName, ApprovalOpenFieldsRequest request) {
+        ObjectDefinition object = requireObject(objectApiName);
+        Function<String, List<String>> parser = ApprovalOpenFields.parser(support);
+        Set<String> read = ApprovalOpenFields.readByProcess(object, parser.apply(request.entryCriteria()),
+                request.approverFields().stream().map(field -> new ApprovalProcessDefinition.Approver(
+                        ApprovalProcessDefinition.ApproverKind.RECORD_USER, field)).toList(), parser);
+        return object.fields().stream().filter(field -> ApprovalOpenFields.refusal(field, read) == null)
+                .map(field -> new ApprovalOpenFieldChoiceView(field.apiName(), field.label())).toList();
+    }
+
+    private Map<String, List<String>> fieldProblems(ObjectDefinition object, String entryCriteria,
+            List<ApprovalStepSpec> asked, ApprovalOutcomesSpec outcomes) {
         Problems shape = new Problems();
         List<ApprovalStepSpec> steps = asked.isEmpty() ? List.of() : rules.checkSteps(shape, asked);
         ApprovalOutcomesSpec cleaned = outcomes == null ? ApprovalOutcomesSpec.none()
@@ -179,7 +195,8 @@ class ApprovalProcessService {
         ApprovalProcessChecks.check(object, catalogue::object,
                 (steps == null ? List.<ApprovalStepSpec>of() : steps).stream().map(ApprovalProcessCodec::step).toList(),
                 cleaned == null ? ApprovalProcessDefinition.Outcomes.none() : ApprovalProcessCodec.outcomes(cleaned),
-                null, new WorkflowActionChecks.Report() {
+                null, ApprovalOpenFields.parser(support).apply(entryCriteria), ApprovalOpenFields.parser(support),
+                new WorkflowActionChecks.Report() {
                     @Override
                     public void needsField(String needed, String field, String relation) {
                         // Edges matter to the graph only.

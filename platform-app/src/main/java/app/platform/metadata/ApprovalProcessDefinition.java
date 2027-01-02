@@ -203,13 +203,23 @@ public record ApprovalProcessDefinition(UUID id, UUID versionId, String objectAp
      *        approver was tried (FA4A, ADR-0187); false for a process made before the flag existed
      * @param asksForChoice whether the person who approves the step must also send the choice the object's module asks
      *        for (FA6G, ADR-0200); false for a process made before the flag existed
+     * @param openFields the fields the approver may fill in while the step waits (AP4, ADR-0335); empty for a process
+     *        made before the setting existed
+     * @param mayAddFiles whether the approver may add files to the record while the step waits (AP4)
      */
     public record Step(String name, String label, Completion completion, List<Approver> approvers,
-            boolean skipWhenNobody, boolean asksForChoice) {
+            boolean skipWhenNobody, boolean asksForChoice, List<OpenField> openFields, boolean mayAddFiles) {
 
-        /** Copies the list. */
+        /** Copies the lists. */
         public Step {
             approvers = List.copyOf(approvers);
+            openFields = List.copyOf(openFields);
+        }
+
+        /** A step that opens nothing to its approver (the shape before AP4). */
+        public Step(String name, String label, Completion completion, List<Approver> approvers,
+                boolean skipWhenNobody, boolean asksForChoice) {
+            this(name, label, completion, approvers, skipWhenNobody, asksForChoice, List.of(), false);
         }
 
         /** A step that is never skipped (the shape before FA4A). */
@@ -227,6 +237,15 @@ public record ApprovalProcessDefinition(UUID id, UUID versionId, String objectAp
         public String toString() {
             return "Step[" + name + "]";
         }
+    }
+
+    /**
+     * A field a step opens to its approver (AP4, ADR-0335).
+     *
+     * @param field the field
+     * @param requiredToApprove whether it must hold a value before the step can be approved
+     */
+    public record OpenField(String field, boolean requiredToApprove) {
     }
 
     /**
