@@ -168,6 +168,16 @@ function TemplateConditions({ state, info, onChange, idPrefix }: { state: Builde
           {(state.filters.statuses ?? []).length === 0 ? <span className="hint">None chosen: approved only.</span> : null}
         </div>
       ) : null}
+      {names.has("STATUS") && info.description.statusNote ? (
+        <div>
+          <p className="hint">{info.description.statusNote}</p>
+          {(state.filters.statuses ?? []).includes("DRAFT") ? null : (
+            <button type="button" className="button button-secondary" onClick={() => set({ statuses: [...new Set([...(state.filters.statuses ?? []), "APPROVED", "DRAFT"])] })}>
+              Count drafts too
+            </button>
+          )}
+        </div>
+      ) : null}
     </fieldset>
   );
 }

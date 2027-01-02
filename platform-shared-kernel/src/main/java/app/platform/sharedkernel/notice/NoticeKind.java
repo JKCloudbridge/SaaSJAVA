@@ -105,7 +105,28 @@ public enum NoticeKind {
     /**
      * Every form of a record the recipient leads was sent (AP3). Like {@link #RECORD_SCHEDULED}.
      */
-    RECORD_WORK_DONE(Category.SCHEDULES, false, false, Set.of(), MailTemplate.RECORD_WORK_DONE);
+    RECORD_WORK_DONE(Category.SCHEDULES, false, false, Set.of(), MailTemplate.RECORD_WORK_DONE),
+
+    /**
+     * A record was given to the recipient to answer or to verify (AP5, ADR-0337). No facts: the words are the
+     * platform's own, name the object only and lead to the record; nothing of the record is said.
+     */
+    RECORD_GIVEN(Category.ASSIGNMENTS, false, false, Set.of(), MailTemplate.RECORD_GIVEN),
+
+    /**
+     * The report of a record the recipient is part of is ready (AP5). Facts: {@code tab}, the key of the part of the
+     * record's page that holds it.
+     */
+    RECORD_REPORTED(Category.SCHEDULES, false, false, Set.of("tab"), MailTemplate.RECORD_REPORTED),
+
+    /** A record the recipient is named on was closed (AP6, ADR-0338). In the product only. */
+    RECORD_CLOSED(Category.SCHEDULES, false, false, Set.of()),
+
+    /**
+     * Records of a month are waiting for the recipient (AP6): one notice and one mail for all of them. It leads to the
+     * list of the object, never to one record.
+     */
+    RECORD_CHECKS_DUE(Category.ASSIGNMENTS, false, false, Set.of(), MailTemplate.RECORD_CHECKS_DUE);
 
     /** What a person switches on or off (ADR-0156). */
     public enum Category {

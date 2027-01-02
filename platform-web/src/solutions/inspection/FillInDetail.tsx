@@ -64,7 +64,7 @@ const PLANT_REVIEW_LABELS = { approve: "Submit", reject: "Return" } as const;
 export function FillInDetail({ id, onBack, embedded }: {
   id: string;
   onBack: () => void;
-  embedded?: { registerLeave: (leave: (next: () => void) => Promise<void>) => void; submit: boolean; label: string };
+  embedded?: { registerLeave: (leave: (next: () => void) => Promise<void>) => void; submit: boolean; label: string; onSaved?: () => void; openAt?: Problem[] };
 }) {
   const application = useApplication();
   const objects = useRecordObjects();
@@ -280,6 +280,8 @@ export function FillInDetail({ id, onBack, embedded }: {
             label={name}
             refreshToken={refresh}
             onLoaded={onLoaded}
+            onSaved={embedded?.onSaved}
+            openAt={embedded?.openAt}
             submit={header && sendable && (embedded?.submit ?? true) ? submit : undefined}
             confirmSubmit={embedded ? `After this the ${embedded.label.toLowerCase()} can no longer be changed.` : undefined}
             onCancel={sendable && !embedded ? onBack : undefined}

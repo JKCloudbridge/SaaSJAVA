@@ -77,17 +77,37 @@ final class RecordFillViews {
      * @param lines all lines, when {@code state} is {@code LIST}; else empty
      * @param landOn the line to open when the caller asked for none, or null to show the list
      * @param columns the words above the columns of the lines, for a tab with lines; else null
+     * @param note words that stand above the form while it can still change, or null
+     * @param savedAt when the fill-in was last saved, for a tab that has a note; else null
+     * @param below records below the record listed above the form, or null
+     * @param warning a count of the platform that differs from a number the form holds, or null; never a refusal
+     * @param hint what the owner of the record should know about that count, or null
+     * @param starts the new records offered about the line that is shown; empty for the others
      */
     record RecordFillView(@NotNull String key, @NotNull String label, @NotNull RecordFillState state, String message,
             String application, @NotNull String templateObject, @NotNull String fillObject,
             @NotNull String requestObject, UUID fillId, String filledBy,
             @NotNull List<RecordFillPerson> handOverTo, boolean submit, RecordFillLine line,
-            @NotNull List<RecordFillLine> lines, UUID landOn, RecordFillColumns columns) {
+            @NotNull List<RecordFillLine> lines, UUID landOn, RecordFillColumns columns, String note,
+            java.time.Instant savedAt, RecordFillBelow below, String warning, String hint,
+            @NotNull List<app.platformapi.RecordStartView> starts) {
 
         @Override
         public String toString() {
             return "RecordFillView[" + key + ", " + state + "]";
         }
+    }
+
+    /**
+     * Records below the record, listed above the form to copy from.
+     *
+     * @param object the object of those records
+     * @param link its link to the record
+     * @param label the words above the list
+     * @param columns the fields the caller may read, in order
+     */
+    record RecordFillBelow(@NotNull String object, @NotNull String link, @NotNull String label,
+            @NotNull List<String> columns) {
     }
 
     /** A person a draft can be handed to. */

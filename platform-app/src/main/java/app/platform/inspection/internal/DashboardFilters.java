@@ -32,8 +32,19 @@ final class DashboardFilters {
     static final String LOCATION = "LOCATION";
     /** One department of the organization (a single pick). */
     static final String DEPARTMENT = "DEPARTMENT";
+    /**
+     * One value of a picklist the records of an application's own objects have, by the field's name (AP6, ADR-0338):
+     * only for an application without templates.
+     */
+    static final String KIND = "KIND";
+    static final String STANDARD = "STANDARD";
+    static final String STATUS = "STATUS";
+    /** The picklist field each of them stands for. */
+    static final java.util.Map<String, String> FIELD_PICKS =
+            java.util.Map.of(KIND, "kind", STANDARD, "standard", STATUS, "status");
     /** The filters that take one code from a list the server gives. */
-    static final java.util.Set<String> PICKS = java.util.Set.of(WINDOW, LOCATION, DEPARTMENT);
+    static final java.util.Set<String> PICKS =
+            java.util.Set.of(WINDOW, LOCATION, DEPARTMENT, KIND, STANDARD, STATUS);
 
     /** The most plants one dashboard filter names. */
     static final int MAX_PLANTS = 100;
@@ -201,6 +212,17 @@ final class DashboardFilters {
     /** The same, and the document filter on the field that names the document, where the person can read it. */
     static ForObject forObject(QueryFilterNode base, ReportNarrowing narrowing, boolean plantField,
             boolean periodField, boolean formField) {
+        return forObject(base, narrowing, plantField, periodField, formField, java.util.Map.of());
+    }
+
+    /**
+     * The same, and the picks of a picklist field. A pick is applied only when the object has the field for this person
+     * and the picked value is one of its values.
+     *
+     * @param values the values of each picklist field a pick may stand for, by the field's name
+     */
+    static ForObject forObject(QueryFilterNode base, ReportNarrowing narrowing, boolean plantField,
+            boolean periodField, boolean formField, java.util.Map<String, java.util.Set<String>> values) {
         List<String> applied = new ArrayList<>();
         List<String> notApplied = new ArrayList<>();
         List<QueryFilterNode> items = new ArrayList<>();
@@ -238,7 +260,16 @@ final class DashboardFilters {
                 notApplied.add(FORM);
             }
         }
-        notApplied.addAll(picked(narrowing));
+        for (String pick : picked(narrowing)) {
+            String field = FIELD_PICKS.get(pick);
+            String code = narrowing.choices().get(pick).get(0);
+            if (field != null && values.getOrDefault(field, java.util.Set.of()).contains(code)) {
+                applied.add(pick);
+                items.add(new QueryFilterNode("EQ", null, field, List.of(code)));
+            } else {
+                notApplied.add(pick);
+            }
+        }
         QueryFilterNode filter = items.isEmpty() ? null : items.size() == 1 ? items.get(0)
                 : new QueryFilterNode("AND", items, null, null);
         return new ForObject(filter, new ReportNarrowed(applied, notApplied, false));

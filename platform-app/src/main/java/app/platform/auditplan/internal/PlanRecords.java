@@ -12,6 +12,7 @@ import app.platform.data.RecordWriteRule.Changes;
 import app.platformapi.ApiException;
 import app.platformapi.ErrorCode;
 import app.platformapi.QueryFilterNode;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -55,6 +56,11 @@ class PlanRecords {
         }
     }
 
+    /** The month of a day as {@code yyyy-MM}, or null when there is no day. */
+    static String month(Object day) {
+        return day instanceof String text && text.length() == 10 ? text.substring(0, 7) : null;
+    }
+
     /** The record of the object a field's value names. */
     Optional<DataRecord> find(String object, Object value) {
         return id(value).flatMap(found -> records.find(object, found));
@@ -62,7 +68,10 @@ class PlanRecords {
 
     /** The live records of the object whose field names the parent. */
     List<DataRecord> of(String object, String field, UUID parent) {
-        QueryFilterNode selection = new QueryFilterNode("EQ", null, field, List.of(parent.toString()));
+        return all(object, new QueryFilterNode("EQ", null, field, List.of(parent.toString())));
+    }
+
+    private List<DataRecord> all(String object, QueryFilterNode selection) {
         List<DataRecord> all = new ArrayList<>();
         List<DataRecord> page = records.scan(object, selection, null, PAGE);
         while (!page.isEmpty()) {
@@ -76,6 +85,49 @@ class PlanRecords {
     /** The audit, held for the rest of the transaction. */
     Optional<DataRecord> hold(UUID planId) {
         return records.findAndHold(PlanNames.PLAN, planId);
+    }
+
+    /** A record of the object, held for the rest of the transaction. */
+    Optional<DataRecord> hold(String object, UUID id) {
+        return records.findAndHold(object, id);
+    }
+
+    /** The closed NCRs that get monthly checks and were closed since the day. */
+    List<DataRecord> closedWithChecks(LocalDate since) {
+        return all(PlanNames.NCR, MonthlyChecks.closedSince(since));
+    }
+
+    /** The monthly checks that wait for an answer. */
+    List<DataRecord> openChecks() {
+        return all(PlanNames.CHECK, new QueryFilterNode("IN", null, PlanNames.STATUS,
+                List.of(PlanNames.DUE, PlanNames.SENT_BACK)));
+    }
+
+    /**
+     * Makes a record as the platform, through the whole write pipeline. A field with no value is left out.
+     *
+     * @param act what it is made for, for the audit trail
+     */
+    DataRecord make(String object, UUID owner, Map<String, Object> values, String act) {
+        List<Assignment> assignments = values.entrySet().stream().filter(entry -> entry.getValue() != null)
+                .map(entry -> new Assignment(entry.getKey(), new Value.Copied(entry.getValue()))).toList();
+        try {
+            return writes.create(Source.solution("plan." + act, owner), object, owner, assignments);
+        } catch (BackgroundWriteException refused) {
+            throw new ApiException(ErrorCode.CONFLICT, "The record could not be made.");
+        }
+    }
+
+    /** An NCR, held for the rest of the transaction. */
+    Optional<DataRecord> holdNcr(UUID ncrId) {
+        return records.findAndHold(PlanNames.NCR, ncrId);
+    }
+
+    /** Whether the person is one of the audit's auditors, or the auditor of one of its processes. */
+    boolean auditorOf(DataRecord plan, Object user) {
+        return user != null && (PlanNames.AUDITORS.stream().anyMatch(field -> user.equals(plan.fields().get(field)))
+                || of(PlanNames.ROW, PlanNames.PLAN_ID, plan.id()).stream()
+                        .anyMatch(row -> user.equals(row.fields().get(PlanNames.AUDITOR))));
     }
 
     /** Writes values the platform decided into a record, through the whole write pipeline. */

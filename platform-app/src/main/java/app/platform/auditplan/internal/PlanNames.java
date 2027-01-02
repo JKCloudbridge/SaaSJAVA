@@ -34,6 +34,45 @@ final class PlanNames {
     static final String CANCELLED = "Cancelled";
     static final String IN_PROGRESS = "InProgress";
     static final String DONE = "Done";
+    static final String DRAFT = "Draft";
+    static final String REPORTED = "Reported";
+    static final String FOLLOW_UP = "FollowUp";
+    /** The key of the tab of an audit that holds the summary report, as the object's file declares it. */
+    static final String SUMMARY_TAB = "summary";
+    static final String PLAN_TAB = "plan";
+    static final String NCR_NUMBER = "ncrNumber";
+    /** The statuses of an audit in which its auditors create NCRs. */
+    static final java.util.Set<String> TAKES_NCRS = java.util.Set.of(IN_PROGRESS, REPORTED, FOLLOW_UP);
+    static final String SENT = "Sent";
+    static final String SENT_BACK = "SentBack";
+    static final String ANSWERED = "Answered";
+    static final String STATEMENT = "statement";
+    static final String EVIDENCE = "objectiveEvidence";
+    static final String CLAUSE = "clause";
+    static final String TARGET_DATE = "targetDate";
+    static final String ROOT_CAUSE = "rootCause";
+    static final String DISPOSITION = "disposition";
+    static final String CORRECTIVE_ACTION = "correctiveAction";
+    static final String CHANGES = "changes";
+    static final String CLOSED = "Closed";
+    static final String CLOSED_ON = "closedOn";
+    static final String SENT_ON = "sentOn";
+    static final String EFFECTIVE = "effective";
+    static final String NOT_EFFECTIVE = "NotEffective";
+    static final String CHECK_MONTHS = "checkMonths";
+    /** The key of the application's setting, as {@code solution.yml} declares it. */
+    static final String CHECK_MONTHS_SETTING = "monthlyCheckMonths";
+    static final String MONTH_OF = "period";
+    static final String REOPEN_REASON = "reopenReason";
+    static final String DUE = "Due";
+    static final String SUBMITTED = "Submitted";
+    static final String ACCEPTED = "Accepted";
+    static final String SUBMITTED_ON = "submittedOn";
+    static final String RESULT = "result";
+    static final String DOES_NOT_HOLD = "DoesNotHold";
+    static final String MONTH = "month";
+    static final String DUE_DATE = "dueDate";
+    static final String PREVIOUS_NCR = "previousNcrId";
     static final String NUMBER = "auditNumber";
     static final String PLAN_FILL = "planFillId";
     static final String SUMMARY_FILL = "summaryFillId";

@@ -8,6 +8,7 @@ import { useLookupLabels } from "@/lib/records/hooks";
 import { relatedListHref } from "@/lib/records/paths";
 import type { FormField, QueriedRecord, RecordPageBlock } from "@/lib/records/types";
 import { FieldReadValue } from "./FieldRegistry";
+import { NewFromRecord } from "./NewFromRecord";
 
 /** How many rows a list shows when the page does not say (the server sends the page's own, 5 unless set). */
 const DEFAULT_LIMIT = 5;
@@ -102,11 +103,18 @@ export function RecordPageRelatedList({ block, recordId, recordHref }: {
       </p>
     );
   }
+  const offered = block.start ? <NewFromRecord start={block.start} recordHref={recordHref} /> : null;
   if (records.length === 0) {
-    return <p className="hint">No related records.</p>;
+    return (
+      <>
+        {offered}
+        <p className="hint">No related records.</p>
+      </>
+    );
   }
   return (
     <>
+    {offered}
     <table className="table" data-testid="related-list-table">
       <thead>
         <tr>

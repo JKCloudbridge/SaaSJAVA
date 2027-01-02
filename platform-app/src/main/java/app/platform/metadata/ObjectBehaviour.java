@@ -24,11 +24,14 @@ import java.util.Optional;
  * @param startingTypes the record types every organization starts with (ADR-0331): each applies until the
  *        organization has a row of its own for it, which it may then change, switch off or remove
  * @param newBox the picklist New asks for, after the record type, before it shows the form; or null
+ * @param parts the parts of a record that belong to one person at a time (ADR-0337), or empty
+ * @param fixedWhile the values of a field with which a record can no longer be changed (ADR-0338), or empty
  */
 public record ObjectBehaviour(List<PlatformValue> values, List<String> creatorDefaults, List<DeclaredAction> actions,
         List<ShippedView> listViews, String assigneeField, List<FormSection> sections, List<String> offForm,
         Optional<DeletableWhile> deletableWhile, Map<String, String> borrowedValues, String ownerFrom,
-        ObjectCatalog.ParentLink parent, List<RecordType> startingTypes, String newBox, RecordScreens screens) {
+        ObjectCatalog.ParentLink parent, List<RecordType> startingTypes, String newBox, RecordScreens screens,
+        List<Part> parts, Optional<FixedWhile> fixedWhile) {
 
     private static final ObjectBehaviour NONE = new ObjectBehaviour(List.of(), List.of(), List.of(), List.of(),
             null);
@@ -43,13 +46,31 @@ public record ObjectBehaviour(List<PlatformValue> values, List<String> creatorDe
         offForm = List.copyOf(offForm);
         borrowedValues = Map.copyOf(borrowedValues);
         startingTypes = List.copyOf(startingTypes);
+        parts = List.copyOf(parts);
     }
 
     /** What an object declares about its records' values, buttons and lists alone. */
     public ObjectBehaviour(List<PlatformValue> values, List<String> creatorDefaults, List<DeclaredAction> actions,
             List<ShippedView> listViews, String assigneeField) {
         this(values, creatorDefaults, actions, listViews, assigneeField, List.of(), List.of(), Optional.empty(),
-                Map.of(), null, null, List.of(), null, RecordScreens.none());
+                Map.of(), null, null, List.of(), null, RecordScreens.none(), List.of(), Optional.empty());
+    }
+
+    /**
+     * One part of a record: fields that only one person writes, and only at some moments.
+     *
+     * @param fields the fields of the part
+     * @param person the link to a user naming who writes them
+     * @param status the picklist that says when
+     * @param during the values of it in which they are written
+     */
+    public record Part(List<String> fields, String person, String status, List<String> during) {
+
+        /** Copies what is given. */
+        public Part {
+            fields = List.copyOf(fields);
+            during = List.copyOf(during);
+        }
     }
 
     /** An object that declares nothing. */
@@ -137,6 +158,28 @@ public record ObjectBehaviour(List<PlatformValue> values, List<String> creatorDe
         /** Copies what is given. */
         public DeletableWhile {
             values = List.copyOf(values);
+        }
+    }
+
+    /**
+     * When a record can no longer be changed (ADR-0338): by nobody but the solution's own acts, and by a person who may
+     * override an approval's lock where the file says so.
+     *
+     * @param field the field that decides
+     * @param values the values with which the record is fixed
+     * @param words what a person is told
+     * @param override whether a person who may override the lock still corrects it
+     */
+    public record FixedWhile(String field, List<String> values, String words, boolean override) {
+
+        /** Copies what is given. */
+        public FixedWhile {
+            values = List.copyOf(values);
+        }
+
+        /** Whether a record holding these values is fixed. */
+        public boolean holds(Map<String, Object> fields) {
+            return fields.get(field) instanceof String now && values.contains(now);
         }
     }
 }

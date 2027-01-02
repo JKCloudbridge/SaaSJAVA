@@ -10923,6 +10923,7 @@ export interface components {
             columns?: components["schemas"]["ObjectReportColumnView"][];
             more?: boolean;
             next?: string;
+            opens?: components["schemas"]["QueryFilterNode"][];
             rows?: string[][];
         };
         ObjectReportTotalRequest: {
@@ -11376,20 +11377,25 @@ export interface components {
         };
         RecordApprovalView: {
             actions: components["schemas"]["ApprovalActionsView"];
+            approveLabel?: string;
             available: boolean;
             current?: components["schemas"]["ApprovalInstanceView"];
             locked: boolean;
             notSubmittableReason?: string;
             processes: components["schemas"]["ApprovalChoiceView"][];
+            rejectLabel?: string;
+            returnedReason?: string;
             yourStep?: components["schemas"]["YourStepView"];
         };
         RecordButtonRequest: {
             reason?: string;
+            value?: string;
         };
         RecordButtonResultView: {
             notes: string[];
         };
         RecordButtonView: {
+            askField?: string;
             confirm: string;
             key: string;
             label: string;
@@ -11421,6 +11427,12 @@ export interface components {
             sha256: string;
             /** Format: int64 */
             size?: number;
+        };
+        RecordFillBelow: {
+            columns: string[];
+            label: string;
+            link: string;
+            object: string;
         };
         RecordFillColumns: {
             date?: string;
@@ -11457,12 +11469,14 @@ export interface components {
         };
         RecordFillView: {
             application?: string;
+            below?: components["schemas"]["RecordFillBelow"];
             columns?: components["schemas"]["RecordFillColumns"];
             /** Format: uuid */
             fillId?: string;
             fillObject: string;
             filledBy?: string;
             handOverTo: components["schemas"]["RecordFillPerson"][];
+            hint?: string;
             key: string;
             label: string;
             /** Format: uuid */
@@ -11470,11 +11484,16 @@ export interface components {
             line?: components["schemas"]["RecordFillLine"];
             lines: components["schemas"]["RecordFillLine"][];
             message?: string;
+            note?: string;
             requestObject: string;
+            /** Format: date-time */
+            savedAt?: string;
+            starts: components["schemas"]["RecordStartView"][];
             /** @enum {string} */
             state: "NO_FORM" | "CAN_START" | "NOT_STARTED" | "STARTED" | "LIST";
             submit?: boolean;
             templateObject: string;
+            warning?: string;
         };
         RecordListActionView: {
             key: string;
@@ -11516,6 +11535,7 @@ export interface components {
             limit?: number;
             object?: string;
             rows?: components["schemas"]["RecordRowsView"];
+            start?: components["schemas"]["RecordStartView"];
             tabApiName?: string;
         };
         /** @description The structure of a record page: which layout its details show, its components in order, and its actions. */
@@ -11589,6 +11609,14 @@ export interface components {
             sharedAt: string;
             /** Format: uuid */
             sharedBy: string;
+        };
+        RecordStartView: {
+            label: string;
+            link: string;
+            object: string;
+            values: {
+                [key: string]: string;
+            };
         };
         RecordTypeAssignmentView: {
             defaultForProfile?: boolean;
@@ -11918,6 +11946,7 @@ export interface components {
             maxPageSize?: number;
             /** Format: int32 */
             revision?: number;
+            statusNote?: string;
             statuses?: string[];
         };
         ReportDefinitionApprovalQuestion: {
@@ -12022,6 +12051,7 @@ export interface components {
         ReportDefinitionRunView: {
             missingLabels?: string[];
             narrowed?: components["schemas"]["ReportNarrowed"];
+            opens?: components["schemas"]["QueryFilterNode"][];
             result?: components["schemas"]["ReportResultView"];
         };
         ReportDefinitionSystemQuestion: {

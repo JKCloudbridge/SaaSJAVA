@@ -56,7 +56,7 @@ public final class ReportViews {
      */
     public record ReportDatasetView(int revision, List<ReportFieldView> fields, List<ReportLabelView> labels,
             List<String> aggregates,
-            List<String> statuses, List<String> defaultStatuses, int maxGroups, int maxPageSize) {
+            List<String> statuses, List<String> defaultStatuses, int maxGroups, int maxPageSize, String statusNote) {
     }
 
     /**

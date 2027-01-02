@@ -83,6 +83,10 @@ export interface FillWorkspaceProps {
    */
   submit?(): Promise<{ ok: boolean; message?: string; problems?: Problem[] }>;
   /**
+   * Places of the stored cells to lead the person to when the fill-in opens (AP6): another act was refused for them.
+   */
+  openAt?: Problem[];
+  /**
    * When given, Submit asks this question first. A refusal of Submit that names places opens the form view on the tab of
    * the first of them and moves to that cell.
    */
@@ -132,6 +136,7 @@ export function FillWorkspace({
   onSaved,
   onLoaded,
   submit,
+  openAt,
   confirmSubmit,
   onCancel,
   registerLeave,
@@ -191,6 +196,7 @@ export function FillWorkspace({
       onSaved={onSaved}
       onLoaded={onLoaded}
       submit={submit}
+      openAt={openAt}
       confirmSubmit={confirmSubmit}
       onCancel={onCancel}
       registerLeave={registerLeave}
@@ -212,6 +218,7 @@ function FillPane({
   onSaved,
   onLoaded,
   submit,
+  openAt,
   confirmSubmit,
   onCancel,
   onReload,
@@ -233,6 +240,7 @@ function FillPane({
   onSaved: ((summary: FillSummary) => void) | undefined;
   onLoaded: ((summary: FillSummary) => void) | undefined;
   submit: FillWorkspaceProps["submit"];
+  openAt: FillWorkspaceProps["openAt"];
   confirmSubmit: FillWorkspaceProps["confirmSubmit"];
   onCancel: FillWorkspaceProps["onCancel"];
   onReload(): void;
@@ -454,16 +462,29 @@ function FillPane({
     setSendNote(answer.message ? { error: !answer.ok, text: answer.message } : null);
     const named = answer.problems ?? [];
     if (!answer.ok && named.length > 0) {
-      // The places are those of the cells as they were just saved, so the form view can mark them and move there.
-      const first = [...tabsWithProblems(editor.set, named)][0];
-      if (first) {
-        chooseSheet(first);
-      }
-      setTab("form");
-      setRefused({ sent: editor.set, problems: named, message: answer.message ?? "", stale: false });
-      setLeadTo((now) => now + 1);
+      leadToPlaces(named, answer.message ?? "");
     }
   };
+  // The places are those of the cells as they are stored, so the form view can mark them and move there.
+  const leadToPlaces = (named: Problem[], message: string) => {
+    const first = [...tabsWithProblems(editor.set, named)][0];
+    if (first) {
+      chooseSheet(first);
+    }
+    setTab("form");
+    setRefused({ sent: editor.set, problems: named, message, stale: false });
+    setLeadTo((now) => now + 1);
+  };
+  const ledOnOpen = useRef(false);
+  useEffect(() => {
+    if (ledOnOpen.current || !openAt?.length) {
+      return;
+    }
+    ledOnOpen.current = true;
+    void Promise.resolve().then(() => leadToPlaces(openAt, openAt[0]?.message ?? ""));
+    // Once, when the fill-in opens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openAt]);
 
   const cancel = async () => {
     if (dirty && !leaving && await autosave.flush()) {

@@ -329,7 +329,7 @@ class ReportDefinitions {
         }
         if (!dataset.template()) {
             ReportDatasetRuns.Narrowed ran = runs.runNarrowed(set, body, run);
-            return new ReportDefinitionRunView(ran.view(), List.of(), ran.narrowed());
+            return new ReportDefinitionRunView(ran.view(), List.of(), ran.narrowed(), ran.opens());
         }
         Ran ran = engine.execute(set, dataset.templateId(), ReportDefinitionStages.query(body, run),
                 ReportDefinitionStages::place, narrowing);

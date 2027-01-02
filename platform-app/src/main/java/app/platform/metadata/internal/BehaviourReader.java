@@ -7,7 +7,9 @@ import app.platform.metadata.FieldType;
 import app.platform.metadata.ObjectBehaviour;
 import app.platform.metadata.ObjectBehaviour.DeclaredAction;
 import app.platform.metadata.ObjectBehaviour.DeletableWhile;
+import app.platform.metadata.ObjectBehaviour.FixedWhile;
 import app.platform.metadata.ObjectBehaviour.FormSection;
+import app.platform.metadata.ObjectBehaviour.Part;
 import app.platform.metadata.ObjectBehaviour.PlatformValue;
 import app.platform.metadata.ObjectBehaviour.ShippedView;
 import app.platform.metadata.ObjectBehaviour.Writes;
@@ -63,13 +65,15 @@ final class BehaviourReader {
     private static final Set<String> SORT_KEYS = Set.of("field", "descending");
     private static final Set<String> SECTION_KEYS = Set.of("label", "columns", "fields");
     private static final Set<String> DELETE_KEYS = Set.of("field", "values", "words");
+    private static final Set<String> PART_KEYS = Set.of("fields", "person", "status", "while");
+    private static final Set<String> FIXED_KEYS = Set.of("field", "values", "words", "override");
     private static final Set<String> RECORD_TYPE_KEYS = Set.of("key", "label", "active", "default", "values");
     private static final Pattern TYPE_KEY = Pattern.compile("[A-Z][A-Za-z0-9]{0,39}");
     private static final int MAX_WORDS = 200;
     private static final Set<String> CONDITION_KEYS = Set.of("op", "field", "values", "items");
     private static final Set<String> ON_A_USER = Set.of("IS_CURRENT_USER", "IS_NOT_CURRENT_USER");
     private static final Set<String> ON_A_DAY = Set.of("BEFORE_TODAY", "IS_TODAY", "AFTER_TODAY",
-            "IS_THIS_MONTH");
+            "IS_THIS_MONTH", "IS_IN_NEXT_7_DAYS");
     private static final Set<String> NO_VALUE = Set.of("IS_EMPTY", "IS_NOT_EMPTY");
     private static final Set<String> ONE_VALUE = Set.of("EQ", "NE", "GT", "GTE", "LT", "LTE", "STARTS_WITH",
             "CONTAINS");
@@ -104,7 +108,49 @@ final class BehaviourReader {
         }
         return new ObjectBehaviour(values, defaults, actions, views(file, fields), assignee, sections(file, fields),
                 offForm(where, file, fields), deletableWhile(file, fields), borrowed, ownerFrom, parent,
-                startingTypes(file, fields), newBox(where, file, fields), ScreenReader.read(where, file, fields));
+                startingTypes(file, fields), newBox(where, file, fields), ScreenReader.read(where, file, fields),
+                parts(file, fields), fixedWhile(file, fields));
+    }
+
+    /** The parts of a record (ADR-0337): each field stands in one part only. */
+    private static List<Part> parts(YamlNode file, List<FieldDefinition> fields) {
+        List<Part> parts = new ArrayList<>();
+        Set<String> taken = new HashSet<>();
+        for (YamlNode node : file.nodes("parts", PART_KEYS)) {
+            FieldDefinition person = field(node.where(), fields, node.text("person"));
+            FieldDefinition status = field(node.where(), fields, node.text("status"));
+            List<String> during = node.textList("while");
+            List<String> names = node.textList("fields");
+            if (!linksToUser(person) || status.type() != FieldType.PICKLIST || during.isEmpty() || names.isEmpty()
+                    || !during.stream().allMatch(value -> offers(status, value))) {
+                throw new IllegalStateException(node.where() + ": 'person' links to a user, 'status' is a picklist, "
+                        + "'while' lists values of it and 'fields' names fields");
+            }
+            for (String name : names) {
+                if (field(node.where(), fields, name).platformWritten() || !taken.add(name)) {
+                    throw new IllegalStateException(node.where() + ": '" + name + "' is a field people write, in one "
+                            + "part only");
+                }
+            }
+            parts.add(new Part(names, person.apiName(), status.apiName(), during));
+        }
+        return parts;
+    }
+
+    private static Optional<FixedWhile> fixedWhile(YamlNode file, List<FieldDefinition> fields) {
+        YamlNode node = file.node("fixedWhile", FIXED_KEYS);
+        if (node == null) {
+            return Optional.empty();
+        }
+        FieldDefinition field = field(node.where(), fields, node.text("field"));
+        List<String> values = node.textList("values");
+        String words = node.text("words").strip();
+        if (values.isEmpty() || !values.stream().allMatch(value -> offers(field, value)) || words.isEmpty()
+                || words.length() > MAX_WORDS) {
+            throw new IllegalStateException(node.where() + ": 'values' lists values of the field and 'words' is 1 "
+                    + "to " + MAX_WORDS + " characters");
+        }
+        return Optional.of(new FixedWhile(field.apiName(), values, words, node.flag("override", false)));
     }
 
     private static List<RecordType> startingTypes(YamlNode file, List<FieldDefinition> fields) {

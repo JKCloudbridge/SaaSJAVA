@@ -35,6 +35,7 @@ import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -204,7 +205,8 @@ class ReportDashboards {
         }
         YearMonth current = YearMonth.from(clock.instant().atZone(ZoneOffset.UTC));
         return new ReportDashboardOpenView(dashboard.id().toString(), dashboard.name(), SHARED, false, false,
-                DashboardStages.FORMAT, tiles, ShippedDashboards.startingFilters(dashboard.body().filters(), current),
+                DashboardStages.FORMAT, tiles, set.plain() ? dashboard.body().filters()
+                        : ShippedDashboards.startingFilters(dashboard.body().filters(), current),
                 0L, Instant.EPOCH, true);
     }
 
@@ -224,9 +226,9 @@ class ReportDashboards {
     @Transactional(readOnly = true)
     ReportDashboardFiltersView filters(RecordSet set) {
         open();
-        // Every filter is about templates and fill-ins: an application without them offers none (ADR-0329).
+        // An application without templates offers what the records of its own objects have (ADR-0329, ADR-0338).
         if (set.plain()) {
-            return new ReportDashboardFiltersView(List.of(), limits.maxMonthSpan(), limits.maxTiles(),
+            return new ReportDashboardFiltersView(ownFilters(set), limits.maxMonthSpan(), limits.maxTiles(),
                     DashboardStages.COLUMNS, DashboardStages.MAX_TILE_ROWS);
         }
         List<ReportDashboardOption> plants = new ArrayList<>();
@@ -255,6 +257,44 @@ class ReportDashboards {
                 new ReportDashboardFilterView(DashboardFilters.LOCATION, "Location", "PICK", locations()),
                 new ReportDashboardFilterView(DashboardFilters.DEPARTMENT, "Department", "PICK", departmentOptions())),
                 limits.maxMonthSpan(), limits.maxTiles(), DashboardStages.COLUMNS, DashboardStages.MAX_TILE_ROWS);
+    }
+
+    /**
+     * The filters of an application of its own objects: one for each of the plant, the month and the picklists
+     * {@code kind}, {@code standard} and {@code status} that some readable object of it has.
+     */
+    private List<ReportDashboardFilterView> ownFilters(RecordSet set) {
+        Map<String, Map<String, String>> picks = new LinkedHashMap<>();
+        Set<String> found = new HashSet<>();
+        descriptions.readable().stream().filter(object -> set.own().contains(object.apiName())).forEach(object ->
+                descriptions.describe(object.apiName()).fields().forEach(field -> {
+                    found.add(field.apiName());
+                    if (field.values() != null && DashboardFilters.FIELD_PICKS.containsValue(field.apiName())) {
+                        field.values().forEach(value -> picks
+                                .computeIfAbsent(field.apiName(), name -> new LinkedHashMap<>())
+                                .putIfAbsent(value.value(), value.label()));
+                    }
+                }));
+        List<ReportDashboardFilterView> filters = new ArrayList<>();
+        if (found.contains(Fills.PLANT)) {
+            filters.add(new ReportDashboardFilterView(DashboardFilters.PLANT, "Plant", "CHOICE", locations()));
+        }
+        if (found.contains(Fills.PERIOD)) {
+            filters.add(new ReportDashboardFilterView(DashboardFilters.PERIOD, "Period", "MONTH_RANGE", List.of()));
+        }
+        pick(filters, picks, DashboardFilters.KIND, "Kind");
+        pick(filters, picks, DashboardFilters.STANDARD, "Standard");
+        pick(filters, picks, DashboardFilters.STATUS, "Status");
+        return filters;
+    }
+
+    private static void pick(List<ReportDashboardFilterView> filters, Map<String, Map<String, String>> picks,
+            String key, String label) {
+        Map<String, String> values = picks.get(DashboardFilters.FIELD_PICKS.get(key));
+        if (values != null) {
+            filters.add(new ReportDashboardFilterView(key, label, "PICK", values.entrySet().stream()
+                    .map(one -> new ReportDashboardOption(one.getKey(), one.getValue())).toList()));
+        }
     }
 
     /** The periods of days the Quality page offers, in the words it uses (R4, ADR-0318); none chosen is 30 days. */

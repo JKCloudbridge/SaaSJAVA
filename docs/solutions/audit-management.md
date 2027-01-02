@@ -5,7 +5,8 @@ Plan an audit, carry it out, report what was found and follow every non-conformi
 [ADR-0331](../adr/0331-what-a-shipped-object-file-may-bring.md),
 [ADR-0332](../adr/0332-finding-a-link-to-a-user-without-an-indexed-slot.md),
 [ADR-0333](../adr/0333-a-fill-in-tab-of-a-record-and-a-link-that-is-narrowed.md),
-[ADR-0334](../adr/0334-days-before-a-date-several-recipients-and-a-text-for-each-workflow.md). It replaces the placeholder of
+[ADR-0334](../adr/0334-days-before-a-date-several-recipients-and-a-text-for-each-workflow.md),
+[ADR-0337](../adr/0337-parts-of-a-record-belong-to-people-and-the-report-phase.md). It replaces the placeholder of
 [ADR-0225](../adr/0225-the-order-of-applications-and-objects-and-policies-shared-between-solutions.md). The key, the plan
 feature and the application's API name stay `audit-management`; the words people read say "Audit plan".
 
@@ -93,6 +94,73 @@ fields are listed in [standard-objects.md](../standard-objects.md).
   override can correct it; each correction is counted and audited.
 - The schedule mail and the reminder open the audit on this tab.
 
+## Reporting (AP5, ADR-0337)
+
+### The summary report
+
+- **Summary report** tab: the chosen form, filled in by the lead auditor (Auditor 1) once the audit is In progress,
+  without access to the document. Everyone in the audit reads it. It is never submitted or approved and stays open until
+  the audit closes. The tab says when it was last saved.
+- A new lead auditor can be named while a draft is open: the one before types no more, and the plan creator hands the
+  draft over on the tab.
+- The NCRs are listed above the form. A cell label named `non_conformity_total` is compared with the number of NCRs
+  that are not Draft; a difference is a warning, never a refusal.
+- **Report** (lead auditor, In progress) needs a started summary. It names check sheets that are not done, sets the
+  audit to Reported (Follow-up when an NCR was sent before), and tells every auditee once, by notice and email, with a
+  link to the tab. The first NCR sent after it moves the audit to Follow-up.
+- A report built on the form says that nobody approves its fill-ins and offers **Count drafts too**.
+
+### The NCR
+
+- **New NCR** on the audit's NCRs tab and beside a process, for the auditors, from In progress until Closed.
+- Each part has one writer (`parts` in `NonConformity.yml`), for every way of writing; a person who may override an
+  approval's lock may correct any part:
+
+| Part | Who | When |
+|---|---|---|
+| Finding (with auditee, auditor, date, target date) | the auditor | Draft |
+| Answer (root cause, disposition, corrective action) | the auditee | Sent, Sent back |
+| Verification | the auditor | Answered (the open fields of the approval step) |
+
+- **Send** needs auditee, statement, objective evidence, clause and a target date that is not past. The auditee is told;
+  the mail says nothing of the finding. A sent NCR is never deleted; a Draft is, by its auditor.
+- **Move target date** (auditor) and **Change auditee / auditor** (lead auditor or plan creator) ask for a reason, are
+  written on the NCR under "Changes after sending", and tell the person. Not while an approval waits. The new auditee
+  and auditor are chosen from the audit's people.
+- **Files** are part of the answer: the auditee adds and removes them until they submit.
+- **Submit to the auditor** (auditee) needs the three answers and one approval process that fits; without one it is
+  refused. A rejection (**Send back**) returns the NCR with the reason above it. The last approval (**Close NCR**)
+  closes it; it is refused while Effective says Not effective.
+- **View** prints the NCR: header, finding, answer, verification, who submitted and approved, and the files.
+
+## The follow-up phase (AP6)
+
+### A closed NCR, a closed audit
+- A closed NCR is read only for everybody, its files too; only a person who may override an approval's lock corrects it.
+  A closed audit, its processes, forms and files are read only for everybody; an accepted monthly check too.
+- **Close audit** (lead auditor, plan creator; from Reported or Follow-up) refuses with the whole list: NCRs not closed,
+  drafts (how many and whose auditor), a summary not started, an empty required cell of the plan or the summary (with a
+  link to it). It warns about check sheets not done and a summary count that does not fit. It sends both forms as they
+  are, without review, and tells the people of the audit in the product.
+- **Reopen audit** (approval lock override, with a reason) returns it to Follow-up. Sent forms stay sent.
+
+### The monthly check
+- When an NCR closes, the months of the application setting **Months of the monthly check** (6; 0 off) are noted on it.
+  A check is made when its month begins, the first in the month after closing, due on the month's last day.
+- The auditee records Holds or Does not hold, remarks and files, and **Submits**; the plan creator **Accepts** or
+  **Sends back** through an approval process of Monthly check (made by hand). Without a process it is refused.
+- **Does not hold**, accepted: no further months; the plan creator gets **New NCR from this check** (a draft for the
+  auditor, with a link to the earlier NCR) and the audit goes back to Follow-up.
+- A month not submitted by its due date is **Missed** (calculated; it can still be submitted).
+- A check whose auditee or plan creator has left is shown under **Without a person**; **Change owner** on the check
+  names another auditee, a change of the audit's owner another plan creator.
+
+### Home
+A shipped dashboard: audits planned, done and late this month; NCRs open, closed, overdue, due in the next 7 days,
+waiting for an answer or verification; missed checks; open NCRs by plant, department and clause; NCRs sent and closed
+by month. Filters: plant, month, kind, standard, status. Every number opens the list of the same records. Everyone
+counts only what they may see.
+
 ## The reminder
 
 A reminder is a workflow an administrator makes (trigger `DAYS_BEFORE_DATE`, several recipient fields): no application
@@ -100,5 +168,5 @@ can bring one.
 
 ## What is not built yet
 
-The summary tab, the NCR buttons, closing an audit and the dashboard. A person's name is plain text:
-there is no page for one user to link to.
+Reopening a closed NCR, reports sent outside, a yearly programme, comparing years, a monthly check for an audit without
+an NCR. A person's name is plain text: there is no page for one user to link to.

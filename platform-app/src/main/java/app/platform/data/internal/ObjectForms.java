@@ -20,6 +20,7 @@ import app.platform.security.MemberAccess;
 import app.platform.security.ObjectAccess;
 import app.platform.security.ObjectAction;
 import app.platform.security.Permissions;
+import app.platform.tenant.TenantContexts;
 import app.platformapi.ApiException;
 import app.platformapi.FormActionsView;
 import app.platform.metadata.RecordScreens.LinkOffer;
@@ -101,9 +102,13 @@ class ObjectForms {
     private final Records records;
     private final Permissions permissions;
     private final RecordWriteRules writeRules;
+    private final RecordParts parts;
+    private final TenantContexts contexts;
 
     ObjectForms(RecordGate gate, FieldSecurity security, Metadata metadata, MemberAccess members, Records records,
-            Permissions permissions, RecordWriteRules writeRules) {
+            Permissions permissions, RecordWriteRules writeRules, RecordParts parts, TenantContexts contexts) {
+        this.parts = parts;
+        this.contexts = contexts;
         this.writeRules = writeRules;
         this.permissions = permissions;
         this.gate = gate;
@@ -142,7 +147,10 @@ class ObjectForms {
         List<RecordType> usable = all.isEmpty() ? List.of() : metadata.recordTypesFor(object.apiName(), profile);
         var current = recordId == null ? null : records.get(object.apiName(), recordId);
         String held = current == null ? null : current.recordType();
-        Set<String> locked = writeRules.locked(current);
+        Set<String> locked = new HashSet<>(writeRules.locked(current));
+        // The fields of the parts that are not this member's are read, like any other they cannot type (ADR-0337).
+        locked.addAll(parts.closed(object, current, Map.of(),
+                contexts.current().map(context -> context.userId()).orElse(null), passed.membershipId()).keySet());
         RecordType selected = select(object, all, usable, profile, requestedType, held);
         String selectedName = selected == null ? null : selected.apiName();
 

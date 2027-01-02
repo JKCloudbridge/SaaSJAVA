@@ -57,6 +57,10 @@ class PlanRowRules implements RecordWriteRule {
         if (current == null && !platform && !mayChange(plan)) {
             throw new ApiException(ErrorCode.FORBIDDEN, NOT_YOURS);
         }
+        // The rows of a closed audit are closed with it, whoever writes (ADR-0338).
+        if (PlanRules.closed(plan)) {
+            throw new ApiException(ErrorCode.CONFLICT, PlanRules.CLOSED_AUDIT);
+        }
         Object status = plan.fields().get(PlanNames.STATUS);
         if (current == null && PlanNames.CANCELLED.equals(status)) {
             throw new ApiException(ErrorCode.CONFLICT, "No process can be added to a cancelled audit.");
@@ -154,6 +158,9 @@ class PlanRowRules implements RecordWriteRule {
 
     @Override
     public void removedOrRestored(DataRecord row) {
+        if (PlanRules.closed(records.find(PlanNames.PLAN, row.fields().get(PlanNames.PLAN_ID)).orElse(null))) {
+            throw new ApiException(ErrorCode.CONFLICT, PlanRules.CLOSED_AUDIT);
+        }
         notices.rowRemovedOrRestored(row);
         records.shareWithRowPeople(row.fields().get(PlanNames.PLAN_ID), row.updatedBy());
     }

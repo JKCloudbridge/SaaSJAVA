@@ -74,7 +74,8 @@ final class StandardMetadataLoader {
             "managedBy", "extensible", "requiresFeature", "alsoAvailableWith", "retainRecords", "sharingDefault",
             "startingSharing", "titleFields", "fields",
             "platformValues", "creatorDefaults", "recordActions", "listViews", "notifyOnAssign", "sections",
-            "offForm", "deleteOnlyWhile", "recordTypes", "newBox", "fillTabs", "offers", "rowEditing", "printView");
+            "offForm", "deleteOnlyWhile", "recordTypes", "newBox", "fillTabs", "offers", "rowEditing", "printView",
+            "relatedList", "parts", "fixedWhile");
     private static final Set<String> TITLE_KEYS = Set.of("field", "labelsFrom", "format");
     private static final Set<FieldType> TITLE_TYPES = Set.of(FieldType.TEXT, FieldType.EMAIL, FieldType.PHONE,
             FieldType.AUTO_NUMBER);
@@ -488,13 +489,14 @@ final class StandardMetadataLoader {
                 throw new IllegalStateException(where + ": every value of a picklist with 'codeValues' is a code of "
                         + "1 to 10 letters, digits, hyphens or underscores");
             }
-            if (platformWritten && (type != FieldType.TEXT && type != FieldType.BOOLEAN && type != FieldType.DECIMAL
-                    && type != FieldType.DATE && type != FieldType.PICKLIST && type != FieldType.LOOKUP
+            if (platformWritten && (type != FieldType.TEXT && type != FieldType.LONG_TEXT && type != FieldType.BOOLEAN
+                    && type != FieldType.DECIMAL && type != FieldType.DATE && type != FieldType.PICKLIST
+                    && type != FieldType.LOOKUP
                     || checked.required()
                     || checked.defaultValue() != null)) {
-                throw new IllegalStateException(where + ": a field only the platform writes is a text, decimal, date, "
-                        + "yes/no, picklist or lookup field, is not required and has no default (a member could never "
-                        + "fill it in)");
+                throw new IllegalStateException(where + ": a field only the platform writes is a text, long text, "
+                        + "decimal, date, yes/no, picklist or lookup field, is not required and has no default (a "
+                        + "member could never fill it in)");
             }
         }
 

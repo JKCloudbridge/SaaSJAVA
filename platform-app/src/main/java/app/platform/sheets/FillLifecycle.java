@@ -127,6 +127,30 @@ public interface FillLifecycle {
     Score scoreOfLabel(String fillObject, UUID fillId, String labelId);
 
     /**
+     * The number a cell label of the given name holds, from the cells as they are now, whatever the status of the
+     * fill-in (AP5, ADR-0337). The module that owns the header compares it with what it counts itself; nothing is
+     * stored.
+     */
+    default LabelNumber numberOfLabel(String fillObject, UUID fillId, String name) {
+        throw new UnsupportedOperationException("Not answered here");
+    }
+
+    /**
+     * What {@link #numberOfLabel} found.
+     *
+     * @param present whether the pinned version has a cell label of that name
+     * @param value the number the cell holds, or null when it holds none
+     */
+    record LabelNumber(boolean present, java.math.BigDecimal value) {
+
+        /** Prints whether the label is there only: a number is the organization's. */
+        @Override
+        public String toString() {
+            return "LabelNumber[" + present + "]";
+        }
+    }
+
+    /**
      * What {@link #scoreOf} found.
      *
      * @param state whether the sheet marks a score, and whether it could be calculated

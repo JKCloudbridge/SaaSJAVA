@@ -77,7 +77,14 @@ class RecordFillReaders implements RecordWriteRule {
                     before.fields().get(tab.fillField()), after.fields().get(tab.fillField()))) {
                 continue;
             }
-            keep(tab, after, RecordFillLinks.named(tab, before), after.updatedBy());
+            // The person a field of the record names may be replaced while their draft is open: the owner then hands
+            // it over, and until then the gate lets nobody type (AP5).
+            Set<UUID> judged = RecordFillLinks.named(tab, before);
+            if (tab.rows().isEmpty() && !"ownerId".equals(tab.filledBy())
+                    && !Objects.equals(before.fields().get(tab.filledBy()), after.fields().get(tab.filledBy()))) {
+                RecordFillLinks.id(before.fields().get(tab.filledBy())).ifPresent(judged::remove);
+            }
+            keep(tab, after, judged, after.updatedBy());
         }
         for (FieldDefinition link : links.parentsOf(after.objectApiName())) {
             Set<UUID> gone = new LinkedHashSet<>();

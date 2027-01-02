@@ -117,12 +117,15 @@ class WritePipeline {
     private final DeclaredValues declared;
     private final Today today;
     private final OfferedLinks offered;
+    private final RecordParts parts;
 
     WritePipeline(RecordValues shape, RecordTypeCheck recordTypes, FieldSecurity security,
             Calculations calculations, AutoNumbers autoNumbers, StorageStrategy storage, Metadata metadata,
             RecordSlots slots, RecordLinks recordLinks, List<ReferenceDirectory> directories,
             RecordVisibility visibility, BeforeSave beforeSave, DependentValues dependentValues,
-            RecordWriteRules writeRules, DeclaredValues declared, Today today, OfferedLinks offered) {
+            RecordWriteRules writeRules, DeclaredValues declared, Today today, OfferedLinks offered,
+            RecordParts parts) {
+        this.parts = parts;
         this.offered = offered;
         this.today = today;
         this.declared = declared;
@@ -249,6 +252,22 @@ class WritePipeline {
                 }
                 merged.remove(field);
             });
+        }
+
+        // 4c. parts: fields that only one person of the record writes, judged on everything the write changes,
+        // automations included (ADR-0337). The platform's own writes are judged where they come in.
+        if (!passed.byPlatform() && (!object.behaviour().parts().isEmpty()
+                || object.behaviour().fixedWhile().isPresent())) {
+            Findings others = new Findings();
+            Map<String, String> closed = parts.closed(object, current, merged, passed.userId(), passed.membershipId());
+            closed.forEach((field, words) -> {
+                boolean changes = typed.containsKey(field) && !sameValue(held.get(field), typed.get(field))
+                        || cleared.contains(field) && held.containsKey(field);
+                if (changes) {
+                    others.add(FieldSecurity.place(access, field), words);
+                }
+            });
+            throwIfAny("field permission", others, refused);
         }
 
         // 5. required

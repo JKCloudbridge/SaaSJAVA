@@ -58,6 +58,7 @@ export function RecordList({
   openHref,
   recordHref,
   initialFilter,
+  initialRaw,
 }: {
   objectApiName: string;
   form: ObjectForm;
@@ -65,6 +66,8 @@ export function RecordList({
   openHref: (id: string) => string;
   recordHref: (objectApiName: string, id: string) => string;
   initialFilter?: { field: string; value: string };
+  /** A whole filter to start with (AP6): what a number on a dashboard counted. */
+  initialRaw?: ListQuery["raw"];
 }) {
   const { state: session } = useSession();
   const canShare = session.status === "signedIn" && session.user.abilities.includes("views.share");
@@ -79,6 +82,7 @@ export function RecordList({
         : [],
       sort: [],
       columns: defaultColumns(form),
+      ...(initialRaw ? { raw: initialRaw } : {}),
     };
   });
   const [draft, setDraft] = useState<ListQuery>(query);
@@ -122,7 +126,7 @@ export function RecordList({
   const [saving, setSaving] = useState(false);
   const [saveProblem, setSaveProblem] = useState<string | undefined>();
   // A list that starts from a filter of its own waits for nothing.
-  const [ready, setReady] = useState(initialFilter !== undefined);
+  const [ready, setReady] = useState(initialFilter !== undefined || initialRaw !== undefined);
 
   // ---- the records ----
 
@@ -212,7 +216,7 @@ export function RecordList({
         if (!live) {
           return;
         }
-        const first = initialFilter ? undefined : found.find((view) => view.opensFirst);
+        const first = initialFilter || initialRaw ? undefined : found.find((view) => view.opensFirst);
         if (first) {
           const opened = queryOfView(first.definition, form);
           setActiveView(first);
@@ -353,7 +357,7 @@ export function RecordList({
   // A view that comes with the object is never written over or removed; saving from it makes a copy.
   const ownView = activeView && !activeView.shipped ? activeView : undefined;
   const chips = query.raw
-    ? [{ key: "raw", text: "A filter of the view" }]
+    ? [{ key: "raw", text: query.raw === initialRaw ? "The filter of the number you opened" : "A filter of the view" }]
     : query.filters.flatMap((row) => {
         const field = byName.get(row.field);
         return field ? [{ key: row.key, text: describeRow(row, field, chosen[row.key]) }] : [];

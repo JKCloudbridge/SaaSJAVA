@@ -3,6 +3,7 @@ package app.platform.inspection.internal;
 import app.platform.inspection.internal.ReportQuery.ReportFilters;
 import app.platform.inspection.internal.ReportQuery.ReportSort;
 import app.platform.inspection.internal.ReportViews.ReportResultView;
+import app.platformapi.QueryFilterNode;
 import java.time.Instant;
 import java.util.List;
 
@@ -531,19 +532,28 @@ public final class ReportDefinitionViews {
      * @param result the table, as a question written out would give it
      * @param missingLabels the keys ({@code m0}...) of the measures whose label is gone from the Revision in use
      * @param narrowed what the dashboard filters did to this answer (nothing, when none was asked)
+     * @param opens for each row, the filter of the object's list that shows exactly its records (AP6, ADR-0338), a
+     *        null entry meaning every record; null when no list can be opened
      */
     public record ReportDefinitionRunView(ReportResultView result, List<String> missingLabels,
-            ReportNarrowed narrowed) {
+            ReportNarrowed narrowed, List<QueryFilterNode> opens) {
 
-        /** Copies the list; a missing narrowing is none. */
+        /** Copies the lists; a missing narrowing is none. */
         public ReportDefinitionRunView {
             missingLabels = List.copyOf(missingLabels);
             narrowed = narrowed == null ? ReportNarrowed.NONE : narrowed;
+            opens = opens == null ? null : java.util.Collections.unmodifiableList(new java.util.ArrayList<>(opens));
+        }
+
+        /** An answer no list is opened from. */
+        public ReportDefinitionRunView(ReportResultView result, List<String> missingLabels,
+                ReportNarrowed narrowed) {
+            this(result, missingLabels, narrowed, null);
         }
 
         /** An answer no dashboard filter touched. */
         public ReportDefinitionRunView(ReportResultView result, List<String> missingLabels) {
-            this(result, missingLabels, null);
+            this(result, missingLabels, null, null);
         }
     }
 

@@ -338,11 +338,29 @@ class ApprovalViews {
                 reason = "no_process_applies";
             }
         }
+        // With a button of the module's own (AP5), the panel offers no Submit and says nothing about one; why the
+        // record came back is shown above it instead.
+        boolean offers = engine.offersSubmit(objectApiName);
+        if (!offers) {
+            choices.clear();
+            reason = null;
+        }
+        String returned = offers || current == null || pending.isPresent() ? null : current.history().stream()
+                .filter(line -> "REJECTED".equals(line.kind()) && line.comment() != null)
+                .map(line -> line.comment()).reduce((first, last) -> last).orElse(null);
+        String[] words = engine.buttonLabels(objectApiName);
         ApprovalActionsView merged = new ApprovalActionsView(!choices.isEmpty(), actions.canApprove(),
                 actions.canReject(), actions.canReassign(), actions.canRecall(), actions.canCancel(),
                 actions.canAssign(), actions.canReapply());
         return new RecordApprovalView(true, pending.isPresent(), current, choices, choices.isEmpty() ? reason : null,
-                merged, pending.isPresent() ? yourStep(member, objectApiName, recordId) : null);
+                merged, pending.isPresent() ? yourStep(member, objectApiName, recordId) : null, returned,
+                lastStep(current) ? words[0] : null, words[1]);
+    }
+
+    /** Whether the step that is waiting is the last one: only then does approving do what the module's word says. */
+    private static boolean lastStep(ApprovalInstanceView current) {
+        return current != null && current.summary().currentStep() != null
+                && current.summary().currentStep().equals(current.summary().stepCount());
     }
 
     /**

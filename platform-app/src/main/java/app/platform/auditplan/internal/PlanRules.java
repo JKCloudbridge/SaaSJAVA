@@ -19,7 +19,7 @@ import org.springframework.stereotype.Component;
 class PlanRules implements RecordWriteRule {
 
     private static final String DRAFT = "Draft";
-    private static final String CLOSED = "Closed";
+    static final String CLOSED_AUDIT = "A closed audit can no longer be changed.";
 
     private final PlanRecords records;
     private final PlanNotices notices;
@@ -36,7 +36,12 @@ class PlanRules implements RecordWriteRule {
 
     @Override
     public Set<String> writes() {
-        return Set.of();
+        return Set.of(PlanNames.MONTH_OF);
+    }
+
+    /** Whether there is an audit and it is closed. */
+    static boolean closed(DataRecord plan) {
+        return plan != null && PlanNames.CLOSED.equals(plan.fields().get(PlanNames.STATUS));
     }
 
     @Override
@@ -54,7 +59,10 @@ class PlanRules implements RecordWriteRule {
                 throw ApiException.validation(PlanNames.END, "The end date cannot be before the start date.");
             }
         }
-        return Changes.none();
+        Map<String, Object> copies = new HashMap<>();
+        // The month of the audit, which Home filters by.
+        copies.put(PlanNames.MONTH_OF, PlanRecords.month(merged.get(PlanNames.START)));
+        return PlanRecords.contribute(merged, copies);
     }
 
     private static boolean dateChanged(DataRecord current, Map<String, Object> merged, String field) {
@@ -93,7 +101,7 @@ class PlanRules implements RecordWriteRule {
         if (typeLocked(current)) {
             locked.add(PlanNames.KIND);
         }
-        if (CLOSED.equals(current.fields().get(PlanNames.STATUS))
+        if (closed(current)
                 || PlanNames.CANCELLED.equals(current.fields().get(PlanNames.STATUS))) {
             locked.addAll(PlanNames.AUDITORS);
             locked.addAll(PlanNames.AUDITEES);

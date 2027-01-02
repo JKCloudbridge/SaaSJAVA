@@ -1,0 +1,748 @@
+{
+  "application": "audit-management",
+  "key": "audit-overview",
+  "name": "Audit overview",
+  "home": true,
+  "filters": [
+    {
+      "dimension": "PLANT"
+    },
+    {
+      "dimension": "PERIOD"
+    },
+    {
+      "dimension": "KIND"
+    },
+    {
+      "dimension": "STANDARD"
+    },
+    {
+      "dimension": "STATUS"
+    }
+  ],
+  "reports": [
+    {
+      "key": "planned",
+      "name": "Audits planned this month",
+      "definition": {
+        "formatVersion": 1,
+        "dataset": {
+          "kind": "OBJECT",
+          "object": "Audit"
+        },
+        "objectQuestion": {
+          "filter": {
+            "op": "AND",
+            "items": [
+              {
+                "op": "IS_THIS_MONTH",
+                "field": "startDate"
+              },
+              {
+                "op": "NE",
+                "field": "status",
+                "values": [
+                  "Cancelled"
+                ]
+              }
+            ]
+          },
+          "keys": [],
+          "totals": [
+            {
+              "aggregate": "COUNT"
+            }
+          ]
+        },
+        "chart": {
+          "kind": "NUMBER_TILE",
+          "value": "t0"
+        }
+      }
+    },
+    {
+      "key": "done",
+      "name": "Audits done this month",
+      "definition": {
+        "formatVersion": 1,
+        "dataset": {
+          "kind": "OBJECT",
+          "object": "Audit"
+        },
+        "objectQuestion": {
+          "filter": {
+            "op": "AND",
+            "items": [
+              {
+                "op": "IS_THIS_MONTH",
+                "field": "startDate"
+              },
+              {
+                "op": "IN",
+                "field": "status",
+                "values": [
+                  "Reported",
+                  "FollowUp",
+                  "Closed"
+                ]
+              }
+            ]
+          },
+          "keys": [],
+          "totals": [
+            {
+              "aggregate": "COUNT"
+            }
+          ]
+        },
+        "chart": {
+          "kind": "NUMBER_TILE",
+          "value": "t0"
+        }
+      }
+    },
+    {
+      "key": "late",
+      "name": "Audits late",
+      "definition": {
+        "formatVersion": 1,
+        "dataset": {
+          "kind": "OBJECT",
+          "object": "Audit"
+        },
+        "objectQuestion": {
+          "filter": {
+            "op": "AND",
+            "items": [
+              {
+                "op": "BEFORE_TODAY",
+                "field": "startDate"
+              },
+              {
+                "op": "IN",
+                "field": "status",
+                "values": [
+                  "Draft",
+                  "Scheduled"
+                ]
+              }
+            ]
+          },
+          "keys": [],
+          "totals": [
+            {
+              "aggregate": "COUNT"
+            }
+          ]
+        },
+        "chart": {
+          "kind": "NUMBER_TILE",
+          "value": "t0"
+        }
+      }
+    },
+    {
+      "key": "ncrs-open",
+      "name": "NCRs open",
+      "definition": {
+        "formatVersion": 1,
+        "dataset": {
+          "kind": "OBJECT",
+          "object": "NonConformity"
+        },
+        "objectQuestion": {
+          "filter": {
+            "op": "IN",
+            "field": "status",
+            "values": [
+              "Sent",
+              "Answered",
+              "SentBack"
+            ]
+          },
+          "keys": [],
+          "totals": [
+            {
+              "aggregate": "COUNT"
+            }
+          ]
+        },
+        "chart": {
+          "kind": "NUMBER_TILE",
+          "value": "t0"
+        }
+      }
+    },
+    {
+      "key": "ncrs-closed",
+      "name": "NCRs closed",
+      "definition": {
+        "formatVersion": 1,
+        "dataset": {
+          "kind": "OBJECT",
+          "object": "NonConformity"
+        },
+        "objectQuestion": {
+          "filter": {
+            "op": "EQ",
+            "field": "status",
+            "values": [
+              "Closed"
+            ]
+          },
+          "keys": [],
+          "totals": [
+            {
+              "aggregate": "COUNT"
+            }
+          ]
+        },
+        "chart": {
+          "kind": "NUMBER_TILE",
+          "value": "t0"
+        }
+      }
+    },
+    {
+      "key": "ncrs-overdue",
+      "name": "NCRs overdue",
+      "definition": {
+        "formatVersion": 1,
+        "dataset": {
+          "kind": "OBJECT",
+          "object": "NonConformity"
+        },
+        "objectQuestion": {
+          "filter": {
+            "op": "AND",
+            "items": [
+              {
+                "op": "BEFORE_TODAY",
+                "field": "targetDate"
+              },
+              {
+                "op": "IN",
+                "field": "status",
+                "values": [
+                  "Sent",
+                  "Answered",
+                  "SentBack"
+                ]
+              }
+            ]
+          },
+          "keys": [],
+          "totals": [
+            {
+              "aggregate": "COUNT"
+            }
+          ]
+        },
+        "chart": {
+          "kind": "NUMBER_TILE",
+          "value": "t0"
+        }
+      }
+    },
+    {
+      "key": "ncrs-due-soon",
+      "name": "NCRs due in the next 7 days",
+      "definition": {
+        "formatVersion": 1,
+        "dataset": {
+          "kind": "OBJECT",
+          "object": "NonConformity"
+        },
+        "objectQuestion": {
+          "filter": {
+            "op": "AND",
+            "items": [
+              {
+                "op": "IS_IN_NEXT_7_DAYS",
+                "field": "targetDate"
+              },
+              {
+                "op": "IN",
+                "field": "status",
+                "values": [
+                  "Sent",
+                  "Answered",
+                  "SentBack"
+                ]
+              }
+            ]
+          },
+          "keys": [],
+          "totals": [
+            {
+              "aggregate": "COUNT"
+            }
+          ]
+        },
+        "chart": {
+          "kind": "NUMBER_TILE",
+          "value": "t0"
+        }
+      }
+    },
+    {
+      "key": "ncrs-to-answer",
+      "name": "NCRs waiting for an answer",
+      "definition": {
+        "formatVersion": 1,
+        "dataset": {
+          "kind": "OBJECT",
+          "object": "NonConformity"
+        },
+        "objectQuestion": {
+          "filter": {
+            "op": "IN",
+            "field": "status",
+            "values": [
+              "Sent",
+              "SentBack"
+            ]
+          },
+          "keys": [],
+          "totals": [
+            {
+              "aggregate": "COUNT"
+            }
+          ]
+        },
+        "chart": {
+          "kind": "NUMBER_TILE",
+          "value": "t0"
+        }
+      }
+    },
+    {
+      "key": "ncrs-to-verify",
+      "name": "NCRs waiting for verification",
+      "definition": {
+        "formatVersion": 1,
+        "dataset": {
+          "kind": "OBJECT",
+          "object": "NonConformity"
+        },
+        "objectQuestion": {
+          "filter": {
+            "op": "EQ",
+            "field": "status",
+            "values": [
+              "Answered"
+            ]
+          },
+          "keys": [],
+          "totals": [
+            {
+              "aggregate": "COUNT"
+            }
+          ]
+        },
+        "chart": {
+          "kind": "NUMBER_TILE",
+          "value": "t0"
+        }
+      }
+    },
+    {
+      "key": "checks-missed",
+      "name": "Monthly checks missed",
+      "definition": {
+        "formatVersion": 1,
+        "dataset": {
+          "kind": "OBJECT",
+          "object": "MonthlyCheck"
+        },
+        "objectQuestion": {
+          "filter": {
+            "op": "AND",
+            "items": [
+              {
+                "op": "BEFORE_TODAY",
+                "field": "dueDate"
+              },
+              {
+                "op": "IN",
+                "field": "status",
+                "values": [
+                  "Due",
+                  "SentBack"
+                ]
+              }
+            ]
+          },
+          "keys": [],
+          "totals": [
+            {
+              "aggregate": "COUNT"
+            }
+          ]
+        },
+        "chart": {
+          "kind": "NUMBER_TILE",
+          "value": "t0"
+        }
+      }
+    },
+    {
+      "key": "open-by-plant",
+      "name": "Open NCRs by plant",
+      "definition": {
+        "formatVersion": 1,
+        "dataset": {
+          "kind": "OBJECT",
+          "object": "NonConformity"
+        },
+        "objectQuestion": {
+          "filter": {
+            "op": "IN",
+            "field": "status",
+            "values": [
+              "Sent",
+              "Answered",
+              "SentBack"
+            ]
+          },
+          "keys": [
+            {
+              "field": "plant"
+            }
+          ],
+          "totals": [
+            {
+              "aggregate": "COUNT"
+            }
+          ],
+          "order": [
+            {
+              "total": true,
+              "index": 0,
+              "descending": true
+            }
+          ]
+        },
+        "chart": {
+          "kind": "BAR",
+          "axis": "k0",
+          "bars": [
+            "t0"
+          ]
+        }
+      }
+    },
+    {
+      "key": "open-by-department",
+      "name": "Open NCRs by department",
+      "definition": {
+        "formatVersion": 1,
+        "dataset": {
+          "kind": "OBJECT",
+          "object": "NonConformity"
+        },
+        "objectQuestion": {
+          "filter": {
+            "op": "IN",
+            "field": "status",
+            "values": [
+              "Sent",
+              "Answered",
+              "SentBack"
+            ]
+          },
+          "keys": [
+            {
+              "field": "department"
+            }
+          ],
+          "totals": [
+            {
+              "aggregate": "COUNT"
+            }
+          ],
+          "order": [
+            {
+              "total": true,
+              "index": 0,
+              "descending": true
+            }
+          ]
+        },
+        "chart": {
+          "kind": "BAR",
+          "axis": "k0",
+          "bars": [
+            "t0"
+          ]
+        }
+      }
+    },
+    {
+      "key": "open-by-clause",
+      "name": "Open NCRs by clause",
+      "definition": {
+        "formatVersion": 1,
+        "dataset": {
+          "kind": "OBJECT",
+          "object": "NonConformity"
+        },
+        "objectQuestion": {
+          "filter": {
+            "op": "IN",
+            "field": "status",
+            "values": [
+              "Sent",
+              "Answered",
+              "SentBack"
+            ]
+          },
+          "keys": [
+            {
+              "field": "clause"
+            }
+          ],
+          "totals": [
+            {
+              "aggregate": "COUNT"
+            }
+          ],
+          "order": [
+            {
+              "total": true,
+              "index": 0,
+              "descending": true
+            }
+          ]
+        },
+        "chart": {
+          "kind": "BAR",
+          "axis": "k0",
+          "bars": [
+            "t0"
+          ]
+        }
+      }
+    },
+    {
+      "key": "sent-by-month",
+      "name": "NCRs sent by month",
+      "definition": {
+        "formatVersion": 1,
+        "dataset": {
+          "kind": "OBJECT",
+          "object": "NonConformity"
+        },
+        "objectQuestion": {
+          "filter": {
+            "op": "IS_NOT_EMPTY",
+            "field": "sentOn"
+          },
+          "keys": [
+            {
+              "field": "sentOn",
+              "grain": "MONTH"
+            }
+          ],
+          "totals": [
+            {
+              "aggregate": "COUNT"
+            }
+          ]
+        },
+        "chart": {
+          "kind": "BAR",
+          "axis": "k0",
+          "bars": [
+            "t0"
+          ]
+        }
+      }
+    },
+    {
+      "key": "closed-by-month",
+      "name": "NCRs closed by month",
+      "definition": {
+        "formatVersion": 1,
+        "dataset": {
+          "kind": "OBJECT",
+          "object": "NonConformity"
+        },
+        "objectQuestion": {
+          "filter": {
+            "op": "EQ",
+            "field": "status",
+            "values": [
+              "Closed"
+            ]
+          },
+          "keys": [
+            {
+              "field": "closedOn",
+              "grain": "MONTH"
+            }
+          ],
+          "totals": [
+            {
+              "aggregate": "COUNT"
+            }
+          ]
+        },
+        "chart": {
+          "kind": "BAR",
+          "axis": "k0",
+          "bars": [
+            "t0"
+          ]
+        }
+      }
+    }
+  ],
+  "tiles": [
+    {
+      "key": "note",
+      "kind": "TEXT",
+      "text": "Everyone counts only what they may see.",
+      "style": "NOTE",
+      "x": 0,
+      "y": 0,
+      "w": 12,
+      "h": 1
+    },
+    {
+      "key": "t1",
+      "kind": "REPORT",
+      "report": "planned",
+      "x": 0,
+      "y": 1,
+      "w": 4,
+      "h": 2
+    },
+    {
+      "key": "t2",
+      "kind": "REPORT",
+      "report": "done",
+      "x": 4,
+      "y": 1,
+      "w": 4,
+      "h": 2
+    },
+    {
+      "key": "t3",
+      "kind": "REPORT",
+      "report": "late",
+      "x": 8,
+      "y": 1,
+      "w": 4,
+      "h": 2
+    },
+    {
+      "key": "t4",
+      "kind": "REPORT",
+      "report": "ncrs-open",
+      "x": 0,
+      "y": 3,
+      "w": 3,
+      "h": 2
+    },
+    {
+      "key": "t5",
+      "kind": "REPORT",
+      "report": "ncrs-closed",
+      "x": 3,
+      "y": 3,
+      "w": 3,
+      "h": 2
+    },
+    {
+      "key": "t6",
+      "kind": "REPORT",
+      "report": "ncrs-overdue",
+      "x": 6,
+      "y": 3,
+      "w": 3,
+      "h": 2
+    },
+    {
+      "key": "t7",
+      "kind": "REPORT",
+      "report": "ncrs-due-soon",
+      "x": 9,
+      "y": 3,
+      "w": 3,
+      "h": 2
+    },
+    {
+      "key": "t8",
+      "kind": "REPORT",
+      "report": "ncrs-to-answer",
+      "x": 0,
+      "y": 5,
+      "w": 4,
+      "h": 2
+    },
+    {
+      "key": "t9",
+      "kind": "REPORT",
+      "report": "ncrs-to-verify",
+      "x": 4,
+      "y": 5,
+      "w": 4,
+      "h": 2
+    },
+    {
+      "key": "t10",
+      "kind": "REPORT",
+      "report": "checks-missed",
+      "x": 8,
+      "y": 5,
+      "w": 4,
+      "h": 2
+    },
+    {
+      "key": "t11",
+      "kind": "REPORT",
+      "report": "open-by-plant",
+      "x": 0,
+      "y": 7,
+      "w": 4,
+      "h": 4
+    },
+    {
+      "key": "t12",
+      "kind": "REPORT",
+      "report": "open-by-department",
+      "x": 4,
+      "y": 7,
+      "w": 4,
+      "h": 4
+    },
+    {
+      "key": "t13",
+      "kind": "REPORT",
+      "report": "open-by-clause",
+      "x": 8,
+      "y": 7,
+      "w": 4,
+      "h": 4
+    },
+    {
+      "key": "t14",
+      "kind": "REPORT",
+      "report": "sent-by-month",
+      "x": 0,
+      "y": 11,
+      "w": 6,
+      "h": 4
+    },
+    {
+      "key": "t15",
+      "kind": "REPORT",
+      "report": "closed-by-month",
+      "x": 6,
+      "y": 11,
+      "w": 6,
+      "h": 4
+    }
+  ]
+}

@@ -2,9 +2,9 @@
 # non-conformity until it is closed. The key, the plan feature and the application's API name stay audit-management,
 # which are permanent; only the words people read say "Audit plan".
 #
-# The Home is the platform's empty one until the dashboard is built. An audit's processes have no tab: they are a list
-# on the audit. The application uses the documents and the fill-ins of Document Management (the forms of an audit are
-# fill-ins) and the department setup (its plants and departments are the same ones).
+# The Home is the shipped dashboard dashboards/audit-overview.json (ADR-0338). An audit's processes have no tab: they
+# are a list on the audit. The application uses the documents and the fill-ins of Document Management (the forms of an
+# audit are fill-ins) and the department setup (its plants and departments are the same ones).
 key: audit-management
 feature: audit-management
 label: Audit plan
@@ -49,6 +49,13 @@ settings:
       scheduled, changed or cancelled. Mail leaves the platform.
     kind: SWITCH
     default: 0
+  - key: monthlyCheckMonths
+    label: Months of the monthly check
+    description: >-
+      For this many months after an NCR closes, the auditee records whether the action still holds. 0 switches the
+      check off. A change counts for NCRs closed afterwards.
+    kind: MONTHS
+    default: 6
 # Which record each person reaches comes from sharing, never from these policies.
 accessPolicies:
   - key: planner
@@ -70,7 +77,7 @@ accessPolicies:
             auditee3Id, auditee4Id, observer1Id, observer2Id, startDate, endDate, circulationDate, openingVenue,
             openingDate, openingTime, closingVenue, closingDate, closingTime, approvedById, planTemplateId,
             summaryTemplateId]
-        read: [auditNumber, status, application, cancelReason, planFillId, summaryFillId, id, createdAt, updatedAt, ownerId,
+        read: [auditNumber, status, application, cancelReason, reopenReason, period, planFillId, summaryFillId, id, createdAt, updatedAt, ownerId,
             createdById, updatedById]
       AuditProcess:
         edit: [auditId, serialNumber, process, department, scope, processDate, processTime, auditorId, auditeeId,
@@ -80,10 +87,12 @@ accessPolicies:
       NonConformity:
         read: [auditId, auditProcessId, auditorId, auditeeId, ncrDate, statement, objectiveEvidence, standard,
             clause, targetDate, verification, effective, reasonForOpen, rootCause, disposition, correctiveAction,
-            ncrNumber, department, plant, application, closedOn, status, id, createdAt, updatedAt, ownerId,
-            createdById, updatedById]
+            ncrNumber, department, plant, application, closedOn, sentOn, previousNcrId, kind, period, checkMonths,
+            changes, status, id, createdAt, updatedAt,
+            ownerId, createdById, updatedById]
       MonthlyCheck:
-        read: [result, remarks, nonConformityId, month, dueDate, auditeeId, planCreatorId, status, plant,
+        read: [result, remarks, nonConformityId, month, dueDate, auditeeId, planCreatorId, status, submittedOn, period, kind,
+            standard, plant,
             application, id, createdAt, updatedAt, ownerId, createdById, updatedById]
       AuditProcessEntry:
         edit: [standard, process, department, scope, checkTemplateId, plant, sortOrder, active]
@@ -100,7 +109,7 @@ accessPolicies:
     objects:
       Audit: [read]
       AuditProcess: [read]
-      NonConformity: [create, read, update]
+      NonConformity: [create, read, update, delete]
       MonthlyCheck: [read]
       AuditProcessEntry: [read]
       InspectionTemplate: [read]
@@ -112,7 +121,7 @@ accessPolicies:
         read: [title, kind, standard, plant, auditor1Id, auditor2Id, auditor3Id, auditor4Id, auditee1Id, auditee2Id,
             auditee3Id, auditee4Id, observer1Id, observer2Id, startDate, endDate, circulationDate, openingVenue,
             openingDate, openingTime, closingVenue, closingDate, closingTime, approvedById, auditNumber, status,
-            application, planTemplateId, summaryTemplateId, planFillId, summaryFillId, cancelReason, id, createdAt, updatedAt,
+            application, planTemplateId, summaryTemplateId, planFillId, summaryFillId, cancelReason, reopenReason, period, id, createdAt, updatedAt,
             ownerId, createdById, updatedById]
       AuditProcess:
         read: [auditId, serialNumber, process, department, scope, processDate, processTime, sortOrder, auditorId,
@@ -123,9 +132,10 @@ accessPolicies:
         edit: [auditId, auditProcessId, auditorId, auditeeId, ncrDate, statement, objectiveEvidence, standard,
             clause, targetDate, verification, effective, reasonForOpen]
         read: [rootCause, disposition, correctiveAction, ncrNumber, department, plant, application, closedOn,
-            status, id, createdAt, updatedAt, ownerId, createdById, updatedById]
+            sentOn, previousNcrId, kind, period, checkMonths, changes, status, id, createdAt, updatedAt, ownerId, createdById, updatedById]
       MonthlyCheck:
-        read: [result, remarks, nonConformityId, month, dueDate, auditeeId, planCreatorId, status, plant,
+        read: [result, remarks, nonConformityId, month, dueDate, auditeeId, planCreatorId, status, submittedOn, period, kind,
+            standard, plant,
             application, id, createdAt, updatedAt, ownerId, createdById, updatedById]
       AuditProcessEntry:
         read: [standard, process, department, scope, checkTemplateId, plant, sortOrder, active, id, createdAt,
@@ -154,7 +164,7 @@ accessPolicies:
         read: [title, kind, standard, plant, auditor1Id, auditor2Id, auditor3Id, auditor4Id, auditee1Id, auditee2Id,
             auditee3Id, auditee4Id, observer1Id, observer2Id, startDate, endDate, circulationDate, openingVenue,
             openingDate, openingTime, closingVenue, closingDate, closingTime, approvedById, auditNumber, status,
-            application, planTemplateId, summaryTemplateId, planFillId, summaryFillId, cancelReason, id, createdAt, updatedAt,
+            application, planTemplateId, summaryTemplateId, planFillId, summaryFillId, cancelReason, reopenReason, period, id, createdAt, updatedAt,
             ownerId, createdById, updatedById]
       AuditProcess:
         read: [auditId, serialNumber, process, department, scope, processDate, processTime, sortOrder, auditorId,
@@ -165,10 +175,12 @@ accessPolicies:
         edit: [rootCause, disposition, correctiveAction]
         read: [auditId, auditProcessId, auditorId, auditeeId, ncrDate, statement, objectiveEvidence, standard,
             clause, targetDate, verification, effective, reasonForOpen, ncrNumber, department, plant,
-            application, closedOn, status, id, createdAt, updatedAt, ownerId, createdById, updatedById]
+            application, closedOn, sentOn, previousNcrId, kind, period, checkMonths, changes, status, id, createdAt,
+            updatedAt, ownerId, createdById, updatedById]
       MonthlyCheck:
         edit: [result, remarks]
-        read: [nonConformityId, month, dueDate, auditeeId, planCreatorId, status, plant, application, id, createdAt,
+        read: [nonConformityId, month, dueDate, auditeeId, planCreatorId, status, submittedOn, period, kind,
+            standard, plant, application, id, createdAt,
             updatedAt, ownerId, createdById, updatedById]
       AuditProcessEntry:
         read: [standard, process, department, scope, checkTemplateId, plant, sortOrder, active, id, createdAt,
@@ -195,7 +207,7 @@ accessPolicies:
         read: [title, kind, standard, plant, auditor1Id, auditor2Id, auditor3Id, auditor4Id, auditee1Id, auditee2Id,
             auditee3Id, auditee4Id, observer1Id, observer2Id, startDate, endDate, circulationDate, openingVenue,
             openingDate, openingTime, closingVenue, closingDate, closingTime, approvedById, auditNumber, status,
-            application, planTemplateId, summaryTemplateId, planFillId, summaryFillId, cancelReason, id, createdAt, updatedAt,
+            application, planTemplateId, summaryTemplateId, planFillId, summaryFillId, cancelReason, reopenReason, period, id, createdAt, updatedAt,
             ownerId, createdById, updatedById]
       AuditProcess:
         read: [auditId, serialNumber, process, department, scope, processDate, processTime, sortOrder, auditorId,
@@ -205,10 +217,12 @@ accessPolicies:
       NonConformity:
         read: [auditId, auditProcessId, auditorId, auditeeId, ncrDate, statement, objectiveEvidence, standard,
             clause, targetDate, verification, effective, reasonForOpen, rootCause, disposition, correctiveAction,
-            ncrNumber, department, plant, application, closedOn, status, id, createdAt, updatedAt, ownerId,
+            ncrNumber, department, plant, application, closedOn, sentOn, previousNcrId, kind, period, checkMonths,
+            changes, status, id, createdAt, updatedAt, ownerId,
             createdById, updatedById]
       MonthlyCheck:
-        read: [result, remarks, nonConformityId, month, dueDate, auditeeId, planCreatorId, status, plant,
+        read: [result, remarks, nonConformityId, month, dueDate, auditeeId, planCreatorId, status, submittedOn, period, kind,
+            standard, plant,
             application, id, createdAt, updatedAt, ownerId, createdById, updatedById]
       AuditProcessEntry:
         read: [standard, process, department, scope, checkTemplateId, plant, sortOrder, active, id, createdAt,

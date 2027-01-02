@@ -16,6 +16,7 @@ const view = (state: string, message?: string) => ({
     fillObject: "InspectionFill",
     requestObject: "InspectionChangeRequest",
     handOverTo: [],
+    starts: [],
   },
 });
 
@@ -37,6 +38,31 @@ describe("the fill-in tab of a record", () => {
 
     expect(await screen.findByText("This form is not started yet.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Start/ })).toBeNull();
+  });
+
+  it("shows the note, the warning and the list above the form as the server gives them", async () => {
+    const summary = {
+      data: {
+        ...view("STARTED").data,
+        note: "Open until the audit is closed.",
+        savedAt: "2027-01-02T08:00:00Z",
+        warning: "3 NCRs are recorded, but the summary counts 2.",
+        hint: "This form has no label.",
+        below: { object: "NonConformity", link: "auditId", label: "NCRs", columns: ["ncrNumber"] },
+      },
+    };
+    fakeApi({
+      [TAB]: () => json(summary),
+      "GET /api/v1/objects/NonConformity/form": () => json({ data: { fields: [{ apiName: "ncrNumber", label: "NCR No.", type: "TEXT" }] } }),
+      "POST /api/v1/objects/NonConformity/records/query": () => json({ data: [], pagination: { hasMore: false } }),
+    });
+    tab();
+
+    expect(await screen.findByText(/Open until the audit is closed\. Last saved on/)).toBeInTheDocument();
+    expect(screen.getByTestId("record-fill-warning")).toHaveTextContent("3 NCRs are recorded, but the summary counts 2.");
+    expect(screen.getByText("This form has no label.")).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "NCRs" })).toBeInTheDocument();
+    expect(await screen.findByText("No related records.")).toBeInTheDocument();
   });
 
   it("starts the fill-in and tells the record that it changed", async () => {

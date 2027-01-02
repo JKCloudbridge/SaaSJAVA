@@ -160,14 +160,23 @@ public final class ObjectReportViews {
      * @param more whether another page follows
      * @param next the cursor of the next page, or null
      * @param atLeast whether the answer stopped at the bound of one question: there are more groups than it holds
+     * @param opens for each row, the filter of the object's list that shows exactly its records (AP6, ADR-0338), a
+     *        null entry meaning every record; null when a list cannot be opened for these rows
      */
     public record ObjectReportResultView(List<ObjectReportColumnView> columns, List<List<String>> rows, boolean more,
-            String next, boolean atLeast) {
+            String next, boolean atLeast, List<QueryFilterNode> opens) {
 
-        /** Copies the lists (a null cell is allowed). */
+        /** Copies the lists (a null cell and a null filter are allowed). */
         public ObjectReportResultView {
             columns = List.copyOf(columns);
             rows = rows.stream().map(row -> Collections.unmodifiableList(new ArrayList<>(row))).toList();
+            opens = opens == null ? null : Collections.unmodifiableList(new ArrayList<>(opens));
+        }
+
+        /** A table no list is opened from. */
+        public ObjectReportResultView(List<ObjectReportColumnView> columns, List<List<String>> rows, boolean more,
+                String next, boolean atLeast) {
+            this(columns, rows, more, next, atLeast, null);
         }
 
         /** Prints the sizes only: the cells are the organization's. */

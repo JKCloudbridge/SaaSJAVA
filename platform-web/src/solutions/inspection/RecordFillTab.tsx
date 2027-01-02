@@ -1,11 +1,15 @@
 "use client";
 
-import { Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { NewFromRecord } from "@/components/records/NewFromRecord";
+import { RecordPageRelatedList } from "@/components/records/RecordPageRelatedList";
 import { Modal } from "@/components/ui/Modal";
 import { api } from "@/lib/api/client";
 import type { components } from "@/lib/api/generated/schema";
 import { call } from "@/lib/records/call";
-import { formatDay } from "@/lib/records/fieldValue";
+import type { Problem } from "@/lib/sheets/types";
+import { formatDay, formatInstant } from "@/lib/records/fieldValue";
+import { recordHref } from "@/lib/records/paths";
 import { RecordScopeContext } from "./application";
 import { FillInDetail } from "./FillInDetail";
 import { FILL_PART, REQUEST_PART, TEMPLATE_PART } from "./objects";
@@ -25,6 +29,16 @@ function lineInAddress(tab: string): string | null {
   return params.get("tab") === tab ? params.get("row") : null;
 }
 
+/** The empty cell the address names for this tab (AP6): an act of the record was refused for it. */
+function cellInAddress(tab: string): Problem[] | undefined {
+  if (typeof window === "undefined") {
+    return undefined;
+  }
+  const params = new URLSearchParams(window.location.search);
+  const place = params.get("tab") === tab ? params.get("cell") : null;
+  return place ? [{ place, message: "A value that is required is missing." }] : undefined;
+}
+
 function noteLine(row: string | null) {
   const address = new URL(window.location.href);
   if (row) {
@@ -33,6 +47,20 @@ function noteLine(row: string | null) {
     address.searchParams.delete("row");
   }
   window.history.replaceState(window.history.state, "", address);
+}
+
+/** The records below the record that are listed above its form, to copy from without changing tabs. */
+function Below({ below, recordId }: { below: NonNullable<FillTabView["below"]>; recordId: string }) {
+  const block = useMemo(
+    () => ({ kind: "RELATED_LIST" as const, label: below.label, object: below.object, field: below.link, columns: below.columns, limit: 50 }),
+    [below],
+  );
+  return (
+    <section aria-label={below.label}>
+      <h3>{below.label}</h3>
+      <RecordPageRelatedList block={block} recordId={recordId} recordHref={recordHref} />
+    </section>
+  );
 }
 
 /**
@@ -55,6 +83,7 @@ export function RecordFillTab({ objectApiName, recordId, tab, label, onChanged, 
   registerLeave: (leave: Leave) => void;
 }) {
   const [row, setRow] = useState<string | null>(() => lineInAddress(tab));
+  const [openAt] = useState(() => cellInAddress(tab));
   // Only the first answer takes a person to their line; after Back to the list they stay on the list.
   const landed = useRef(row !== null);
   const handUp = useRef(registerLeave);
@@ -106,6 +135,8 @@ export function RecordFillTab({ objectApiName, recordId, tab, label, onChanged, 
   }, [subject, attempt, objectApiName, recordId, tab, row]);
 
   const noop = useCallback(() => {}, []);
+  // A saved form may change what stands above it (the count compared with it), so the tab is asked again.
+  const refresh = useCallback(() => setAttempt((now) => now + 1), []);
   // The fill-in of the last answer stays drawn while a newer one is on its way, so typed cells are not torn down; an
   // answer about another line is never drawn.
   const view = loaded?.subject === subject ? loaded.view : undefined;
@@ -167,10 +198,26 @@ export function RecordFillTab({ objectApiName, recordId, tab, label, onChanged, 
           ) : null}
         </div>
       ) : null}
+      {view.starts.map((start) => (
+        <NewFromRecord key={start.label} start={start} recordHref={recordHref} />
+      ))}
       {view.line?.early && view.line.date && view.line.progress !== "DONE" ? (
         <p className="hint">This is planned for {formatDay(view.line.date)}. You can prepare the {label.toLowerCase()} now.</p>
       ) : null}
       {view.message ? <p className="hint">{view.message}</p> : null}
+      {view.note ? (
+        <p className="hint">
+          {view.note}
+          {view.savedAt ? ` Last saved on ${formatInstant(view.savedAt)}.` : ""}
+        </p>
+      ) : null}
+      {view.warning ? (
+        <p className="form-message" role="status" data-testid="record-fill-warning">
+          {view.warning}
+        </p>
+      ) : null}
+      {view.hint ? <p className="hint">{view.hint}</p> : null}
+      {view.below ? <Below below={view.below} recordId={recordId} /> : null}
       {failure ? (
         <p className="form-message" role="alert">
           {failure}
@@ -213,7 +260,7 @@ export function RecordFillTab({ objectApiName, recordId, tab, label, onChanged, 
               key={view.fillId}
               id={view.fillId}
               onBack={noop}
-              embedded={{ registerLeave: register, submit: view.submit === true, label }}
+              embedded={{ registerLeave: register, submit: view.submit === true, label, onSaved: view.note ? refresh : undefined, openAt }}
             />
           </Suspense>
         </RecordScopeContext.Provider>

@@ -67,6 +67,8 @@ Audit.planFillId LOOKUP platformWritten target=InspectionFill
 Audit.summaryFillId LOOKUP platformWritten target=InspectionFill
 Audit.status PICKLIST indexed platformWritten values=Draft,Scheduled,InProgress,Reported,FollowUp,Closed,Cancelled
 Audit.cancelReason TEXT platformWritten
+Audit.reopenReason TEXT platformWritten
+Audit.period TEXT platformWritten
 Audit.application PICKLIST platformWritten values=audit-management
 AuditProcess managedBy=none requiresFeature=audit-management
 AuditProcess.auditId MASTER_DETAIL indexed target=Audit
@@ -200,6 +202,10 @@ MonthlyCheck.remarks LONG_TEXT
 MonthlyCheck.auditeeId LOOKUP indexed platformWritten target=User
 MonthlyCheck.planCreatorId LOOKUP indexed platformWritten target=User
 MonthlyCheck.status PICKLIST indexed platformWritten values=Due,Submitted,SentBack,Accepted
+MonthlyCheck.submittedOn DATE platformWritten
+MonthlyCheck.period TEXT platformWritten
+MonthlyCheck.kind PICKLIST platformWritten values=Internal,Process,Product,Customer,Supplier,Other
+MonthlyCheck.standard PICKLIST platformWritten values=Quality,EnvironmentSafety
 MonthlyCheck.plant PICKLIST platformWritten values=PLANT1,PLANT2,HEAD
 MonthlyCheck.application PICKLIST platformWritten values=audit-management
 NonConformity managedBy=none requiresFeature=audit-management
@@ -224,6 +230,12 @@ NonConformity.verification LONG_TEXT
 NonConformity.effective PICKLIST values=Effective,NotEffective
 NonConformity.reasonForOpen LONG_TEXT
 NonConformity.closedOn DATE platformWritten
+NonConformity.sentOn DATE platformWritten
+NonConformity.previousNcrId LOOKUP platformWritten target=NonConformity
+NonConformity.kind PICKLIST platformWritten values=Internal,Process,Product,Customer,Supplier,Other
+NonConformity.period TEXT platformWritten
+NonConformity.checkMonths DECIMAL platformWritten
+NonConformity.changes LONG_TEXT platformWritten
 NonConformity.status PICKLIST indexed platformWritten values=Draft,Sent,Answered,SentBack,Closed
 Opportunity managedBy=none
 Opportunity.name TEXT

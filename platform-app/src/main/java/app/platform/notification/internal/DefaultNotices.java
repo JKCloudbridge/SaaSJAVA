@@ -108,7 +108,7 @@ class DefaultNotices implements Notices {
                 variables.put("record_id", request.recordId().toString());
             }
             request.facts().forEach((name, value) -> {
-                if (name.equals("application") || name.equals("entry")) {
+                if (name.equals("application") || name.equals("entry") || name.equals("tab")) {
                     variables.put(name, value);
                 }
             });

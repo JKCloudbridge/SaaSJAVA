@@ -131,6 +131,23 @@ describe("Dashboard (what the home pages place)", () => {
     expect(screen.queryByRole("cell", { name: "111" })).toBeNull();
   });
 
+  it("opens the list of the records behind each number, with the filter the server counted with", async () => {
+    api.readDashboard.mockResolvedValue(
+      view([{
+        ...reportTile("t2", "r-1", 0, 1),
+        report: report("r-1", { definition: { measures: [], chart: { kind: "TABLE" }, dataset: { kind: "OBJECT", object: "NonConformity" } } }),
+      }]),
+    );
+    const filter = { op: "EQ", field: "plant", values: ["plant-01"] };
+    runs.runPage.mockImplementation(async () => ({ ...answer("3"), data: { ...answer("3").data, opens: [filter] } }));
+    render(<Dashboard application="core" dashboardId="d-1" />);
+
+    expect(await screen.findByRole("link", { name: "plant-01: 3" })).toHaveAttribute(
+      "href",
+      `/records/NonConformity?filter=${encodeURIComponent(JSON.stringify(filter))}`,
+    );
+  });
+
   it("does not ask for a period until both months are chosen", async () => {
     api.readDashboard.mockResolvedValue(view([reportTile("t2", "r-1", 0, 1)]));
     runs.runPage.mockResolvedValue(answer("111"));

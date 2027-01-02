@@ -27,12 +27,21 @@ import java.util.UUID;
  * @param fillTab for {@code FILL}: the tab's key
  * @param rows for a {@code RELATED_LIST} whose rows are kept on the record above them (ADR-0333): how to keep them;
  *        left out for every other list
+ * @param start for a {@code RELATED_LIST}: a new record of the list the caller is offered from this record
+ *        (ADR-0337); left out when there is none
  */
 public record RecordPageBlockView(@NotNull String kind, @NotNull String label, String object, String field,
         List<String> columns, String tabApiName, String customPageApiName, UUID assetId, Integer limit,
-        String fillTab, RecordRowsView rows) {
+        String fillTab, RecordRowsView rows, RecordStartView start) {
 
     public RecordPageBlockView {
         columns = columns == null ? List.of() : List.copyOf(columns);
+    }
+
+    /** A block that offers no new record. */
+    public RecordPageBlockView(String kind, String label, String object, String field, List<String> columns,
+            String tabApiName, String customPageApiName, UUID assetId, Integer limit, String fillTab,
+            RecordRowsView rows) {
+        this(kind, label, object, field, columns, tabApiName, customPageApiName, assetId, limit, fillTab, rows, null);
     }
 }

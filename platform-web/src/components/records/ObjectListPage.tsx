@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import type { ComponentProps } from "react";
 import { useObjectForm } from "@/lib/records/hooks";
 import { RecordList } from "./RecordList";
 
@@ -15,6 +16,7 @@ import { RecordList } from "./RecordList";
  * @param recordHref where a linked record of another object opens
  * @param backHref where "not available" leads
  * @param initialFilter a link field and the record it must point at, to start with (Sprint 20, "view all" of a related list)
+ * @param initialRaw a whole filter to start with (AP6, from a number on a dashboard)
  */
 export function ObjectListPage({
   objectApiName,
@@ -23,6 +25,7 @@ export function ObjectListPage({
   recordHref,
   backHref,
   initialFilter,
+  initialRaw,
 }: {
   objectApiName: string;
   newHref?: string;
@@ -30,6 +33,7 @@ export function ObjectListPage({
   recordHref: (objectApiName: string, id: string) => string;
   backHref: string;
   initialFilter?: { field: string; value: string };
+  initialRaw?: ComponentProps<typeof RecordList>["initialRaw"];
 }) {
   const { state, reload } = useObjectForm(objectApiName);
   if (state.status === "loading") {
@@ -66,6 +70,7 @@ export function ObjectListPage({
       openHref={openHref}
       recordHref={recordHref}
       initialFilter={initialFilter}
+      initialRaw={initialRaw}
     />
   );
 }

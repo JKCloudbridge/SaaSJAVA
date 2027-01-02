@@ -44,6 +44,10 @@ class RecordButtonController {
         RecordButtons found = buttons.stream().filter(one -> one.object().equals(objectApiName))
                 .filter(one -> one.offered(record).stream().anyMatch(button -> button.key().equals(key))).findFirst()
                 .orElseThrow(() -> ApiException.notFound("This record offers no such button."));
-        return ApiResponse.of(new RecordButtonResultView(found.press(key, id, body.reason())));
+        // Each form is called on the module itself, so that its transaction holds (a default that calls the other form
+        // would pass by it).
+        List<String> notes = body.value() == null ? found.press(key, id, body.reason())
+                : found.press(key, id, body.reason(), body.value());
+        return ApiResponse.of(new RecordButtonResultView(notes));
     }
 }

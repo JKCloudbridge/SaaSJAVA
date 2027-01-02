@@ -208,7 +208,7 @@ class StandardMetadataLoaderTest {
                         + "{ values: [ { value: 'Not a code', label: X } ] } }\n", "is a code of 1 to 10"),
                 Arguments.of("a field only the platform writes that is not text", head
                         + "fields:\n  - { apiName: a, label: A, type: NUMBER, platformWritten: true }\n",
-                        "is a text, decimal, date, yes/no, picklist or lookup field"),
+                        "is a text, long text, decimal, date, yes/no, picklist or lookup field"),
                 Arguments.of("a field only the platform writes that is required", head
                         + "fields:\n  - { apiName: a, label: A, type: TEXT, required: true, platformWritten: true }\n",
                         "is not required"),

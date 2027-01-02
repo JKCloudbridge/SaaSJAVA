@@ -192,8 +192,9 @@ export function RecordForm({
   );
   const [asked, setAsked] = useState<string>("");
 
-  // The labels of the links the record holds (the owner and the lookups), for the read-only fields and the pickers.
-  const labelSource = useMemo(() => (base ? [base] : []), [base]);
+  // The labels of the links the record holds (the owner and the lookups), for the read-only fields and the pickers; for
+  // a new record, of the links it starts with.
+  const labelSource = useMemo(() => (base ? [base] : starting ? [{ id: "", ownerId: "", fields: starting }] : []), [base, starting]);
   const { labels: loadedLabels, links: loadedLinks } = useLookupLabels(objectApiName, form.fields, labelSource);
   const labelOf = (field: FormField, value: string): string | undefined =>
     chosen[`${field.apiName}|${value}`] ?? loadedLabels[field.apiName]?.[value];

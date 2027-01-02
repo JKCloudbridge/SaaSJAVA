@@ -131,6 +131,9 @@ class MailComposer {
             case RECORD_TAKEN_OFF -> scheduled(mail, NoticeKind.RECORD_TAKEN_OFF);
             case RECORD_UNSCHEDULED -> scheduled(mail, NoticeKind.RECORD_UNSCHEDULED);
             case RECORD_WORK_DONE -> scheduled(mail, NoticeKind.RECORD_WORK_DONE);
+            case RECORD_GIVEN -> scheduled(mail, NoticeKind.RECORD_GIVEN);
+            case RECORD_REPORTED -> scheduled(mail, NoticeKind.RECORD_REPORTED);
+            case RECORD_CHECKS_DUE -> scheduled(mail, NoticeKind.RECORD_CHECKS_DUE);
             case PASSWORD_CHANGED -> notice(mail, MailTexts.Kind.PASSWORD_CHANGED, "notice_sent");
             case ACCOUNT_LOCKED -> notice(mail, MailTexts.Kind.ACCOUNT_LOCKED, "notice_sent");
         };
@@ -252,7 +255,8 @@ class MailComposer {
         if (!wanted(mail, tenant, kind)) {
             return new Decision.Suppress("preference_off");
         }
-        boolean off = kind == NoticeKind.RECORD_TAKEN_OFF;
+        // Several records, or one that may be closed to the recipient now: the link leads to the list, with no lines.
+        boolean off = kind == NoticeKind.RECORD_TAKEN_OFF || kind == NoticeKind.RECORD_CHECKS_DUE;
         StringBuilder body = new StringBuilder(NoticeText.render(NoticeText.defaultBody(kind),
                 Map.of("object", mail.variables().getOrDefault("object_label", ""))))
                 .append("\n\nOrganization: ").append(MailTexts.safeName(tenant.displayName()));
@@ -264,8 +268,13 @@ class MailComposer {
                 body.append("\n\n").append(String.join("\n", lines));
             }
         }
+        String tab = mail.variables().get("tab");
         String address = off ? links.records(tenant.slug().value(), object)
-                : recordLink(tenant, object, recordId, kind == NoticeKind.RECORD_UNSCHEDULED ? null : mail.userId());
+                // A report is read on the tab that holds it, whatever else the application knows of the record.
+                : kind == NoticeKind.RECORD_REPORTED && tab != null && PAGE_PART.matcher(tab).matches()
+                        ? links.page(tenant.slug().value(), "/records/" + object + "/" + recordId + "?tab=" + tab)
+                        : recordLink(tenant, object, recordId,
+                                kind == NoticeKind.RECORD_UNSCHEDULED ? null : mail.userId());
         return written(mail, NoticeText.defaultTitle(kind), body.toString(), address, "schedule_sent");
     }
 
