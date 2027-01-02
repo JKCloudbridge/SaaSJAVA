@@ -69,7 +69,7 @@ class WorkflowActionDefinitionsIT extends WorkflowTestSupport {
         assertThat(JsonPath.<List<String>>read(catalogue.body(), "$.data.actionTypes[1].settings[*].refersTo"))
                 .containsExactly("OBJECT", "ASSIGNED_FIELD");
         assertThat(JsonPath.<String>read(catalogue.body(), "$.data.actionTypes[1].assignedObject")).isEqualTo("object");
-        assertThat(JsonPath.<List<String>>read(catalogue.body(), "$.data.actionTypes[2].settings[1].allowed"))
+        assertThat(JsonPath.<List<String>>read(catalogue.body(), "$.data.actionTypes[2].settings[2].allowed"))
                 .containsExactly("RECORD_NOTICE");
         assertThat(JsonPath.<List<String>>read(catalogue.body(), "$.data.triggerKinds[*].kind")).contains(
                 "RECORD_CREATED", "FIELD_CHANGED", "EVERY_DAY", "DAYS_AFTER_DATE");

@@ -127,6 +127,26 @@ class DefaultBackgroundWrites implements BackgroundWrites {
         return updated;
     }
 
+    @Override
+    public DataRecord reassign(Source source, String objectApiName, UUID recordId, UUID newOwner) {
+        ObjectDefinition object = object(objectApiName);
+        lockGuard.requireOpenForPlatform(object.apiName(), recordId, source);
+        DataRecord current = storage.find(object.apiName(), recordId);
+        if (current == null || current.deleted()) {
+            throw new BackgroundWriteException(Reason.RECORD_GONE);
+        }
+        if (current.ownerId().equals(newOwner)) {
+            return current;
+        }
+        DataRecord changed = storage.changeOwner(object.apiName(), recordId, current.version(), newOwner, PLATFORM);
+        if (changed == null) {
+            throw new BackgroundWriteException(Reason.CONCURRENT_MODIFICATION);
+        }
+        changes.ownerChanged(PLATFORM, object.apiName(), recordId, changed.version(), current.ownerId(), newOwner);
+        pipeline.ownerChanged(current, changed);
+        return changed;
+    }
+
     // ---- the pipeline, as the platform ----
 
     private WritePipeline.Plan plan(ObjectDefinition object, DataRecord current, Map<String, Object> set,

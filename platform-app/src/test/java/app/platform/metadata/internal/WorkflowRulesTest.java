@@ -189,6 +189,42 @@ class WorkflowRulesTest {
     }
 
     @Test
+    void theDaysBeforeTriggerNeedsAtLeastOneDay() {
+        WorkflowTriggerSpec sameDay = new WorkflowTriggerSpec("DAYS_BEFORE_DATE", null, "closeDate__c", 0, "UTC",
+                "09:00", null, null, null);
+        WorkflowTriggerSpec dayBefore = new WorkflowTriggerSpec("DAYS_BEFORE_DATE", null, "closeDate__c", 1, "UTC",
+                "09:00", null, null, null);
+
+        assertThat(problems(sameDay, null, ONE_ACTION, true)).containsOnlyKeys("trigger.days");
+        assertThat(problems(dayBefore, null, ONE_ACTION, true)).isEmpty();
+    }
+
+    @Test
+    void aMailNamesOneFieldOrSeveralAndATextOfItsOwnNeedsASubjectAndHoldsNoLink() {
+        assertThat(mail(Map.of("recipientFields", "auditor1Id,auditee1Id"))).isEmpty();
+        assertThat(mail(Map.of())).containsOnlyKeys("actions[0].settings.recipientField");
+        assertThat(mail(Map.of("recipientField", "auditor1Id", "recipientFields", "auditee1Id")))
+                .containsOnlyKeys("actions[0].settings.recipientField");
+        assertThat(mail(Map.of("recipientFields", "a,b,c,d,e,f,g,h,i,j,k,l,m")))
+                .containsKey("actions[0].settings.recipientFields");
+        assertThat(mail(Map.of("recipientField", "auditor1Id", "subject", "Tomorrow", "body", "{title} starts.")))
+                .isEmpty();
+        assertThat(mail(Map.of("recipientField", "auditor1Id", "subject", "Tomorrow")))
+                .containsOnlyKeys("actions[0].settings.body");
+        assertThat(mail(Map.of("recipientField", "auditor1Id", "subject", "Tomorrow",
+                "body", "See https://example.test"))).containsOnlyKeys("actions[0].settings.body");
+        assertThat(mail(Map.of("recipientField", "auditor1Id", "subject", "{title}", "body", "Text")))
+                .containsOnlyKeys("actions[0].settings.subject");
+    }
+
+    private static Map<String, List<String>> mail(Map<String, String> more) {
+        Map<String, String> settings = new java.util.HashMap<>(more);
+        settings.put("template", "RECORD_NOTICE");
+        return problems(kind("RECORD_CREATED"), null,
+                List.of(new WorkflowActionSpec("SEND_EMAIL", "Mail", settings)), true);
+    }
+
+    @Test
     void aSelectionIsForScheduledTriggersOnlyAndIsBounded() {
         QueryFilterNode condition = new QueryFilterNode("EQ", null, "status__c", List.of("Open"));
         WorkflowTriggerSpec forARecordEvent = new WorkflowTriggerSpec("RECORD_CREATED", null, null, null, null, null,

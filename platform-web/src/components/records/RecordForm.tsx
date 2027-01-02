@@ -176,6 +176,18 @@ export function RecordForm({
     [edits, initial, byName],
   );
   const typeChanged = base ? form.recordType != null && form.recordType !== (base.recordType ?? null) : false;
+  // A link that offers only some records asks with what the form holds now of the field it depends on (ADR-0333).
+  const offerByOf = (field: FormField): string | undefined => {
+    const by = field.offer && !field.offer.from ? inputOf(field.offer.by) : undefined;
+    return typeof by === "string" && by !== "" ? by : undefined;
+  };
+  // Changing that field empties a link that no longer fits, which the person is asked about first.
+  const emptied = form.fields.filter(
+    (field) =>
+      field.offer && !field.offer.from && field.editable && changed.includes(field.offer.by)
+      && typeof initial[field.apiName] === "string" && initial[field.apiName] !== "" && !changed.includes(field.apiName),
+  );
+  const [asked, setAsked] = useState<string>("");
 
   // The labels of the links the record holds (the owner and the lookups), for the read-only fields and the pickers.
   const labelSource = useMemo(() => (base ? [base] : []), [base]);
@@ -303,6 +315,11 @@ export function RecordForm({
     if (base && changed.length === 0 && !typeChanged) {
       // A save that changes nothing would still raise the record's version and tell everyone it changed.
       setNotice("There is nothing to save: you have not changed anything.");
+      return;
+    }
+    const question = base ? emptied.map((field) => field.label).join(", ") : "";
+    if (question !== "" && asked !== question) {
+      setAsked(question);
       return;
     }
     // Hints first, for every field a person can type into: a call that cannot work is not made.
@@ -457,6 +474,11 @@ export function RecordForm({
 
   return (
     <form id={formId} ref={formRef} className="record-form" onSubmit={(event) => void submit(event)} noValidate data-testid="record-form">
+      {asked !== "" ? (
+        <p className="form-message" role="alert">
+          Saving empties {asked} where it does not belong to the new choice. Press Save again to continue.
+        </p>
+      ) : null}
       {failure ? (
         <p className="form-message" role="alert" data-testid="form-failure">
           {failure}
@@ -553,6 +575,7 @@ export function RecordForm({
                         problems={problemsFor(field)}
                         lookupLabel={typeof input === "string" ? labelOf(field, input) : undefined}
                         master={masterId}
+                        offerBy={offerByOf(field)}
                         onChange={(next, label) => edit(field, next, label)}
                         onBlur={() => setVisited((current) => new Set(current).add(name))}
                       />

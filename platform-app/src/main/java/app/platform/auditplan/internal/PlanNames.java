@@ -9,6 +9,17 @@ final class PlanNames {
     static final String ROW = "AuditProcess";
     static final String NCR = "NonConformity";
     static final String CHECK = "MonthlyCheck";
+    static final String ENTRY = "AuditProcessEntry";
+
+    static final String STANDARD = "standard";
+    static final String START = "startDate";
+    static final String END = "endDate";
+    static final String PROCESS = "process";
+    static final String SCOPE = "scope";
+    static final String PROCESS_DATE = "processDate";
+    static final String PROCESS_TIME = "processTime";
+    static final String CHECK_FORM = "checkTemplateId";
+    static final String ORDER = "sortOrder";
 
     static final String PLAN_ID = "auditId";
     static final String ROW_ID = "auditProcessId";
@@ -19,6 +30,13 @@ final class PlanNames {
     static final String KIND = "kind";
 
     static final String STATUS = "status";
+    static final String SCHEDULED = "Scheduled";
+    static final String CANCELLED = "Cancelled";
+    static final String NUMBER = "auditNumber";
+    static final String PLAN_FILL = "planFillId";
+    static final String SUMMARY_FILL = "summaryFillId";
+    static final String CANCEL_REASON = "cancelReason";
+    static final String APPLICATION = "audit-management";
     static final String PLANT = "plant";
     static final String DEPARTMENT = "department";
     static final String AUDITOR = "auditorId";

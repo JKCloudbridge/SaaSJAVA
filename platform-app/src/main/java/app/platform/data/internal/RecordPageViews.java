@@ -1,6 +1,7 @@
 package app.platform.data.internal;
 
 import app.platform.data.DataRecord;
+import app.platform.data.RecordButtons;
 import app.platform.data.Records;
 import app.platform.metadata.DefinitionKind;
 import app.platform.metadata.FieldConfiguration.ReferenceConfiguration;
@@ -17,12 +18,16 @@ import app.platform.security.ObjectAccess;
 import app.platform.security.ObjectAction;
 import app.platform.security.Permissions;
 import app.platform.security.RecordAction;
+import app.platformapi.RecordButtonView;
 import app.platformapi.RecordPageActionView;
+import app.platform.metadata.RecordScreens.FillTab;
+import app.platform.metadata.RecordScreens.RowEditing;
 import app.platformapi.RecordPageBlockView;
 import app.platformapi.RecordPageDescriptorView;
 import app.platformapi.RecordPageHeaderView;
 import app.platformapi.RecordQuickActionView;
 import app.platformapi.RecordPageTabView;
+import app.platformapi.RecordRowsView;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -32,6 +37,8 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Predicate;
+import java.util.function.UnaryOperator;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -62,6 +69,7 @@ class RecordPageViews {
     private static final int SUMMARY_FIELDS = 4;
     private static final Set<FieldType> TOO_WIDE = Set.of(FieldType.LONG_TEXT, FieldType.MULTI_PICKLIST);
     private static final String ATTACHMENTS = "ATTACHMENTS";
+    private static final String FILL = "FILL";
     private static final String ATTACHMENTS_LABEL = "Attachments";
     /** The page format from which a page without an attachments part shows no files (ADR-0325). */
     private static final int FILES_PLACED_FORMAT = 2;
@@ -78,9 +86,12 @@ class RecordPageViews {
     private final Permissions permissions;
     private final Records records;
     private final RecordPermission recordPermission;
+    private final ObjectProvider<RecordButtons> moduleButtons;
 
     RecordPageViews(RecordGate gate, FieldSecurity security, Metadata metadata, MemberAccess members,
-            Permissions permissions, Records records, RecordPermission recordPermission) {
+            Permissions permissions, Records records, RecordPermission recordPermission,
+            ObjectProvider<RecordButtons> moduleButtons) {
+        this.moduleButtons = moduleButtons;
         this.gate = gate;
         this.security = security;
         this.metadata = metadata;
@@ -116,7 +127,7 @@ class RecordPageViews {
         Map<String, Object> values = record == null ? null : record.fields();
         RecordPageHeaderView header = header(page, object, access);
         Body body = page == null ? defaultBody(object, passed.membershipId())
-                : body(page, passed.membershipId(), hasAbility, values);
+                : body(object, page, passed.membershipId(), hasAbility, values);
         // Sharing and giving away a record is not offered for one the member may only change because a policy names
         // them in it (ADR-0324); the server refuses it anyway.
         boolean manages = record == null
@@ -131,10 +142,11 @@ class RecordPageViews {
                 .filter(action -> changes || !"EDIT".equals(action.action()))
                 .filter(action -> removes || !"DELETE".equals(action.action()))
                 .toList();
+        body = withRows(object, body, passed.membershipId(), record != null && changes);
         return new RecordPageDescriptorView(page == null ? null : page.apiName(), layoutOf(object, page), header,
                 body.above(), body.tabs(), body.below(), body.sidebar(), actions,
                 record != null && changes ? quickActions(object, access, record.fields()) : List.of(),
-                record != null && changes);
+                record != null && changes, object.behaviour().screens().printView(), buttons(record));
     }
 
     /** The layout the page names, when it still exists; otherwise the member's own resolution decides. */
@@ -177,24 +189,84 @@ class RecordPageViews {
     /** The platform's own page: the details, the files, and one list for each link another object has to this one. */
     private Body defaultBody(ObjectDefinition object, UUID membershipId) {
         List<RecordPageTabView> tabs = new ArrayList<>();
-        tabs.add(new RecordPageTabView("Details", List.of(details("Details"))));
-        tabs.add(new RecordPageTabView(ATTACHMENTS_LABEL, List.of(attachments(ATTACHMENTS_LABEL))));
         List<RecordPageBlockView> related = derivedRelatedLists(object, membershipId);
-        if (!related.isEmpty()) {
-            tabs.add(new RecordPageTabView("Related Records", related));
+        List<RecordPageBlockView> onDetails = new ArrayList<>(List.of(details("Details")));
+        List<FillTab> fillTabs = object.behaviour().screens().fillTabs();
+        // Rows kept on the record stand with its details (ADR-0333).
+        related.stream().filter(block -> keptHere(object, block)).forEach(onDetails::add);
+        List<RecordPageBlockView> others = related.stream().filter(block -> !keptHere(object, block)).toList();
+        tabs.add(new RecordPageTabView("Details", onDetails));
+        if (fillTabs.isEmpty()) {
+            tabs.add(new RecordPageTabView(ATTACHMENTS_LABEL, List.of(attachments(ATTACHMENTS_LABEL))));
+            if (!others.isEmpty()) {
+                tabs.add(new RecordPageTabView("Related Records", others));
+            }
+        } else {
+            // Details, each form, each list of the records that belong here, the files: the order of ADR-0333.
+            fillTabs.stream().flatMap(tab -> fill(object, tab, membershipId).stream())
+                    .forEach(block -> tabs.add(new RecordPageTabView(block.label(), List.of(block))));
+            others.forEach(block -> tabs.add(new RecordPageTabView(block.label(), List.of(block))));
+            tabs.add(new RecordPageTabView(ATTACHMENTS_LABEL, List.of(attachments(ATTACHMENTS_LABEL))));
         }
         return new Body(List.of(), tabs, List.of(), List.of());
     }
 
+    /** Whether the block lists rows that are kept on records of this object. */
+    private boolean keptHere(ObjectDefinition object, RecordPageBlockView block) {
+        return "RELATED_LIST".equals(block.kind()) && metadata.object(block.object())
+                .flatMap(related -> related.behaviour().screens().rowEditing()
+                        .filter(rows -> rows.link().equals(block.field()))
+                        .flatMap(rows -> related.field(rows.link()))
+                        .filter(link -> link.configuration() instanceof ReferenceConfiguration up
+                                && up.pointsTo(object.apiName())))
+                .isPresent();
+    }
+
+    /** Says of each list of rows kept here how to keep them. */
+    private Body withRows(ObjectDefinition object, Body body, UUID membershipId, boolean changes) {
+        UnaryOperator<RecordPageBlockView> rows = block -> keptHere(object, block)
+                ? kept(block, membershipId, changes) : block;
+        return new Body(body.above().stream().map(rows).toList(),
+                body.tabs().stream().map(tab -> new RecordPageTabView(tab.label(),
+                        tab.blocks().stream().map(rows).toList())).toList(),
+                body.below().stream().map(rows).toList(), body.sidebar().stream().map(rows).toList());
+    }
+
+    private RecordPageBlockView kept(RecordPageBlockView block, UUID membershipId, boolean changes) {
+        ObjectDefinition related = metadata.object(block.object()).orElseThrow();
+        RowEditing editing = related.behaviour().screens().rowEditing().orElseThrow();
+        ObjectAccess access = security.accessOf(membershipId, related.apiName());
+        if (!access.readableFields().contains(editing.orderField())) {
+            return block;
+        }
+        List<String> columns = editing.columns().stream().filter(access.readableFields()::contains).toList();
+        return new RecordPageBlockView(block.kind(), block.label(), block.object(), block.field(),
+                columns.isEmpty() ? block.columns() : columns, null, null, null, block.limit(), null,
+                new RecordRowsView(editing.orderField(), editing.words(),
+                        changes && access.can(ObjectAction.CREATE)));
+    }
+
+    /** The block of a fill-in tab, for a member who may read the link it stands on and the fill-ins. */
+    private Optional<RecordPageBlockView> fill(ObjectDefinition object, FillTab tab, UUID membershipId) {
+        String fills = object.field(tab.fillField())
+                .map(field -> ((ReferenceConfiguration) field.configuration()).firstTarget()).orElse("");
+        boolean may = security.accessOf(membershipId, object.apiName()).readableFields().contains(tab.fillField())
+                && metadata.object(fills).isPresent()
+                && security.accessOf(membershipId, fills).can(ObjectAction.READ);
+        return may ? Optional.of(new RecordPageBlockView(FILL, tab.label(), null, null, null, null, null, null, null,
+                tab.key(), null)) : Optional.empty();
+    }
+
     private static RecordPageBlockView details(String label) {
-        return new RecordPageBlockView("DETAILS", label, null, null, null, null, null, null, null);
+        return new RecordPageBlockView("DETAILS", label, null, null, null, null, null, null, null, null, null);
     }
 
     private static RecordPageBlockView attachments(String label) {
-        return new RecordPageBlockView(ATTACHMENTS, label, null, null, null, null, null, null, null);
+        return new RecordPageBlockView(ATTACHMENTS, label, null, null, null, null, null, null, null, null, null);
     }
 
-    private Body body(RecordPage page, UUID membershipId, Predicate<String> hasAbility, Map<String, Object> values) {
+    private Body body(ObjectDefinition object, RecordPage page, UUID membershipId, Predicate<String> hasAbility,
+            Map<String, Object> values) {
         List<RecordPageBlockView> above = new ArrayList<>();
         List<RecordPageTabView> tabs = new ArrayList<>();
         List<RecordPageBlockView> below = new ArrayList<>();
@@ -207,10 +279,10 @@ class RecordPageViews {
                     continue;
                 }
                 if ("TABS".equals(component.get("type"))) {
-                    tabs.addAll(tabsOf(component, membershipId, hasAbility, values));
+                    tabs.addAll(tabsOf(object, component, membershipId, hasAbility, values));
                     seenTabs = true;
                 } else {
-                    Optional<RecordPageBlockView> block = block(component, membershipId);
+                    Optional<RecordPageBlockView> block = block(object, component, membershipId);
                     if ("SIDEBAR".equals(component.get("region"))) {
                         block.ifPresent(sidebar::add);
                     } else {
@@ -254,8 +326,8 @@ class RecordPageViews {
                         .anyMatch(one -> one instanceof Map<?, ?> part && ATTACHMENTS.equals(part.get("type")));
     }
 
-    private List<RecordPageTabView> tabsOf(Map<?, ?> tabsComponent, UUID membershipId, Predicate<String> hasAbility,
-            Map<String, Object> values) {
+    private List<RecordPageTabView> tabsOf(ObjectDefinition object, Map<?, ?> tabsComponent, UUID membershipId,
+            Predicate<String> hasAbility, Map<String, Object> values) {
         if (!(tabsComponent.get("tabs") instanceof List<?> rawTabs)) {
             return List.of();
         }
@@ -268,7 +340,7 @@ class RecordPageViews {
             for (Object rawComponent : rawComponents) {
                 if (rawComponent instanceof Map<?, ?> component
                         && RecordPageVisibility.visible(component.get("visibleWhen"), hasAbility, values)) {
-                    block(component, membershipId).ifPresent(blocks::add);
+                    block(object, component, membershipId).ifPresent(blocks::add);
                 }
             }
             if (!blocks.isEmpty()) {
@@ -279,7 +351,7 @@ class RecordPageViews {
         return result;
     }
 
-    private Optional<RecordPageBlockView> block(Map<?, ?> component, UUID membershipId) {
+    private Optional<RecordPageBlockView> block(ObjectDefinition object, Map<?, ?> component, UUID membershipId) {
         String type = component.get("type") instanceof String text ? text : "";
         String label = component.get("label") instanceof String text ? text : null;
         return switch (type) {
@@ -287,6 +359,9 @@ class RecordPageViews {
             case "RELATED_LIST" -> relatedList(component, label, membershipId);
             case "TAB" -> customTab(component, label);
             case ATTACHMENTS -> Optional.of(attachments(label == null ? ATTACHMENTS_LABEL : label));
+            case FILL -> object.behaviour().screens()
+                    .fillTab(component.get("fillTab") instanceof String key ? key : "")
+                    .flatMap(tab -> fill(object, tab, membershipId));
             default -> Optional.empty();
         };
     }
@@ -315,7 +390,7 @@ class RecordPageViews {
                 return null;
             }
             return new RecordPageBlockView("RELATED_LIST", label == null ? related.pluralLabel() : label,
-                    relatedObject, field, columns, null, null, null, limit);
+                    relatedObject, field, columns, null, null, null, limit, null, null);
         }).filter(Objects::nonNull);
     }
 
@@ -341,7 +416,7 @@ class RecordPageViews {
                     String label = links.size() > 1 ? related.pluralLabel() + " (" + link.label() + ")"
                             : related.pluralLabel();
                     result.add(new RecordPageBlockView("RELATED_LIST", label, related.apiName(), link.apiName(),
-                            columns, null, null, null, DEFAULT_LIMIT));
+                            columns, null, null, null, DEFAULT_LIMIT, null, null));
                 }
             }
         }
@@ -397,10 +472,17 @@ class RecordPageViews {
                 .flatMap(tab -> metadata.customPages().stream()
                         .filter(page -> page.apiName().equals(tab.customPage())).findFirst()
                         .map(page -> new RecordPageBlockView("TAB", label == null ? tab.label() : label, null, null,
-                                null, tab.apiName(), page.apiName(), page.assetId(), null)));
+                                null, tab.apiName(), page.apiName(), page.assetId(), null, null, null)));
     }
 
     // ---- actions ----
+
+    /** What the object's module offers on the record as it is. */
+    private List<RecordButtonView> buttons(DataRecord record) {
+        return record == null ? List.of() : moduleButtons.orderedStream()
+                .filter(one -> one.object().equals(record.objectApiName()))
+                .flatMap(one -> one.offered(record).stream()).toList();
+    }
 
     /** The declared buttons the member may use on the record as it is: every field a button sets is theirs to edit. */
     private static List<RecordQuickActionView> quickActions(ObjectDefinition object, ObjectAccess access,

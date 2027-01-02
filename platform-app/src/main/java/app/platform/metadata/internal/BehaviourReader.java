@@ -104,7 +104,7 @@ final class BehaviourReader {
         }
         return new ObjectBehaviour(values, defaults, actions, views(file, fields), assignee, sections(file, fields),
                 offForm(where, file, fields), deletableWhile(file, fields), borrowed, ownerFrom, parent,
-                startingTypes(file, fields), newBox(where, file, fields));
+                startingTypes(file, fields), newBox(where, file, fields), ScreenReader.read(where, file, fields));
     }
 
     private static List<RecordType> startingTypes(YamlNode file, List<FieldDefinition> fields) {

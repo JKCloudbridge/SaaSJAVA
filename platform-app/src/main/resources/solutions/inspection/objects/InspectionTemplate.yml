@@ -35,6 +35,10 @@ requiresFeature: inspection
 alsoAvailableWith: [document-management, management-core, audit-management]
 retainRecords: true
 sharingDefault: PRIVATE
+# A link to a template shows its number before its name, and finds it by either (ADR-0333).
+titleFields:
+  - { field: number }
+  - { field: name }
 fields:
   - apiName: name
     label: Document name

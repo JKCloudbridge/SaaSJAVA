@@ -10,6 +10,7 @@ import app.platform.identity.Users;
 import app.platform.metadata.NotificationTemplates;
 import app.platform.tenant.TenantContexts;
 import app.platform.tenant.Tenants;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.transaction.support.TransactionCallback;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -38,7 +39,13 @@ final class MailComposerSupport {
     static MailComposer composer(Users users, Invitations invitations, AccountTokens tokens, MailLinks links,
             Tenants tenants, NotificationTemplates templates, NotificationPreferences preferences) {
         return new MailComposer(users, invitations, tokens, links, tenants, new TenantContexts(), RUNS_THE_WORK,
-                preferences, templates);
+                preferences, templates, none(), none());
+    }
+
+    /** No module that writes words or lines of its own. */
+    @SuppressWarnings("unchecked")
+    private static <T> ObjectProvider<T> none() {
+        return mock(ObjectProvider.class);
     }
 
     /** A transaction template that runs the work and nothing else. */

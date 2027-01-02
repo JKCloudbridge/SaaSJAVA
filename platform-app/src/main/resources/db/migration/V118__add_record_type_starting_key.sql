@@ -2,6 +2,8 @@
 --
 --   record_type.starting_key   set on a row written from the starting record types of an object's file, so that a type
 --                              an administrator removed is never written or offered again.
+-- long-lock-reviewed: record_type holds a few rows per organization and the new column is empty, so the check
+-- and the index are done at once.
 
 alter table record_type add column starting_key text;
 alter table record_type add constraint record_type_starting_key_shape

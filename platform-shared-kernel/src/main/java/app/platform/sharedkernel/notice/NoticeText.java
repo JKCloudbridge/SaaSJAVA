@@ -79,6 +79,10 @@ public final class NoticeText {
             case WEBHOOK_STOPPED -> "A webhook was switched off";
             case RECORD_ASSIGNED -> "A record was assigned to you";
             case RECORDS_ASSIGNED -> "Records were assigned to you";
+            case RECORD_SCHEDULED -> "Something was scheduled with you";
+            case RECORD_SCHEDULE_CHANGED -> "A schedule of yours changed";
+            case RECORD_TAKEN_OFF -> "You were taken off a schedule";
+            case RECORD_UNSCHEDULED -> "A schedule was cancelled";
         };
     }
 
@@ -100,6 +104,10 @@ public final class NoticeText {
                     + "failing. Nothing was deleted: open Webhooks to look at it and switch it on again.";
             case RECORD_ASSIGNED -> "A record of {object} was assigned to you.";
             case RECORDS_ASSIGNED -> "Records of {object} were assigned to you.";
+            case RECORD_SCHEDULED -> "A record of {object} that names you was scheduled.";
+            case RECORD_SCHEDULE_CHANGED -> "The day or time of your part of a record of {object} changed.";
+            case RECORD_TAKEN_OFF -> "You were taken off a scheduled record of {object}.";
+            case RECORD_UNSCHEDULED -> "A scheduled record of {object} that names you was cancelled.";
         };
     }
 

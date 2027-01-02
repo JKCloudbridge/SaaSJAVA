@@ -390,6 +390,14 @@ class ExecutionStore {
                 .param("position", position).update();
     }
 
+    /** How many mails the step queued, when it is not one: each counts in the hourly limit (ADR-0334). */
+    void mails(UUID executionId, int position, int count) {
+        jdbc.sql("update workflow_step set mails = :mails, version = version + 1, updated_by = :system "
+                        + "where execution_id = :id and position = :position and deleted_at is null")
+                .param("mails", count).param(SYSTEM, ActorId.SYSTEM.value()).param("id", executionId)
+                .param("position", position).update();
+    }
+
     /** Completes the step; the attempt that succeeded counts. */
     void completeStep(UUID executionId, int position) {
         jdbc.sql("update workflow_step set status = 'COMPLETED', finished_at = now(), attempts = attempts + 1, "
@@ -463,7 +471,8 @@ class ExecutionStore {
 
     /** How many mails the steps of this organization completed since the instant (the hourly limit, ADR-0138). */
     int mailStepsSince(Instant since) {
-        return jdbc.sql("select count(*) from workflow_step where action_type = 'SEND_EMAIL' "
+        return jdbc.sql("select coalesce(sum(coalesce(mails, 1)), 0) from workflow_step "
+                        + "where action_type = 'SEND_EMAIL' "
                         + "and status = 'COMPLETED' and finished_at >= :since and deleted_at is null")
                 .param("since", Timestamp.from(since)).query(Integer.class).single();
     }

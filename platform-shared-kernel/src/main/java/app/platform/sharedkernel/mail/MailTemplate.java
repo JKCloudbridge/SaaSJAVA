@@ -93,5 +93,20 @@ public enum MailTemplate {
      * An import or a bulk change assigned records to the recipient (TM1, ADR-0327). Like {@link #RECORD_ASSIGNED},
      * but it names no record and leads to the list of the object.
      */
-    RECORDS_ASSIGNED
+    RECORDS_ASSIGNED,
+
+    /**
+     * The recipient was named on something scheduled (AP2, ADR-0334). The request names the organization, the object
+     * and the record; lines the application adds are made when the mail is sent.
+     */
+    RECORD_SCHEDULED,
+
+    /** The day or time of the recipient's part changed. */
+    RECORD_SCHEDULE_CHANGED,
+
+    /** The recipient was taken off something scheduled. */
+    RECORD_TAKEN_OFF,
+
+    /** Something the recipient was named on was cancelled. */
+    RECORD_UNSCHEDULED
 }

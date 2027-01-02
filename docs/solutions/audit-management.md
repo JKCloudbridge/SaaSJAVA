@@ -3,7 +3,9 @@
 Plan an audit, carry it out, report what was found and follow every non-conformity until it is closed. Decisions:
 [ADR-0330](../adr/0330-read-access-that-follows-the-parent-record.md),
 [ADR-0331](../adr/0331-what-a-shipped-object-file-may-bring.md),
-[ADR-0332](../adr/0332-finding-a-link-to-a-user-without-an-indexed-slot.md). It replaces the placeholder of
+[ADR-0332](../adr/0332-finding-a-link-to-a-user-without-an-indexed-slot.md),
+[ADR-0333](../adr/0333-a-fill-in-tab-of-a-record-and-a-link-that-is-narrowed.md),
+[ADR-0334](../adr/0334-days-before-a-date-several-recipients-and-a-text-for-each-workflow.md). It replaces the placeholder of
 [ADR-0225](../adr/0225-the-order-of-applications-and-objects-and-policies-shared-between-solutions.md). The key, the plan
 feature and the application's API name stay `audit-management`; the words people read say "Audit plan".
 
@@ -58,7 +60,28 @@ fields are listed in [standard-objects.md](../standard-objects.md).
 - New asks for the party and then the kind in a box. A step with one choice is skipped.
 - Party and kind are fixed once the audit is no longer Draft. A change of party keeps the kind the audit has.
 
+## Planning an audit (ADR-0333, ADR-0334)
+
+- **Audit plan** tab: the chosen form, filled in inside the audit by the plan creator, who can hand a draft over. The
+  people of the audit read it. Only a form in use, not view only and published to the audit's plant can be chosen.
+- **Process list** on the Details tab: add, change, move and remove rows, or fill it from the usual processes.
+- **View** shows the whole audit on one page with **Print**.
+- **Schedule** (plan creator, Draft) needs a start date, the plant, Auditor 1, Auditee 1, a started plan form and at
+  least one process with date, auditor and auditee. Everything missing is said at once. Everyone named gets one notice
+  and one email at the address of their account.
+- **After scheduling**, a person added or taken off is told once, and a new day or time of a process tells its two
+  people. Nothing else sends.
+- **Cancel audit** asks for a reason, cancels the audit and its processes, closes the forms and tells everyone once
+  (nobody for a draft). An audit whose form was started is cancelled, never deleted.
+- **Application setting** "Show audit details in emails" (off): IA No., plant, standard, start date, opening meeting
+  and the person's own processes, as far as they may read them.
+
+## The reminder
+
+A reminder is a workflow an administrator makes (trigger `DAYS_BEFORE_DATE`, several recipient fields): no application
+can bring one.
+
 ## What is not built yet
 
-The fill-in tabs, Schedule and emails, the NCR buttons and the dashboard. A person's name is plain text: there is no
-page for one user to link to.
+The check sheet and summary tabs, the NCR buttons, closing an audit and the dashboard. A person's name is plain text:
+there is no page for one user to link to.

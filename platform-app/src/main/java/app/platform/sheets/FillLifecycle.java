@@ -62,6 +62,16 @@ public interface FillLifecycle {
     void submit(String fillObject, UUID fillId, UUID requestId, UUID actor);
 
     /**
+     * Gives a draft or returned fill-in to another person, who from then on is the one who may type in it and send it
+     * (ADR-0333). Whether that person may is the caller's to decide; nothing of the cells changes.
+     *
+     * @throws FillRefusal {@code NOT_FILLABLE} when the fill-in is neither a draft nor returned
+     */
+    default void handOver(String fillObject, UUID fillId, UUID newFiller, UUID actor) {
+        throw new UnsupportedOperationException("Not answered here");
+    }
+
+    /**
      * Whether taking this file off the header would leave a required attachment cell with no file (SH5, ADR-0254). The
      * cluster's file rule asks it before it lets a person remove a file from a fill-in that was sent.
      *

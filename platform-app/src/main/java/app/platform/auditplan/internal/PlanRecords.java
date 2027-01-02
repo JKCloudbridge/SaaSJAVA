@@ -73,6 +73,16 @@ class PlanRecords {
         return all;
     }
 
+    /** The audit, held for the rest of the transaction. */
+    Optional<DataRecord> hold(UUID planId) {
+        return records.findAndHold(PlanNames.PLAN, planId);
+    }
+
+    /** Writes values the platform decided into a record, through the whole write pipeline. */
+    void set(DataRecord record, Map<String, Object> values) {
+        bring(record, values);
+    }
+
     /**
      * Writes copied values into a record below, through the whole write pipeline; nothing is written where it already
      * holds them.

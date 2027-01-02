@@ -159,6 +159,8 @@ export function describeComponent(
       return "History";
     case "ATTACHMENTS":
       return component.label || "Attachments";
+    case "FILL":
+      return `Fill-in tab: ${component.fillTab}`;
     default:
       return component.type;
   }

@@ -7,6 +7,7 @@ import app.platform.data.BackgroundWrites.Assignment;
 import app.platform.data.BackgroundWrites.Source;
 import app.platform.data.RecordGrouping;
 import app.platform.data.Records;
+import app.platform.data.internal.SearchSettling;
 import app.platform.sharedkernel.ActorId;
 import app.platform.tenant.TenantContext;
 import app.platform.tenant.TenantContexts;
@@ -24,6 +25,7 @@ import java.util.UUID;
 import java.util.function.Supplier;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationContext;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.json.JsonMapper;
@@ -34,6 +36,9 @@ import tools.jackson.databind.json.JsonMapper;
  */
 @PlatformIntegrationTest
 class AuditPlanIT extends SolutionSupport {
+
+    @Autowired
+    private ApplicationContext application;
 
     private static final String AUDITS = "/api/v1/objects/Audit/records";
     private static final String ROWS = "/api/v1/objects/AuditProcess/records";
@@ -340,6 +345,8 @@ class AuditPlanIT extends SolutionSupport {
 
         String ofAudit = "{\"filter\":{\"op\":\"EQ\",\"field\":\"auditId\",\"values\":[\"" + audit + "\"]}}";
         String label = "/api/v1/objects/MonthlyCheck/lookups/nonConformityId/labels";
+        // Search reads only words the background work has finished.
+        SearchSettling.settle(application, team.organization().id());
         for (Person person : List.of(planner, lead, auditee, observer, rowOnly, other)) {
             boolean reads = person != other;
             sees(team, person, reads, "NonConformity", ncr);

@@ -21,6 +21,7 @@ import app.platformapi.ErrorCode;
 import app.platformapi.FieldSettings;
 import app.platformapi.FieldTypeView;
 import app.platformapi.FieldView;
+import app.platformapi.FillTabView;
 import app.platformapi.ObjectSummaryView;
 import app.platformapi.ObjectView;
 import app.platformapi.UpdateFieldRequest;
@@ -439,7 +440,9 @@ class MetadataService {
         FormulaAnalysis formulas = FormulaAnalysis.of(object, support.engine(), support.maxFormulaDepth());
         return new ObjectView(object.apiName(), object.label(), object.pluralLabel(), object.description(),
                 object.kind().name(), object.managedBy(), object.isCustom(), object.extensible(), object.version(),
-                object.fields().stream().map(field -> fieldView(field, formulas)).toList());
+                object.fields().stream().map(field -> fieldView(field, formulas)).toList(),
+                object.behaviour().screens().fillTabs().stream()
+                        .map(tab -> new FillTabView(tab.key(), tab.label())).toList());
     }
 
     private FieldView fieldView(ObjectDefinition object, String fieldApiName) {

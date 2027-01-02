@@ -1332,6 +1332,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/fill-ins/{fillId}/record": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The record a fill-in was started in
+         * @description label and path are null for a fill-in that belongs to no record, and for a caller who may not read the record or the fill-in.
+         */
+        get: operations["getFillInRecord"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/fill-ins/{fillId}/submit": {
         parameters: {
             query?: never;
@@ -4492,6 +4512,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/objects/{objectApiName}/records/{id}/buttons/{key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Press a button of a record
+         * @description NOT_FOUND for a record the caller cannot read, for a button that is not offered to them on it and on the platform host (all alike). CONFLICT with words saying what is missing when it cannot be done yet.
+         */
+        post: operations["pressRecordButton"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/objects/{objectApiName}/records/{id}/files": {
         parameters: {
             query?: never;
@@ -4550,6 +4590,106 @@ export interface paths {
         get: operations["downloadRecordFile"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/objects/{objectApiName}/records/{id}/fill-tabs/{tab}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What a fill-in tab of a record shows
+         * @description state: NO_FORM, CAN_START, NOT_STARTED or STARTED, with the reason in words. fillId is given only when the caller may read the fill-in. handOverTo lists people only for the owner of the record while the fill-in is a draft. NOT_FOUND for a record the caller cannot read, for an object with no such tab and on the platform host (all alike).
+         */
+        get: operations["getRecordFillTab"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/objects/{objectApiName}/records/{id}/fill-tabs/{tab}/hand-over": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Give a draft fill-in of a record to another person
+         * @description For the owner of the record, to a person named on it who may fill in. FORBIDDEN, CONFLICT for a fill-in that is not a draft, VALIDATION_ERROR for a person who cannot be given it. Audited by identifiers. NOT_FOUND for a record the caller cannot read, for an object with no such tab and on the platform host (all alike).
+         */
+        post: operations["handOverRecordFill"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/objects/{objectApiName}/records/{id}/fill-tabs/{tab}/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start the fill-in of a tab of a record
+         * @description For the person the tab names, who may fill in: a fill-in of the chosen document, published to the record's plant and readable by the caller, pinned to the Revision in use, shared read only with the people of the record. A fill-in that exists is answered as it is, so two starts make one. CONFLICT with fixed words otherwise. NOT_FOUND for a record the caller cannot read, for an object with no such tab and on the platform host (all alike).
+         */
+        post: operations["startRecordFill"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/objects/{objectApiName}/records/{id}/lists/{rows}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The buttons and warnings of the rows kept on a record
+         * @description Nothing is offered and nothing warned about for an object that adds none. NOT_FOUND for a record or an object of rows the caller cannot read, for an object whose rows are not kept on this one and on the platform host (all alike).
+         */
+        get: operations["getRecordRows"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/objects/{objectApiName}/records/{id}/lists/{rows}/actions/{key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Press a button of the rows kept on a record
+         * @description Every row it makes is written as the caller, who is judged as for any record. NOT_FOUND for a button that is not offered; CONFLICT with fixed words when it cannot be done. NOT_FOUND for a record or an object of rows the caller cannot read, for an object whose rows are not kept on this one and on the platform host (all alike).
+         */
+        post: operations["runRecordRowsAction"];
         delete?: never;
         options?: never;
         head?: never;
@@ -6922,7 +7062,7 @@ export interface paths {
         get: operations["getTemplatePlants"];
         /**
          * Publish a document to its plants and choose the reviewers of each
-         * @description Sets the whole: a plant listed and not published to yet is added (its plant heads can read the document and are told), a plant listed with other reviewers has them changed, and a plant published to and not listed is taken back (an empty list takes the document back from every plant). Every plant must have a group of plant heads with members and at least one reviewer; a reviewer is an active member or a public group. Every plant is checked before anything is shared: VALIDATION_ERROR with plants[i] or plants[i].reviewers[j] naming the place. A change of reviewers never reaches a review that is running. CONFLICT for a retired document and for one with no Revision in use. Audited by counts, never by a name. Allowed to the person who made the document and to a member who holds the ability to publish documents to plants (FORBIDDEN otherwise); CONFLICT for a document that does not belong to an application that publishes to plants. NOT_FOUND for a document the caller cannot see, for one that does not exist and on the platform host (all alike).
+         * @description Sets the whole: a plant listed and not published to yet is added (its plant heads can read the document and are told), a plant listed with other reviewers has them changed, and a plant published to and not listed is taken back (an empty list takes the document back from every plant). Every plant must have a group of plant heads with members and at least one reviewer; a reviewer is an active member or a public group. Every plant is checked before anything is shared: VALIDATION_ERROR with plants[i] or plants[i].reviewers[j] naming the place. A change of reviewers also reaches the fill-ins of the plant that are waiting: a person taken off loses their task and a person added is asked. CONFLICT for a retired document and for one with no Revision in use. Audited by counts, never by a name. Allowed to the person who made the document and to a member who holds the ability to publish documents to plants (FORBIDDEN otherwise); CONFLICT for a document that does not belong to an application that publishes to plants. NOT_FOUND for a document the caller cannot see, for one that does not exist and on the platform host (all alike).
          */
         put: operations["publishTemplateToPlants"];
         post?: never;
@@ -8240,11 +8380,26 @@ export interface components {
         ApiResponseRecordApprovalView: {
             data: components["schemas"]["RecordApprovalView"];
         };
+        ApiResponseRecordButtonResultView: {
+            data: components["schemas"]["RecordButtonResultView"];
+        };
         ApiResponseRecordCheckView: {
             data: components["schemas"]["RecordCheckView"];
         };
         ApiResponseRecordFileView: {
             data: components["schemas"]["RecordFileView"];
+        };
+        ApiResponseRecordFillHomeView: {
+            data: components["schemas"]["RecordFillHomeView"];
+        };
+        ApiResponseRecordFillView: {
+            data: components["schemas"]["RecordFillView"];
+        };
+        ApiResponseRecordListResultView: {
+            data: components["schemas"]["RecordListResultView"];
+        };
+        ApiResponseRecordListView: {
+            data: components["schemas"]["RecordListView"];
         };
         ApiResponseRecordPageAssignmentView: {
             data: components["schemas"]["RecordPageAssignmentView"];
@@ -9831,6 +9986,10 @@ export interface components {
             /** Format: int32 */
             versionNo?: number;
         };
+        FillTabView: {
+            key: string;
+            label: string;
+        };
         FirstAdministratorInfo: {
             /** Format: date-time */
             expiresAt: string;
@@ -9886,6 +10045,7 @@ export interface components {
             label: string;
             /** Format: int32 */
             maxLength?: number;
+            offer?: components["schemas"]["FormLinkOffer"];
             /** Format: int32 */
             precision?: number;
             prefix?: string;
@@ -9910,6 +10070,13 @@ export interface components {
             layout?: string;
             sections: components["schemas"]["FormSectionView"][];
             source: string;
+        };
+        FormLinkOffer: {
+            by: string;
+            chooseWords: string;
+            from?: string;
+            noneWords: string;
+            optional?: boolean;
         };
         FormRecordTypeView: {
             apiName: string;
@@ -10263,6 +10430,7 @@ export interface components {
             label: string;
         };
         LookupOptionsRequest: {
+            by?: string;
             /** Format: int32 */
             limit?: number;
             master?: string;
@@ -10698,6 +10866,7 @@ export interface components {
             editable: boolean;
             extensible: boolean;
             fields: components["schemas"]["FieldView"][];
+            fillTabs?: components["schemas"]["FillTabView"][];
             kind: string;
             label: string;
             managedBy?: string;
@@ -10745,6 +10914,8 @@ export interface components {
         PageComponent: {
             columns?: components["schemas"]["FieldNameShape"][];
             field?: components["schemas"]["FieldNameShape"];
+            /** @description For FILL: the key of the fill-in tab. */
+            fillTab?: string;
             highlightFields?: components["schemas"]["FieldNameShape"][];
             /** @description Names the component inside the page; unique in the page. */
             key: string;
@@ -10761,12 +10932,12 @@ export interface components {
             tabs?: components["schemas"]["PageTab"][];
             titleField?: components["schemas"]["FieldNameShape"];
             /**
-             * @description ATTACHMENTS shows the files of the record (at most one in a page). TAB shows a tab of the organization.
+             * @description ATTACHMENTS shows the files of the record (at most one in a page). TAB shows a tab of the organization. FILL shows a fill-in tab the object declares.
              * @enum {string}
              */
-            type: "HEADER" | "DETAILS" | "RELATED_LIST" | "TABS" | "ACTIVITY" | "HISTORY" | "ATTACHMENTS" | "TAB";
+            type: "HEADER" | "DETAILS" | "RELATED_LIST" | "TABS" | "ACTIVITY" | "HISTORY" | "ATTACHMENTS" | "TAB" | "FILL";
             visibleWhen?: components["schemas"]["VisibilityRule"];
-        } & (unknown & unknown & unknown & unknown & unknown & unknown);
+        } & (unknown & unknown & unknown & unknown & unknown & unknown & unknown);
         /** @description The structure of a record form: sections with the fields in them, and how each field behaves. */
         PageLayoutDefinition: {
             sections: components["schemas"]["LayoutSection"][];
@@ -11121,6 +11292,18 @@ export interface components {
             notSubmittableReason?: string;
             processes: components["schemas"]["ApprovalChoiceView"][];
         };
+        RecordButtonRequest: {
+            reason?: string;
+        };
+        RecordButtonResultView: {
+            notes: string[];
+        };
+        RecordButtonView: {
+            confirm: string;
+            key: string;
+            label: string;
+            reasonLabel?: string;
+        };
         RecordCheckView: {
             calculated: {
                 [key: string]: unknown;
@@ -11139,6 +11322,47 @@ export interface components {
             sha256: string;
             /** Format: int64 */
             size?: number;
+        };
+        RecordFillHandOverRequest: {
+            /** Format: uuid */
+            userId: string;
+        };
+        RecordFillHomeView: {
+            label?: string;
+            path?: string;
+        };
+        RecordFillPerson: {
+            name: string;
+            /** Format: uuid */
+            userId: string;
+        };
+        RecordFillView: {
+            application?: string;
+            /** Format: uuid */
+            fillId?: string;
+            fillObject: string;
+            filledBy?: string;
+            handOverTo: components["schemas"]["RecordFillPerson"][];
+            key: string;
+            label: string;
+            message?: string;
+            requestObject: string;
+            /** @enum {string} */
+            state: "NO_FORM" | "CAN_START" | "NOT_STARTED" | "STARTED";
+            templateObject: string;
+        };
+        RecordListActionView: {
+            key: string;
+            label: string;
+        };
+        RecordListResultView: {
+            /** Format: int32 */
+            added?: number;
+            notes: string[];
+        };
+        RecordListView: {
+            actions: components["schemas"]["RecordListActionView"][];
+            warnings: string[];
         };
         RecordPageActionView: {
             action: string;
@@ -11160,11 +11384,13 @@ export interface components {
             columns?: string[];
             customPageApiName?: string;
             field?: string;
+            fillTab?: string;
             kind: string;
             label: string;
             /** Format: int32 */
             limit?: number;
             object?: string;
+            rows?: components["schemas"]["RecordRowsView"];
             tabApiName?: string;
         };
         /** @description The structure of a record page: which layout its details show, its components in order, and its actions. */
@@ -11184,9 +11410,11 @@ export interface components {
             actions: components["schemas"]["RecordPageActionView"][];
             apiName?: string;
             below: components["schemas"]["RecordPageBlockView"][];
+            buttons: components["schemas"]["RecordButtonView"][];
             header: components["schemas"]["RecordPageHeaderView"];
             layout?: string;
             mayChangeFiles?: boolean;
+            printView?: boolean;
             recordActions: components["schemas"]["RecordQuickActionView"][];
             sidebar: components["schemas"]["RecordPageBlockView"][];
             tabs: components["schemas"]["RecordPageTabView"][];
@@ -11218,6 +11446,11 @@ export interface components {
             set: {
                 [key: string]: unknown;
             };
+        };
+        RecordRowsView: {
+            mayAdd?: boolean;
+            orderField: string;
+            words: string;
         };
         RecordShareView: {
             accessLevel: string;
@@ -12685,6 +12918,8 @@ export interface components {
         TabComponent: {
             columns?: components["schemas"]["FieldNameShape"][];
             field?: components["schemas"]["FieldNameShape"];
+            /** @description For FILL: the key of the fill-in tab. */
+            fillTab?: string;
             key: string;
             label?: string;
             /** @description Left out: 5. */
@@ -12692,9 +12927,9 @@ export interface components {
             object?: components["schemas"]["ObjectNameShape"];
             tab?: components["schemas"]["ApiNameShape"];
             /** @enum {string} */
-            type: "DETAILS" | "RELATED_LIST" | "ACTIVITY" | "HISTORY" | "TAB" | "ATTACHMENTS";
+            type: "DETAILS" | "RELATED_LIST" | "ACTIVITY" | "HISTORY" | "TAB" | "ATTACHMENTS" | "FILL";
             visibleWhen?: components["schemas"]["VisibilityRule"];
-        } & (unknown & unknown & unknown & unknown);
+        } & (unknown & unknown & unknown & unknown & unknown);
         /** @description What a tab is beyond its name (Sprint 18, ADR-0128; the second kind CP1, ADR-0323). A CUSTOM tab shows a custom page. An OBJECT tab opens the list of one object: an application lists it as an ordinary object entry. The kind never changes after the tab is made. */
         TabDefinition: {
             customPage?: components["schemas"]["ApiNameShape"];
@@ -15757,6 +15992,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApiResponseFillInStartedView"];
+                };
+            };
+            /** @description Error. The code says what went wrong; the message is safe to show. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
+    getFillInRecord: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                fillId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseRecordFillHomeView"];
                 };
             };
             /** @description Error. The code says what went wrong; the message is safe to show. */
@@ -22432,6 +22698,43 @@ export interface operations {
             };
         };
     };
+    pressRecordButton: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                objectApiName: string;
+                id: string;
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecordButtonRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseRecordButtonResultView"];
+                };
+            };
+            /** @description Error. The code says what went wrong; the message is safe to show. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
     listRecordFiles: {
         parameters: {
             query?: never;
@@ -22553,6 +22856,176 @@ export interface operations {
                 };
                 content: {
                     "application/octet-stream": string;
+                };
+            };
+            /** @description Error. The code says what went wrong; the message is safe to show. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
+    getRecordFillTab: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                objectApiName: string;
+                id: string;
+                tab: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseRecordFillView"];
+                };
+            };
+            /** @description Error. The code says what went wrong; the message is safe to show. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
+    handOverRecordFill: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                objectApiName: string;
+                id: string;
+                tab: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecordFillHandOverRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseRecordFillView"];
+                };
+            };
+            /** @description Error. The code says what went wrong; the message is safe to show. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
+    startRecordFill: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                objectApiName: string;
+                id: string;
+                tab: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseRecordFillView"];
+                };
+            };
+            /** @description Error. The code says what went wrong; the message is safe to show. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
+    getRecordRows: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                objectApiName: string;
+                id: string;
+                rows: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseRecordListView"];
+                };
+            };
+            /** @description Error. The code says what went wrong; the message is safe to show. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
+    runRecordRowsAction: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                objectApiName: string;
+                id: string;
+                rows: string;
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseRecordListResultView"];
                 };
             };
             /** @description Error. The code says what went wrong; the message is safe to show. */

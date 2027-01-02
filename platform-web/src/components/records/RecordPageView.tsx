@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { api } from "@/lib/api/client";
 import { call } from "@/lib/records/call";
 import { stringifyBody } from "@/lib/records/json";
@@ -18,6 +18,10 @@ import { RecordForm } from "./RecordForm";
 import { RecordPageRelatedList } from "./RecordPageRelatedList";
 import { ApprovalPanel, type ApprovalState } from "./ApprovalPanel";
 import { RecordFiles } from "./RecordFiles";
+import { RecordModuleButtons } from "./RecordModuleButtons";
+import { RecordPrintView } from "./RecordPrintView";
+import { RecordRows } from "./RecordRows";
+import { RecordFillTab } from "@/solutions";
 import { SharePanel } from "./SharePanel";
 import { AccessExplanationPanel } from "./AccessExplanationPanel";
 import { headingOf, useRecord } from "./RecordFormPage";
@@ -27,18 +31,27 @@ const JSON_HEADERS = { "Content-Type": "application/json" };
 /** The id of the one form on the page: the header's Save submits it from outside the form. */
 const FORM_ID = "record-page-form";
 
+/** How leaving a tab is done when it holds something unsaved: it saves first and calls `next` only if that worked. */
+type Leave = (next: () => void) => Promise<void>;
+
+/** What names a tab in the address: the key of its fill-in, else its label in small letters. */
+function tabKey(tab: { label: string; blocks: readonly RecordPageBlock[] }): string {
+  return tab.blocks.find((block) => block.kind === "FILL")?.fillTab ?? tab.label.toLowerCase().replace(/[^a-z0-9]+/g, "-");
+}
+
 /** The blocks of a page in the order they are drawn: before the tabs, in each tab, after the tabs, the side region. */
 function allBlocks(page: RecordPageDescriptor): RecordPageBlock[] {
   return [...page.above, ...page.tabs.flatMap((tab) => tab.blocks), ...page.below, ...page.sidebar];
 }
 
 /** A block that is not the details: a related list, the files of the record or a tab of the organization. */
-function OtherBlock({ block, objectApiName, recordId, recordHref, mayChangeFiles, onApprovalChanged }: {
+function OtherBlock({ block, objectApiName, recordId, recordHref, mayChangeFiles, onApprovalChanged, registerLeave }: {
   block: RecordPageBlock;
   objectApiName: string;
   recordId: string;
   mayChangeFiles: boolean;
   onApprovalChanged: () => void;
+  registerLeave: (leave: Leave) => void;
   recordHref: (objectApiName: string, id: string) => string;
 }) {
   switch (block.kind) {
@@ -46,9 +59,24 @@ function OtherBlock({ block, objectApiName, recordId, recordHref, mayChangeFiles
       return (
         <section aria-label={block.label}>
           <h2>{block.label}</h2>
-          <RecordPageRelatedList block={block} recordId={recordId} recordHref={recordHref} />
+          {block.rows ? (
+            <RecordRows objectApiName={objectApiName} recordId={recordId} block={block} recordHref={recordHref} />
+          ) : (
+            <RecordPageRelatedList block={block} recordId={recordId} recordHref={recordHref} />
+          )}
         </section>
       );
+    case "FILL":
+      return block.fillTab ? (
+        <RecordFillTab
+          objectApiName={objectApiName}
+          recordId={recordId}
+          tab={block.fillTab}
+          label={block.label}
+          onChanged={onApprovalChanged}
+          registerLeave={registerLeave}
+        />
+      ) : null;
     case "ATTACHMENTS":
       return (
         <section aria-label={block.label}>
@@ -97,8 +125,13 @@ export function RecordPageView({ objectApiName, recordId, listHref, recordHref, 
 }) {
   const router = useRouter();
   const [recordType, setRecordType] = useState<string | undefined>();
-  const [activeTab, setActiveTab] = useState(0);
-  const [opened, setOpened] = useState<ReadonlySet<number>>(new Set([0]));
+  // The open tab is in the address (`?tab=`), so a notice or a link can open it (ADR-0333).
+  const [activeTab, setActiveTab] = useState<string | undefined>(() =>
+    typeof window === "undefined" ? undefined : (new URLSearchParams(window.location.search).get("tab") ?? undefined),
+  );
+  const [opened, setOpened] = useState<ReadonlySet<string>>(new Set());
+  const leaving = useRef<Record<string, Leave>>({});
+  const [viewing, setViewing] = useState(false);
   const [sharing, setSharing] = useState(false);
   const [explaining, setExplaining] = useState(false);
   const mayManageSharing = useOffers("sharing.manage");
@@ -110,6 +143,7 @@ export function RecordPageView({ objectApiName, recordId, listHref, recordHref, 
   const [approval, setApproval] = useState<ApprovalState>({ locked: false, mayOverride: false, mayApprove: false });
   const [refresh, setRefresh] = useState(0);
   const [lost, setLost] = useState<string | undefined>();
+  const [buttonNotes, setButtonNotes] = useState<string[]>([]);
   const { state: pageState, reload: reloadPage } = useRecordPage(objectApiName, recordType, recordId);
   const page = pageState.status === "ready" ? pageState.page : pageState.status === "loading" ? pageState.previous : undefined;
   // The form is asked once the page has named its layout; while another page is on its way the last good one stays.
@@ -171,15 +205,42 @@ export function RecordPageView({ objectApiName, recordId, listHref, recordHref, 
   const empty = blocks.every((block) => block.kind === "ATTACHMENTS");
   const above = empty || (editing && !placed) ? [details, ...page.above] : page.above;
   const tabs = page.tabs;
-  const current = Math.min(activeTab, Math.max(tabs.length - 1, 0));
+  const current = Math.max(tabs.findIndex((tab) => tabKey(tab) === activeTab), 0);
   const tabOfDetails = tabs.findIndex((tab) => tab.blocks.includes(details));
+
+  function keyAt(index: number): string {
+    const tab = tabs[index];
+    return tab ? tabKey(tab) : "";
+  }
+
+  function showTab(index: number) {
+    const key = keyAt(index);
+    const address = new URL(window.location.href);
+    if (index === 0) {
+      address.searchParams.delete("tab");
+    } else {
+      address.searchParams.set("tab", key);
+    }
+    window.history.replaceState(window.history.state, "", address);
+    setOpened((previous) => new Set(previous).add(keyAt(current)).add(key));
+    setActiveTab(key);
+  }
+
+  /** Leaving a tab with unsaved cells saves them first, and stays when that is refused. */
+  function chooseTab(index: number) {
+    const leave = index === current ? undefined : leaving.current[keyAt(current)];
+    if (leave) {
+      void leave(() => showTab(index));
+    } else {
+      showTab(index);
+    }
+  }
 
   function startEditing() {
     setFailure(undefined);
     setSharing(false);
     if (tabOfDetails >= 0) {
-      setActiveTab(tabOfDetails);
-      setOpened((previous) => new Set(previous).add(tabOfDetails));
+      chooseTab(tabOfDetails);
     }
     setEditing(true);
   }
@@ -240,7 +301,7 @@ export function RecordPageView({ objectApiName, recordId, listHref, recordHref, 
     }
   }
 
-  function draw(block: RecordPageBlock, key: string) {
+  function draw(block: RecordPageBlock, key: string, inTab?: string) {
     if (block.kind !== "DETAILS") {
       return (
         <OtherBlock
@@ -250,7 +311,16 @@ export function RecordPageView({ objectApiName, recordId, listHref, recordHref, 
           recordId={recordId}
           recordHref={recordHref}
           mayChangeFiles={(page as NonNullable<typeof page>).mayChangeFiles === true}
-          onApprovalChanged={() => setRefresh((now) => now + 1)}
+          onApprovalChanged={() => {
+            setOverriddenRecord(undefined);
+            setRefresh((now) => now + 1);
+            reloadPage();
+          }}
+          registerLeave={(leave) => {
+            if (inTab) {
+              leaving.current[inTab] = leave;
+            }
+          }}
         />
       );
     }
@@ -323,6 +393,18 @@ export function RecordPageView({ objectApiName, recordId, listHref, recordHref, 
                     {action.label}
                   </button>
                 ))}
+                <RecordModuleButtons
+                  objectApiName={objectApiName}
+                  recordId={record.id}
+                  buttons={page.buttons ?? []}
+                  disabled={busy || lockedForMe}
+                  onDone={(notes) => {
+                    setButtonNotes(notes);
+                    setOverriddenRecord(undefined);
+                    setRefresh((now) => now + 1);
+                    reloadPage();
+                  }}
+                />
                 {mayClone && newHref ? (
                   <Link className="button button-secondary" href={cloneHref(newHref, record.id)} data-testid="page-clone">
                     {offered("CLONE")?.label ?? "Clone"}
@@ -331,6 +413,11 @@ export function RecordPageView({ objectApiName, recordId, listHref, recordHref, 
                 {mayShare ? (
                   <button type="button" className="button button-secondary" onClick={() => setSharing(true)} data-testid="page-share">
                     {offered("SHARE")?.label ?? "Share"}
+                  </button>
+                ) : null}
+                {page.printView ? (
+                  <button type="button" className="button button-secondary" onClick={() => setViewing(true)}>
+                    View
                   </button>
                 ) : null}
                 {mayManageSharing && ownerField ? (
@@ -370,6 +457,15 @@ export function RecordPageView({ objectApiName, recordId, listHref, recordHref, 
           <p className="form-message" role="alert" data-testid="page-failure">
             {failure}
           </p>
+        ) : null}
+        {buttonNotes.length > 0 ? (
+          <div role="status" data-testid="button-notes">
+            {buttonNotes.map((note) => (
+              <p key={note} className="hint">
+                {note}
+              </p>
+            ))}
+          </div>
         ) : null}
         {page.header.highlightFields.length > 0 ? (
           <div className="record-grid record-grid-two">
@@ -432,6 +528,17 @@ export function RecordPageView({ objectApiName, recordId, listHref, recordHref, 
         />
       ) : null}
 
+      {viewing ? (
+        <RecordPrintView
+          title={headingOf(form, record)}
+          objectApiName={objectApiName}
+          form={form}
+          record={record}
+          blocks={blocks}
+          onClose={() => setViewing(false)}
+        />
+      ) : null}
+
       <div className={page.sidebar.length > 0 ? "record-body record-body-side" : "record-body"}>
         <div className="stack record-main">
           {above.map((block, index) => draw(block, `above-${index}`))}
@@ -444,10 +551,7 @@ export function RecordPageView({ objectApiName, recordId, listHref, recordHref, 
                   type="button"
                   role="tab"
                   aria-selected={index === current}
-                  onClick={() => {
-                    setActiveTab(index);
-                    setOpened((previous) => new Set(previous).add(index));
-                  }}
+                  onClick={() => chooseTab(index)}
                 >
                   {tab.label}
                 </button>
@@ -457,9 +561,9 @@ export function RecordPageView({ objectApiName, recordId, listHref, recordHref, 
 
           {/* A tab that was opened stays drawn (hidden), so a form half filled in is not lost by looking at another. */}
           {tabs.map((tab, index) =>
-            opened.has(index) || index === current ? (
+            opened.has(tabKey(tab)) || index === current ? (
               <div key={`${tab.label}-${index}`} role="tabpanel" aria-label={tab.label} hidden={index !== current}>
-                {tab.blocks.map((block, at) => draw(block, `tab-${index}-${at}`))}
+                {tab.blocks.map((block, at) => draw(block, `tab-${index}-${at}`, tabKey(tab)))}
               </div>
             ) : null,
           )}

@@ -96,6 +96,7 @@ function SettingForm({ application, setting, onChanged }: {
       setProblem(problemText(result.error, result.response));
       return undefined;
     }
+    if (setting.kind === "SWITCH") return "The setting was saved. It applies at once.";
     if (setting.kind === "MONTH") return "The setting was saved. It applies to fill-ins started from now on.";
     return setting.kind === "DAYS" ? "The setting was saved. It applies at once." : "The setting was saved. It applies to reviews that end from now on.";
   });
@@ -110,17 +111,26 @@ function SettingForm({ application, setting, onChanged }: {
     return "The setting uses the application's own value again.";
   });
   const wholeNumber = /^\d+$/.test(value) && Number(value) >= setting.least && Number(value) <= setting.most;
+  const yesOrNo = setting.kind === "SWITCH";
   return (
     <form className="form" onSubmit={(event) => { event.preventDefault(); void save(); }}>
-      <label className="field">{setting.label}{unit}
-        <input
-          type="number" inputMode="numeric" min={setting.least} max={setting.most} step={1} value={value}
-          aria-describedby={hintId} aria-invalid={problem ? true : undefined}
-          onChange={(event) => setValue(event.target.value)}
-        />
-      </label>
+      {yesOrNo ? (
+        <label className="field">
+          <input type="checkbox" checked={value === "1"} aria-describedby={hintId} onChange={(event) => setValue(event.target.checked ? "1" : "0")} />{" "}
+          {setting.label}
+        </label>
+      ) : (
+        <label className="field">{setting.label}{unit}
+          <input
+            type="number" inputMode="numeric" min={setting.least} max={setting.most} step={1} value={value}
+            aria-describedby={hintId} aria-invalid={problem ? true : undefined}
+            onChange={(event) => setValue(event.target.value)}
+          />
+        </label>
+      )}
       <p id={hintId} className="hint">
-        {setting.description} Allowed: {setting.least} to {setting.most}. The application starts with {setting.defaultValue}.
+        {setting.description}
+        {yesOrNo ? ` The application starts with it ${setting.defaultValue === 1 ? "on" : "off"}.` : ` Allowed: ${setting.least} to ${setting.most}. The application starts with ${setting.defaultValue}.`}
         {setting.changed ? " This organization chose its own value." : ""}
       </p>
       {problem ? <p role="alert" className="form-message">{problem}</p> : null}

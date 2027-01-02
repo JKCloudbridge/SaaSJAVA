@@ -9,6 +9,8 @@ import app.platform.identity.UserStatus;
 import app.platform.identity.Users;
 import app.platform.metadata.NotificationTemplate;
 import app.platform.metadata.NotificationTemplates;
+import app.platform.sharedkernel.mail.MailDetails;
+import app.platform.sharedkernel.mail.WorkflowMailWords;
 import app.platform.notification.internal.MailStore.ClaimedMail;
 import app.platform.sharedkernel.TenantId;
 import app.platform.sharedkernel.notice.NoticeKind;
@@ -20,11 +22,13 @@ import app.platform.tenant.TenantStatus;
 import app.platform.tenant.Tenants;
 import java.time.Duration;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.regex.Pattern;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -83,10 +87,15 @@ class MailComposer {
     private final TransactionTemplate transaction;
     private final NotificationPreferences preferences;
     private final NotificationTemplates templates;
+    private final ObjectProvider<WorkflowMailWords> workflowWords;
+    private final ObjectProvider<MailDetails> details;
 
     MailComposer(Users users, Invitations invitations, AccountTokens tokens, MailLinks links, Tenants tenants,
             TenantContexts contexts, TransactionTemplate transaction, NotificationPreferences preferences,
-            NotificationTemplates templates) {
+            NotificationTemplates templates, ObjectProvider<WorkflowMailWords> workflowWords,
+            ObjectProvider<MailDetails> details) {
+        this.workflowWords = workflowWords;
+        this.details = details;
         this.tenants = tenants;
         this.users = users;
         this.invitations = invitations;
@@ -115,6 +124,10 @@ class MailComposer {
                     MailTexts.Kind.ACTION_PLAN_NEEDED, "action_plan_needed_sent");
             case RECORD_ASSIGNED -> recordAssigned(mail);
             case RECORDS_ASSIGNED -> recordsAssigned(mail);
+            case RECORD_SCHEDULED -> scheduled(mail, NoticeKind.RECORD_SCHEDULED);
+            case RECORD_SCHEDULE_CHANGED -> scheduled(mail, NoticeKind.RECORD_SCHEDULE_CHANGED);
+            case RECORD_TAKEN_OFF -> scheduled(mail, NoticeKind.RECORD_TAKEN_OFF);
+            case RECORD_UNSCHEDULED -> scheduled(mail, NoticeKind.RECORD_UNSCHEDULED);
             case PASSWORD_CHANGED -> notice(mail, MailTexts.Kind.PASSWORD_CHANGED, "notice_sent");
             case ACCOUNT_LOCKED -> notice(mail, MailTexts.Kind.ACCOUNT_LOCKED, "notice_sent");
         };
@@ -188,8 +201,81 @@ class MailComposer {
         if (tenantId == null || recordId == null || object == null || !OBJECT_NAME.matcher(object).matches()) {
             return new Decision.Suppress("notice_unknown");
         }
-        return organizationMail(mail, tenantId, NoticeKind.WORKFLOW_NOTICE, MailTexts.Kind.RECORD_NOTICE,
-                "notice_sent", tenant -> links.record(tenant.slug().value(), object, recordId));
+        Function<Tenant, String> link = tenant -> links.record(tenant.slug().value(), object, recordId);
+        Decision own = ownWords(mail, tenantId, object, recordId, link);
+        return own != null ? own : organizationMail(mail, tenantId, NoticeKind.WORKFLOW_NOTICE,
+                MailTexts.Kind.RECORD_NOTICE, "notice_sent", link);
+    }
+
+    /**
+     * The subject and text the workflow's action holds (AP2, ADR-0334), filled for this recipient; null when the mail
+     * names no action or the action has no words any more, and the ordinary text is sent.
+     */
+    private Decision ownWords(ClaimedMail mail, UUID tenantId, String object, UUID recordId,
+            Function<Tenant, String> link) {
+        String workflow = mail.variables().get("workflow");
+        String action = mail.variables().get("action");
+        WorkflowMailWords source = workflowWords.getIfAvailable();
+        Tenant tenant = tenants.findById(new TenantId(tenantId)).orElse(null);
+        if (workflow == null || action == null || source == null || tenant == null
+                || tenant.status() != TenantStatus.ACTIVE) {
+            return null;
+        }
+        if (!wanted(mail, tenant, NoticeKind.WORKFLOW_NOTICE)) {
+            return new Decision.Suppress("preference_off");
+        }
+        return contexts.call(TenantContext.of(tenant.id()),
+                () -> source.of(object, workflow, action, recordId, mail.userId()))
+                .map(words -> {
+                    String name = MailTexts.safeName(tenant.displayName());
+                    return written(mail, words.subject().replace("{organization}", name),
+                            words.body().replace("{organization}", name), link.apply(tenant), "notice_sent");
+                })
+                .orElse(null);
+    }
+
+    /** Something scheduled with the recipient on it: the platform's words, the application's lines and the link. */
+    private Decision scheduled(ClaimedMail mail, NoticeKind kind) {
+        UUID tenantId = uuid(mail.variables().get("organization_id"));
+        UUID recordId = uuid(mail.variables().get("record_id"));
+        String object = mail.variables().get("object");
+        if (tenantId == null || recordId == null || object == null || !OBJECT_NAME.matcher(object).matches()) {
+            return new Decision.Suppress("notice_unknown");
+        }
+        Tenant tenant = tenants.findById(new TenantId(tenantId)).orElse(null);
+        if (tenant == null || tenant.status() != TenantStatus.ACTIVE) {
+            return new Decision.Suppress("organization_not_open");
+        }
+        if (!wanted(mail, tenant, kind)) {
+            return new Decision.Suppress("preference_off");
+        }
+        boolean off = kind == NoticeKind.RECORD_TAKEN_OFF;
+        StringBuilder body = new StringBuilder(NoticeText.render(NoticeText.defaultBody(kind),
+                Map.of("object", mail.variables().getOrDefault("object_label", ""))))
+                .append("\n\nOrganization: ").append(MailTexts.safeName(tenant.displayName()));
+        if (!off && mail.userId() != null) {
+            List<String> lines = contexts.call(TenantContext.of(tenant.id()), () -> details.orderedStream()
+                    .filter(source -> source.serves(object)).findFirst()
+                    .map(source -> source.lines(object, recordId, mail.userId())).orElse(List.of()));
+            if (!lines.isEmpty()) {
+                body.append("\n\n").append(String.join("\n", lines));
+            }
+        }
+        String address = off ? links.records(tenant.slug().value(), object)
+                : links.record(tenant.slug().value(), object, recordId);
+        return written(mail, NoticeText.defaultTitle(kind), body.toString(), address, "schedule_sent");
+    }
+
+    private static Decision written(ClaimedMail mail, String subject, String body, String link, String outcome) {
+        return new Decision.Send(new OutgoingMessage(mail.email(), subject, MailTexts.customText(body, link),
+                MailTexts.customHtml(body, link)), outcome);
+    }
+
+    /** Whether the recipient wants this category by mail, read in the organization's own context. */
+    private boolean wanted(ClaimedMail mail, Tenant tenant, NoticeKind kind) {
+        Boolean wanted = contexts.call(TenantContext.of(tenant.id()), () -> transaction.execute(status ->
+                mail.userId() == null || preferences.wantsMail(mail.userId(), kind.category())));
+        return Boolean.TRUE.equals(wanted);
     }
 
     /** A record was assigned to the recipient (TM1, ADR-0327): the object's name and the link to the record. */

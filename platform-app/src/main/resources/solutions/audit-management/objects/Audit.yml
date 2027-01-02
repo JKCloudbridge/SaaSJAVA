@@ -3,7 +3,9 @@
 # platformValues:  what only the platform writes when an audit is made.
 # deleteOnlyWhile: an audit is removed only while it is a draft, with its processes; after that it is cancelled.
 # sections:        the form the platform lays out itself; an organization's own page layout wins.
-# offForm:         fields that exist but are not offered until the planning phase can offer the right documents.
+# offForm:         the links to the fill-ins: the tabs show the fill-ins themselves.
+# fillTabs:        the audit plan is filled in inside the audit (ADR-0333). The summary report gets its tab in AP5.
+# offers:          only a document published to the audit's plant can be chosen.
 # startingSharing: private, and one policy for the ten people named on the audit. The people named only on a process
 #                  row get a share of their own from the module auditplan.
 apiName: Audit
@@ -40,7 +42,7 @@ deleteOnlyWhile:
   words: Only a draft audit can be deleted. An audit that has been scheduled is cancelled instead.
 sections:
   - label: Audit
-    fields: [auditNumber, title, kind, standard, plant, startDate, endDate, status, application]
+    fields: [auditNumber, title, kind, standard, plant, startDate, endDate, status, application, cancelReason]
   - label: Meetings
     fields: [circulationDate, openingVenue, openingDate, openingTime, closingVenue, closingDate, closingTime,
              approvedById]
@@ -49,7 +51,33 @@ sections:
   - label: People
     fields: [auditor1Id, auditee1Id, auditor2Id, auditee2Id, auditor3Id, auditee3Id, auditor4Id, auditee4Id,
              observer1Id, observer2Id]
-offForm: [planTemplateId, summaryTemplateId, planFillId, summaryFillId]
+offForm: [planFillId, summaryFillId]
+printView: true
+fillTabs:
+  - key: plan
+    label: Audit plan
+    template: planTemplateId
+    fill: planFillId
+    filledBy: ownerId
+    readers: [auditor1Id, auditor2Id, auditor3Id, auditor4Id, auditee1Id, auditee2Id, auditee3Id, auditee4Id,
+              observer1Id, observer2Id]
+    childReaders:
+      - { object: AuditProcess, link: auditId, fields: [auditorId, auditeeId] }
+    plant: plant
+    period: startDate
+    status: status
+    closedIn: [Closed, Cancelled]
+offers:
+  - field: planTemplateId
+    rule: published-forms
+    by: plant
+    choose: Choose the plant first.
+    none: No form is published to this plant for you. Ask the person who publishes documents.
+  - field: summaryTemplateId
+    rule: published-forms
+    by: plant
+    choose: Choose the plant first.
+    none: No form is published to this plant for you. Ask the person who publishes documents.
 recordTypes:
   - { key: FirstParty, label: First party, default: true, values: { kind: [Internal, Process, Product, Other] } }
   - { key: SecondParty, label: Second party, active: false, values: { kind: [Customer, Supplier, Other] } }
@@ -262,6 +290,12 @@ fields:
         - { value: FollowUp, label: Follow-up }
         - { value: Closed, label: Closed }
         - { value: Cancelled, label: Cancelled }
+
+  - apiName: cancelReason
+    label: Reason for cancelling
+    type: TEXT
+    platformWritten: true
+    settings: { maxLength: 255 }
 
   - apiName: application
     label: Application

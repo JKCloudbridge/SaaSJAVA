@@ -13,10 +13,23 @@ titleFields:
   - { field: process }
 startingSharing:
   default: PRIVATE
+# The module auditplan writes the status: Planned, or Scheduled for a row added to a scheduled audit.
 platformValues:
-  - { field: status, writes: VALUE, is: Planned }
   - { field: application, writes: VALUE, is: audit-management }
-offForm: [checkTemplateId, checkFillId]
+offForm: [checkFillId, sortOrder]
+# The rows of an audit are kept on the audit itself (ADR-0333).
+rowEditing:
+  link: auditId
+  order: sortOrder
+  columns: [serialNumber, process, checkTemplateId, auditorId, auditeeId, processDate, processTime]
+  words: Emails, reminders and check sheets use this list.
+offers:
+  - field: checkTemplateId
+    rule: published-forms
+    by: plant
+    from: auditId
+    choose: Choose the plant of the audit first.
+    none: No check sheet is published to this plant for you. Ask the person who publishes documents.
 fields:
   - apiName: auditId
     label: Audit
@@ -56,6 +69,12 @@ fields:
   - apiName: processTime
     label: Time
     type: TIME
+
+  - apiName: sortOrder
+    label: Order
+    description: The place of the row in the list. Moving a row changes it.
+    type: NUMBER
+    settings: { digits: 6 }
 
   - apiName: auditorId
     label: Auditor

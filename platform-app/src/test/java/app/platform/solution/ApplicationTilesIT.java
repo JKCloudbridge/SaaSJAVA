@@ -27,9 +27,9 @@ class ApplicationTilesIT extends SolutionSupport {
     private static final List<String> NEW_TILES = List.of(DOCUMENTS, "capa", "audit-management",
             "supplier-management", "management-core");
     private static final Map<String, String> LABELS = Map.of(DOCUMENTS, "Document Management", "capa", "CAPA",
-            "audit-management", "Audit Management", "supplier-management", "Supplier Management",
+            "audit-management", "Audit plan", "supplier-management", "Supplier Management",
             "management-core", "Management Core");
-    private static final Map<String, Integer> TABS = Map.of(DOCUMENTS, 8, "capa", 1, "audit-management", 1,
+    private static final Map<String, Integer> TABS = Map.of(DOCUMENTS, 8, "capa", 1, "audit-management", 5,
             "supplier-management", 3, "management-core", 8);
     private static final List<String> FOUR_OBJECTS = List.of("InspectionTemplate", "InspectionFill",
             "InspectionChangeRequest", "DepartmentGroup");

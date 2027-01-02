@@ -122,8 +122,8 @@ class ActionsTest {
         WorkflowActionTypes.Type mail = WorkflowActionTypes.find("SEND_EMAIL").orElseThrow();
 
         assertThat(mail.settings()).extracting(WorkflowActionTypes.Setting::key)
-                .containsExactly("recipientField", "template");
-        WorkflowActionTypes.Setting template = mail.settings().get(1);
+                .containsExactly("recipientField", "recipientFields", "template", "subject", "body");
+        WorkflowActionTypes.Setting template = mail.settings().get(2);
         assertThat(template.allowed()).containsExactly("RECORD_NOTICE");
         assertThat(template.shape().matcher("RECORD_NOTICE").matches()).isTrue();
         assertThat(template.shape().matcher("SIGN_UP_REQUEST").matches()).isFalse();

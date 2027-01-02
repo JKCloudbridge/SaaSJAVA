@@ -369,6 +369,8 @@ class StandardMetadataLoaderTest {
     @Test
     void readingThroughParentsStopsAtTheGrandparent(@TempDir Path dir) throws IOException {
         Files.writeString(dir.resolve("_system-fields.yml"), SYSTEM_FIELDS);
+        // The owner of every record in these files is a link to this object.
+        Files.writeString(dir.resolve("Thing.yml"), "apiName: Thing\nlabel: T\npluralLabel: Ts\n");
         Files.writeString(dir.resolve("Aa.yml"), "apiName: Aa\nlabel: A\npluralLabel: As\n");
         for (String[] pair : new String[][] {{"Bb", "Aa"}, {"Cc", "Bb"}}) {
             Files.writeString(dir.resolve(pair[0] + ".yml"), follower(pair[0], pair[1]));

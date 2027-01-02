@@ -8,6 +8,7 @@ import app.platform.security.RecordRef;
 import app.platform.tenant.TenantContexts;
 import app.platformapi.ApiException;
 import app.platformapi.ErrorCode;
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -25,8 +26,10 @@ class PlanRowRules implements RecordWriteRule {
     private final PlanRecords records;
     private final Decisions decisions;
     private final TenantContexts contexts;
+    private final PlanNotices notices;
 
-    PlanRowRules(PlanRecords records, Decisions decisions, TenantContexts contexts) {
+    PlanRowRules(PlanRecords records, Decisions decisions, TenantContexts contexts, PlanNotices notices) {
+        this.notices = notices;
         this.records = records;
         this.decisions = decisions;
         this.contexts = contexts;
@@ -39,7 +42,7 @@ class PlanRowRules implements RecordWriteRule {
 
     @Override
     public Set<String> writes() {
-        return Set.of(PlanNames.PLANT);
+        return Set.of(PlanNames.PLANT, PlanNames.STATUS);
     }
 
     @Override
@@ -53,12 +56,26 @@ class PlanRowRules implements RecordWriteRule {
         if (current == null && !platform && !mayChange(plan)) {
             throw new ApiException(ErrorCode.FORBIDDEN, NOT_YOURS);
         }
+        Object status = plan.fields().get(PlanNames.STATUS);
+        if (current == null && PlanNames.CANCELLED.equals(status)) {
+            throw new ApiException(ErrorCode.CONFLICT, "No process can be added to a cancelled audit.");
+        }
         Object auditor = merged.get(PlanNames.AUDITOR);
         if (auditor != null && auditor.equals(merged.get(PlanNames.AUDITEE))) {
             throw ApiException.validation(PlanNames.AUDITEE, OWN_WORK);
         }
-        return PlanRecords.contribute(merged,
-                Collections.singletonMap(PlanNames.PLANT, plan.fields().get(PlanNames.PLANT)));
+        // A new or moved date lies within the audit; moving the audit is allowed and warns about the rows (ADR-0333).
+        if (merged.get(PlanNames.PROCESS_DATE) instanceof String day && (current == null
+                || !day.equals(current.fields().get(PlanNames.PROCESS_DATE)))
+                && !PlanRules.within(plan.fields(), day)) {
+            throw ApiException.validation(PlanNames.PROCESS_DATE, "The date lies outside the dates of the audit.");
+        }
+        Map<String, Object> copies = new LinkedHashMap<>();
+        copies.put(PlanNames.PLANT, plan.fields().get(PlanNames.PLANT));
+        if (current == null) {
+            copies.put(PlanNames.STATUS, PlanNotices.live(status) ? PlanNames.SCHEDULED : "Planned");
+        }
+        return PlanRecords.contribute(merged, copies);
     }
 
     @Override
@@ -74,12 +91,19 @@ class PlanRowRules implements RecordWriteRule {
             if (auditee != null && !auditee.equals(auditor)) {
                 starting.put(PlanNames.AUDITEE, auditee);
             }
+            // A new row goes to the end of the list.
+            long last = records.of(PlanNames.ROW, PlanNames.PLAN_ID, plan.id()).stream()
+                    .map(row -> row.fields().get(PlanNames.ORDER)).filter(Number.class::isInstance)
+                    .mapToLong(order -> ((Number) order).longValue()).max().orElse(0);
+            // A number field takes a BigDecimal and nothing else.
+            starting.put(PlanNames.ORDER, BigDecimal.valueOf(last + 10));
         });
         return starting;
     }
 
     @Override
     public void stored(DataRecord before, DataRecord after) {
+        notices.rowStored(before, after);
         if (before == null || PlanRecords.changed(before, after, PlanNames.AUDITOR)
                 || PlanRecords.changed(before, after, PlanNames.AUDITEE)) {
             records.shareWithRowPeople(after.fields().get(PlanNames.PLAN_ID), after.updatedBy());
@@ -97,6 +121,7 @@ class PlanRowRules implements RecordWriteRule {
 
     @Override
     public void removedOrRestored(DataRecord row) {
+        notices.rowRemovedOrRestored(row);
         records.shareWithRowPeople(row.fields().get(PlanNames.PLAN_ID), row.updatedBy());
     }
 

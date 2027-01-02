@@ -67,7 +67,9 @@ record SolutionBundle(String key, String feature, String label, String removalNo
             /** A whole number of days from 1 to 365 (ADR-0266). */
             DAYS(1, 365),
             /** A month of the year, 1 (January) to 12 (December) (L1, ADR-0306). */
-            MONTH(1, 12);
+            MONTH(1, 12),
+            /** A yes (1) or a no (0) (AP2, ADR-0334). */
+            SWITCH(0, 1);
 
             private final int least;
             private final int most;

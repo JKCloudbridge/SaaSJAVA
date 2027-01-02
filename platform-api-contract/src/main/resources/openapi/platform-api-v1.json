@@ -3115,6 +3115,45 @@
         "tags" : [ "Fill-ins" ]
       }
     },
+    "/api/v1/fill-ins/{fillId}/record" : {
+      "get" : {
+        "description" : "label and path are null for a fill-in that belongs to no record, and for a caller who may not read the record or the fill-in.",
+        "operationId" : "getFillInRecord",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "fillId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseRecordFillHomeView"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "default" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description" : "Error. The code says what went wrong; the message is safe to show."
+          }
+        },
+        "summary" : "The record a fill-in was started in",
+        "tags" : [ "Fill-ins" ]
+      }
+    },
     "/api/v1/fill-ins/{fillId}/submit" : {
       "post" : {
         "description" : "For the person who started the fill-in (and may read and change its record). When an approval process applies to the fill-in, nothing is changed and the outcome is REVIEW_NEEDED: send it for review through the approval endpoint. When none applies, the cells are checked as they are for a review (every required value, at least one row where the sheet needs it) and the fill-in becomes SUBMITTED for good: read-only, with no review after it, and its status on the record follows. NOT_FOUND for a fill-in the caller cannot see, FORBIDDEN for one they may see but not change, CONFLICT with fixed words for a check that fails (the place is named by identifiers, never by what was typed). Audited by identifiers.",
@@ -11744,6 +11783,69 @@
         "tags" : [ "Approvals" ]
       }
     },
+    "/api/v1/objects/{objectApiName}/records/{id}/buttons/{key}" : {
+      "post" : {
+        "description" : "NOT_FOUND for a record the caller cannot read, for a button that is not offered to them on it and on the platform host (all alike). CONFLICT with words saying what is missing when it cannot be done yet.",
+        "operationId" : "pressRecordButton",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "objectApiName",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "in" : "path",
+          "name" : "key",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/RecordButtonRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseRecordButtonResultView"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "default" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description" : "Error. The code says what went wrong; the message is safe to show."
+          }
+        },
+        "summary" : "Press a button of a record",
+        "tags" : [ "Records" ]
+      }
+    },
     "/api/v1/objects/{objectApiName}/records/{id}/files" : {
       "get" : {
         "description" : "In the order they were stored. Needs the right to read the record. NOT_FOUND for an object or record that does not exist, that the caller may not reach, or that is in the recycle bin: all answer alike. SERVICE_UNAVAILABLE (503, with Retry-After) when the object store does not answer; nothing is stored then. ",
@@ -11951,6 +12053,288 @@
         },
         "summary" : "The bytes of a file",
         "tags" : [ "Files" ]
+      }
+    },
+    "/api/v1/objects/{objectApiName}/records/{id}/fill-tabs/{tab}" : {
+      "get" : {
+        "description" : "state: NO_FORM, CAN_START, NOT_STARTED or STARTED, with the reason in words. fillId is given only when the caller may read the fill-in. handOverTo lists people only for the owner of the record while the fill-in is a draft. NOT_FOUND for a record the caller cannot read, for an object with no such tab and on the platform host (all alike). ",
+        "operationId" : "getRecordFillTab",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "objectApiName",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "in" : "path",
+          "name" : "tab",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseRecordFillView"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "default" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description" : "Error. The code says what went wrong; the message is safe to show."
+          }
+        },
+        "summary" : "What a fill-in tab of a record shows",
+        "tags" : [ "Fill-ins" ]
+      }
+    },
+    "/api/v1/objects/{objectApiName}/records/{id}/fill-tabs/{tab}/hand-over" : {
+      "post" : {
+        "description" : "For the owner of the record, to a person named on it who may fill in. FORBIDDEN, CONFLICT for a fill-in that is not a draft, VALIDATION_ERROR for a person who cannot be given it. Audited by identifiers. NOT_FOUND for a record the caller cannot read, for an object with no such tab and on the platform host (all alike). ",
+        "operationId" : "handOverRecordFill",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "objectApiName",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "in" : "path",
+          "name" : "tab",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/RecordFillHandOverRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseRecordFillView"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "default" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description" : "Error. The code says what went wrong; the message is safe to show."
+          }
+        },
+        "summary" : "Give a draft fill-in of a record to another person",
+        "tags" : [ "Fill-ins" ]
+      }
+    },
+    "/api/v1/objects/{objectApiName}/records/{id}/fill-tabs/{tab}/start" : {
+      "post" : {
+        "description" : "For the person the tab names, who may fill in: a fill-in of the chosen document, published to the record's plant and readable by the caller, pinned to the Revision in use, shared read only with the people of the record. A fill-in that exists is answered as it is, so two starts make one. CONFLICT with fixed words otherwise. NOT_FOUND for a record the caller cannot read, for an object with no such tab and on the platform host (all alike). ",
+        "operationId" : "startRecordFill",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "objectApiName",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "in" : "path",
+          "name" : "tab",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseRecordFillView"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "default" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description" : "Error. The code says what went wrong; the message is safe to show."
+          }
+        },
+        "summary" : "Start the fill-in of a tab of a record",
+        "tags" : [ "Fill-ins" ]
+      }
+    },
+    "/api/v1/objects/{objectApiName}/records/{id}/lists/{rows}" : {
+      "get" : {
+        "description" : "Nothing is offered and nothing warned about for an object that adds none. NOT_FOUND for a record or an object of rows the caller cannot read, for an object whose rows are not kept on this one and on the platform host (all alike). ",
+        "operationId" : "getRecordRows",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "objectApiName",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "in" : "path",
+          "name" : "rows",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseRecordListView"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "default" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description" : "Error. The code says what went wrong; the message is safe to show."
+          }
+        },
+        "summary" : "The buttons and warnings of the rows kept on a record",
+        "tags" : [ "Records" ]
+      }
+    },
+    "/api/v1/objects/{objectApiName}/records/{id}/lists/{rows}/actions/{key}" : {
+      "post" : {
+        "description" : "Every row it makes is written as the caller, who is judged as for any record. NOT_FOUND for a button that is not offered; CONFLICT with fixed words when it cannot be done. NOT_FOUND for a record or an object of rows the caller cannot read, for an object whose rows are not kept on this one and on the platform host (all alike). ",
+        "operationId" : "runRecordRowsAction",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "objectApiName",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "in" : "path",
+          "name" : "rows",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "path",
+          "name" : "key",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseRecordListResultView"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "default" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description" : "Error. The code says what went wrong; the message is safe to show."
+          }
+        },
+        "summary" : "Press a button of the rows kept on a record",
+        "tags" : [ "Records" ]
       }
     },
     "/api/v1/objects/{objectApiName}/records/{id}/owner" : {
@@ -18542,7 +18926,7 @@
         "tags" : [ "Templates" ]
       },
       "put" : {
-        "description" : "Sets the whole: a plant listed and not published to yet is added (its plant heads can read the document and are told), a plant listed with other reviewers has them changed, and a plant published to and not listed is taken back (an empty list takes the document back from every plant). Every plant must have a group of plant heads with members and at least one reviewer; a reviewer is an active member or a public group. Every plant is checked before anything is shared: VALIDATION_ERROR with plants[i] or plants[i].reviewers[j] naming the place. A change of reviewers never reaches a review that is running. CONFLICT for a retired document and for one with no Revision in use. Audited by counts, never by a name. Allowed to the person who made the document and to a member who holds the ability to publish documents to plants (FORBIDDEN otherwise); CONFLICT for a document that does not belong to an application that publishes to plants. NOT_FOUND for a document the caller cannot see, for one that does not exist and on the platform host (all alike). ",
+        "description" : "Sets the whole: a plant listed and not published to yet is added (its plant heads can read the document and are told), a plant listed with other reviewers has them changed, and a plant published to and not listed is taken back (an empty list takes the document back from every plant). Every plant must have a group of plant heads with members and at least one reviewer; a reviewer is an active member or a public group. Every plant is checked before anything is shared: VALIDATION_ERROR with plants[i] or plants[i].reviewers[j] naming the place. A change of reviewers also reaches the fill-ins of the plant that are waiting: a person taken off loses their task and a person added is asked. CONFLICT for a retired document and for one with no Revision in use. Audited by counts, never by a name. Allowed to the person who made the document and to a member who holds the ability to publish documents to plants (FORBIDDEN otherwise); CONFLICT for a document that does not belong to an application that publishes to plants. NOT_FOUND for a document the caller cannot see, for one that does not exist and on the platform host (all alike). ",
         "operationId" : "publishTemplateToPlants",
         "parameters" : [ {
           "in" : "path",
@@ -22391,6 +22775,15 @@
         },
         "required" : [ "data" ]
       },
+      "ApiResponseRecordButtonResultView" : {
+        "type" : "object",
+        "properties" : {
+          "data" : {
+            "$ref" : "#/components/schemas/RecordButtonResultView"
+          }
+        },
+        "required" : [ "data" ]
+      },
       "ApiResponseRecordCheckView" : {
         "type" : "object",
         "properties" : {
@@ -22405,6 +22798,42 @@
         "properties" : {
           "data" : {
             "$ref" : "#/components/schemas/RecordFileView"
+          }
+        },
+        "required" : [ "data" ]
+      },
+      "ApiResponseRecordFillHomeView" : {
+        "type" : "object",
+        "properties" : {
+          "data" : {
+            "$ref" : "#/components/schemas/RecordFillHomeView"
+          }
+        },
+        "required" : [ "data" ]
+      },
+      "ApiResponseRecordFillView" : {
+        "type" : "object",
+        "properties" : {
+          "data" : {
+            "$ref" : "#/components/schemas/RecordFillView"
+          }
+        },
+        "required" : [ "data" ]
+      },
+      "ApiResponseRecordListResultView" : {
+        "type" : "object",
+        "properties" : {
+          "data" : {
+            "$ref" : "#/components/schemas/RecordListResultView"
+          }
+        },
+        "required" : [ "data" ]
+      },
+      "ApiResponseRecordListView" : {
+        "type" : "object",
+        "properties" : {
+          "data" : {
+            "$ref" : "#/components/schemas/RecordListView"
           }
         },
         "required" : [ "data" ]
@@ -27278,6 +27707,18 @@
         },
         "required" : [ "columnId", "operator", "templateId" ]
       },
+      "FillTabView" : {
+        "type" : "object",
+        "properties" : {
+          "key" : {
+            "type" : "string"
+          },
+          "label" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "key", "label" ]
+      },
       "FirstAdministratorInfo" : {
         "type" : "object",
         "properties" : {
@@ -27431,6 +27872,9 @@
             "type" : "integer",
             "format" : "int32"
           },
+          "offer" : {
+            "$ref" : "#/components/schemas/FormLinkOffer"
+          },
           "precision" : {
             "type" : "integer",
             "format" : "int32"
@@ -27511,6 +27955,27 @@
           }
         },
         "required" : [ "sections", "source" ]
+      },
+      "FormLinkOffer" : {
+        "type" : "object",
+        "properties" : {
+          "by" : {
+            "type" : "string"
+          },
+          "chooseWords" : {
+            "type" : "string"
+          },
+          "from" : {
+            "type" : "string"
+          },
+          "noneWords" : {
+            "type" : "string"
+          },
+          "optional" : {
+            "type" : "boolean"
+          }
+        },
+        "required" : [ "by", "chooseWords", "noneWords" ]
       },
       "FormRecordTypeView" : {
         "type" : "object",
@@ -28481,6 +28946,11 @@
       "LookupOptionsRequest" : {
         "type" : "object",
         "properties" : {
+          "by" : {
+            "type" : "string",
+            "maxLength" : 200,
+            "minLength" : 0
+          },
           "limit" : {
             "type" : "integer",
             "format" : "int32",
@@ -29957,6 +30427,12 @@
               "$ref" : "#/components/schemas/FieldView"
             }
           },
+          "fillTabs" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/FillTabView"
+            }
+          },
           "kind" : {
             "type" : "string"
           },
@@ -30130,6 +30606,25 @@
           "if" : {
             "properties" : {
               "type" : {
+                "const" : "FILL"
+              }
+            },
+            "required" : [ "type" ]
+          },
+          "then" : {
+            "properties" : {
+              "columns" : false,
+              "field" : false,
+              "limit" : false,
+              "object" : false,
+              "tab" : false
+            },
+            "required" : [ "fillTab" ]
+          }
+        }, {
+          "if" : {
+            "properties" : {
+              "type" : {
                 "const" : "ATTACHMENTS"
               }
             },
@@ -30204,6 +30699,11 @@
           "field" : {
             "$ref" : "#/components/schemas/FieldNameShape"
           },
+          "fillTab" : {
+            "type" : "string",
+            "description" : "For FILL: the key of the fill-in tab.",
+            "pattern" : "^[a-z][a-z0-9-]{0,39}$"
+          },
           "highlightFields" : {
             "type" : "array",
             "items" : {
@@ -30251,8 +30751,8 @@
           },
           "type" : {
             "type" : "string",
-            "description" : "ATTACHMENTS shows the files of the record (at most one in a page). TAB shows a tab of the organization.",
-            "enum" : [ "HEADER", "DETAILS", "RELATED_LIST", "TABS", "ACTIVITY", "HISTORY", "ATTACHMENTS", "TAB" ]
+            "description" : "ATTACHMENTS shows the files of the record (at most one in a page). TAB shows a tab of the organization. FILL shows a fill-in tab the object declares.",
+            "enum" : [ "HEADER", "DETAILS", "RELATED_LIST", "TABS", "ACTIVITY", "HISTORY", "ATTACHMENTS", "TAB", "FILL" ]
           },
           "visibleWhen" : {
             "$ref" : "#/components/schemas/VisibilityRule"
@@ -31363,6 +31863,46 @@
         },
         "required" : [ "actions", "available", "locked", "processes" ]
       },
+      "RecordButtonRequest" : {
+        "type" : "object",
+        "properties" : {
+          "reason" : {
+            "type" : "string",
+            "maxLength" : 255,
+            "minLength" : 0
+          }
+        }
+      },
+      "RecordButtonResultView" : {
+        "type" : "object",
+        "properties" : {
+          "notes" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          }
+        },
+        "required" : [ "notes" ]
+      },
+      "RecordButtonView" : {
+        "type" : "object",
+        "properties" : {
+          "confirm" : {
+            "type" : "string"
+          },
+          "key" : {
+            "type" : "string"
+          },
+          "label" : {
+            "type" : "string"
+          },
+          "reasonLabel" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "confirm", "key", "label" ]
+      },
       "RecordCheckView" : {
         "type" : "object",
         "properties" : {
@@ -31409,6 +31949,130 @@
           }
         },
         "required" : [ "contentType", "createdAt", "createdBy", "id", "name", "sha256" ]
+      },
+      "RecordFillHandOverRequest" : {
+        "type" : "object",
+        "properties" : {
+          "userId" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        },
+        "required" : [ "userId" ]
+      },
+      "RecordFillHomeView" : {
+        "type" : "object",
+        "properties" : {
+          "label" : {
+            "type" : "string"
+          },
+          "path" : {
+            "type" : "string"
+          }
+        }
+      },
+      "RecordFillPerson" : {
+        "type" : "object",
+        "properties" : {
+          "name" : {
+            "type" : "string"
+          },
+          "userId" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        },
+        "required" : [ "name", "userId" ]
+      },
+      "RecordFillView" : {
+        "type" : "object",
+        "properties" : {
+          "application" : {
+            "type" : "string"
+          },
+          "fillId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "fillObject" : {
+            "type" : "string"
+          },
+          "filledBy" : {
+            "type" : "string"
+          },
+          "handOverTo" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/RecordFillPerson"
+            }
+          },
+          "key" : {
+            "type" : "string"
+          },
+          "label" : {
+            "type" : "string"
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "requestObject" : {
+            "type" : "string"
+          },
+          "state" : {
+            "type" : "string",
+            "enum" : [ "NO_FORM", "CAN_START", "NOT_STARTED", "STARTED" ]
+          },
+          "templateObject" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "fillObject", "handOverTo", "key", "label", "requestObject", "state", "templateObject" ]
+      },
+      "RecordListActionView" : {
+        "type" : "object",
+        "properties" : {
+          "key" : {
+            "type" : "string"
+          },
+          "label" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "key", "label" ]
+      },
+      "RecordListResultView" : {
+        "type" : "object",
+        "properties" : {
+          "added" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "notes" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          }
+        },
+        "required" : [ "notes" ]
+      },
+      "RecordListView" : {
+        "type" : "object",
+        "properties" : {
+          "actions" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/RecordListActionView"
+            }
+          },
+          "warnings" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          }
+        },
+        "required" : [ "actions", "warnings" ]
       },
       "RecordPageActionView" : {
         "type" : "object",
@@ -31467,6 +32131,9 @@
           "field" : {
             "type" : "string"
           },
+          "fillTab" : {
+            "type" : "string"
+          },
           "kind" : {
             "type" : "string"
           },
@@ -31479,6 +32146,9 @@
           },
           "object" : {
             "type" : "string"
+          },
+          "rows" : {
+            "$ref" : "#/components/schemas/RecordRowsView"
           },
           "tabApiName" : {
             "type" : "string"
@@ -31542,6 +32212,12 @@
               "$ref" : "#/components/schemas/RecordPageBlockView"
             }
           },
+          "buttons" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/RecordButtonView"
+            }
+          },
           "header" : {
             "$ref" : "#/components/schemas/RecordPageHeaderView"
           },
@@ -31549,6 +32225,9 @@
             "type" : "string"
           },
           "mayChangeFiles" : {
+            "type" : "boolean"
+          },
+          "printView" : {
             "type" : "boolean"
           },
           "recordActions" : {
@@ -31570,7 +32249,7 @@
             }
           }
         },
-        "required" : [ "above", "actions", "below", "header", "recordActions", "sidebar", "tabs" ]
+        "required" : [ "above", "actions", "below", "buttons", "header", "recordActions", "sidebar", "tabs" ]
       },
       "RecordPageHeaderView" : {
         "type" : "object",
@@ -31654,6 +32333,21 @@
           }
         },
         "required" : [ "key", "label", "set" ]
+      },
+      "RecordRowsView" : {
+        "type" : "object",
+        "properties" : {
+          "mayAdd" : {
+            "type" : "boolean"
+          },
+          "orderField" : {
+            "type" : "string"
+          },
+          "words" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "orderField", "words" ]
       },
       "RecordShareView" : {
         "type" : "object",
@@ -36016,6 +36710,25 @@
           "if" : {
             "properties" : {
               "type" : {
+                "const" : "FILL"
+              }
+            },
+            "required" : [ "type" ]
+          },
+          "then" : {
+            "properties" : {
+              "columns" : false,
+              "field" : false,
+              "limit" : false,
+              "object" : false,
+              "tab" : false
+            },
+            "required" : [ "fillTab" ]
+          }
+        }, {
+          "if" : {
+            "properties" : {
+              "type" : {
                 "const" : "ATTACHMENTS"
               }
             },
@@ -36044,6 +36757,11 @@
           "field" : {
             "$ref" : "#/components/schemas/FieldNameShape"
           },
+          "fillTab" : {
+            "type" : "string",
+            "description" : "For FILL: the key of the fill-in tab.",
+            "pattern" : "^[a-z][a-z0-9-]{0,39}$"
+          },
           "key" : {
             "type" : "string",
             "pattern" : "^[a-z][a-z0-9-]{0,39}$"
@@ -36067,7 +36785,7 @@
           },
           "type" : {
             "type" : "string",
-            "enum" : [ "DETAILS", "RELATED_LIST", "ACTIVITY", "HISTORY", "TAB", "ATTACHMENTS" ]
+            "enum" : [ "DETAILS", "RELATED_LIST", "ACTIVITY", "HISTORY", "TAB", "ATTACHMENTS", "FILL" ]
           },
           "visibleWhen" : {
             "$ref" : "#/components/schemas/VisibilityRule"

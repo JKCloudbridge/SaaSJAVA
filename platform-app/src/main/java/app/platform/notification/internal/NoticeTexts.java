@@ -184,6 +184,9 @@ class NoticeTexts {
             if (kind == NoticeKind.WEBHOOK_STOPPED) {
                 return "/setup/webhooks";
             }
+            if (kind == NoticeKind.RECORD_TAKEN_OFF && row.objectApiName() != null) {
+                return "/records/" + row.objectApiName();
+            }
             if (kind == NoticeKind.RECORDS_ASSIGNED) {
                 String object = row.facts().get("object");
                 return object == null ? null : "/records/" + object;

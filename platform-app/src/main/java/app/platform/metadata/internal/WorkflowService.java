@@ -128,6 +128,8 @@ class WorkflowService {
             case EVERY_WEEK -> "Every week on a day at a time of day, for each record that meets the selection.";
             case DATE_TIME -> "Once, at one moment, for each record that meets the selection.";
             case DAYS_AFTER_DATE -> "A number of days after the date in a field of each record.";
+            case DAYS_BEFORE_DATE -> "A number of days before the date in a field of each record: a reminder. A "
+                    + "date that is today or past is never started.";
             case APPROVAL_OUTCOME -> "An approval of a record of the object ends: approved, rejected or withdrawn.";
             case BEFORE_CREATE -> "Before a new record of the object is stored, inside the save.";
             case BEFORE_UPDATE -> "Before a change to a record of the object is stored, inside the save.";
@@ -141,7 +143,7 @@ class WorkflowService {
             case EVERY_DAY -> List.of("timeZone", "time", "selection");
             case EVERY_WEEK -> List.of("timeZone", "time", "dayOfWeek", "selection");
             case DATE_TIME -> List.of("timeZone", "at", "selection");
-            case DAYS_AFTER_DATE -> List.of("field", "days", "timeZone", "time", "selection");
+            case DAYS_AFTER_DATE, DAYS_BEFORE_DATE -> List.of("field", "days", "timeZone", "time", "selection");
             case APPROVAL_OUTCOME -> List.of("process", "outcome");
             case BEFORE_CREATE, BEFORE_UPDATE -> List.of();
         };

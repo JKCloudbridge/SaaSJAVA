@@ -58,6 +58,8 @@ public record WorkflowDefinition(UUID id, UUID versionId, String objectApiName, 
         DATE_TIME(true),
         /** A number of days after the value of a date field of each record. */
         DAYS_AFTER_DATE(true),
+        /** A number of days before the value of a date field of each record (AP2, ADR-0334). */
+        DAYS_BEFORE_DATE(true),
         /** An approval of a record of the object ended (Sprint 24, ADR-0149). */
         APPROVAL_OUTCOME(false),
         /** A record of the object is about to be created: runs inside the save, before it is stored (Sprint 25). */
@@ -77,6 +79,11 @@ public record WorkflowDefinition(UUID id, UUID versionId, String objectApiName, 
          */
         public boolean beforeSave() {
             return this == BEFORE_CREATE || this == BEFORE_UPDATE;
+        }
+
+        /** Whether the days are counted from a date field of each record, after it or before it. */
+        public boolean countsFromDate() {
+            return this == DAYS_AFTER_DATE || this == DAYS_BEFORE_DATE;
         }
 
         /** Whether the trigger is a time and not a change of a record. */
@@ -100,8 +107,8 @@ public record WorkflowDefinition(UUID id, UUID versionId, String objectApiName, 
      *
      * @param kind the kind
      * @param fields for {@link Kind#FIELD_CHANGED}: the fields, any of which starts the workflow
-     * @param field for {@link Kind#DAYS_AFTER_DATE}: the date field the days are counted from
-     * @param days for {@link Kind#DAYS_AFTER_DATE}: the number of days after the date
+     * @param field for a kind that counts from a date: the field the days are counted from
+     * @param days for a kind that counts from a date: the number of days
      * @param timeZone for the scheduled kinds: the zone the times are in
      * @param time for the daily, weekly and days-after kinds: the time of day
      * @param dayOfWeek for {@link Kind#EVERY_WEEK}: the day

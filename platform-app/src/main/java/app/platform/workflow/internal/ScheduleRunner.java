@@ -179,7 +179,7 @@ class ScheduleRunner {
     }
 
     private void fireRecords(Firing firing) {
-        boolean window = firing.definition.trigger().kind() == WorkflowDefinition.Kind.DAYS_AFTER_DATE;
+        boolean window = firing.definition.trigger().kind().countsFromDate();
         QueryFilterNode filter = filter(firing);
         firing.token = renew(firing, firing.claimed.firingAfter());
         if (window && filter == null) {
@@ -226,8 +226,7 @@ class ScheduleRunner {
             boolean inserted = executions.insert(new ExecutionStore.NewExecution(definition.id(),
                     definition.versionId(), definition.apiName(), definition.definitionVersion(),
                     definition.objectApiName(), record.id(), null, definition.trigger().kind().name(), null,
-                    firing.at, "firing:" + definition.versionId() + ":" + firing.at.toEpochMilli() + ":"
-                            + record.id()));
+                    firing.at, key(definition, firing.at, record)));
             if (inserted) {
                 made++;
                 meters.counter("platform.workflow.executions", "result", "queued").increment();
@@ -236,24 +235,43 @@ class ScheduleRunner {
         return new Page(page.size(), page.isEmpty() ? after : page.get(page.size() - 1).id(), made);
     }
 
+    /**
+     * What makes an execution happen once. A reminder is one for each date of a record, whatever is changed in the
+     * workflow (ADR-0334); every other one for each firing.
+     */
+    private static String key(WorkflowDefinition definition, Instant at, DataRecord record) {
+        if (definition.trigger().kind() == WorkflowDefinition.Kind.DAYS_BEFORE_DATE) {
+            return "before:" + definition.id() + ":" + record.id() + ":"
+                    + record.fields().get(definition.trigger().field());
+        }
+        return "firing:" + definition.versionId() + ":" + at.toEpochMilli() + ":" + record.id();
+    }
+
     // ---- the selection of records ----
 
     /**
-     * The records one firing considers: the selection of the definition and, for the days-after trigger, the window of
-     * dates that have come due since the period the schedule has already covered. Null for a window with no date in it
-     * (the caller knows which kind it asked).
+     * The records one firing considers: the selection of the definition and, for a trigger that counts from a date,
+     * the window of dates that have come due since the period the schedule has already covered. Null for a window with
+     * no date in it (the caller knows which kind it asked).
      */
     private QueryFilterNode filter(Firing firing) {
         WorkflowDefinition.Trigger trigger = firing.definition.trigger();
         QueryFilterNode selection = trigger.selection();
-        if (trigger.kind() != WorkflowDefinition.Kind.DAYS_AFTER_DATE) {
+        if (!trigger.kind().countsFromDate()) {
             return selection;
         }
         ZoneId zone = trigger.timeZone();
-        LocalDate to = firing.at.atZone(zone).toLocalDate().minusDays(trigger.days());
+        // After a date the window lies behind the firing, before a date the same number of days ahead of it.
+        boolean before = trigger.kind() == WorkflowDefinition.Kind.DAYS_BEFORE_DATE;
+        long shift = before ? trigger.days() : -trigger.days();
+        LocalDate to = firing.at.atZone(zone).toLocalDate().plusDays(shift);
         Instant covered = firing.claimed.coveredThrough();
-        LocalDate from = covered == null ? to
-                : covered.atZone(zone).toLocalDate().minusDays(trigger.days()).plusDays(1);
+        LocalDate from = covered == null ? to : covered.atZone(zone).toLocalDate().plusDays(shift + 1);
+        if (before) {
+            // A date that is today or past is never reminded, also when a missed firing runs late.
+            LocalDate tomorrow = clock.instant().atZone(zone).toLocalDate().plusDays(1);
+            from = from.isBefore(tomorrow) ? tomorrow : from;
+        }
         if (from.isAfter(to)) {
             return null;
         }
@@ -285,7 +303,7 @@ class ScheduleRunner {
         WorkflowDefinition.Trigger trigger = firing.definition.trigger();
         boolean once = trigger.kind() == WorkflowDefinition.Kind.DATE_TIME;
         Instant next = once ? firing.at : ScheduleMath.next(trigger, firing.at).orElse(firing.at);
-        boolean window = trigger.kind() == WorkflowDefinition.Kind.DAYS_AFTER_DATE;
+        boolean window = trigger.kind().countsFromDate();
         Boolean closed = transaction.execute(status -> schedules.complete(firing.claimed.id(), firing.token, next,
                 once ? "DONE" : "WAITING", window ? firing.at : null, firing.at, stopped));
         if (!Boolean.TRUE.equals(closed)) {

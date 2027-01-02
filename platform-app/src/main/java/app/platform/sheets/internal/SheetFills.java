@@ -4,6 +4,7 @@ import app.platform.sharedkernel.approval.RecordLocks;
 import app.platform.sharedkernel.directory.ReferenceLabels;
 import app.platform.sharedkernel.files.RecordFileDirectory;
 import app.platform.sharedkernel.solution.FillCorrections;
+import app.platform.sharedkernel.solution.FillGate;
 import app.platform.sheets.FillStatus;
 import app.platformapi.ApiException;
 import app.platformapi.ErrorCode;
@@ -69,13 +70,15 @@ class SheetFills {
     private final RecordFileDirectory directory;
     private final List<FillCorrections> corrections;
     private final List<ReferenceLabels> people;
+    private final List<FillGate> gates;
     private final JsonMapper json = JsonMapper.builder().build();
 
     SheetFills(FillOwners owners, SheetFillStore store, SheetVersionStore versions, FillValidator validator,
             FillChanges changes, FillProperties properties, SheetProperties sheetProperties, RecordLocks locks,
             FillValueStore valueStore, FillArchive archive, FillCalculations calculations, FormulaProperties formulas,
             RecordFileDirectory directory, List<FillCorrections> corrections, List<ReferenceLabels> people,
-            LabelProperties labels, FillReads reads, FillLabelValues labelValues) {
+            LabelProperties labels, FillReads reads, FillLabelValues labelValues, List<FillGate> gates) {
+        this.gates = List.copyOf(gates);
         this.labels = labels;
         this.reads = reads;
         this.labelValues = labelValues;
@@ -236,6 +239,7 @@ class SheetFills {
         store.lock(fillObject, fillId);
         SheetFillStore.Row current = store.find(fillObject, fillId).orElseThrow(() -> ApiException.notFound(NO_FILL));
         FillStatus status = FillStatus.valueOf(current.status());
+        requireOpen("refresh", fillObject, fillId);
         if (current.archived()) {
             changes.refused("refresh", "archived");
             throw new ApiException(ErrorCode.CONFLICT, "This fill-in is archived, so it can no longer be changed.");
@@ -245,7 +249,7 @@ class SheetFills {
             throw new ApiException(ErrorCode.FORBIDDEN, "The values read from other templates are fixed once a "
                     + "fill-in is sent.");
         }
-        if (!reach.get().canChange() || !reach.get().userId().equals(current.createdBy())) {
+        if (!reach.get().canChange() || !reach.get().userId().equals(current.filler())) {
             changes.refused("refresh", "not_the_filler");
             throw new ApiException(ErrorCode.FORBIDDEN, "Only the person who started a fill-in can refresh it.");
         }
@@ -264,6 +268,18 @@ class SheetFills {
             changes.refreshed(caller.userId(), fillObject, fillId, count);
         }
         return references(fillObject, fillId);
+    }
+
+    /** The words of the module that ties the fill-in to a record, when that record lets nothing more be typed. */
+    private Optional<String> closed(String fillObject, UUID fillId) {
+        return gates.stream().flatMap(gate -> gate.closed(fillObject, fillId).stream()).findFirst();
+    }
+
+    private void requireOpen(String act, String fillObject, UUID fillId) {
+        closed(fillObject, fillId).ifPresent(words -> {
+            changes.refused(act, "closed");
+            throw new ApiException(ErrorCode.CONFLICT, words);
+        });
     }
 
     private Loaded load(String fillObject, UUID fillId) {
@@ -288,13 +304,18 @@ class SheetFills {
         String cells = row.archived() ? archive.read(row) : found.cells();
         if (reach.isPresent() && reach.get().canChange() && !row.archived()) {
             if (status.fillerMayChange()) {
-                canEdit = !retired(pinned) && caller.userId().equals(row.createdBy());
+                canEdit = !retired(pinned) && caller.userId().equals(row.filler());
                 editAs = canEdit ? "FILLER" : null;
             } else if (owners.mayCorrect(reach.get())) {
                 canEdit = true;
                 correction = true;
                 editAs = "CORRECTOR";
             }
+        }
+        if (canEdit && closed(fillObject, fillId).isPresent()) {
+            canEdit = false;
+            correction = false;
+            editAs = null;
         }
         if (!canEdit && asked && !row.archived() && shape.hasReviewerCells()) {
             // The person asked to review fills the cells of the reviewer's class while the review is pending (SH5).
@@ -356,6 +377,7 @@ class SheetFills {
         if (reached.isEmpty() && !asked) {
             throw ApiException.notFound(NO_FILL);
         }
+        requireOpen("save", fillObject, fillId);
         if (current.archived()) {
             changes.refused("save", "archived");
             throw new ApiException(ErrorCode.CONFLICT, "This fill-in is archived, so it can no longer be changed.");
@@ -366,7 +388,7 @@ class SheetFills {
             if (reach == null || !reach.canChange()) {
                 throw new ApiException(ErrorCode.FORBIDDEN);
             }
-            if (!reach.userId().equals(current.createdBy())) {
+            if (!reach.userId().equals(current.filler())) {
                 // The cells of a draft are their filler's own work, whoever else may see the fill-in.
                 changes.refused("save", "not_the_filler");
                 throw new ApiException(ErrorCode.FORBIDDEN, "Only the person who started a fill-in can fill it in.");
@@ -532,11 +554,11 @@ class SheetFills {
      * is no longer an active member (the directory names active members only).
      */
     private String submitter(SheetFillStore.Row row) {
-        if (row.submittedAt() == null || row.createdBy() == null) {
+        if (row.submittedAt() == null || row.filler() == null) {
             return null;
         }
         return people.stream().filter(directory -> "User".equals(directory.object())).findFirst()
-                .map(directory -> directory.labels(java.util.Set.of(row.createdBy())).get(row.createdBy()))
+                .map(directory -> directory.labels(java.util.Set.of(row.filler())).get(row.filler()))
                 .orElse(null);
     }
 }

@@ -109,6 +109,8 @@ export function RecordPagePreview({
         return <p className="hint">The files attached to the record.</p>;
       case "TAB":
         return <p className="hint">The custom page of the tab {(component as TabComponent).tab}.</p>;
+      case "FILL":
+        return <p className="hint">The form of the fill-in tab {(component as TabComponent).fillTab}.</p>;
       case "RELATED_LIST":
         return related(component);
       case "TABS": {

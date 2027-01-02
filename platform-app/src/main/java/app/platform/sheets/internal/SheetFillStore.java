@@ -40,7 +40,7 @@ class SheetFillStore {
      * @param corrections how many times the cells were corrected after submit
      * @param version the row version, to send back when changing it
      * @param createdAt when it was started
-     * @param createdBy who started it
+     * @param filler who fills it in: who started it, or the person it was handed to (ADR-0333)
      * @param updatedAt when it last changed
      * @param submittedAt when it was last sent for review, or null
      * @param decidedAt when its last review ended, or null
@@ -49,7 +49,7 @@ class SheetFillStore {
      * @param archiveKey where they are kept, or null while they are in the row
      */
     record Row(UUID fillId, String ownerObject, UUID ownerId, int versionNo, String status, int rowCount,
-            long cellsBytes, String cellsHash, int corrections, long version, Instant createdAt, UUID createdBy,
+            long cellsBytes, String cellsHash, int corrections, long version, Instant createdAt, UUID filler,
             Instant updatedAt, Instant submittedAt, Instant decidedAt, UUID approvalRequestId, Instant archivedAt,
             String archiveKey) {
 
@@ -88,7 +88,8 @@ class SheetFillStore {
     }
 
     private static final String COLUMNS = "fill_id, owner_object, owner_id, version_no, status, row_count, "
-            + "cells_bytes, encode(cells_hash, 'hex') as cells_hash, corrections, version, created_at, created_by, "
+            + "cells_bytes, encode(cells_hash, 'hex') as cells_hash, corrections, version, created_at, "
+            + "coalesce(filler_id, created_by) as filler, "
             + "updated_at, submitted_at, decided_at, approval_request_id, archived_at, archive_key";
 
     private static final String WHERE_FILL = "tenant_id = :tenant and fill_object = :object and fill_id = :fill "
@@ -348,6 +349,14 @@ class SheetFillStore {
                 .query(SheetFillStore::map).optional();
     }
 
+    /** Gives a draft or returned fill-in to another filler; false when it is in neither state. */
+    boolean handOver(String object, UUID fill, UUID filler, UUID actor) {
+        return jdbc.sql("update sheet_fill set filler_id = :filler, version = version + 1, updated_by = :actor where "
+                        + WHERE_FILL + " and status in ('DRAFT', 'RETURNED')")
+                .param("tenant", tenant()).param("object", object).param("fill", fill).param("filler", filler)
+                .param("actor", actor).update() == 1;
+    }
+
     private UUID tenant() {
         return contexts.require().tenantId().value();
     }
@@ -357,7 +366,7 @@ class SheetFillStore {
                 rs.getObject("owner_id", UUID.class), rs.getInt("version_no"), rs.getString("status"),
                 rs.getInt("row_count"), rs.getLong("cells_bytes"), rs.getString("cells_hash"),
                 rs.getInt("corrections"), rs.getLong("version"), instant(rs, "created_at"),
-                rs.getObject("created_by", UUID.class), instant(rs, "updated_at"), instant(rs, "submitted_at"),
+                rs.getObject("filler", UUID.class), instant(rs, "updated_at"), instant(rs, "submitted_at"),
                 instant(rs, "decided_at"), rs.getObject("approval_request_id", UUID.class),
                 instant(rs, "archived_at"), rs.getString("archive_key"));
     }

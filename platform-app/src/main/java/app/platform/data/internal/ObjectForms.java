@@ -22,7 +22,9 @@ import app.platform.security.ObjectAction;
 import app.platform.security.Permissions;
 import app.platformapi.ApiException;
 import app.platformapi.FormActionsView;
+import app.platform.metadata.RecordScreens.LinkOffer;
 import app.platformapi.FormFieldView;
+import app.platformapi.FormLinkOffer;
 import app.platformapi.FormLayoutView;
 import app.platformapi.FormRecordTypeView;
 import app.platformapi.FormSectionView;
@@ -285,7 +287,13 @@ class ObjectForms {
                 digits, precision, scale, values, target, targetLabel, targetOpenable, resultType, prefix, width,
                 field.searchable(), field.externalId(), querying.sortable(), querying.operators(),
                 dependencyOf(object, field, access, selected), canAdd, field.codeValues() ? Boolean.TRUE : null,
-                targets, querying.operators().isEmpty() ? null : Viewer.offered(field));
+                targets, querying.operators().isEmpty() ? null : Viewer.offered(field),
+                object.behaviour().screens().offers().containsKey(field.apiName())
+                        ? offerOf(object.behaviour().screens().offers().get(field.apiName())) : null);
+    }
+
+    private static FormLinkOffer offerOf(LinkOffer offer) {
+        return new FormLinkOffer(offer.by(), offer.from(), offer.optional(), offer.chooseWords(), offer.noneWords());
     }
 
     /**

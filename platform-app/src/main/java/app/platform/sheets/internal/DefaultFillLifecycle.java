@@ -5,6 +5,7 @@ import app.platform.sheets.FillLifecycle;
 import app.platform.sheets.FillRefusal;
 import app.platform.sheets.FillRefusal.Reason;
 import app.platform.sharedkernel.files.RecordFileDirectory;
+import app.platform.sharedkernel.solution.FillGate;
 import app.platform.sheets.FillStatus;
 import java.time.Instant;
 import java.util.Collection;
@@ -49,11 +50,13 @@ class DefaultFillLifecycle implements FillLifecycle {
     private final FillCalculations calculations;
     private final FillReads reads;
     private final FillLabelValues labelValues;
+    private final List<FillGate> gates;
     private final JsonMapper json = JsonMapper.builder().build();
 
     DefaultFillLifecycle(SheetFillStore store, SheetVersionStore versions, FillValidator validator,
             FillChanges changes, RecordFileDirectory directory, FillCalculations calculations,
-            FillReads reads, FillLabelValues labelValues) {
+            FillReads reads, FillLabelValues labelValues, List<FillGate> gates) {
+        this.gates = List.copyOf(gates);
         this.calculations = calculations;
         this.reads = reads;
         this.labelValues = labelValues;
@@ -94,6 +97,14 @@ class DefaultFillLifecycle implements FillLifecycle {
     }
 
     @Override
+    public void handOver(String fillObject, UUID fillId, UUID newFiller, UUID actor) {
+        store.lock(fillObject, fillId);
+        if (!store.handOver(fillObject, fillId, newFiller, actor)) {
+            throw refused("handover", Reason.NOT_FILLABLE);
+        }
+    }
+
+    @Override
     public void submit(String fillObject, UUID fillId, UUID requestId, UUID actor) {
         store.lock(fillObject, fillId);
         SheetFillStore.WithCells found = store.findCells(fillObject, fillId)
@@ -102,10 +113,13 @@ class DefaultFillLifecycle implements FillLifecycle {
         if (!FillStatus.valueOf(row.status()).fillerMayChange()) {
             throw refused("submit", Reason.NOT_FILLABLE);
         }
-        if (actor != null && !actor.equals(row.createdBy())) {
+        if (actor != null && !actor.equals(row.filler())) {
             // A fill-in is its filler's own work: the person who is asked to review it, or one who may see every
             // fill-in, does not send it for them. The platform (no actor) may.
             throw refused("submit", Reason.NOT_THE_FILLER);
+        }
+        if (actor != null && gates.stream().anyMatch(gate -> gate.closed(fillObject, fillId).isPresent())) {
+            throw refused("submit", Reason.NOT_FILLABLE);
         }
         SheetVersionStore.WithGrid pinned = versions.findGrid(row.ownerObject(), row.ownerId(), row.versionNo())
                 .orElseThrow(() -> refused("submit", Reason.NO_FILL));
@@ -340,7 +354,7 @@ class DefaultFillLifecycle implements FillLifecycle {
         for (SheetFillStore.Row row : store.summaries(fillObject, fillIds)) {
             found.put(row.fillId(), new Summary(row.versionNo(), FillStatus.valueOf(row.status()), row.rowCount(),
                     row.cellsBytes(), row.corrections(), row.createdAt(), row.updatedAt(), row.submittedAt(),
-                    row.decidedAt(), row.createdBy(), row.archivedAt()));
+                    row.decidedAt(), row.filler(), row.archivedAt()));
         }
         return found;
     }
@@ -372,7 +386,7 @@ class DefaultFillLifecycle implements FillLifecycle {
 
     private static Submission submission(SheetFillStore.Row row) {
         return new Submission(row.fillId(), row.ownerId(), FillStatus.valueOf(row.status()), row.submittedAt(),
-                row.approvalRequestId(), row.createdBy());
+                row.approvalRequestId(), row.filler());
     }
 
     private FillRefusal refused(String operation, Reason reason) {

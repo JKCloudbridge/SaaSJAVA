@@ -7,6 +7,7 @@ import app.platform.sharedkernel.audit.AuditRecord;
 import app.platform.sharedkernel.audit.AuditRecorder;
 import app.platform.sharedkernel.files.RecordFileRefusal;
 import app.platform.sharedkernel.files.RecordFileRules;
+import app.platform.sharedkernel.solution.FillGate;
 import app.platform.sheets.FillLifecycle;
 import app.platform.sheets.FillStatus;
 import app.platform.tenant.TenantContexts;
@@ -47,9 +48,11 @@ class FillFileRules implements RecordFileRules {
     private final TenantContexts contexts;
     private final MeterRegistry meters;
     private final RecordSets sets;
+    private final List<FillGate> gates;
 
     FillFileRules(FillLifecycle fills, Permissions permissions, AuditRecorder audit, TenantContexts contexts,
-            MeterRegistry meters, RecordSets sets) {
+            MeterRegistry meters, RecordSets sets, List<FillGate> gates) {
+        this.gates = List.copyOf(gates);
         this.sets = sets;
         this.fills = fills;
         this.permissions = permissions;
@@ -86,6 +89,11 @@ class FillFileRules implements RecordFileRules {
             refuse(act, "archived");
             throw new RecordFileRefusal(RecordFileRefusal.Kind.CONFLICT, ARCHIVED);
         }
+        gates.stream().flatMap(gate -> gate.closed(change.object(), change.recordId()).stream()).findFirst()
+                .ifPresent(words -> {
+                    refuse(act, "closed");
+                    throw new RecordFileRefusal(RecordFileRefusal.Kind.CONFLICT, words);
+                });
         FillStatus status = summary.status();
         if (status.fillerMayChange()) {
             if (!change.userId().equals(summary.startedBy())) {

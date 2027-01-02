@@ -21,11 +21,18 @@ import org.springframework.stereotype.Component;
 @Component
 class DefaultBackgroundRecords implements BackgroundRecords {
 
+    /** More than a link of this kind is ever expected to have: one record points at one fill-in. */
+    private static final int MOST_POINTING = 20;
+
     private final StorageStrategy storage;
     private final QueryService queries;
     private final Metadata metadata;
 
-    DefaultBackgroundRecords(StorageStrategy storage, QueryService queries, Metadata metadata) {
+    private final RecordLinkStore links;
+
+    DefaultBackgroundRecords(StorageStrategy storage, QueryService queries, Metadata metadata,
+            RecordLinkStore links) {
+        this.links = links;
         this.storage = storage;
         this.queries = queries;
         this.metadata = metadata;
@@ -55,5 +62,10 @@ class DefaultBackgroundRecords implements BackgroundRecords {
                 .orElseThrow(() -> ApiException.validation("object", "The records of this object are not kept here."));
         QueryFilter filter = selection == null ? null : FilterNodes.toFilter(selection, "selection");
         return queries.scan(object, filter, afterId, limit);
+    }
+
+    @Override
+    public List<UUID> pointing(String sourceObject, String field, UUID target) {
+        return links.pointing(sourceObject, field, target, MOST_POINTING);
     }
 }

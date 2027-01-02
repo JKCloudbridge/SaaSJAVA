@@ -32,12 +32,15 @@ export function LookupPicker({
   invalid,
   describedBy,
   master,
+  offerBy,
 }: {
   objectApiName: string;
   field: FormField;
   id: string;
   /** The record the one being filled in belongs to, whose people the server offers first. */
   master?: string;
+  /** For a link that offers only some records (ADR-0333): what the form holds of the field the offer depends on. */
+  offerBy?: string;
   /** The identifier the link holds, or "". */
   value: string;
   /** The name of the record it points to, when it is known. */
@@ -73,7 +76,7 @@ export function LookupPicker({
       api.POST("/api/v1/objects/{objectApiName}/lookups/{fieldApiName}/options", {
         params: { path: { objectApiName, fieldApiName: field.apiName } },
         // The text is part of a name: it goes in the body, never in the address.
-        body: { text: typed, limit: 10, targetObject: target, master: master || undefined },
+        body: { text: typed, limit: 10, targetObject: target, master: master || undefined, by: offerBy || undefined },
       }),
     ).then((outcome) => {
       // Only the newest question counts: an older, slower answer must not replace a newer one.
@@ -127,6 +130,16 @@ export function LookupPicker({
     );
   }
 
+  // A link that offers only some records says why there are none; the server decides which there are.
+  const offer = field.offer ?? undefined;
+  if (offer && !offer.optional && !(offer.from ? master : offerBy)) {
+    return (
+      <p className="hint" id={id} data-testid={`lookup-${field.apiName}`}>
+        {offer.chooseWords}
+      </p>
+    );
+  }
+
   if (targets && targets.length === 0) {
     return (
       <p className="hint" id={id} data-testid={`lookup-${field.apiName}`}>
@@ -168,7 +181,7 @@ export function LookupPicker({
           {message}
         </p>
       ) : null}
-      {options && options.length === 0 ? <p className="hint">Nothing matches.</p> : null}
+      {options && options.length === 0 ? <p className="hint">{offer && text === "" ? offer.noneWords : "Nothing matches."}</p> : null}
       {options && options.length > 0 ? (
         <ul className="lookup-options" aria-label={`Matching ${targetLabel ?? "records"}`}>
           {options.map((option) => (
