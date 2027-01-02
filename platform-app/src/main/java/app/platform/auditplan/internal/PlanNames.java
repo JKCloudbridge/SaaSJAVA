@@ -32,6 +32,8 @@ final class PlanNames {
     static final String STATUS = "status";
     static final String SCHEDULED = "Scheduled";
     static final String CANCELLED = "Cancelled";
+    static final String IN_PROGRESS = "InProgress";
+    static final String DONE = "Done";
     static final String NUMBER = "auditNumber";
     static final String PLAN_FILL = "planFillId";
     static final String SUMMARY_FILL = "summaryFillId";
@@ -43,6 +45,8 @@ final class PlanNames {
     static final String AUDITEE = "auditeeId";
     static final String PLAN_CREATOR = "planCreatorId";
     static final String NCR_DATE = "ncrDate";
+    /** The key of the tab of an audit that holds the check sheets, as the object's file declares it. */
+    static final String CHECK_TAB = "check";
     static final String FIRST_AUDITOR = "auditor1Id";
     static final String FIRST_AUDITEE = "auditee1Id";
     static final List<String> AUDITORS = List.of(FIRST_AUDITOR, "auditor2Id", "auditor3Id", "auditor4Id");

@@ -87,6 +87,7 @@ export function RecordForm({
   hide = [],
   slots,
   onValues,
+  onPending,
 }: {
   objectApiName: string;
   form: ObjectForm;
@@ -108,6 +109,8 @@ export function RecordForm({
   slots?: Readonly<Record<string, (access: FormSlotAccess) => ReactNode>>;
   /** Told the text of every text-like field whenever one of them changes (a live preview outside the form). */
   onValues?: (values: Readonly<Record<string, string>>) => void;
+  /** Told what a save of an existing record would send now, or undefined when nothing was changed. */
+  onPending?: (pending: { version: number; fields: Record<string, unknown>; clear: string[] } | undefined) => void;
 }) {
   const [base, setBase] = useState<RecordView | undefined>(record);
   const [edits, setEdits] = useState<Record<string, FieldInput>>(() =>
@@ -215,6 +218,15 @@ export function RecordForm({
     }
     return { set, clear };
   }
+
+  useEffect(() => {
+    if (onPending) {
+      const { set, clear } = bodyOf();
+      onPending(base && changed.length > 0 ? { version: base.version, fields: set, clear } : undefined);
+    }
+    // `bodyOf` reads only what `changed`, `edits` and `base` hold.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [changed, edits, base, onPending]);
 
   // The preview: a moment after a change, ask the server what a save would be told.
   const previewKey = `${changed.join(",")}|${typeChanged}|${base?.version ?? ""}|${form.recordType ?? ""}`;

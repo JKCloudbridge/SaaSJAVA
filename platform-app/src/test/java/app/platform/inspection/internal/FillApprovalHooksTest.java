@@ -63,7 +63,8 @@ class FillApprovalHooksTest {
     private final ReviewerShares reviewerShares = mock(ReviewerShares.class);
     private final FillApprovalHooks hook = new FillApprovalHooks(records, fills, headers, RecordSetsFixture.both(),
             new FillScores(RecordSetsFixture.both(), records, fills, settings, headers), notices, reviewerShares,
-            new FillPeriods(Clock.fixed(Instant.parse("2026-11-20T10:00:00Z"), ZoneOffset.UTC)));
+            new FillPeriods(Clock.fixed(Instant.parse("2026-11-20T10:00:00Z"), ZoneOffset.UTC)),
+            mock(RecordFillLinks.class));
 
     private static DataRecord record(String object, UUID id, Map<String, Object> fields) {
         Instant now = Instant.now();

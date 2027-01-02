@@ -123,7 +123,8 @@ class DefaultFillLifecycle implements FillLifecycle {
         }
         SheetVersionStore.WithGrid pinned = versions.findGrid(row.ownerObject(), row.ownerId(), row.versionNo())
                 .orElseThrow(() -> refused("submit", Reason.NO_FILL));
-        if ("RETIRED".equals(pinned.row().status())) {
+        if ("RETIRED".equals(pinned.row().status())
+                && gates.stream().noneMatch(gate -> gate.outlivesRetirement(fillObject, fillId))) {
             throw refused("submit", Reason.VERSION_RETIRED);
         }
         FillStructures structure = FillStructures.of(json.readTree(pinned.grid()));

@@ -12,12 +12,15 @@ import app.platformapi.WorkflowActionTypes;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Function;
+import java.util.stream.Stream;
 
 /**
  * What can be said about the steps and the outcomes of an approval process once the object it names is known (ADR-0146,
- * ADR-0149): a user field named by an approver rule exists and is a link to a user; the fields an outcome sets exist,
- * can be set and take the literal. It is a pure function of the definitions, used twice with two kinds of report: by
+ * ADR-0149): a user field named by an approver rule exists and is a link to a user; a field a step opens to its
+ * approver may be opened (AP4, ADR-0335); the fields an outcome sets exist, can be set and take the literal. It is a
+ * pure function of the definitions, used twice with two kinds of report: by
  * the
  * dependency graph after a change (every field named becomes an edge, so removing it is refused naming the process) and
  * by the "check" endpoint (the same words, by place, nothing stored).
@@ -39,11 +42,17 @@ final class ApprovalProcessChecks {
      *
      * @param object the object of the process
      * @param objects every object of the organization, by API name
+     * @param criteriaFields the fields the entry criteria name
+     * @param parser the fields an expression names
      */
     static void check(ObjectDefinition object, Function<String, Optional<ObjectDefinition>> objects,
             List<Step> steps, ApprovalProcessDefinition.Outcomes outcomes, Approver fallback,
-            WorkflowActionChecks.Report report) {
+            List<String> criteriaFields, Function<String, List<String>> parser, WorkflowActionChecks.Report report) {
+        Set<String> read = ApprovalOpenFields.readByProcess(object, criteriaFields,
+                Stream.concat(steps.stream().flatMap(step -> step.approvers().stream()), Stream.ofNullable(fallback))
+                        .toList(), parser);
         for (int i = 0; i < steps.size(); i++) {
+            openFields(object, steps.get(i), "steps[" + i + "].openFields", read, report);
             List<Approver> approvers = steps.get(i).approvers();
             for (int j = 0; j < approvers.size(); j++) {
                 approver(object, approvers.get(j), "steps[" + i + "].approvers[" + j + "]", report);
@@ -54,6 +63,24 @@ final class ApprovalProcessChecks {
         }
         for (Outcome outcome : Outcome.values()) {
             outcome(object, objects, outcome, outcomes.of(outcome), report);
+        }
+    }
+
+    private static void openFields(ObjectDefinition object, Step step, String place, Set<String> read,
+            WorkflowActionChecks.Report report) {
+        for (int i = 0; i < step.openFields().size(); i++) {
+            String name = step.openFields().get(i).field();
+            report.needsField(object.apiName(), name, "lets the approver fill in");
+            FieldDefinition field = object.field(name).orElse(null);
+            String where = place + "[" + i + "].field";
+            if (field == null) {
+                report.missing(where, NO_FIELD);
+            } else {
+                String refusal = ApprovalOpenFields.refusal(field, read);
+                if (refusal != null) {
+                    report.problem(where, refusal);
+                }
+            }
         }
     }
 

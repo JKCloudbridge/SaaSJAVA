@@ -1,14 +1,17 @@
 package app.platform.auditplan.internal;
 
+import app.platform.data.DataRecord;
 import app.platform.data.RecordQuery;
 import app.platform.data.RecordWords;
 import app.platform.data.Records;
 import app.platform.data.QueryFilter;
 import app.platform.sharedkernel.mail.MailDetails;
 import app.platform.sharedkernel.solution.ApplicationSettings;
+import app.platformapi.ApiException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.stereotype.Component;
 
@@ -61,15 +64,53 @@ class PlanMailDetails implements MailDetails {
         return lines;
     }
 
-    private List<String> ownProcesses(UUID planId, UUID userId) {
+    /**
+     * The check sheets of the audit (AP3): a process is opened for its auditor and auditee on that line of the tab, an
+     * audit for an auditor of one of its processes on the tab, which takes them to their own. Anybody else keeps the
+     * record.
+     */
+    @Override
+    public Optional<String> page(String object, UUID recordId, UUID userId) {
         String me = userId.toString();
-        List<UUID> mine = words.as(userId, PlanNames.ROW, () -> records.query(PlanNames.ROW, new RecordQuery(
+        if (PlanNames.ROW.equals(object)) {
+            return words.as(userId, PlanNames.ROW, () -> readable(recordId)).flatMap(found -> found)
+                    .filter(row -> me.equals(row.fields().get(PlanNames.AUDITOR))
+                            || me.equals(row.fields().get(PlanNames.AUDITEE)))
+                    .flatMap(row -> PlanRecords.id(row.fields().get(PlanNames.PLAN_ID))
+                            .map(plan -> checkSheets(plan) + "&row=" + row.id()));
+        }
+        if (PlanNames.PLAN.equals(object) && !ownRows(recordId, userId, false).isEmpty()) {
+            return Optional.of(checkSheets(recordId));
+        }
+        return Optional.empty();
+    }
+
+    private static String checkSheets(UUID planId) {
+        return "/records/" + PlanNames.PLAN + "/" + planId + "?tab=" + PlanNames.CHECK_TAB;
+    }
+
+    private Optional<DataRecord> readable(UUID rowId) {
+        try {
+            return Optional.of(records.get(PlanNames.ROW, rowId));
+        } catch (ApiException unreadable) {
+            return Optional.empty();
+        }
+    }
+
+    /** The processes of the audit the person audits, and with {@code asAuditee} those they are audited in. */
+    private List<UUID> ownRows(UUID planId, UUID userId, boolean asAuditee) {
+        String me = userId.toString();
+        return words.as(userId, PlanNames.ROW, () -> records.query(PlanNames.ROW, new RecordQuery(
                         QueryFilter.on(PlanNames.PLAN_ID, QueryFilter.Op.EQ, planId.toString()), List.of(), null,
                         List.of(), PAGE, null))
                 .records().stream().map(found -> found.record())
                 .filter(row -> me.equals(row.fields().get(PlanNames.AUDITOR))
-                        || me.equals(row.fields().get(PlanNames.AUDITEE)))
+                        || asAuditee && me.equals(row.fields().get(PlanNames.AUDITEE)))
                 .map(row -> row.id()).toList()).orElse(List.of());
+    }
+
+    private List<String> ownProcesses(UUID planId, UUID userId) {
+        List<UUID> mine = ownRows(planId, userId, true);
         List<String> lines = new ArrayList<>();
         for (UUID row : mine) {
             Map<String, String> values = words.read(PlanNames.ROW, row, userId,

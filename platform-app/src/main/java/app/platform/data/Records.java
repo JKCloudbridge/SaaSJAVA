@@ -62,6 +62,18 @@ public interface Records {
             Map<String, Object> set, List<String> clear);
 
     /**
+     * A person's change from a screen, or with their decision of an approval: {@link #update}, and in addition the one
+     * exception to the lock of an approval (AP4, ADR-0335). The person the waiting step asks may change the fields that
+     * step opens, without record-level edit access, and the request's history says which. Bulk change, import, the
+     * public API and connected applications use {@link #update} and get no exception.
+     *
+     * @throws app.platformapi.ApiException as {@link #update}, and {@code RECORD_LOCKED} naming the fields the approver
+     *         may not change
+     */
+    DataRecord updateFromScreen(String objectApiName, UUID id, long expectedVersion, String recordType,
+            Map<String, Object> set, List<String> clear);
+
+    /**
      * Moves a live record to the recycle bin. The second call finds it there and answers {@code CONFLICT}.
      *
      * @return the record as it is in the recycle bin

@@ -16,9 +16,11 @@ import app.platform.security.ObjectAction;
 import app.platform.security.RecordAction;
 import app.platformapi.ApiException;
 import app.platformapi.ErrorCode;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -118,10 +120,34 @@ class DefaultRecords implements Records {
     @Override
     public DataRecord update(String objectApiName, UUID id, long expectedVersion, String recordType,
             Map<String, Object> set, List<String> clear) {
+        return change(objectApiName, id, expectedVersion, recordType, set, clear, false);
+    }
+
+    @Override
+    public DataRecord updateFromScreen(String objectApiName, UUID id, long expectedVersion, String recordType,
+            Map<String, Object> set, List<String> clear) {
+        return change(objectApiName, id, expectedVersion, recordType, set, clear, true);
+    }
+
+    private DataRecord change(String objectApiName, UUID id, long expectedVersion, String recordType,
+            Map<String, Object> set, List<String> clear, boolean fromScreen) {
         RecordGate.Passed passed = gate.pass(objectApiName, ObjectAction.UPDATE);
         ObjectAccess access = access(passed);
         // The record permission stage (ADR-0125): answered like the single read, before any value is judged.
-        DataRecord current = reachable(passed, access, id, RecordAction.EDIT);
+        DataRecord current = found(passed, access, id);
+        Set<String> named = new LinkedHashSet<>();
+        if (set != null) {
+            named.addAll(set.keySet());
+        }
+        if (clear != null) {
+            named.addAll(clear);
+        }
+        // The current approver and their open fields (AP4, ADR-0335); a change of record type is never open.
+        boolean approver = fromScreen && (recordType == null || recordType.equals(current.recordType()))
+                && lockGuard.admitsApprover(passed, access, id, named);
+        if (!approver) {
+            requireChange(passed, access, id, RecordAction.EDIT);
+        }
         if (current.deleted()) {
             throw whyNotChanged(current);
         }
@@ -144,6 +170,9 @@ class DefaultRecords implements Records {
         searchIndex.index(passed.object(), updated, plan.names(), passed.userId());
         changes.updated(passed.userId(), updated.objectApiName(), updated.id(), updated.version(), plan.names());
         assignments.saved(passed.object(), current, updated, passed.userId());
+        if (approver) {
+            lockGuard.fieldsFilled(passed, id, named);
+        }
         return FieldSecurity.visible(updated, access);
     }
 
@@ -240,15 +269,24 @@ class DefaultRecords implements Records {
      * and may not change as forbidden, exactly as the single read and the decision API answer.
      */
     private DataRecord reachable(RecordGate.Passed passed, ObjectAccess access, UUID id, RecordAction action) {
+        DataRecord found = found(passed, access, id);
+        requireChange(passed, access, id, action);
+        return found;
+    }
+
+    private DataRecord found(RecordGate.Passed passed, ObjectAccess access, UUID id) {
         DataRecord found = permission.reach(passed, access, id);
         if (found == null) {
             throw ApiException.notFound(NO_RECORD);
         }
+        return found;
+    }
+
+    private void requireChange(RecordGate.Passed passed, ObjectAccess access, UUID id, RecordAction action) {
         permission.require(passed, access, id, action);
         // The lock of an approval (ADR-0148): asked last, so that a member who may not reach the record learns nothing
         // of it, and before any value is judged. It takes the row lock first and reads the lock after it.
         lockGuard.requireOpen(passed, id);
-        return found;
     }
 
     /**

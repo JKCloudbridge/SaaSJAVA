@@ -108,5 +108,8 @@ public enum MailTemplate {
     RECORD_TAKEN_OFF,
 
     /** Something the recipient was named on was cancelled. */
-    RECORD_UNSCHEDULED
+    RECORD_UNSCHEDULED,
+
+    /** Every form of a record the recipient leads was sent. */
+    RECORD_WORK_DONE
 }

@@ -37,6 +37,11 @@ class MailLinks {
         return scheme + "://" + slug + "." + baseDomain + port + "/records/" + objectApiName + "/" + recordId;
     }
 
+    /** A page of the organization, by a path the caller has checked. */
+    String page(String slug, String path) {
+        return scheme + "://" + slug + "." + baseDomain + port + path;
+    }
+
     /**
      * The list of an object on the organization's own host (TM1, ADR-0327). The caller passes an object name it has
      * checked.

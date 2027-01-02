@@ -179,6 +179,34 @@ describe("ApprovalBuilder", () => {
     expect(sent.steps.map((step: { skipWhenNobody: boolean }) => step.skipWhenNobody)).toEqual([false, true]);
   });
 
+  it("offers the fields the API lists for a step to open, and the file switch, and sends both with the step", async () => {
+    const calls = fakeApi(
+      answers({
+        "POST /api/v1/metadata/approvals/Expense__c/open-fields": () =>
+          json({ data: [{ field: "notes__c", label: "Notes" }] }),
+        "PUT /api/v1/metadata/approvals/Expense__c/Large__c": () => json({ data: PROCESS }),
+      }),
+    );
+    render(<ApprovalBuilder />);
+    await loaded();
+
+    const finance = within(stepCards()[1]!);
+    await finance.findByRole("option", { name: "Notes" });
+    fireEvent.change(finance.getByLabelText("Add a field the approver may fill in"), { target: { value: "notes__c" } });
+    fireEvent.click(finance.getByLabelText("Required to approve"));
+    fireEvent.click(finance.getByLabelText("The approver may add files"));
+    fireEvent.click(screen.getByRole("button", { name: "Save the process" }));
+
+    expect(await screen.findByTestId("approval-builder-notice")).toBeInTheDocument();
+    const sent = JSON.parse(
+      calls.find((call) => call.key === "PUT /api/v1/metadata/approvals/Expense__c/Large__c")?.body ?? "{}",
+    );
+    expect(sent.steps[1]).toMatchObject({
+      openFields: [{ field: "notes__c", requiredToApprove: true }],
+      mayAddFiles: true,
+    });
+  });
+
   it("sends the choice flag of the step whose box is ticked", async () => {
     const calls = fakeApi(
       answers({

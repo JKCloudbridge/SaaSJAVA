@@ -12,6 +12,7 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.Collections;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import org.springframework.stereotype.Component;
@@ -104,6 +105,9 @@ class PlanRowRules implements RecordWriteRule {
     @Override
     public void stored(DataRecord before, DataRecord after) {
         notices.rowStored(before, after);
+        if (before != null && PlanRecords.changed(before, after, PlanNames.STATUS)) {
+            progressed(after);
+        }
         if (before == null || PlanRecords.changed(before, after, PlanNames.AUDITOR)
                 || PlanRecords.changed(before, after, PlanNames.AUDITEE)) {
             records.shareWithRowPeople(after.fields().get(PlanNames.PLAN_ID), after.updatedBy());
@@ -117,6 +121,35 @@ class PlanRowRules implements RecordWriteRule {
                 records.of(PlanNames.NCR, PlanNames.PLAN_ID, plan).stream()
                         .filter(ncr -> after.id().toString().equals(ncr.fields().get(PlanNames.ROW_ID)))
                         .forEach(ncr -> records.bring(ncr, department)));
+    }
+
+    /**
+     * The first check sheet started makes the audit In progress; when every process that has a check sheet is done,
+     * the lead auditor is told. The audit is not moved further by this: the lead auditor does that (AP5).
+     */
+    private void progressed(DataRecord row) {
+        Object is = row.fields().get(PlanNames.STATUS);
+        if (!PlanNames.IN_PROGRESS.equals(is) && !PlanNames.DONE.equals(is)) {
+            return;
+        }
+        PlanRecords.id(row.fields().get(PlanNames.PLAN_ID)).flatMap(records::hold).ifPresent(plan -> {
+            if (PlanNames.SCHEDULED.equals(plan.fields().get(PlanNames.STATUS))) {
+                records.set(plan, Map.of(PlanNames.STATUS, PlanNames.IN_PROGRESS));
+            }
+            if (PlanNames.DONE.equals(is) && allDone(records.of(PlanNames.ROW, PlanNames.PLAN_ID, plan.id()))) {
+                notices.allFormsDone(plan);
+            }
+        });
+    }
+
+    /** Whether every process with a check sheet is done, and there is at least one. */
+    static boolean allDone(List<DataRecord> rows) {
+        List<DataRecord> withSheet = rows.stream()
+                .filter(row -> row.fields().get(PlanNames.CHECK_FORM) != null
+                        && !PlanNames.CANCELLED.equals(row.fields().get(PlanNames.STATUS)))
+                .toList();
+        return !withSheet.isEmpty() && withSheet.stream()
+                .allMatch(row -> PlanNames.DONE.equals(row.fields().get(PlanNames.STATUS)));
     }
 
     @Override

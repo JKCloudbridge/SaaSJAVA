@@ -51,6 +51,17 @@ describe("the files of a record", () => {
     expect(screen.queryByLabelText("Add a file")).toBeNull();
   });
 
+  it("offers adding but never removing when a waiting step lets the member add files, and says so first", async () => {
+    fakeApi({ [FILES]: () => json({ data: [FILE] }) });
+    render(<RecordFiles objectApiName="Deal__c" recordId="r1" mayChange={false} mayAdd />);
+
+    await screen.findByRole("link", { name: "plan.pdf" });
+
+    expect(screen.getByLabelText("Add a file")).toBeInTheDocument();
+    expect(screen.getByText("A file added now cannot be removed.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Remove" })).toBeNull();
+  });
+
   it("removes a file and asks again", async () => {
     let listed = 0;
     const calls = fakeApi({

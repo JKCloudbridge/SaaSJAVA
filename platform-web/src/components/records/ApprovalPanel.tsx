@@ -7,6 +7,7 @@ import {
   ApprovalActionForm,
   type ApprovalActionKind,
   type BeforeDecision,
+  type RecordChanges,
 } from "@/components/approvals/ApprovalActionForm";
 import { ActionMenu, type ActionMenuItem } from "@/components/ui/ActionMenu";
 import { Modal } from "@/components/ui/Modal";
@@ -28,6 +29,9 @@ export interface ApprovalState {
   mayOverride: boolean;
   /** The member holds an open task they may approve now (the server's `canApprove`; FA4 uses it to say what an approval gives). */
   mayApprove: boolean;
+  /** What the waiting step lets this member do to the locked record (`yourStep`, ADR-0335); absent when nothing. */
+  openFields?: readonly { field: string; requiredToApprove?: boolean }[];
+  mayAddFiles?: boolean;
 }
 
 export type ApprovalActing = ApprovalActionKind | "submit" | undefined;
@@ -47,6 +51,7 @@ export function useRecordApproval({
   onDecided,
   labels,
   beforeDecision,
+  recordChanges,
 }: {
   objectApiName: string;
   recordId: string;
@@ -64,6 +69,8 @@ export function useRecordApproval({
    * and not yet saved, SH5.1). A page that has nothing to save passes nothing.
    */
   beforeDecision?: BeforeDecision;
+  /** The typed changes of the open fields, sent with an approval or a rejection (ADR-0335). */
+  recordChanges?: () => RecordChanges | undefined;
 }) {
   const [panel, setPanel] = useState<PanelView | undefined>();
   const [failure, setFailure] = useState<string | undefined>();
@@ -86,10 +93,13 @@ export function useRecordApproval({
     }
     setFailure(undefined);
     setPanel(outcome.data.data);
+    const step = outcome.data.data.yourStep;
     onState({
       locked: outcome.data.data.locked,
       mayOverride: outcome.data.data.actions.canCancel,
       mayApprove: outcome.data.data.actions.canApprove,
+      // Only when the step opens something to this member.
+      ...(step ? { openFields: step.openFields, mayAddFiles: step.mayAddFiles } : {}),
     });
     // Diagnostic (F12 console): which processes the server offers for this record. Names and identifiers only.
     log("info", "approval panel read", {
@@ -155,7 +165,7 @@ export function useRecordApproval({
   };
 
   return { panel, failure, notice, noticeKey, acting, setActing, process, setProcess, comment, setComment, busy,
-    submit, done, labels, beforeDecision };
+    submit, done, labels, beforeDecision, recordChanges };
 }
 
 export type RecordApproval = ReturnType<typeof useRecordApproval>;
@@ -191,6 +201,7 @@ export function ApprovalPanel({
   refresh,
   onState,
   onChanged,
+  recordChanges,
 }: {
   objectApiName: string;
   recordId: string;
@@ -199,8 +210,9 @@ export function ApprovalPanel({
   refresh: number;
   onState: (state: ApprovalState) => void;
   onChanged: () => void;
+  recordChanges?: () => RecordChanges | undefined;
 }) {
-  const approval = useRecordApproval({ objectApiName, recordId, refresh, onState, onChanged });
+  const approval = useRecordApproval({ objectApiName, recordId, refresh, onState, onChanged, recordChanges });
   return <ApprovalCard approval={approval} recordVersion={recordVersion} />;
 }
 
@@ -350,6 +362,8 @@ export function ApprovalCard({
                 {` · ${personText(line.actor)}`}
                 {line.onBehalfOf ? ` for ${personText(line.onBehalfOf)}` : ""}
                 {line.target ? ` → ${personText(line.target)}` : ""}
+                {line.fields?.length ? ` · ${line.fields.join(", ")}` : ""}
+                {line.fileName ? ` · ${line.fileName}` : ""}
                 {line.reason ? ` · ${reasonText(line.reason)}` : ""} · {new Date(line.at).toLocaleString()}
                 {line.comment ? <blockquote data-testid="approval-comment">{line.comment}</blockquote> : null}
               </li>
@@ -429,6 +443,7 @@ function ApprovalForms({ approval, recordVersion }: { approval: RecordApproval; 
           objectApiName={summary.objectApiName}
           recordId={summary.recordId}
           beforeDecision={approval.beforeDecision}
+          recordChanges={approval.recordChanges}
           onClose={() => setActing(undefined)}
           onDone={done}
         />

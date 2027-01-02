@@ -34,10 +34,12 @@ function readableSize(bytes?: number): string {
  * form (the API's own choice, so no boundary is invented here): the component only reflects the size, count and
  * type limits the server already enforces, for feedback, never as a second check.
  */
-export function RecordFiles({ objectApiName, recordId, mayChange }: {
+export function RecordFiles({ objectApiName, recordId, mayChange, mayAdd = false }: {
   objectApiName: string;
   recordId: string;
   mayChange: boolean;
+  /** The waiting step of an approval lets this member add files to the locked record, never remove them (ADR-0335). */
+  mayAdd?: boolean;
 }) {
   const [files, setFiles] = useState<RecordFile[] | undefined>();
   const [message, setMessage] = useState<string | undefined>();
@@ -144,8 +146,9 @@ export function RecordFiles({ objectApiName, recordId, mayChange }: {
           </tbody>
         </table>
       )}
-      {mayChange ? (
+      {mayChange || mayAdd ? (
         <div>
+          {mayAdd ? <p className="hint">A file added now cannot be removed.</p> : null}
           <input
             ref={input}
             type="file"

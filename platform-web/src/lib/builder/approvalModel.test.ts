@@ -76,6 +76,23 @@ describe("the approval model", () => {
     expect(removeApprover(steps, 0, 0)[0]?.approvers).toHaveLength(1);
   });
 
+  it("keeps the fields a step opens to its approver and the file switch through a save, and starts with neither", () => {
+    const step = newStep([], CATALOGUE);
+    expect([step.openFields, step.mayAddFiles]).toEqual([[], false]);
+
+    const opened = changeStep([step], 0, {
+      openFields: [{ field: "notes__c", requiredToApprove: true }],
+      mayAddFiles: true,
+    });
+    const draft = { ...emptyDraft(CATALOGUE), steps: opened };
+
+    expect(definitionOf(draft, CATALOGUE).steps[0]).toMatchObject({
+      openFields: [{ field: "notes__c", requiredToApprove: true }],
+      mayAddFiles: true,
+    });
+    expect(snapshotOf(draft)).not.toBe(snapshotOf({ ...draft, steps: [step] }));
+  });
+
   it("sends a value only for a kind that the catalogue says takes one", () => {
     const owner = CATALOGUE.approverKinds.find((one) => one.kind === "OWNER");
     const user = CATALOGUE.approverKinds.find((one) => one.kind === "USER");

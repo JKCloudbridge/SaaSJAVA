@@ -100,7 +100,12 @@ public enum NoticeKind {
     RECORD_TAKEN_OFF(Category.SCHEDULES, false, false, Set.of(), MailTemplate.RECORD_TAKEN_OFF),
 
     /** It was cancelled. Like {@link #RECORD_SCHEDULED}. */
-    RECORD_UNSCHEDULED(Category.SCHEDULES, false, false, Set.of(), MailTemplate.RECORD_UNSCHEDULED);
+    RECORD_UNSCHEDULED(Category.SCHEDULES, false, false, Set.of(), MailTemplate.RECORD_UNSCHEDULED),
+
+    /**
+     * Every form of a record the recipient leads was sent (AP3). Like {@link #RECORD_SCHEDULED}.
+     */
+    RECORD_WORK_DONE(Category.SCHEDULES, false, false, Set.of(), MailTemplate.RECORD_WORK_DONE);
 
     /** What a person switches on or off (ADR-0156). */
     public enum Category {

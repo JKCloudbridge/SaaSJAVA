@@ -4,7 +4,8 @@
 # deleteOnlyWhile: an audit is removed only while it is a draft, with its processes; after that it is cancelled.
 # sections:        the form the platform lays out itself; an organization's own page layout wins.
 # offForm:         the links to the fill-ins: the tabs show the fill-ins themselves.
-# fillTabs:        the audit plan is filled in inside the audit (ADR-0333). The summary report gets its tab in AP5.
+# fillTabs:        the audit plan and one check sheet for each process are filled in inside the audit (ADR-0333).
+#                  The summary report gets its tab in AP5.
 # offers:          only a document published to the audit's plant can be chosen.
 # startingSharing: private, and one policy for the ten people named on the audit. The people named only on a process
 #                  row get a share of their own from the module auditplan.
@@ -67,6 +68,32 @@ fillTabs:
     period: startDate
     status: status
     closedIn: [Closed, Cancelled]
+  # One check sheet for each process (AP3): the document, the fill-in and its auditor are fields of the process row.
+  - key: check
+    label: Check sheet
+    template: checkTemplateId
+    fill: checkFillId
+    filledBy: auditorId
+    rows:
+      object: AuditProcess
+      link: auditId
+      order: sortOrder
+      number: serialNumber
+      title: process
+      date: processDate
+      except: auditeeId
+      handOverTo: [auditor1Id, auditor2Id, auditor3Id, auditor4Id]
+      progress: { field: status, started: InProgress, done: Done }
+    readers: [auditor1Id, auditor2Id, auditor3Id, auditor4Id, auditee1Id, auditee2Id, auditee3Id, auditee4Id,
+              observer1Id, observer2Id]
+    childReaders:
+      - { object: AuditProcess, link: auditId, fields: [auditorId, auditeeId] }
+    plant: plant
+    period: startDate
+    status: status
+    openIn: [Scheduled, InProgress]
+    closedIn: [Closed, Cancelled]
+    submitByPerson: true
 offers:
   - field: planTemplateId
     rule: published-forms
@@ -107,7 +134,13 @@ listViews:
     name: This month
     columns: [auditNumber, title, kind, plant, startDate, status, auditor1Id]
     sort: [{ field: startDate }]
-    filter: { field: startDate, op: IS_THIS_MONTH }
+    # Processes lie within the dates of their audit, so an audit that starts or ends this month is one with a process
+    # this month.
+    filter:
+      op: OR
+      items:
+        - { field: startDate, op: IS_THIS_MONTH }
+        - { field: endDate, op: IS_THIS_MONTH }
   - key: open
     name: Open
     columns: [auditNumber, title, kind, plant, startDate, status, auditor1Id]

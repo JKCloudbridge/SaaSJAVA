@@ -72,7 +72,8 @@ class ApprovalArchitectureTest {
     @Test
     void theApprovalModuleReadsAndWritesRecordsOnlyThroughTheBackgroundContracts() {
         // Reads of records for a task are the record store's own stages (RecordTitles, BackgroundRecords); the outcome
-        // update is the one reviewed write door (ADR-0139). Never the storage, never a second path (ADR-0122).
+        // update is the one reviewed write door (ADR-0139). Never the storage, never a second path (ADR-0122). What
+        // an approver typed is saved through the narrow ApproverChanges contract, not through Records (ADR-0335).
         noClasses().that().resideInAPackage("app.platform.approval..")
                 .should().dependOnClassesThat().haveFullyQualifiedName("app.platform.data.StorageStrategy")
                 .orShould().dependOnClassesThat().haveFullyQualifiedName("app.platform.data.Records")

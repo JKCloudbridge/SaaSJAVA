@@ -128,6 +128,7 @@ class FillIns {
     private final FillScores scores;
     private final ApprovalDecisions decisions;
     private final TemplateContexts templateContexts;
+    private final RecordFillLinks recordFills;
 
     FillIns(TemplateAccess access, BackgroundRecords background, Records records, SheetLifecycle sheets,
             FillLifecycle fills, FillHeaders headers, FillSubmission submission, ApprovalApplicability approvals,
@@ -135,7 +136,9 @@ class FillIns {
             TemplateNumbers templateNumbers, TemplateOptionStore templateOptions, DepartmentAudiences departments,
             QualityHomeStore home, RecordSets sets, PlantPublicationStore plants, FillPeriodStore periods,
             FillPeriods clock, RecordShares shares, Metadata metadata, ActionPlanLinkStore actionForms,
-            FillScores scores, ApprovalDecisions decisions, TemplateContexts templateContexts) {
+            FillScores scores, ApprovalDecisions decisions, TemplateContexts templateContexts,
+            RecordFillLinks recordFills) {
+        this.recordFills = recordFills;
         this.templateContexts = templateContexts;
         this.decisions = decisions;
         this.actionForms = actionForms;
@@ -405,6 +408,11 @@ class FillIns {
      */
     FillInSubmittedView submit(RecordSet set, UUID fillId) {
         records.get(set.fill(), fillId);
+        // A form of a record whose tab says the platform sends it (ADR-0333) is not sent by a person.
+        if (recordFills.homeOf(set.fill(), fillId).filter(home -> !home.tab().submitByPerson()).isPresent()) {
+            refuse("submit", "sent_by_platform");
+            throw new ApiException(ErrorCode.CONFLICT, "This form is not submitted by hand.");
+        }
         if (approvals.applies(set.fill(), fillId)) {
             return new FillInSubmittedView("REVIEW_NEEDED");
         }
@@ -412,7 +420,9 @@ class FillIns {
             submission.submitWithoutReview(set.fill(), fillId);
         } catch (FillRefusal refusal) {
             refuse("submit", refusal.reason().name().toLowerCase(Locale.ROOT));
-            throw new ApiException(ErrorCode.CONFLICT, Templates.fit(refusal.getMessage()));
+            // The place is also given by itself, so a screen can take the person to it (AP3).
+            throw new ApiException(ErrorCode.CONFLICT, Templates.fit(refusal.getMessage()), refusal.place() == null
+                    ? Map.of() : Map.of(refusal.place(), List.of(refusal.reason().words())));
         }
         try {
             headers.status(set.fill(), fillId, FillStatus.SUBMITTED);

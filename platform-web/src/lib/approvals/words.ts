@@ -59,7 +59,16 @@ const HISTORY: Record<string, string> = {
   ESCALATED: "The fallback approver was asked as well",
   OVERDUE_MARKED: "Marked overdue",
   STEP_SKIPPED: "Step skipped",
+  FIELDS_FILLED: "Filled in",
+  FILE_ADDED: "File added",
 };
+
+/** The warning that another process of the same object can, or may, fit the same record (ADR-0336). */
+export function overlapText(other: string, certain: boolean): string {
+  return certain
+    ? `This process and "${other}" can both fit the same record. Submitting such a record would be refused unless one of them is chosen.`
+    : `Cannot tell whether this process and "${other}" can both fit the same record.`;
+}
 
 /** The words for one line of the history, from its kind. */
 export function historyText(kind: string): string {

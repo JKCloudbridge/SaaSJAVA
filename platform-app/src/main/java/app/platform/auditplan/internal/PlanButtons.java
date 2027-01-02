@@ -24,18 +24,23 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Schedule and Cancel of an audit (AP2, ADR-0334). The plan creator presses them; what they change is written by the
- * platform through the record store, and who is told follows from those writes ({@link PlanNotices}).
+ * platform through the record store, and who is told follows from those writes ({@link PlanNotices}). Start audit
+ * (AP3) is the lead auditor's, for a scheduled audit with no check sheet to start, which would otherwise never become
+ * In progress.
  */
 @Component
 class PlanButtons implements RecordButtons {
 
     private static final String SCHEDULE = "schedule";
     private static final String CANCEL = "cancel";
+    private static final String START = "start";
     private static final int REASON_MAX = 255;
     private static final Set<String> CANCELLABLE = Set.of("Draft", PlanNames.SCHEDULED, "InProgress");
 
     private static final RecordButtonView SCHEDULE_BUTTON = new RecordButtonView(SCHEDULE, "Schedule",
             "Everyone named on the audit and its processes is told, by email too. Schedule it?", null);
+    private static final RecordButtonView START_BUTTON = new RecordButtonView(START, "Start audit",
+            "No process has a check sheet. The audit becomes In progress.", null);
     private static final RecordButtonView CANCEL_BUTTON = new RecordButtonView(CANCEL, "Cancel audit",
             "The audit and its processes are cancelled and its forms close. This cannot be undone.",
             "Reason for cancelling");
@@ -67,10 +72,16 @@ class PlanButtons implements RecordButtons {
     @Override
     public List<RecordButtonView> offered(DataRecord plan) {
         Object status = plan.fields().get(PlanNames.STATUS);
-        if (!(status instanceof String now) || !mayDecide(plan)) {
+        if (!(status instanceof String now)) {
             return List.of();
         }
         List<RecordButtonView> buttons = new ArrayList<>();
+        if (PlanNames.SCHEDULED.equals(now) && isLead(plan) && noCheckSheet(plan.id())) {
+            buttons.add(START_BUTTON);
+        }
+        if (!mayDecide(plan)) {
+            return buttons;
+        }
         if ("Draft".equals(now)) {
             buttons.add(SCHEDULE_BUTTON);
         }
@@ -94,6 +105,10 @@ class PlanButtons implements RecordButtons {
                 .toList();
         if (SCHEDULE.equals(key)) {
             return schedule(plan, rows);
+        }
+        if (START.equals(key)) {
+            plans.set(plan, Map.of(PlanNames.STATUS, PlanNames.IN_PROGRESS));
+            return List.of();
         }
         cancel(plan, rows, reason);
         return List.of();
@@ -169,6 +184,17 @@ class PlanButtons implements RecordButtons {
                     + " gets no email: the account is not active."));
         }
         return notes;
+    }
+
+    private boolean isLead(DataRecord plan) {
+        return contexts.current().filter(context -> context.userId() != null)
+                .map(context -> context.userId().toString().equals(plan.fields().get(PlanNames.FIRST_AUDITOR)))
+                .orElse(false);
+    }
+
+    private boolean noCheckSheet(UUID planId) {
+        return plans.of(PlanNames.ROW, PlanNames.PLAN_ID, planId).stream()
+                .allMatch(row -> row.fields().get(PlanNames.CHECK_FORM) == null);
     }
 
     /** The plan creator, who may change the audit. */

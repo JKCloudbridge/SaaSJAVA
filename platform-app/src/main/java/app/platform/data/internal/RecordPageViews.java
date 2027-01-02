@@ -248,9 +248,11 @@ class RecordPageViews {
 
     /** The block of a fill-in tab, for a member who may read the link it stands on and the fill-ins. */
     private Optional<RecordPageBlockView> fill(ObjectDefinition object, FillTab tab, UUID membershipId) {
-        String fills = object.field(tab.fillField())
+        // For a tab with lines the link to the fill-in is a field of the lines' object.
+        ObjectDefinition holder = tab.rows().flatMap(rows -> metadata.object(rows.object())).orElse(object);
+        String fills = holder.field(tab.fillField())
                 .map(field -> ((ReferenceConfiguration) field.configuration()).firstTarget()).orElse("");
-        boolean may = security.accessOf(membershipId, object.apiName()).readableFields().contains(tab.fillField())
+        boolean may = security.accessOf(membershipId, holder.apiName()).readableFields().contains(tab.fillField())
                 && metadata.object(fills).isPresent()
                 && security.accessOf(membershipId, fills).can(ObjectAction.READ);
         return may ? Optional.of(new RecordPageBlockView(FILL, tab.label(), null, null, null, null, null, null, null,

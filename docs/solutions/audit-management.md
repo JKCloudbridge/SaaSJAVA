@@ -76,6 +76,23 @@ fields are listed in [standard-objects.md](../standard-objects.md).
 - **Application setting** "Show audit details in emails" (off): IA No., plant, standard, start date, opening meeting
   and the person's own processes, as far as they may read them.
 
+## Carrying out an audit (AP3, ADR-0333)
+
+- **Check sheet** tab: one line for each process, also those not started, with process, check sheet, auditor, date and
+  state (Not started, In progress, Done). A line opens in the tab, with Back to the list. An auditor lands on their own
+  first process that is not done; everybody else lands on the list. The open line is in the address.
+- **Start:** the auditor of the process, once the audit is Scheduled, also before the date of the process. Access to the
+  document in Document Management is not needed. A process with no check sheet says that the plan creator can choose one.
+- **Who reads:** everyone named on the audit and its processes, and the plan creator. Only the auditor types.
+- **After the start** the check sheet and the plant are fixed, the process cannot be removed, and the plan creator hands
+  the draft to another auditor on the tab. A retired check sheet can still be finished; a new Revision changes nothing.
+- **Status:** the first start makes the audit In progress; Submit makes the process Done. With no check sheet anywhere the
+  lead auditor presses **Start audit**. When all are done the tab says so and the lead auditor is told; the audit does
+  not move further by itself.
+- **Submit** asks once, refuses an incomplete sheet and moves to the first missing cell. Afterwards only a person who may
+  override can correct it; each correction is counted and audited.
+- The schedule mail and the reminder open the audit on this tab.
+
 ## The reminder
 
 A reminder is a workflow an administrator makes (trigger `DAYS_BEFORE_DATE`, several recipient fields): no application
@@ -83,5 +100,5 @@ can bring one.
 
 ## What is not built yet
 
-The check sheet and summary tabs, the NCR buttons, closing an audit and the dashboard. A person's name is plain text:
+The summary tab, the NCR buttons, closing an audit and the dashboard. A person's name is plain text:
 there is no page for one user to link to.

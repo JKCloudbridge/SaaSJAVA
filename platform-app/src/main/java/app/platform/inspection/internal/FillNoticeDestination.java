@@ -62,7 +62,7 @@ class FillNoticeDestination implements NoticeDestination {
             RecordFillLinks.Home home = links.homeOf(set.fill(), id).orElse(null);
             if (home != null) {
                 records.get(home.object().apiName(), home.record().id());
-                return Optional.of(RecordFillLinks.address(home.object(), home.record(), home.tab()));
+                return Optional.of(RecordFillLinks.address(home));
             }
             return Optional.of("/apps/" + sets.applicationFor(set, routed) + "/" + Fills.ENTRY + "?open=" + id);
         } catch (ApiException refused) {

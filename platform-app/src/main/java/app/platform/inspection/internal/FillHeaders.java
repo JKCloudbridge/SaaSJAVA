@@ -102,6 +102,34 @@ class FillHeaders {
                 List.of(new Assignment(fillField, new Value.Copied(fillId.toString()))));
     }
 
+    /**
+     * Writes on a line the link to its new fill-in and, when the line keeps how far it is, that it is started, in one
+     * write (AP3).
+     */
+    void startLine(String lineObject, UUID lineId, String fillField, UUID fillId, String progressField,
+            String started) {
+        List<Assignment> values = new ArrayList<>(
+                List.of(new Assignment(fillField, new Value.Copied(fillId.toString()))));
+        if (progressField != null) {
+            values.add(new Assignment(progressField, new Value.Literal(started)));
+        }
+        writes.update(Source.solution("fill.link", fillId), lineObject, lineId, values);
+    }
+
+    /** Moves how far a line is, when its form was sent or came back (AP3). */
+    void progress(String lineObject, UUID lineId, String field, String value) {
+        writes.update(Source.solution("fill.progress", lineId), lineObject, lineId,
+                List.of(new Assignment(field, new Value.Literal(value))));
+    }
+
+    /**
+     * Names the new filler on the line whose form was handed over, so that the record says who fills it in (AP3).
+     */
+    void assign(String recordObject, UUID recordId, String userField, UUID userId) {
+        writes.update(Source.solution("fill.handover", recordId), recordObject, recordId,
+                List.of(new Assignment(userField, new Value.Copied(userId.toString()))));
+    }
+
     /** Gives the header of a fill-in that was handed over to its new filler, so that their rights follow. */
     void handOver(String fillObject, UUID fillId, UUID filler) {
         writes.reassign(Source.solution("fill.handover", fillId), fillObject, fillId, filler);

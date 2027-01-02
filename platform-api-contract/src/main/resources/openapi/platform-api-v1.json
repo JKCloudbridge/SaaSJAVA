@@ -797,7 +797,7 @@
     },
     "/api/v1/approvals/instances/{id}/approve" : {
       "post" : {
-        "description" : "Allowed to a person who holds an open task of the active step, whatever their abilities; the task is checked in the transaction, with their standing (an active member who holds the licence their profile needs). On a step that needs any one approver the first approval completes it and the second approver's call is CONCURRENT_MODIFICATION. The comment is text of a person: at most 2000 characters, kept in the history and shown only to those who may see it; it is never logged and never sent in an event or a mail. The version is the one the caller read; a request that changed since is answered CONCURRENT_MODIFICATION and names nothing. NOT_FOUND for what the caller may not see. ",
+        "description" : "Allowed to a person who holds an open task of the active step, whatever their abilities; the task is checked in the transaction, with their standing (an active member who holds the licence their profile needs). On a step that needs any one approver the first approval completes it and the second approver's call is CONCURRENT_MODIFICATION. The changes of the record sent along (the fields the step opens) are saved in the same transaction; a save that is refused leaves no decision. VALIDATION_ERROR when a field the step needs is empty. The comment is text of a person: at most 2000 characters, kept in the history and shown only to those who may see it; it is never logged and never sent in an event or a mail. The version is the one the caller read; a request that changed since is answered CONCURRENT_MODIFICATION and names nothing. NOT_FOUND for what the caller may not see. ",
         "operationId" : "approveApproval",
         "parameters" : [ {
           "in" : "path",
@@ -1091,7 +1091,7 @@
     },
     "/api/v1/approvals/instances/{id}/reject" : {
       "post" : {
-        "description" : "Ends the step and the request as REJECTED, whatever the completion rule. The comment is required (VALIDATION_ERROR otherwise). The comment is text of a person: at most 2000 characters, kept in the history and shown only to those who may see it; it is never logged and never sent in an event or a mail. The version is the one the caller read; a request that changed since is answered CONCURRENT_MODIFICATION and names nothing. NOT_FOUND for what the caller may not see. ",
+        "description" : "Ends the step and the request as REJECTED, whatever the completion rule. The comment is required (VALIDATION_ERROR otherwise). The changes of the record sent along are saved in the same transaction and kept. The comment is text of a person: at most 2000 characters, kept in the history and shown only to those who may see it; it is never logged and never sent in an event or a mail. The version is the one the caller read; a request that changed since is answered CONCURRENT_MODIFICATION and names nothing. NOT_FOUND for what the caller may not see. ",
         "operationId" : "rejectApproval",
         "parameters" : [ {
           "in" : "path",
@@ -5789,6 +5789,36 @@
         "tags" : [ "Approvals" ]
       }
     },
+    "/api/v1/metadata/approvals/overview" : {
+      "get" : {
+        "description" : "The processes grouped by the application they belong to, worked out from the object and, for an object several applications share, from the entry criteria; with a warning where two active processes of an object can, or may, fit the same record. An empty warning list is no promise. Needs approvals.view.",
+        "operationId" : "getApprovalOverview",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseApprovalOverviewView"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "default" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description" : "Error. The code says what went wrong; the message is safe to show."
+          }
+        },
+        "summary" : "Approval processes by application",
+        "tags" : [ "Approvals" ]
+      }
+    },
     "/api/v1/metadata/approvals/{objectApiName}" : {
       "post" : {
         "description" : "Live at once, as a release of one change. The name is turned into the permanent API name with the ending __c. The entry criteria are in the expression language (true or false, they may use TODAY() and NOW()); the steps name who is asked by closed kinds of rule; the outcomes set fields of the record to literals. The request is checked here (a VALIDATION_ERROR names every place); whether the fields it names exist is checked after the change and a CONFLICT names what is wrong. A request that is already pending keeps the definition it started under. CONFLICT for an object whose records belong to the platform, at the limit, when the plan has no approvals, or when the result would break a dependency. Audited by name and counts, never by the text.",
@@ -5882,6 +5912,54 @@
           }
         },
         "summary" : "Try entry criteria on sample values, and the steps and outcomes on the object",
+        "tags" : [ "Approvals" ]
+      }
+    },
+    "/api/v1/metadata/approvals/{objectApiName}/open-fields" : {
+      "post" : {
+        "description" : "The fields of the object a person may write, without the master-detail link and without what the process itself reads (the entry criteria given, and the user fields its approver rules name). Nothing is stored or logged. Needs approvals.manage.",
+        "operationId" : "listApprovalOpenFields",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "objectApiName",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ApprovalOpenFieldsRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseListApprovalOpenFieldChoiceView"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "default" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description" : "Error. The code says what went wrong; the message is safe to show."
+          }
+        },
+        "summary" : "The fields a step of the process may open to its approver",
         "tags" : [ "Approvals" ]
       }
     },
@@ -12057,7 +12135,7 @@
     },
     "/api/v1/objects/{objectApiName}/records/{id}/fill-tabs/{tab}" : {
       "get" : {
-        "description" : "state: NO_FORM, CAN_START, NOT_STARTED or STARTED, with the reason in words. fillId is given only when the caller may read the fill-in. handOverTo lists people only for the owner of the record while the fill-in is a draft. NOT_FOUND for a record the caller cannot read, for an object with no such tab and on the platform host (all alike). ",
+        "description" : "state: NO_FORM, CAN_START, NOT_STARTED, STARTED or LIST, with the reason in words. fillId is given only when the caller may read the fill-in. handOverTo lists people only for the owner of the record while the fill-in is a draft. A tab with a form for each line answers LIST with its lines and the line to open (landOn) unless row names one. NOT_FOUND for a record the caller cannot read, for an object with no such tab and on the platform host (all alike). ",
         "operationId" : "getRecordFillTab",
         "parameters" : [ {
           "in" : "path",
@@ -12080,6 +12158,15 @@
           "required" : true,
           "schema" : {
             "type" : "string"
+          }
+        }, {
+          "description" : "The line of a tab that has a form for each record below the record.",
+          "in" : "query",
+          "name" : "row",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
           }
         } ],
         "responses" : {
@@ -12133,6 +12220,15 @@
           "required" : true,
           "schema" : {
             "type" : "string"
+          }
+        }, {
+          "description" : "The line of a tab that has a form for each record below the record.",
+          "in" : "query",
+          "name" : "row",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
           }
         } ],
         "requestBody" : {
@@ -12196,6 +12292,15 @@
           "required" : true,
           "schema" : {
             "type" : "string"
+          }
+        }, {
+          "description" : "The line of a tab that has a form for each record below the record.",
+          "in" : "query",
+          "name" : "row",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
           }
         } ],
         "responses" : {
@@ -21239,6 +21344,15 @@
         },
         "required" : [ "data" ]
       },
+      "ApiResponseApprovalOverviewView" : {
+        "type" : "object",
+        "properties" : {
+          "data" : {
+            "$ref" : "#/components/schemas/ApprovalOverviewView"
+          }
+        },
+        "required" : [ "data" ]
+      },
       "ApiResponseApprovalProcessCheckView" : {
         "type" : "object",
         "properties" : {
@@ -21732,6 +21846,18 @@
             "type" : "array",
             "items" : {
               "$ref" : "#/components/schemas/ApprovalDelegationView"
+            }
+          }
+        },
+        "required" : [ "data" ]
+      },
+      "ApiResponseListApprovalOpenFieldChoiceView" : {
+        "type" : "object",
+        "properties" : {
+          "data" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/ApprovalOpenFieldChoiceView"
             }
           }
         },
@@ -23648,6 +23774,9 @@
       "ApprovalDecisionRequest" : {
         "type" : "object",
         "properties" : {
+          "changes" : {
+            "$ref" : "#/components/schemas/RecordChanges"
+          },
           "choices" : {
             "type" : "array",
             "items" : {
@@ -23752,6 +23881,15 @@
           "comment" : {
             "type" : "string"
           },
+          "fields" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "fileName" : {
+            "type" : "string"
+          },
           "id" : {
             "type" : "string",
             "format" : "uuid"
@@ -23773,7 +23911,7 @@
             "$ref" : "#/components/schemas/ApprovalPersonView"
           }
         },
-        "required" : [ "at", "id", "kind" ]
+        "required" : [ "at", "fields", "id", "kind" ]
       },
       "ApprovalInboxSummaryView" : {
         "type" : "object",
@@ -23880,6 +24018,82 @@
         },
         "required" : [ "actions", "history", "historyVisible", "steps", "summary" ]
       },
+      "ApprovalListedView" : {
+        "type" : "object",
+        "properties" : {
+          "active" : {
+            "type" : "boolean"
+          },
+          "apiName" : {
+            "type" : "string"
+          },
+          "criteria" : {
+            "type" : "string"
+          },
+          "label" : {
+            "type" : "string"
+          },
+          "objectApiName" : {
+            "type" : "string"
+          },
+          "objectLabel" : {
+            "type" : "string"
+          },
+          "overlaps" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/ApprovalOverlapView"
+            }
+          }
+        },
+        "required" : [ "active", "apiName", "label", "objectApiName", "objectLabel", "overlaps" ]
+      },
+      "ApprovalOpenFieldChoiceView" : {
+        "type" : "object",
+        "properties" : {
+          "field" : {
+            "type" : "string"
+          },
+          "label" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "field", "label" ]
+      },
+      "ApprovalOpenFieldSpec" : {
+        "type" : "object",
+        "properties" : {
+          "field" : {
+            "type" : "string",
+            "maxLength" : 60,
+            "minLength" : 0
+          },
+          "requiredToApprove" : {
+            "type" : "boolean"
+          }
+        },
+        "required" : [ "field" ]
+      },
+      "ApprovalOpenFieldsRequest" : {
+        "type" : "object",
+        "properties" : {
+          "approverFields" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string",
+              "maxLength" : 60,
+              "minLength" : 0
+            },
+            "maxItems" : 200,
+            "minItems" : 0
+          },
+          "entryCriteria" : {
+            "type" : "string",
+            "maxLength" : 4000,
+            "minLength" : 0
+          }
+        }
+      },
       "ApprovalOutcomesSpec" : {
         "type" : "object",
         "properties" : {
@@ -23908,6 +24122,30 @@
             "minItems" : 0
           }
         }
+      },
+      "ApprovalOverlapView" : {
+        "type" : "object",
+        "properties" : {
+          "certain" : {
+            "type" : "boolean"
+          },
+          "label" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "certain", "label" ]
+      },
+      "ApprovalOverviewView" : {
+        "type" : "object",
+        "properties" : {
+          "sections" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/ApprovalSectionView"
+            }
+          }
+        },
+        "required" : [ "sections" ]
       },
       "ApprovalPersonView" : {
         "type" : "object",
@@ -24157,6 +24395,45 @@
         },
         "required" : [ "steps" ]
       },
+      "ApprovalSectionView" : {
+        "type" : "object",
+        "properties" : {
+          "key" : {
+            "type" : "string"
+          },
+          "label" : {
+            "type" : "string"
+          },
+          "processes" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/ApprovalListedView"
+            }
+          },
+          "starts" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/ApprovalStartView"
+            }
+          }
+        },
+        "required" : [ "key", "label", "processes", "starts" ]
+      },
+      "ApprovalStartView" : {
+        "type" : "object",
+        "properties" : {
+          "criteria" : {
+            "type" : "string"
+          },
+          "label" : {
+            "type" : "string"
+          },
+          "objectApiName" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "label", "objectApiName" ]
+      },
       "ApprovalStepSpec" : {
         "type" : "object",
         "properties" : {
@@ -24181,10 +24458,21 @@
             "maxLength" : 80,
             "minLength" : 0
           },
+          "mayAddFiles" : {
+            "type" : "boolean"
+          },
           "name" : {
             "type" : "string",
             "maxLength" : 60,
             "minLength" : 0
+          },
+          "openFields" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/ApprovalOpenFieldSpec"
+            },
+            "maxItems" : 50,
+            "minItems" : 0
           },
           "skipWhenNobody" : {
             "type" : "boolean"
@@ -31859,6 +32147,9 @@
             "items" : {
               "$ref" : "#/components/schemas/ApprovalChoiceView"
             }
+          },
+          "yourStep" : {
+            "$ref" : "#/components/schemas/YourStepView"
           }
         },
         "required" : [ "actions", "available", "locked", "processes" ]
@@ -31902,6 +32193,28 @@
           }
         },
         "required" : [ "confirm", "key", "label" ]
+      },
+      "RecordChanges" : {
+        "type" : "object",
+        "properties" : {
+          "clear" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            },
+            "maxItems" : 200,
+            "minItems" : 0
+          },
+          "fields" : {
+            "type" : "object",
+            "additionalProperties" : { }
+          },
+          "version" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        },
+        "required" : [ "version" ]
       },
       "RecordCheckView" : {
         "type" : "object",
@@ -31950,6 +32263,27 @@
         },
         "required" : [ "contentType", "createdAt", "createdBy", "id", "name", "sha256" ]
       },
+      "RecordFillColumns" : {
+        "type" : "object",
+        "properties" : {
+          "date" : {
+            "type" : "string"
+          },
+          "form" : {
+            "type" : "string"
+          },
+          "number" : {
+            "type" : "string"
+          },
+          "person" : {
+            "type" : "string"
+          },
+          "title" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "form", "person", "title" ]
+      },
       "RecordFillHandOverRequest" : {
         "type" : "object",
         "properties" : {
@@ -31971,6 +32305,41 @@
           }
         }
       },
+      "RecordFillLine" : {
+        "type" : "object",
+        "properties" : {
+          "date" : {
+            "type" : "string"
+          },
+          "early" : {
+            "type" : "boolean"
+          },
+          "formName" : {
+            "type" : "string"
+          },
+          "mine" : {
+            "type" : "boolean"
+          },
+          "number" : {
+            "type" : "string"
+          },
+          "person" : {
+            "type" : "string"
+          },
+          "progress" : {
+            "type" : "string",
+            "enum" : [ "NOT_STARTED", "IN_PROGRESS", "DONE" ]
+          },
+          "rowId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "title" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "progress", "rowId", "title" ]
+      },
       "RecordFillPerson" : {
         "type" : "object",
         "properties" : {
@@ -31989,6 +32358,9 @@
         "properties" : {
           "application" : {
             "type" : "string"
+          },
+          "columns" : {
+            "$ref" : "#/components/schemas/RecordFillColumns"
           },
           "fillId" : {
             "type" : "string",
@@ -32012,6 +32384,19 @@
           "label" : {
             "type" : "string"
           },
+          "landOn" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "line" : {
+            "$ref" : "#/components/schemas/RecordFillLine"
+          },
+          "lines" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/RecordFillLine"
+            }
+          },
           "message" : {
             "type" : "string"
           },
@@ -32020,13 +32405,16 @@
           },
           "state" : {
             "type" : "string",
-            "enum" : [ "NO_FORM", "CAN_START", "NOT_STARTED", "STARTED" ]
+            "enum" : [ "NO_FORM", "CAN_START", "NOT_STARTED", "STARTED", "LIST" ]
+          },
+          "submit" : {
+            "type" : "boolean"
           },
           "templateObject" : {
             "type" : "string"
           }
         },
-        "required" : [ "fillObject", "handOverTo", "key", "label", "requestObject", "state", "templateObject" ]
+        "required" : [ "fillObject", "handOverTo", "key", "label", "lines", "requestObject", "state", "templateObject" ]
       },
       "RecordListActionView" : {
         "type" : "object",
@@ -38862,6 +39250,21 @@
           }
         },
         "required" : [ "value" ]
+      },
+      "YourStepView" : {
+        "type" : "object",
+        "properties" : {
+          "mayAddFiles" : {
+            "type" : "boolean"
+          },
+          "openFields" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/ApprovalOpenFieldSpec"
+            }
+          }
+        },
+        "required" : [ "mayAddFiles", "openFields" ]
       }
     }
   }

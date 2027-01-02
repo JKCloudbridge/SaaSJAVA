@@ -29,7 +29,8 @@ import org.springframework.transaction.support.TransactionTemplate;
  * every request.
  *
  * <p><strong>Who may.</strong> A file inherits the permission of its record: reading and downloading need the right to
- * read the record, uploading and deleting the right to change it, both judged by record-level security
+ * read the record, uploading and deleting the right to change it (the person a waiting step asks may also add, never
+ * remove, when the step says so, ADR-0335), both judged by record-level security
  * ({@link RecordAuthorization}); a record the member cannot reach, a record in the recycle bin and a file of another
  * record are all answered "not found", so nothing is learned about what exists. Nothing is public and no address of the
  * store is handed out.
@@ -54,7 +55,7 @@ final class FileService {
     record Download(FileStore.FileRow file, ObjectStore.Stored stored) {
     }
 
-    private record Started(FileStore.FileRow row, UUID actor, String object) {
+    private record Started(FileStore.FileRow row, RecordAuthorization.FileAdd add) {
     }
 
     private final RecordAuthorization authorization;
@@ -134,11 +135,15 @@ final class FileService {
             // tenant ever reaching the database session (TenantSessionListener needs a transaction to hook into),
             // and forced row level security would hide the very row just activated.
             FileStore.FileRow row = transaction.execute(status -> {
-                boolean active = files.activate(started.row().id(), announcedLength, sent.sha256(), started.actor());
+                RecordGate.Passed passed = started.add().passed();
+                if (started.add().byStep()) {
+                    authorization.completeStepFile(passed, recordId, started.row().id());
+                }
+                boolean active = files.activate(started.row().id(), announcedLength, sent.sha256(), passed.userId());
                 if (!active) {
                     return null;
                 }
-                changes.fileUploaded(started.actor(), started.object(), recordId, started.row().id(),
+                changes.fileUploaded(passed.userId(), passed.object().apiName(), recordId, started.row().id(),
                         announcedLength);
                 return files.activeFile(recordId, started.row().id()).orElseThrow();
             });
@@ -190,7 +195,7 @@ final class FileService {
         transaction.executeWithoutResult(status -> {
             RecordGate.Passed passed = authorization.forEdit(objectApiName, recordId);
             files.activeFile(recordId, fileId).orElseThrow(() -> ApiException.notFound(NO_FILE));
-            ownerRule(passed, RecordFileRules.Act.REMOVE, recordId, fileId);
+            ownerRule(passed, RecordFileRules.Act.REMOVE, recordId, fileId, false);
             files.delete(fileId);
             ownerRemoved(passed, recordId, fileId);
             changes.fileDeleted(passed.userId(), passed.object().apiName(), recordId, fileId);
@@ -200,8 +205,9 @@ final class FileService {
     // ---- the pieces ----
 
     private Started start(String objectApiName, UUID recordId, FilePolicy.Checked checked) {
-        RecordGate.Passed passed = authorization.forEdit(objectApiName, recordId);
-        ownerRule(passed, RecordFileRules.Act.ADD, recordId, null);
+        RecordAuthorization.FileAdd add = authorization.forFileAdd(objectApiName, recordId);
+        RecordGate.Passed passed = add.passed();
+        ownerRule(passed, RecordFileRules.Act.ADD, recordId, null, add.byStep());
         files.lockRecord(recordId);
         if (files.open(recordId, properties.pendingTtl()) >= properties.maxPerRecord()) {
             throw new ApiException(ErrorCode.CONFLICT, "This record has the most files it can have.");
@@ -210,21 +216,22 @@ final class FileService {
         String key = "files/" + contexts.require().tenantId().value() + "/" + id;
         FileStore.FileRow row = files.insertPending(id, passed.object().apiName(), recordId, checked.name(),
                 checked.contentType(), key, passed.userId());
-        return new Started(row, passed.userId(), passed.object().apiName());
+        return new Started(row, add);
     }
 
     /**
      * The extra requirement of the module that owns the object, if it has one (FF2, ADR-0193). It can only refuse, and
      * its words are shown as they are.
      */
-    private void ownerRule(RecordGate.Passed passed, RecordFileRules.Act act, UUID recordId, UUID fileId) {
+    private void ownerRule(RecordGate.Passed passed, RecordFileRules.Act act, UUID recordId, UUID fileId,
+            boolean byStep) {
         RecordFileRules rule = rules.get(passed.object().apiName());
         if (rule == null) {
             return;
         }
         try {
             rule.check(new RecordFileRules.Change(act, recordId, passed.userId(), passed.membershipId(),
-                    passed.object().apiName(), fileId));
+                    passed.object().apiName(), fileId, byStep));
         } catch (RecordFileRefusal refusal) {
             throw new ApiException(refusal.kind() == RecordFileRefusal.Kind.FORBIDDEN ? ErrorCode.FORBIDDEN
                     : ErrorCode.CONFLICT, refusal.getMessage());

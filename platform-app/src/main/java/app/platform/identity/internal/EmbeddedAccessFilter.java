@@ -1,5 +1,6 @@
 package app.platform.identity.internal;
 
+import app.platform.sharedkernel.approval.RecordLocks;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -28,11 +29,13 @@ final class EmbeddedAccessFilter extends OncePerRequestFilter {
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
-        if (isEmbedded(SecurityContextHolder.getContext().getAuthentication())
-                && !EmbeddedAccessPolicy.permits(request.getMethod(), request.getRequestURI())) {
-            // The words never say which rule refused: the page's author reads the documentation, not the error.
-            denied.handle(request, response, new AccessDeniedException("embedded token"));
-            return;
+        if (isEmbedded(SecurityContextHolder.getContext().getAuthentication())) {
+            if (!EmbeddedAccessPolicy.permits(request.getMethod(), request.getRequestURI())) {
+                // The words never say which rule refused: the page's author reads the documentation, not the error.
+                denied.handle(request, response, new AccessDeniedException("embedded token"));
+                return;
+            }
+            request.setAttribute(RecordLocks.PAGE_SCRIPT_REQUEST, Boolean.TRUE);
         }
         chain.doFilter(request, response);
     }

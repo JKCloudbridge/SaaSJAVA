@@ -4,6 +4,9 @@ import app.platform.security.Ability;
 import app.platformapi.ApiPaths;
 import app.platformapi.ApiResponse;
 import app.platformapi.ApprovalCatalogueView;
+import app.platformapi.ApprovalOpenFieldChoiceView;
+import app.platformapi.ApprovalOpenFieldsRequest;
+import app.platformapi.ApprovalOverviewView;
 import app.platformapi.ApprovalProcessActivationRequest;
 import app.platformapi.ApprovalProcessCheckView;
 import app.platformapi.ApprovalProcessView;
@@ -50,9 +53,11 @@ class ApprovalProcessController {
     private final ApprovalProcessService service;
     private final MetadataLifecycle lifecycle;
     private final ChangeCodec codec;
+    private final ApprovalOverviewService overviews;
 
     ApprovalProcessController(MetadataAdministration administration, ApprovalProcessService service,
-            MetadataLifecycle lifecycle, ChangeCodec codec) {
+            MetadataLifecycle lifecycle, ChangeCodec codec, ApprovalOverviewService overviews) {
+        this.overviews = overviews;
         this.administration = administration;
         this.service = service;
         this.lifecycle = lifecycle;
@@ -161,6 +166,32 @@ class ApprovalProcessController {
         administration.runAll("metadata.approval.delete", LIVE, caller -> lifecycle.applyNow(caller,
                 codec.now(Change.Kind.DELETE_APPROVAL_PROCESS, objectApiName, processApiName, null), Boolean.class));
         return ResponseEntity.noContent().header(HttpHeaders.CACHE_CONTROL, "no-store").build();
+    }
+
+    @GetMapping(PROCESSES + "/overview")
+    @Operation(
+            operationId = "getApprovalOverview",
+            summary = "Approval processes by application",
+            description = "The processes grouped by the application they belong to, worked out from the object "
+                    + "and, for an object several applications share, from the entry criteria; with a warning where "
+                    + "two active processes of an object can, or may, fit the same record. An empty warning list is no "
+                    + "promise. Needs approvals.view.")
+    ApiResponse<ApprovalOverviewView> overview() {
+        return ApiResponse.of(administration.run("metadata.approval.overview", Ability.APPROVALS_VIEW,
+                caller -> overviews.overview()));
+    }
+
+    @PostMapping(PROCESSES + "/{objectApiName}/open-fields")
+    @Operation(
+            operationId = "listApprovalOpenFields",
+            summary = "The fields a step of the process may open to its approver",
+            description = "The fields of the object a person may write, without the master-detail link and without "
+                    + "what the process itself reads (the entry criteria given, and the user fields its approver rules "
+                    + "name). Nothing is stored or logged. Needs approvals.manage.")
+    ApiResponse<List<ApprovalOpenFieldChoiceView>> openFields(@PathVariable String objectApiName,
+            @Valid @RequestBody ApprovalOpenFieldsRequest body) {
+        return ApiResponse.of(administration.run("metadata.approval.open-fields", Ability.APPROVALS_MANAGE,
+                caller -> service.openFieldChoices(objectApiName, body)));
     }
 
     @PostMapping(PROCESSES + "/{objectApiName}/check")

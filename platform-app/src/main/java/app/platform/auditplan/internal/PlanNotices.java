@@ -82,6 +82,17 @@ class PlanNotices {
         });
     }
 
+    /**
+     * The check sheets of the audit are all done (AP3): the lead auditor is told, once for the audit, and not when they
+     * finished the last one themselves.
+     */
+    void allFormsDone(DataRecord plan) {
+        PlanRecords.id(plan.fields().get(PlanNames.FIRST_AUDITOR))
+                .filter(lead -> !lead.equals(contexts.require().userId()))
+                .ifPresent(lead -> notices.notify(new NoticeRequest(NoticeKind.RECORD_WORK_DONE, lead, PlanNames.PLAN,
+                        plan.id(), java.util.Map.of(), "forms-done:" + plan.id())));
+    }
+
     private void difference(Set<UUID> was, Set<UUID> is, UUID planId, DataRecord saved) {
         Set<UUID> added = new HashSet<>(is);
         added.removeAll(was);

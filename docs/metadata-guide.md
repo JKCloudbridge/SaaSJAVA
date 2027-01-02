@@ -712,6 +712,24 @@ nothing new starts but waiting requests finish.
 **After a request ends.** A workflow can follow it: the trigger *An approval ends* (any process or one, any outcome or one) starts a workflow, and the
 action *Start an approval* submits the record that started a workflow, once, and does not wait for the people.
 
+**Fields and files a step opens to its approver** ([ADR-0335](adr/0335-an-approval-step-opens-fields-and-files-to-its-approver.md)).
+A step can name **fields the approver may fill in** while it waits, each *required to approve* or not, and can say **the approver may add files**.
+Both are off for every process until you set them. Only the person the step waits for (or their delegate) can use them, only while it waits, and only for
+fields their access lets them edit; they need to read the record and to hold the permission to change records of the object, but not edit access to this
+one record. Fields only the platform writes, auto-numbers, the master-detail link and fields the process itself reads (entry criteria, who approves) are
+not offered. The approver opens the record, sees those fields ready to type in, and either saves and comes back or presses Approve or Reject, which saves
+and decides in one go. Naming a closed field refuses the whole save. A file added during a step cannot be removed, except by a person with
+`approvals.override-lock`. The request's history says which fields were filled in and that a file was added, by whom and when. Bulk changes, imports,
+the public API, connected applications, workflows and the scripts of custom pages get none of this.
+
+**Processes by application, and the overlap warning** ([ADR-0336](adr/0336-approval-processes-listed-by-application-with-a-warning-about-overlap.md)).
+Setup, *Approval processes* lists every process under **By application**, one section each, which opens and closes; *Search by name* filters. A process of
+an object that several applications share (documents, fill-ins, change requests) stands in the application its criteria name, such as
+`application = 'management-core'`; `ISBLANK(application)` stands in Document Management; with neither it stands under *Several applications*.
+*New on …* inside a section starts on an object of that application, with that criterion filled in (clear it for a process that serves all).
+Where two switched-on processes of one object can fit the same record, both show a warning. *Cannot tell* means the criteria use something that is not
+compared (anything but equal, not equal and empty). No warning is not a promise. The warning blocks nothing.
+
 **Not possible in this release.** Sending a request back one step, parallel or conditional steps, approving by e-mail, approving
 many at once, a permission as an approver and a platform-wide unlock ([ADR-0153](adr/0153-what-sprint-24-leaves-out-and-why.md)).
 
@@ -1842,7 +1860,7 @@ For a shipped object. Read by `metadata/internal/ScreenReader`; the values are c
 
 | Key | What it does |
 |-----|--------------|
-| `fillTabs` | A tab of the record that holds one fill-in: `key`, `label`, `template` (link to the document), `fill` (platform-written link to the fill-in), `filledBy`, `readers`, `childReaders`, `plant`, `period`, `status`, `closedIn`, `submitByPerson` |
+| `fillTabs` | A tab of the record that holds one fill-in: `key`, `label`, `template` (link to the document), `fill` (platform-written link to the fill-in), `filledBy`, `readers`, `childReaders`, `plant`, `period`, `status`, `closedIn`, `submitByPerson`, `openIn` (statuses in which it may be started), `rows` (one fill-in for each record below: `object`, `link`, `order`, `number`, `title`, `date`, `except`, `handOverTo`, `progress: { field, started, done }`; then `template`, `fill` and `filledBy` are fields of those records) |
 | `offers` | A link that offers only some records: `field`, `rule` (`published-forms`), `by` (the field that narrows), `from` (a link to read it through), `optional`, `choose`, `none` |
 | `rowEditing` | Rows of this object are kept on the record above: `link`, `order`, `columns`, `words` |
 | `printView` | The record has the View page with Print |

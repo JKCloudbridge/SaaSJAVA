@@ -16,14 +16,30 @@ import java.util.List;
  * @param notSubmittableReason a stable key saying why the caller cannot submit although the object has a process
  *        ({@code feature_off}, {@code already_pending}, {@code no_process_applies}, {@code not_editable}), or null
  * @param actions what the caller may do now
+ * @param yourStep what the waiting step lets the caller do to the record (AP4, ADR-0335), or null when it opens
+ *        nothing to the caller
  */
 public record RecordApprovalView(@NotNull Boolean available, @NotNull Boolean locked, ApprovalInstanceView current,
         @NotNull List<ApprovalChoiceView> processes, String notSubmittableReason,
-        @NotNull ApprovalActionsView actions) {
+        @NotNull ApprovalActionsView actions, YourStepView yourStep) {
 
     /** Copies the list. */
     public RecordApprovalView {
         processes = List.copyOf(processes);
+    }
+
+    /**
+     * What the waiting step opens to the caller.
+     *
+     * @param openFields the fields the caller may fill in now
+     * @param mayAddFiles whether the caller may add files now; they cannot be removed
+     */
+    public record YourStepView(@NotNull List<ApprovalOpenFieldSpec> openFields, @NotNull Boolean mayAddFiles) {
+
+        /** Copies the list. */
+        public YourStepView {
+            openFields = List.copyOf(openFields);
+        }
     }
 
     /** One process the record could be submitted under.

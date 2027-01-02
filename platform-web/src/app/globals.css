@@ -955,6 +955,11 @@ p[role="status"] {
   background: color-mix(in srgb, var(--color-surface-sunken) 55%, transparent);
 }
 
+/* The lines of a tab with a form for each: wide on a desk, scrolled sideways on a narrow screen. */
+.record-lines {
+  overflow-x: auto;
+}
+
 .table td:last-child {
   text-align: right;
 }

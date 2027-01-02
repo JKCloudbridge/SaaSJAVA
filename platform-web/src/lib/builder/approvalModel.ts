@@ -39,6 +39,16 @@ export interface StepDraft {
   skipWhenNobody: boolean;
   /** The person who approves the step must also make the choice the object's module asks for (FA6G, ADR-0200). */
   asksForChoice: boolean;
+  /** The fields the approver may fill in while the step waits, each needed to approve or not (ADR-0335). */
+  openFields: OpenFieldDraft[];
+  /** The approver may add files while the step waits; they cannot be removed (ADR-0335). */
+  mayAddFiles: boolean;
+}
+
+/** One field a step opens to its approver. */
+export interface OpenFieldDraft {
+  field: string;
+  requiredToApprove: boolean;
 }
 
 /** One field an outcome sets, to a literal written as text. */
@@ -109,6 +119,8 @@ export function stepFromSpec(spec: StepSpec): StepDraft {
     // A process saved before the flag existed has none, which means "never skipped".
     skipWhenNobody: spec.skipWhenNobody === true,
     asksForChoice: spec.asksForChoice === true,
+    openFields: (spec.openFields ?? []).map((open) => ({ field: open.field, requiredToApprove: open.requiredToApprove === true })),
+    mayAddFiles: spec.mayAddFiles === true,
   };
 }
 
@@ -164,6 +176,8 @@ export function stepSpec(step: StepDraft, catalogue: Catalogue): StepSpec {
     ),
     skipWhenNobody: step.skipWhenNobody,
     asksForChoice: step.asksForChoice,
+    openFields: step.openFields.map((open) => ({ field: open.field, requiredToApprove: open.requiredToApprove })),
+    mayAddFiles: step.mayAddFiles,
   };
 }
 
@@ -205,6 +219,8 @@ export function snapshotOf(draft: ApprovalDraft): string {
       completion: step.completion,
       skipWhenNobody: step.skipWhenNobody,
       asksForChoice: step.asksForChoice,
+      openFields: step.openFields,
+      mayAddFiles: step.mayAddFiles,
       approvers: step.approvers.map((approver) => ({ kind: approver.kind, value: approver.value })),
     })),
     outcomes: Object.fromEntries(
@@ -239,6 +255,8 @@ export function newStep(steps: readonly StepDraft[], catalogue: Catalogue): Step
     approvers: [],
     skipWhenNobody: false,
     asksForChoice: false,
+    openFields: [],
+    mayAddFiles: false,
   };
 }
 

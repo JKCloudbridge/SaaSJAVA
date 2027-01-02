@@ -143,12 +143,14 @@ class ApprovalController {
             description = "Allowed to a person who holds an open task of the active step, whatever their abilities; "
                     + "the task is checked in the transaction, with their standing (an active member who holds the "
                     + "licence their profile needs). On a step that needs any one approver the first approval "
-                    + "completes it and the second approver's call is CONCURRENT_MODIFICATION. " + COMMENT + VERSION
-                    + UNKNOWN)
+                    + "completes it and the second approver's call is CONCURRENT_MODIFICATION. The changes of the "
+                    + "record sent along (the fields the step opens) are saved in the same transaction; a save that "
+                    + "is refused leaves no decision. VALIDATION_ERROR when a field the step needs is empty. "
+                    + COMMENT + VERSION + UNKNOWN)
     ApiResponse<ApprovalInstanceView> approve(@PathVariable UUID id, @Valid @RequestBody ApprovalDecisionRequest body) {
         Member member = callers.require();
         return ApiResponse.of(views.full(member, engine.approve(member, id, body.version(), body.comment(),
-                body.choices())));
+                body.choices(), body.changes())));
     }
 
     @PostMapping(INSTANCES + "/{id}/reject")
@@ -156,10 +158,12 @@ class ApprovalController {
             operationId = "rejectApproval",
             summary = "Reject the caller's task",
             description = "Ends the step and the request as REJECTED, whatever the completion rule. The comment is "
-                    + "required (VALIDATION_ERROR otherwise). " + COMMENT + VERSION + UNKNOWN)
+                    + "required (VALIDATION_ERROR otherwise). The changes of the record sent along are saved in the "
+                    + "same transaction and kept. " + COMMENT + VERSION + UNKNOWN)
     ApiResponse<ApprovalInstanceView> reject(@PathVariable UUID id, @Valid @RequestBody ApprovalDecisionRequest body) {
         Member member = callers.require();
-        return ApiResponse.of(views.full(member, engine.reject(member, id, body.version(), body.comment())));
+        return ApiResponse.of(views.full(member, engine.reject(member, id, body.version(), body.comment(),
+                body.changes())));
     }
 
     @PostMapping(INSTANCES + "/{id}/recall")

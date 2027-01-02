@@ -2,9 +2,11 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useRef, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { api } from "@/lib/api/client";
 import { call } from "@/lib/records/call";
+import { approverForm } from "@/lib/records/approverForm";
+import type { RecordChanges } from "@/components/approvals/ApprovalActionForm";
 import { stringifyBody } from "@/lib/records/json";
 import { useOffers } from "@/lib/session/SessionProvider";
 import { cloneHref } from "@/lib/records/paths";
@@ -45,11 +47,12 @@ function allBlocks(page: RecordPageDescriptor): RecordPageBlock[] {
 }
 
 /** A block that is not the details: a related list, the files of the record or a tab of the organization. */
-function OtherBlock({ block, objectApiName, recordId, recordHref, mayChangeFiles, onApprovalChanged, registerLeave }: {
+function OtherBlock({ block, objectApiName, recordId, recordHref, mayChangeFiles, mayAddFiles, onApprovalChanged, registerLeave }: {
   block: RecordPageBlock;
   objectApiName: string;
   recordId: string;
   mayChangeFiles: boolean;
+  mayAddFiles: boolean;
   onApprovalChanged: () => void;
   registerLeave: (leave: Leave) => void;
   recordHref: (objectApiName: string, id: string) => string;
@@ -81,7 +84,7 @@ function OtherBlock({ block, objectApiName, recordId, recordHref, mayChangeFiles
       return (
         <section aria-label={block.label}>
           <h2>{block.label}</h2>
-          <RecordFiles objectApiName={objectApiName} recordId={recordId} mayChange={mayChangeFiles} />
+          <RecordFiles objectApiName={objectApiName} recordId={recordId} mayChange={mayChangeFiles} mayAdd={mayAddFiles} />
         </section>
       );
     case "TAB":
@@ -150,6 +153,17 @@ export function RecordPageView({ objectApiName, recordId, listHref, recordHref, 
   const { state } = useObjectForm(objectApiName, recordType, recordId, page?.layout ?? undefined, page !== undefined);
   const recordState = useRecord(objectApiName, recordId, refresh);
   const form = state.status === "ready" ? state.form : state.status === "loading" ? state.previous : undefined;
+  // What the approver typed into the open fields and has not saved, and how often they threw it away.
+  const typed = useRef<RecordChanges | undefined>(undefined);
+  const keepTyped = useCallback((next: RecordChanges | undefined) => {
+    typed.current = next;
+  }, []);
+  const [discarded, setDiscarded] = useState(0);
+  const openFields = approval.openFields;
+  const fillForm = useMemo(
+    () => (form && openFields && openFields.length > 0 ? approverForm(form, openFields) : undefined),
+    [form, openFields],
+  );
 
   if (lost) {
     return (
@@ -196,6 +210,10 @@ export function RecordPageView({ objectApiName, recordId, listHref, recordHref, 
   // reads it from the API. Someone who may override it is not held back here: the API decides again on every call.
   const lockedForMe = approval.locked && !approval.mayOverride;
   const lockedWords = "This record is locked while it is being approved.";
+  // The current approver fills in the open fields where they read them (ADR-0335); the API judges the save.
+  const filling = approval.locked && !editing ? fillForm : undefined;
+  // A file a step lets them add can never be removed, so a locked record offers only adding.
+  const addingOnly = lockedForMe && approval.mayAddFiles === true;
 
   // A page whose every block was left out for this member still shows the record; its files alone do not count. A page
   // with no details part at all gets the form while it is being edited, so Edit always has something to edit.
@@ -310,7 +328,8 @@ export function RecordPageView({ objectApiName, recordId, listHref, recordHref, 
           objectApiName={objectApiName}
           recordId={recordId}
           recordHref={recordHref}
-          mayChangeFiles={(page as NonNullable<typeof page>).mayChangeFiles === true}
+          mayChangeFiles={!addingOnly && (page as NonNullable<typeof page>).mayChangeFiles === true}
+          mayAddFiles={addingOnly}
           onApprovalChanged={() => {
             setOverriddenRecord(undefined);
             setRefresh((now) => now + 1);
@@ -322,6 +341,30 @@ export function RecordPageView({ objectApiName, recordId, listHref, recordHref, 
             }
           }}
         />
+      );
+    }
+    if (block === details && filling) {
+      return (
+        <div key={key} className="stack">
+          <p role="note" data-testid="approver-fill-note">
+            You may fill in the marked fields while this step waits for you.
+          </p>
+          <RecordForm
+            key={`${record.version}-${discarded}`}
+            objectApiName={objectApiName}
+            form={filling}
+            record={record}
+            recordHref={recordHref}
+            onRecordTypeChange={setRecordType}
+            onPending={keepTyped}
+            onSaved={(saved) => {
+              setOverriddenRecord(saved);
+              setRefresh((now) => now + 1);
+              reloadPage();
+            }}
+            onCancel={() => setDiscarded((now) => now + 1)}
+          />
+        </div>
       );
     }
     return block === details && editing ? (
@@ -495,6 +538,7 @@ export function RecordPageView({ objectApiName, recordId, listHref, recordHref, 
         recordVersion={record.version}
         refresh={refresh}
         onState={setApproval}
+        recordChanges={() => (filling ? typed.current : undefined)}
         onChanged={() => {
           setOverriddenRecord(undefined);
           setRefresh((now) => now + 1);

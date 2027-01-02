@@ -20,6 +20,7 @@ import { startDrag, type DragPayload } from "@/lib/builder/dragPayload";
 
 type FieldView = components["schemas"]["FieldView"];
 type Choices = components["schemas"]["ApprovalChoicesView"];
+type OpenFieldChoice = components["schemas"]["ApprovalOpenFieldChoiceView"];
 
 export const STEP_GROUP = "approval-steps";
 
@@ -37,6 +38,7 @@ export function ApprovalStepCard({
   catalogue,
   choices,
   userFields,
+  openChoices = [],
   names,
   problems,
   onChange,
@@ -49,6 +51,8 @@ export function ApprovalStepCard({
   catalogue: Catalogue;
   choices: Choices | undefined;
   userFields: readonly FieldView[];
+  /** The fields a step of this process may open, as the API lists them. */
+  openChoices?: readonly OpenFieldChoice[];
   /** The names of the people chosen so far, by identifier (a saved process shows the identifier until it is known). */
   names: Readonly<Record<string, string>>;
   problems: readonly string[];
@@ -142,6 +146,86 @@ export function ApprovalStepCard({
           Ask the approver for a choice
         </label>
       </div>
+
+      <fieldset className="field" data-testid="open-fields">
+        <legend>Fields the approver may fill in</legend>
+        <p className="hint">
+          While this step waits, its approver may change these fields of the locked record, and nothing else. Fields only the
+          platform writes, auto-numbers, the master-detail link and fields this process reads (entry criteria, who approves)
+          are not offered.
+        </p>
+        {step.openFields.map((open) => {
+          const label = openChoices.find((one) => one.field === open.field)?.label ?? open.field;
+          return (
+            <div key={open.field} className="filter-row" role="group" aria-label={label}>
+              <span className="badge">{label}</span>
+              <label>
+                <input
+                  type="checkbox"
+                  checked={open.requiredToApprove}
+                  onChange={(event) => {
+                    const requiredToApprove = event.target.checked;
+                    onChange((steps) =>
+                      changeStep(steps, index, {
+                        openFields: step.openFields.map((one) =>
+                          one.field === open.field ? { field: one.field, requiredToApprove } : one,
+                        ),
+                      }),
+                    );
+                  }}
+                />{" "}
+                Required to approve
+              </label>
+              <button
+                type="button"
+                className="link-button"
+                onClick={() =>
+                  onChange((steps) =>
+                    changeStep(steps, index, { openFields: step.openFields.filter((one) => one.field !== open.field) }),
+                  )
+                }
+              >
+                Remove
+              </button>
+            </div>
+          );
+        })}
+        <div className="filter-row">
+          <label htmlFor={`${prefix}-open`} className="visually-hidden">
+            Add a field the approver may fill in
+          </label>
+          <select
+            id={`${prefix}-open`}
+            value=""
+            onChange={(event) => {
+              const field = event.target.value;
+              if (field !== "") {
+                onChange((steps) =>
+                  changeStep(steps, index, { openFields: [...step.openFields, { field, requiredToApprove: false }] }),
+                );
+              }
+            }}
+          >
+            <option value="">Add a field…</option>
+            {openChoices
+              .filter((one) => !step.openFields.some((open) => open.field === one.field))
+              .map((one) => (
+                <option key={one.field} value={one.field}>
+                  {one.label}
+                </option>
+              ))}
+          </select>
+        </div>
+        <label htmlFor={`${prefix}-files`}>
+          <input
+            id={`${prefix}-files`}
+            type="checkbox"
+            checked={step.mayAddFiles}
+            onChange={(event) => onChange((steps) => changeStep(steps, index, { mayAddFiles: event.target.checked }))}
+          />{" "}
+          The approver may add files
+        </label>
+      </fieldset>
 
       <fieldset className="field" data-testid="approvers">
         <legend>Who is asked</legend>

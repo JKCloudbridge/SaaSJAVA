@@ -48,16 +48,58 @@ public record RecordScreens(List<FillTab> fillTabs, Map<String, LinkOffer> offer
      * @param statusField the picklist that says when the record is closed
      * @param closedIn the values of the status in which nothing more is typed
      * @param submitByPerson whether the person who fills it in also submits it
+     * @param openIn the values of the status in which a fill-in may be started; empty means any that is not closed
+     * @param rows set when the tab holds one fill-in for each record below this one: then {@code templateField},
+     *        {@code fillField} and {@code filledBy} are fields of those records (AP3)
      */
     public record FillTab(String key, String label, String templateField, String fillField, String filledBy,
             List<String> readers, List<ChildReaders> childReaders, String plantField, String periodField,
-            String statusField, List<String> closedIn, boolean submitByPerson) {
+            String statusField, List<String> closedIn, boolean submitByPerson, List<String> openIn,
+            Optional<FillRows> rows) {
 
         public FillTab {
             readers = List.copyOf(readers);
             childReaders = List.copyOf(childReaders);
             closedIn = List.copyOf(closedIn);
+            openIn = List.copyOf(openIn);
         }
+
+        /** The object that holds the link to the document and to the fill-in: the rows', or the record's own. */
+        public String holder(String recordObject) {
+            return rows.map(FillRows::object).orElse(recordObject);
+        }
+    }
+
+    /**
+     * The records below a record that each hold a fill-in of one tab (AP3).
+     *
+     * @param object the object of those records
+     * @param link its master-detail to this object
+     * @param orderField the number that gives the lines their order
+     * @param numberField the short number people know a line by, or null
+     * @param titleField what a line is about
+     * @param dateField the day of a line, or null
+     * @param except a link to a user of the line who can never fill its form in, or null
+     * @param handOverTo the links to users of the record whose people a draft may be handed to, besides the people who
+     *        fill in the other lines
+     * @param progress the field of the line that the platform moves as its form is started and sent, or null
+     */
+    public record FillRows(String object, String link, String orderField, String numberField, String titleField,
+            String dateField, String except, List<String> handOverTo, Progress progress) {
+
+        public FillRows {
+            handOverTo = List.copyOf(handOverTo);
+        }
+    }
+
+    /**
+     * How far a line is, written on the line by the platform (AP3).
+     *
+     * @param field a picklist of the line that only the platform writes
+     * @param started its value once the line's form exists and can still change
+     * @param done its value once the form was sent
+     */
+    public record Progress(String field, String started, String done) {
     }
 
     /**
