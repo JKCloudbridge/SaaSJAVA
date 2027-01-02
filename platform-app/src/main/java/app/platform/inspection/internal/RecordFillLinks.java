@@ -4,6 +4,7 @@ import app.platform.data.BackgroundRecords;
 import app.platform.data.DataRecord;
 import app.platform.metadata.FieldConfiguration.ReferenceConfiguration;
 import app.platform.metadata.FieldDefinition;
+import app.platform.metadata.DefinitionKind;
 import app.platform.metadata.FieldType;
 import app.platform.metadata.Metadata;
 import app.platform.metadata.ObjectDefinition;
@@ -125,9 +126,11 @@ class RecordFillLinks {
         }
     }
 
-    /** The number people know the record by: its auto-number, or empty. */
+    /** The number people know the record by: the auto-number its object declares, or empty. */
     static String numberOf(ObjectDefinition object, DataRecord record) {
-        return object.fields().stream().filter(field -> field.type() == FieldType.AUTO_NUMBER)
+        // Every record also has the platform's own sequence, which is not a number anybody knows it by.
+        return object.fields().stream()
+                .filter(field -> field.type() == FieldType.AUTO_NUMBER && field.kind() != DefinitionKind.SYSTEM)
                 .map(field -> record.fields().get(field.apiName())).filter(String.class::isInstance)
                 .map(String.class::cast).findFirst().orElse("");
     }

@@ -8,6 +8,7 @@ import app.platform.security.RecordRef;
 import app.platform.tenant.TenantContexts;
 import app.platformapi.ApiException;
 import app.platformapi.ErrorCode;
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -94,7 +95,8 @@ class PlanRowRules implements RecordWriteRule {
             long last = records.of(PlanNames.ROW, PlanNames.PLAN_ID, plan.id()).stream()
                     .map(row -> row.fields().get(PlanNames.ORDER)).filter(Number.class::isInstance)
                     .mapToLong(order -> ((Number) order).longValue()).max().orElse(0);
-            starting.put(PlanNames.ORDER, last + 10);
+            // A number field takes a BigDecimal and nothing else.
+            starting.put(PlanNames.ORDER, BigDecimal.valueOf(last + 10));
         });
         return starting;
     }
