@@ -30,8 +30,9 @@ class ApprovalOverviewIT extends SolutionSupport {
     }
 
     private static void process(TestBrowser admin, String object, String name, String criteria) {
-        Response made = admin.postJson(PROCESSES + object, "{\"name\":\"" + name + "\",\"label\":\"" + name
-                + "\",\"description\":\"\",\"active\":true,\"entryCriteria\":"
+        // An API name holds no space; the label may.
+        Response made = admin.postJson(PROCESSES + object, "{\"name\":\"" + name.replace(" ", "")
+                + "\",\"label\":\"" + name + "\",\"description\":\"\",\"active\":true,\"entryCriteria\":"
                 + (criteria == null ? "null" : "\"" + criteria + "\"") + ",\"allowSelfApproval\":false,"
                 + "\"steps\":[{\"name\":\"Only\",\"label\":\"Only\",\"completion\":\"ANY\","
                 + "\"approvers\":[{\"kind\":\"OWNER\"}]}],\"outcomes\":null,\"fallback\":null}");
